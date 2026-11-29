@@ -61,8 +61,18 @@ def _result(*, with_worst: bool = False) -> RunResult:
     return RunResult(
         manifest=manifest,
         pipelines=(
-            PipelineResult(pipeline="tesseract", view="text", conditional_aggregate=()),
-            PipelineResult(pipeline="pero", view="text", conditional_aggregate=()),
+            PipelineResult(
+                line_outcomes_status=None,
+                pipeline="tesseract",
+                view="text",
+                conditional_aggregate=(),
+            ),
+            PipelineResult(
+                line_outcomes_status=None,
+                pipeline="pero",
+                view="text",
+                conditional_aggregate=(),
+            ),
         ),
         documents=docs,
         analyses=analyses,
@@ -93,7 +103,11 @@ def test_keeps_all_documents_as_templates_at_scale() -> None:
     )
     result = RunResult(
         manifest=manifest,
-        pipelines=(PipelineResult(pipeline="tesseract", view="text"),),
+        pipelines=(
+            PipelineResult(
+                line_outcomes_status=None, pipeline="tesseract", view="text"
+            ),
+        ),
         documents=docs,
     )
     html = DocumentDetailSection().render(result, SectionContext())

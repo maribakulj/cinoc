@@ -31,6 +31,7 @@ def _manifest(**kw: object) -> RunManifest:
 def _result(manifest: RunManifest, *, docs: int = 0) -> RunResult:
     pipelines = (
         PipelineResult(
+            line_outcomes_status=None,
             pipeline="tesseract", view="text",
             conditional_aggregate=(
                 MetricScore(metric="cer", value=0.2, support=docs or 1),

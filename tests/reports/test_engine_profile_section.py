@@ -43,10 +43,12 @@ def _result() -> RunResult:
     )
     pipelines = (
         PipelineResult(
+            line_outcomes_status=None,
             pipeline="tesseract", view="text",
             conditional_aggregate=(MetricScore(metric="cer", value=0.20, support=2),),
         ),
         PipelineResult(
+            line_outcomes_status=None,
             pipeline="pero", view="text",
             conditional_aggregate=(MetricScore(metric="cer", value=0.10, support=2),),
         ),

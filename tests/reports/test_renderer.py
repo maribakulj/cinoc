@@ -47,6 +47,7 @@ def _result() -> RunResult:
         manifest=manifest,
         pipelines=(
             PipelineResult(
+                line_outcomes_status=None,
                 pipeline="p",
                 view="text",
                 conditional_aggregate=(

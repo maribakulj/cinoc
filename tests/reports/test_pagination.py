@@ -28,6 +28,7 @@ def _result() -> RunResult:
         started_at=FIXED, completed_at=FIXED,
     )
     pipelines = (PipelineResult(
+        line_outcomes_status=None,
         pipeline="tesseract", view="text",
         conditional_aggregate=(MetricScore(metric="cer", value=0.2, support=_N),),
     ),)

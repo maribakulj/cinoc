@@ -31,10 +31,12 @@ def _result(*docs: RunDocumentResult) -> RunResult:
     )
     pipelines = (
         PipelineResult(
+            line_outcomes_status=None,
             pipeline="tesseract", view="text",
             conditional_aggregate=(MetricScore(metric="cer", value=0.25, support=2),),
         ),
         PipelineResult(
+            line_outcomes_status=None,
             pipeline="openai", view="text",
             conditional_aggregate=(MetricScore(metric="cer", value=0.10, support=1),),
         ),

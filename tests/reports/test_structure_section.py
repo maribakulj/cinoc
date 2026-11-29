@@ -31,6 +31,7 @@ def _result(pipelines: tuple[PipelineResult, ...]) -> RunResult:
 
 def test_renders_region_f1_and_cer() -> None:
     pipe = PipelineResult(
+        line_outcomes_status=None,
         pipeline="seg",
         view="structure (mise en page)",
         conditional_aggregate=(
@@ -47,6 +48,7 @@ def test_renders_region_f1_and_cer() -> None:
 def test_absent_without_region_metrics() -> None:
     # Run texte-seul : aucune métrique structure → section absente (pas vide).
     pipe = PipelineResult(
+        line_outcomes_status=None,
         pipeline="eng",
         view="text",
         conditional_aggregate=(MetricScore(metric="cer", value=0.1, support=10),),

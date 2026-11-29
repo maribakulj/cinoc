@@ -110,8 +110,8 @@ def _two_engine_result() -> RunResult:
     return RunResult(
         manifest=manifest,
         pipelines=(
-            PipelineResult(pipeline="tess", view="text"),
-            PipelineResult(pipeline="pero", view="text"),
+            PipelineResult(line_outcomes_status=None, pipeline="tess", view="text"),
+            PipelineResult(line_outcomes_status=None, pipeline="pero", view="text"),
         ),
         analyses=(Analysis(scope="corpus", view="text", payload=payload),),
     )

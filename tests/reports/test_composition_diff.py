@@ -64,6 +64,7 @@ def _run(*langs: str, run_id: str = "r") -> RunResult:
         manifest=manifest,
         pipelines=tuple(
             PipelineResult(
+                line_outcomes_status=None,
                 pipeline=p.name,
                 view="texte",
                 conditional_aggregate=(

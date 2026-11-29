@@ -182,6 +182,7 @@ CASES: dict[str, tuple[InferencePayload, float, float, bool]] = {
 
 def _pipe(name: str, cer: float) -> PipelineResult:
     return PipelineResult(
+        line_outcomes_status=None,
         pipeline=name,
         view="text",
         conditional_aggregate=(

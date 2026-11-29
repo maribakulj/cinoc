@@ -62,7 +62,7 @@ class GlobalSupport(BaseModel):
     #: soit la pondération des grappes : l'unité des tests de rangs est le
     #: document, et c'est cette valeur qu'un rapport écrit à côté d'eux. Égal à
     #: ``macro`` sous la pondération ``document``.
-    document_macro: dict[str, float | None] = Field(default_factory=dict)
+    document_macro: dict[str, float | None]
     #: Les pipelines du meilleur au moins bon sur le micro du support global
     #: (vide : aucun document commun, ou aucune valeur définie).
     ranking: tuple[str, ...] = ()

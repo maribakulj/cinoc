@@ -28,6 +28,7 @@ def _result() -> RunResult:
         manifest=manifest,
         pipelines=(
             PipelineResult(
+                line_outcomes_status=None,
                 pipeline="tess", view="text",
                 conditional_aggregate=(
                     MetricScore(

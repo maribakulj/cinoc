@@ -25,6 +25,7 @@ FIXED = datetime(2026, 1, 1, tzinfo=UTC)
 
 def _pipe(name: str, cer: float) -> PipelineResult:
     return PipelineResult(
+        line_outcomes_status=None,
         pipeline=name, view="text",
         conditional_aggregate=(
             MetricScore(metric="cer", value=cer, support=900),
@@ -179,6 +180,7 @@ def test_none_without_cer() -> None:
     result = RunResult(
         manifest=manifest,
         pipelines=(PipelineResult(
+            line_outcomes_status=None,
             pipeline="p", view="text",
             conditional_aggregate=(MetricScore(metric="wer", value=0.1, support=1),),
         ),),

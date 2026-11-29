@@ -68,7 +68,12 @@ def test_4__les_comptes_de_lignes_suivent_le_statut() -> None:
     """(4) : des comptes sans le statut ``declared`` (ou l'inverse) sont refusés à la
     construction : le statut et les comptes ne se contredisent pas."""
     with pytest.raises(ValidationError):
-        PipelineResult(pipeline="p", view="v", line_outcomes=LineOutcomes())
+        PipelineResult(
+            line_outcomes_status=None,
+            pipeline="p",
+            view="v",
+            line_outcomes=LineOutcomes(),
+        )
     with pytest.raises(ValidationError):
         PipelineResult(pipeline="p", view="v", line_outcomes_status="declared")
     with pytest.raises(ValidationError):

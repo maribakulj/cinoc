@@ -26,6 +26,7 @@ def _write_report(reports_dir: Path, name: str = "run1", *, metric: str = "") ->
     pipelines = (
         (
             PipelineResult(
+                line_outcomes_status=None,
                 pipeline="p",
                 view="text",
                 conditional_aggregate=(

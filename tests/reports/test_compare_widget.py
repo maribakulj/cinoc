@@ -29,6 +29,7 @@ def _result(cer: float = 0.1) -> RunResult:
         manifest=manifest,
         pipelines=(
             PipelineResult(
+                line_outcomes_status=None,
                 pipeline="tesseract", view="text",
                 conditional_aggregate=(
                     MetricScore(metric="cer", value=cer, support=1),
@@ -62,6 +63,7 @@ def test_payload_escapes_angle_brackets() -> None:
         manifest=manifest,
         pipelines=(
             PipelineResult(
+                line_outcomes_status=None,
                 pipeline="</script><x>", view="text",
                 conditional_aggregate=(
                     MetricScore(metric="cer", value=0.2, support=1),

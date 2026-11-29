@@ -249,7 +249,7 @@ class PipelineResult(BaseModel):
     target_population: str | None = Field(default=None, max_length=512)
     cluster_weighting: Literal["document", "cluster"] = "document"
     line_outcomes: LineOutcomes | None = None
-    line_outcomes_status: LineOutcomesStatus | None = None
+    line_outcomes_status: LineOutcomesStatus | None
 
     @model_validator(mode="after")
     def _counts_follow_the_status(self) -> Self:

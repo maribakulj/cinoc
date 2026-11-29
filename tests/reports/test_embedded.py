@@ -60,6 +60,7 @@ def test_report_embeds_both_scripts_and_palette_css() -> None:
         manifest=manifest,
         pipelines=(
             PipelineResult(
+                line_outcomes_status=None,
                 pipeline="tesseract", view="text",
                 conditional_aggregate=(
                     MetricScore(metric="cer", value=0.1, support=1),

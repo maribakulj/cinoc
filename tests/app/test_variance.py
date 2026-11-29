@@ -34,6 +34,7 @@ def _result(*valeurs: float | None, metric: str = "cer") -> RunResult:
         ),
         pipelines=tuple(
             PipelineResult(
+                line_outcomes_status=None,
                 pipeline=f"p{i}",
                 view="text",
                 conditional_aggregate=(MetricScore(metric=metric, value=v),),

@@ -46,6 +46,7 @@ def _run(
         manifest=manifest,
         pipelines=(
             PipelineResult(
+                line_outcomes_status=None,
                 pipeline="tesseract",
                 view="text",
                 conditional_aggregate=(
