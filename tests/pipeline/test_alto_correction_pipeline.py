@@ -83,6 +83,7 @@ def _spec() -> PipelineSpec:
 def _run(tmp_path: Path):
     (tmp_path / "p.png").write_bytes(b"pas une vraie image")
     (tmp_path / "p.xml").write_bytes(_ALTO)
+    (tmp_path / "ws").mkdir()  # le workspace appartient à l'appelant
     registry = ModuleRegistry()
     register_default_modules(registry)
     modules = {

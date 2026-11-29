@@ -346,6 +346,8 @@ def plan_from_recipe(
             **reglages.get(step.id, {}),
         }
         nom = _nom_instance(brique, reglage)
+        # Ce que le rôle promet, plus ce que **ce réglage** fait produire en sus.
+        sorties = _sorties(role, brique, reglage)
         if step.merge:
             etapes.append(
                 PipelineStep(
@@ -353,7 +355,7 @@ def plan_from_recipe(
                     kind=step.role,
                     adapter_name=nom,
                     input_types=role.entrees,
-                    output_types=role.sorties,
+                    output_types=sorties,
                     merge_from=tuple(step.merge),
                 )
             )
@@ -369,7 +371,7 @@ def plan_from_recipe(
                     kind=step.role,
                     adapter_name=nom,
                     input_types=role.entrees,
-                    output_types=role.sorties,
+                    output_types=sorties,
                     inputs_from=inputs_from,
                     fanout=role.fanout,
                     crop=role.fanout and brique not in _SANS_PIXELS,
@@ -417,6 +419,19 @@ def pipeline_name(
             marques.append(f"{brique} ({modele})" if modele else brique)
     nom = recipe.name + (f" · {' → '.join(marques)}" if marques else "")
     return (nom + "".join(retenues))[:120]
+
+
+def _sorties(
+    role: Role, brique: str, reglage: Mapping[str, object]
+) -> tuple[ArtifactType, ...]:
+    """Les types de sortie **déclarés** d'une étape : ceux de son rôle, plus ceux
+    que le réglage de sa brique fait publier (``alto=true``). Calculés ici, par le
+    planificateur — une étape qui produit un type qu'elle ne déclare pas est en
+    échec (``undeclared_output_type``)."""
+    from cinoc.app.modules.registry import socle_extra_outputs  # noqa: PLC0415
+
+    extra = [t for t in socle_extra_outputs(brique, reglage) if t not in role.sorties]
+    return (*role.sorties, *extra)
 
 
 def _nom_instance(brique: str, reglage: Mapping[str, object]) -> str:

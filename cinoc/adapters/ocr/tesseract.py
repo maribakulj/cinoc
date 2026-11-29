@@ -172,6 +172,12 @@ class TesseractAdapter:
         timeout_param(DEFAULT_TIMEOUT),
     )
 
+    #: Un réglage booléen vrai fait publier ce type **en plus** de la sortie du rôle :
+    #: le planificateur le **déclare** sur l'étape (« produit ⊆ déclaré »).
+    OUTPUTS_BY_SETTING: ClassVar[Mapping[str, ArtifactType]] = {
+        "alto": ArtifactType.ALTO_XML
+    }
+
     def __init__(
         self,
         *,

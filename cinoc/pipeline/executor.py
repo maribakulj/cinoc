@@ -22,8 +22,9 @@ identique. L'orchestration multi-documents (threads, timeout, backpressure) vit
 dans l'orchestrateur (couche 6) ; l'exécuteur reste **mono-document** — il est
 sans état mutable partagé, donc sûr à appeler depuis plusieurs threads.
 
-Chaque étape écrit dans son **propre** dossier, ``<workspace>/<étape>/`` : deux
-étapes d'un même adaptateur ne se partagent jamais un fichier de sortie.
+Chaque étape écrit dans son **propre** dossier, ``<workspace>/<étape>/`` (créé
+dans un workspace que possède l'appelant) : deux étapes d'un même adaptateur ne
+se partagent jamais un fichier de sortie.
 """
 
 from __future__ import annotations
@@ -374,12 +375,17 @@ class PipelineExecutor:
 
     @staticmethod
     def _step_workspace(workspace_uri: str | None, step: PipelineStep) -> str | None:
-        """``<workspace du pipeline>/<id de l'étape>/``, créé : l'isolation
-        physique de l'étape (F1). L'id d'étape est un nom sûr (``[A-Za-z0-9_-]``)."""
+        """``<workspace du pipeline>/<id de l'étape>`` : l'isolation physique de
+        l'étape (F1). L'id d'étape est un nom sûr (``[A-Za-z0-9_-]``). Le workspace
+        appartient à l'appelant : l'exécuteur n'y crée le dossier de l'étape que si
+        le workspace **existe**, et ne crée jamais le workspace lui-même — un chemin
+        arbitraire (``/work``) n'est ni créé ni refusé, seulement désigné."""
         if workspace_uri is None:
             return None
-        folder = Path(workspace_uri) / step.id
-        folder.mkdir(parents=True, exist_ok=True)
+        root = Path(workspace_uri)
+        folder = root / step.id
+        if root.is_dir():
+            folder.mkdir(exist_ok=True)
         return str(folder)
 
     def _merge_sources(

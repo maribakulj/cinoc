@@ -34,6 +34,7 @@ from cinoc.app.modules.params import (
     check_settings,
     closest_hint,
 )
+from cinoc.domain.artifacts import ArtifactType
 from cinoc.domain.run_spec import RunSpec
 from cinoc.pipeline.params import Param, declared_params
 from cinoc.pipeline.protocols import Module, ParamValue
@@ -323,6 +324,23 @@ def socle_params(kind: str) -> tuple[Param, ...] | None:
     return None
 
 
+def socle_extra_outputs(
+    kind: str, settings: Mapping[str, object]
+) -> tuple[ArtifactType, ...]:
+    """Les types qu'une brique du **socle** publie en plus de la sortie de son
+    rôle **à cause de ses réglages** (``OUTPUTS_BY_SETTING`` : ``alto=true`` fait
+    produire un ``ALTO_XML`` à Tesseract), sans registre à construire. Le
+    planificateur les **déclare** sur l'étape : une étape déclare ce qu'elle
+    produit, c'est son réglage qui le décide."""
+    for socle_kind, path, _ in _SOCLE:
+        if socle_kind == kind:
+            by_setting = getattr(_load_class(_A + path), "OUTPUTS_BY_SETTING", {})
+            return tuple(
+                dict.fromkeys(t for name, t in by_setting.items() if settings.get(name))
+            )
+    return ()
+
+
 def register_default_modules(registry: ModuleRegistry) -> None:
     """Enregistre le socle (starter pack). Aucun effet de bord à l'import."""
     for kind, path, builder in _SOCLE:
@@ -338,6 +356,7 @@ __all__ = [
     "ModuleRegistry",
     "ModuleResolutionError",
     "register_default_modules",
+    "socle_extra_outputs",
     "socle_ocr_engines",
     "socle_params",
 ]

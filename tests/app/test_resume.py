@@ -304,3 +304,87 @@ def test_a_record_survives_with_no_temporary_file_left(tmp_path: Path) -> None:
     run(_spec(tmp_path), registry=_registry([]), code_version="1.0",
         resume_store=store, mode="resume")
     assert not [p for p in store.base_dir.rglob("*.tmp")]
+
+
+class _CrlfOCR(_CountingOCR):
+    """Écrit son texte en mode texte sous Windows (``\\n`` → ``\\r\\n``) mais
+    déclare le haché des octets **sans** retour chariot : le fichier et la
+    déclaration divergent, comme les adaptateurs qui font ``write_text``."""
+
+    def execute(self, inputs, params, context, control):  # noqa: ANN001, ANN201
+        self._calls.append(context.document_id)
+        path = Path(context.workspace_uri) / f"{context.document_id}.txt"
+        path.write_bytes(b"ab\r\ncd")
+        return StepOutput(
+            artifacts={
+                ArtifactType.RAW_TEXT: Artifact(
+                    id=f"{context.document_id}:crlf:raw_text",
+                    document_id=context.document_id,
+                    type=ArtifactType.RAW_TEXT,
+                    uri=str(path),
+                    content_hash=compute_content_hash(b"ab\ncd"),
+                )
+            }
+        )
+
+
+class _Next:
+    """Étape aval : compte ses exécutions."""
+
+    name = "next:x"
+    version = "1.0"
+    input_types = frozenset({ArtifactType.RAW_TEXT})
+    output_types = frozenset({ArtifactType.CORRECTED_TEXT})
+
+    def __init__(self, calls: list[str]) -> None:
+        self._calls = calls
+
+    def execute(self, inputs, params, context, control):  # noqa: ANN001, ANN201
+        self._calls.append(context.document_id)
+        path = Path(context.workspace_uri) / f"{context.document_id}.next.txt"
+        path.write_bytes(b"abcd")
+        return StepOutput(
+            artifacts={
+                ArtifactType.CORRECTED_TEXT: Artifact(
+                    id=f"{context.document_id}:next:corrected_text",
+                    document_id=context.document_id,
+                    type=ArtifactType.CORRECTED_TEXT,
+                    uri=str(path),
+                    content_hash=compute_content_hash(b"abcd"),
+                )
+            }
+        )
+
+
+def test_the_key_of_a_step_reads_the_bytes_on_disk_not_the_declared_hash(
+    tmp_path: Path,
+) -> None:
+    """Le haché déclaré par un module peut différer du fichier (mode texte sous
+    Windows) : la clé de l'étape aval lit le **fichier**, comme le blob qui le
+    garde — sinon l'aval serait ré-exécutée à chaque reprise."""
+    calls_a: list[str] = []
+    calls_b: list[str] = []
+    registry = ModuleRegistry()
+    registry.register_builder("counting", lambda kwargs: _CrlfOCR(calls_a))
+    registry.register_builder("next", lambda kwargs: _Next(calls_b))
+    spec = _spec(tmp_path)
+    (pipeline,) = spec.pipelines
+    after = PipelineStep(
+        id="after",
+        kind="correction",
+        adapter_name="next:x",
+        input_types=(ArtifactType.RAW_TEXT,),
+        output_types=(ArtifactType.CORRECTED_TEXT,),
+    )
+    spec = spec.model_copy(
+        update={
+            "pipelines": (
+                pipeline.model_copy(update={"steps": (*pipeline.steps, after)}),
+            )
+        }
+    )
+    store = ResumeStore(tmp_path / "cache")
+    for mode in ("fresh", "resume"):
+        run(spec, registry=registry, code_version="1.0", resume_store=store,
+            mode=mode, max_workers=1)  # type: ignore[arg-type]
+    assert (calls_a, calls_b) == (["d1"], ["d1"])  # aucune réexécution

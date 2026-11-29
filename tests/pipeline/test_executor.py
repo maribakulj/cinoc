@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from cinoc.domain.artifacts import Artifact, ArtifactType
@@ -207,7 +209,7 @@ def test_empty_code_version_rejected() -> None:
         PipelineExecutor("")
 
 
-def test_threads_workspace_uri_to_context() -> None:
+def test_threads_workspace_uri_to_context(tmp_path: Path) -> None:
     captured: dict[str, str | None] = {}
 
     class _Capture:
@@ -231,15 +233,18 @@ def test_threads_workspace_uri_to_context() -> None:
     spec = PipelineSpec(
         name="p", initial_inputs=(ArtifactType.IMAGE,), steps=(_ocr_step(),)
     )
+    absent = tmp_path / "work"  # un workspace qui n'existe pas
     PipelineExecutor(CODE_VERSION).execute_document(
         spec,
         {"fake:echo": _Capture()},
         {ArtifactType.IMAGE: _image()},
         document_id="doc1",
-        workspace_uri="/work",
+        workspace_uri=str(absent),
     )
-    # Un dossier par étape (F1) : ``<workspace du pipeline>/<id de l'étape>``.
-    assert captured["workspace"] == "/work/ocr"
+    # Un dossier par étape (F1) : ``<workspace du pipeline>/<id de l'étape>`` ;
+    # un workspace qui n'existe pas n'est pas créé (comparé en chemins : portable).
+    assert Path(str(captured["workspace"])) == absent / "ocr"
+    assert not absent.exists()
 
 
 class _TokenModule:

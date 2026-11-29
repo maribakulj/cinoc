@@ -212,7 +212,16 @@ suivantes ne les répètent pas.
   - les analyses `correction`, `decisions` et `economics` lisent l'étape notée et
     son entrée déclarée, jamais le pool ; le coût d'une vue est celui de son
     préfixe ; chaque étape écrit dans son dossier
-    (`<workspace>/<pipeline>/<étape>/`).
+    (`<workspace>/<pipeline>/<étape>/`, créé dans un workspace qui existe : un
+    chemin arbitraire n'est jamais créé) ;
+  - les étapes d'une recette **déclarent** ce que leur réglage fait produire :
+    `ocr_simple` avec `ocr.alto=true` déclare l'`ALTO_XML` de Tesseract (le
+    planificateur le calcule, `OUTPUTS_BY_SETTING`) ; les motifs d'échec
+    `step_cancelled` et `undeclared_output_type` ont leurs libellés (FR/EN) ;
+  - la clé d'une étape lit les octets du **fichier** consommé, non le haché que
+    le module déclare : un module qui écrit en mode texte sous Windows (`\n` →
+    `\r\n`) déclarait des octets qu'il n'avait pas écrits, et l'étape aval était
+    ré-exécutée à chaque reprise.
 - `RunResult` passe en version **7** (D-313) : `MetricScore` gagne `stat`
   (la statistique suffisante), `scalar_reason`, `untruncated_error_rate` et
   les axes de l'observation ; par document, `support` n'est plus un poids

@@ -121,7 +121,12 @@ def _file_digest(path: Path, digests: dict[Path, str]) -> str:
 
 def _fsync_dir(folder: Path) -> None:
     """``fsync`` d'un dossier : rend durables les renommages qu'il contient.
-    Sans objet là où un dossier ne s'ouvre pas (Windows)."""
+
+    **Limite de plateforme** : sous Windows un dossier ne s'ouvre pas pour être
+    synchronisé (``os.open`` refuse), et NTFS journalise lui-même les renommages ;
+    seul ce ``fsync`` **de dossier** est omis. Les ``fsync`` de **fichiers** (blobs,
+    record temporaire) et l'``os.replace`` s'appliquent sur toutes les plateformes :
+    la séquence P14 y est la même, moins ce dernier pas."""
     if os.name == "nt":
         return
     descriptor = os.open(folder, os.O_RDONLY)
@@ -391,14 +396,17 @@ class UnitLedger:
             self._store.commit(record)
 
     def _content_hash(self, artifact: Artifact) -> str:
-        """Le haché d'un artefact consommé : celui que son module a déclaré, sinon
-        celui de son fichier (l'image d'une unité, qui n'est le produit d'aucune
-        étape), sinon rien."""
-        if artifact.content_hash is not None:
-            return artifact.content_hash
-        if artifact.uri is None:
-            return ""
-        return _file_digest(Path(artifact.uri), self._digests)
+        """Le haché d'un artefact consommé : celui de **son fichier**, tel qu'il
+        est sur le disque — c'est lui que le blob archive. Le ``content_hash``
+        déclaré par le module n'est qu'un repli (artefact sans fichier) : un module
+        qui écrit en mode texte sous Windows (``\\n`` → ``\\r\\n``) déclare le haché
+        d'octets qu'il n'a pas écrits, et la clé d'une étape aval différerait entre
+        l'exécution et la relecture."""
+        if artifact.uri is not None and "://" not in artifact.uri:
+            digest = _file_digest(Path(artifact.uri), self._digests)
+            if digest not in (ABSENT, UNREADABLE):
+                return digest
+        return artifact.content_hash or ""
 
     def _unit_inputs(self, step: PipelineStep) -> list[tuple[str, str]]:
         """Les fichiers que le module de ``step`` déclare lire pour ce document

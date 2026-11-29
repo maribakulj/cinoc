@@ -171,6 +171,14 @@ REASON_LABELS: dict[str, tuple[str, str]] = {
     "infrastructure": ("infrastructure", "infrastructure"),
     "unsupported": ("pipeline inapplicable", "pipeline not applicable"),
     "cancelled": ("arrêtée (délai)", "stopped (deadline)"),
+    "step_cancelled": (
+        "étape interrompue (annulation)",
+        "step interrupted (cancelled)",
+    ),
+    "undeclared_output_type": (
+        "type de sortie non déclaré",
+        "undeclared output type",
+    ),
 }
 
 
