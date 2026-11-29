@@ -399,6 +399,16 @@ RunMode = Literal["fresh", "resume", "rescore"]
 - **Types de sortie fonction des réglages, jamais de la réponse.** Un module ne produit un type que si sa définition (réglages) le déclare (`OUTPUTS_BY_SETTING`, calculé par le planificateur). Un OCR distant qui renvoie des blocs ne produit une mise en page que si un réglage la demande ; sinon les blocs restent dans l'annexe `NATIVE_JSON`. Demandée et absente de la réponse : l'étape est `partial`, avec l'issue de ce type manquant.
 - **Durabilité sous Windows.** La séquence P14 s'applique partout ; seul le `fsync` d'un répertoire est omis là où l'OS ne le permet pas (Windows : NTFS journalise les renommages). Limite écrite, testée par le disque factice.
 
+**Après la contre-expertise de la tranche 2 (29/11).**
+- **Records par pipeline (B3 ; révise « Document dans la clé »).** `lookup_key` inclut le **nom du pipeline** : une brique reçoit `RunContext.pipeline_name`, c'est une entrée de l'étape ; et un record partagé entre pipelines était exécuté deux fois en `fresh` ou en parallèle, payé deux fois, le dernier écrivain gagnant — l'archive ne contenait plus ce que l'autre pipeline avait noté. Les **blobs** restent mutualisés par contenu (§ 2.3 b) ; les records, jamais.
+- **Annulation par SIGINT (D6).** Un Ctrl-C déclenche le `RunControl` : aucune unité en vol ne démarre d'étape après le signal ; l'étape en cours finit ou est interrompue comme une annulation (record `step_cancelled` durable).
+- **Analyse `correction` (D4).** Une étape est un correcteur si elle **déclare** `CORRECTED_TEXT` ou `DECISIONS` en sortie ; une projection (`LAYOUT → RAW_TEXT`) n'en est pas un. Jamais par la forme des seuls types d'entrée.
+- **Modèle servi d'une étape en échec (D8).** Ce que l'erreur du module déclare ; à défaut, `None` (« inconnu ») si l'étape a facturé (un appel distant a eu lieu), `()` sinon.
+- **`produced_in` / `reread` affichés (« publié veut dire affiché »).** La section d'exécution du rapport (FR/EN) dit, par étape relue, le run et la répétition qui l'ont produite.
+- **Fichiers de contrôle du cache (D7, D9).** `cache.json` est écrit selon P14 et seul témoin du format ; aucun autre fichier ne sert à reconnaître un format. Les fichiers temporaires d'une écriture interrompue sont retirés à l'ouverture du cache (jamais référencés).
+- **`DocumentUsage.steps` obligatoire (D10)**, sans branche de repli « ligne sans étapes ».
+- La clé contient la partie déclarée complète de l'étape (`id`, `kind`, `inputs_from`, `output_types`) : assumé.
+
 ### 2.3 K4 : identité calculée ; cache et archive séparés (points 7 et 9 ; R9, R10, P11-P13, P15)
 
 #### a. Intégrité, pas authenticité
