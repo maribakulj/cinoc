@@ -142,7 +142,7 @@ class MetricScore(BaseModel):
     validity: Validity | None = None
     #: **Agrégat** : |D^μ_P|, le nombre d'observations dont la statistique
     #: entre dans **cet** agrégat (pages à référence vide comprises) ;
-    #: **inter-moteurs** : cas complets du test. ``None`` par document (les
+    #: **inter-moteurs** : observations du test. ``None`` par document (les
     #: dénominateurs sont dans ``stat``).
     support: int | None = Field(default=None, ge=0)
     #: **Agrégat seulement** — « n attendus » à côté de ``support`` (« n notés ») :
@@ -365,6 +365,12 @@ class RunResult(BaseModel):
     def _refuse_other_schemas(cls, data: Any) -> Any:
         if isinstance(data, dict):
             version = data.get("schema_version", SCHEMA_VERSION)
+            if isinstance(version, bool) or not isinstance(version, int):
+                raise ValueError(
+                    f"schema_version {version!r} n'est pas un entier : un "
+                    f"RunResult porte l'entier {SCHEMA_VERSION}, ni une chaîne ni un "
+                    f"flottant. {RENOTATION}"
+                )
             if version != SCHEMA_VERSION:
                 raise ValueError(
                     f"RunResult au schéma v{version}, attendu v{SCHEMA_VERSION} : "

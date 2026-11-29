@@ -67,6 +67,10 @@ def load_run_spec(
         spec = RunSpec.model_validate(raw)
     except ValidationError as exc:
         raise RunSpecError(f"RunSpec invalide : {exc}.") from exc
+    except CinocError as exc:
+        # Un refus de validation de la spec qui n'est pas une ValidationError
+        # (étape sans sortie, cible de vue invalide) : même erreur de chargement.
+        raise RunSpecError(f"RunSpec invalide : {exc}") from exc
     return _secure_paths(spec, base)
 
 

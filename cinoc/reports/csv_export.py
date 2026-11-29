@@ -6,6 +6,8 @@ Un pipeline a **deux** lignes d'agrégat par métrique, une par qualité : la
 colonne ``quality`` dit ``conditional`` ou ``operational`` (les noms des champs
 stockés) et ``principal`` marque (``true``) celle que la politique d'échec du run
 désigne comme principale (« publié veut dire affiché »).
+Comme les tableaux de vue, le CSV n'a **aucune** ligne de document pour un
+pipeline hors vue (``RunResult.viewed_documents``).
 ``expected`` (agrégats) = « n attendus » face à ``support`` (« n notés ») ;
 ``outcome`` (documents) = issue de l'unité, ``failed:<motif>`` en cas d'échec —
 une valeur vide n'a pas le même sens selon qu'elle vient d'un échec ou d'une
@@ -96,7 +98,7 @@ def run_result_csv(result: RunResult) -> str:
                         "true" if quality == principal else "false",
                     )
                 )
-    for document in result.documents:
+    for document in result.viewed_documents:
         for score in document.scores:
             writer.writerow(
                 (

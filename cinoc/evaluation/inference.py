@@ -2,14 +2,16 @@
 
 Procédure (Demšar 2006, *Statistical Comparisons of Classifiers over Multiple
 Data Sets*, JMLR 7:1-30 — k pipelines × n documents appariés), par
-(vue × métrique), sur les **cas complets** :
+(vue × métrique), sur les **observations communes** (celles que tous les
+pipelines ont dans l'agrégat principal : complètes sous ``exclude``,
+opérationnelles sous ``empty_page``) :
 
 1. **Test omnibus** : Wilcoxon signé-rangs à 2 pipelines, Friedman (χ², ex
    æquo corrigés) au-delà — par ``scipy.stats``, réglages par défaut
    (Wilcoxon : différences nulles écartées, ``zero_method="wilcox"`` ; p
    exacte jusqu'à 50 paires sans ex æquo ni zéro, sinon ce que la version de
    scipy, écrite au manifeste, prévoit). Non calculé, avec son **motif**, sous
-   ``MIN_SUPPORT`` cas complets, à un seul pipeline ou sans aucune différence.
+   ``MIN_SUPPORT`` observations, à un seul pipeline ou sans aucune différence.
 2. **Holm** (1979, *A simple sequentially rejective multiple test procedure*,
    Scand. J. Statist. 6:65-70) sur la **famille des tests calculés du run** —
    les lignes du tableau de significativité, que le lecteur lit comme autant de
@@ -67,7 +69,7 @@ from cinoc.evaluation.analysis import (
 from cinoc.evaluation.errors import EvaluationError
 
 #: Plancher de **puissance**, partagé avec ``metrics.stats.significance`` :
-#: sous 6 cas complets, un Wilcoxon bilatéral ne peut pas atteindre p < 0,05
+#: sous 6 observations, un Wilcoxon bilatéral ne peut pas atteindre p < 0,05
 #: (n = 5 → p_min exact = 0,0625) et un Friedman à 2-5 blocs est dégénéré — on
 #: dit « non calculé » plutôt qu'un résultat artefact de petit n.
 MIN_SUPPORT = 6
@@ -113,7 +115,7 @@ class Omnibus:
 
 
 def omnibus_test(per_pipeline: PerPipeline) -> Omnibus:
-    """Wilcoxon (k = 2) ou Friedman (k ≥ 3) sur les cas complets, ou motif."""
+    """Wilcoxon (k = 2) ou Friedman (k ≥ 3) sur les observations communes, ou motif."""
     names = tuple(sorted(per_pipeline))
     k = len(names)
     if k < 2:

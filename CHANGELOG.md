@@ -146,8 +146,21 @@ suivantes ne les répètent pas.
     déclarée de même nom (le macro par grappe ne les fusionne plus) ;
     `stat_partielle` est `None` pour une sortie illisible, même partielle ou
     tronquée (sa statistique vide va dans `stat_vide`).
+  - troisième revue (29/11) : **la valeur suit l'estimande du test** — à côté
+    d'un test de rangs (Wilcoxon, Friedman), le rapport écrit le CER **macro**
+    sur les observations du test (moyenne par document, pages à référence vide
+    écartées), avec leur nombre, et non plus le micro ; le tableau détaillé des
+    tests inter-moteurs a une colonne « macro » à côté des rangs moyens ; un
+    pipeline dont une unité produite ne déclare pas ses issues de lignes (cache
+    de format 3, unité relue sans déclaration) ne publie **aucun** compte de
+    lignes, ni dans le résultat ni dans le rapport, même si le sidecar porte des
+    classes ; l'autre qualité s'écrit aussi dans la section structure, dans
+    `cinoc compare` (pour chacun des deux runs) et dans le widget « comparer un
+    run », avec sa légende ; le CSV n'a aucune ligne de document pour un pipeline
+    hors vue ;
   - dette connue, antérieure : le texte du widget « comparer un run »
-    (`compare.js`) n'existe qu'en français ; il n'a pas de version anglaise.
+    (`compare.js`) n'existe qu'en français, hors les noms de qualités et la
+    légende de l'autre qualité, qui suivent la langue du rapport.
 
 **Format**
 
@@ -175,12 +188,20 @@ suivantes ne les répètent pas.
   porte `n_pairs` et `n_substitutions` par pipeline, obligatoires (une liste de confusions
   tronquée le dit), et `decisions` porte `status` : `not_declared` pour un
   sidecar sans `line_class`, sans aucun compte.
+  Troisième revue : `PipelineDecisions.status` est **obligatoire**
+  (`declared` ou `not_declared`) : un v7 produit avant la fusion, sans `status`,
+  est refusé au chargement — seuls comptent les fichiers que produit le code
+  fusionné ; `schema_version` doit être un **entier** (`7.0`, `"7"` et `true` sont
+  refusés, avec un message qui le dit — le chargeur comme `compare.js`) ;
+  `TrendResult` et `PettittResult` (historique) perdent leur booléen
+  `significant`, sans consommateur : la p et `alpha` restent.
 
 **Ce qui est désormais refusé au lieu d'être ignoré**
 
-- Une étape qui ne déclare aucun type de sortie (`output_types` vide) : refusée
-  au chargement, par son nom (`load_run_spec`, `cinoc run --check`, dépôt de
-  spec du web).
+- Une étape qui ne déclare aucun type de sortie (`output_types` vide) ou une
+  vue qui vise une étape inconnue : refusée au chargement, par son nom
+  (`load_run_spec`, qui lève `RunSpecError`, `cinoc run --check`, dépôt de spec
+  du web).
 - Un réglage qu'une brique ne déclare pas, et un réglage pour une étape
   facultative non retenue.
 - Une table « classe → réglage » qui ne parle pas la langue de son segmenteur

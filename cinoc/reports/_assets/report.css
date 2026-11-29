@@ -568,6 +568,8 @@ z-index:50;}
 .compare-banner .cb-row .cb-delta{font-variant-numeric:tabular-nums;}
 .compare-banner .cb-row.worse .cb-delta{color:#E59A8A;}
 .compare-banner .cb-row.better .cb-delta{color:#9FC3A0;}
+.compare-banner .cb-detail,.compare-banner .cb-legend{opacity:0.85;}
+.compare-banner .cb-legend{flex-basis:100%;}
 /* Palette daltonien (``?palette=cb`` via report.js → classe sur <html>) : le */
 /* vert/rouge confusables → paire bleu/orange distinguable. Les badges moteur */
 /* portent une lettre → restent identifiables sans couleur. */

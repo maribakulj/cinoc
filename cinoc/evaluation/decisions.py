@@ -84,7 +84,9 @@ _CLASSES: frozenset[str] = frozenset(get_args(LineClass))
 
 
 def _pipeline_decisions(
-    pipeline: str, by_document: Mapping[str, Mapping[ArtifactType, Artifact]]
+    pipeline: str,
+    by_document: Mapping[str, Mapping[ArtifactType, Artifact]],
+    undeclared: bool,
 ) -> PipelineDecisions | None:
     counts: Counter[str] = Counter()
     refused: Counter[str] = Counter()
@@ -92,13 +94,14 @@ def _pipeline_decisions(
     reviews: Counter[str] = Counter()
     echantillons: list[DecisionSample] = []
     vu = False
-    undeclared = False
 
     for document_id in sorted(by_document):
         artifact = by_document[document_id].get(ArtifactType.DECISIONS)
         if artifact is None:
             continue
         vu = True
+        if undeclared:
+            continue  # l'exécuteur n'a rien déclaré : on ne lit pas le sidecar
         lignes = _lines_of(artifact)
         if any(ligne.get("line_class") not in _CLASSES for ligne in lignes):
             # Une unité dont **une** ligne n'a pas de classe déclarée l'est
@@ -156,6 +159,7 @@ def _pipeline_decisions(
         )
     return PipelineDecisions(
         pipeline=pipeline,
+        status="declared",
         n_lines=sum(counts.values()),
         corrected=counts["corrected"],
         review_required=counts["review_required"],
@@ -173,13 +177,24 @@ def _pipeline_decisions(
     )
 
 
-def decisions_analysis(view: str, outputs: _Outputs) -> Analysis | None:
+def decisions_analysis(
+    view: str, outputs: _Outputs, undeclared: frozenset[str] = frozenset()
+) -> Analysis | None:
     """Payload ``decisions`` de la vue, ou ``None`` si aucun correcteur n'en
-    produit. **Absence ≠ section vide** : sans décisions, pas de section."""
+    produit. **Absence ≠ section vide** : sans décisions, pas de section.
+
+    ``undeclared`` : les pipelines dont l'exécuteur n'a pas déclaré les issues de
+    lignes de **toutes** leurs unités. Il est la seule source de la déclaration :
+    ces pipelines sont ``not_declared`` même si leur sidecar porte des classes."""
     rows = [
         row
         for pipeline in sorted(outputs)
-        if (row := _pipeline_decisions(pipeline, outputs[pipeline])) is not None
+        if (
+            row := _pipeline_decisions(
+                pipeline, outputs[pipeline], pipeline in undeclared
+            )
+        )
+        is not None
     ]
     if not rows:
         return None

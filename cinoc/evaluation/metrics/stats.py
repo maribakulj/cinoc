@@ -1,9 +1,11 @@
 """Métriques inter-moteurs **statistiques** (scipy) : significativité.
 
 Le scalaire ``significance_p`` est la p **brute** du test omnibus — **Wilcoxon**
-signé-rangs (2 pipelines) ou **Friedman** (≥ 3) — sur les **cas complets**
-(documents où *tous* les pipelines ont une valeur). ``None`` si le test n'est
-pas calculé (support insuffisant, un seul pipeline, aucune différence). Le
+signé-rangs (2 pipelines) ou **Friedman** (≥ 3) — sur les **observations
+communes** (documents où *tous* les pipelines ont une valeur de l'agrégat
+principal : complètes sous ``exclude``, opérationnelles sous
+``empty_page``). ``None`` si le test n'est pas calculé (support insuffisant,
+un seul pipeline, aucune différence). Le
 calcul est celui de ``evaluation.inference.omnibus_test`` : un seul calcul,
 deux lectures — ce scalaire, et le payload ``inference`` qui y ajoute le nom
 du test, la p corrigée de Holm, le post-hoc et le motif d'absence.

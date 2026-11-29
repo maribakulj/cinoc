@@ -41,7 +41,7 @@ def support_name(policy: FailurePolicy, lang: str, *, plural: bool = True) -> st
     """Les observations que compare un test : « observations complètes » sous
     ``exclude`` ; « observations opérationnelles (échecs notés comme une sortie
     vide) » sous ``empty_page``. C'est le support de l'agrégat principal du run :
-    jamais « cas complets » quand des échecs y sont notés comme une sortie vide
+    jamais « complètes » quand des échecs y sont notés comme une sortie vide
     (N4)."""
     s = "s" if plural else ""
     if policy == "empty_page":

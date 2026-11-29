@@ -10,7 +10,7 @@ multi-runs), deux questions :
   **significative seulement si p ≤ α** (D-287 ; l'OLS maison d'avant donnait
   la même pente, à 4e-12, mais aucune p : une pente au hasard s'affichait
   comme une tendance). Conventions : à **2 points**, aucun test possible
-  (zéro degré de liberté) → ``p_value = None``, jamais significative ; série
+  (zéro degré de liberté) → ``p_value = None`` ; série
   **constante** → pente 0, ``r_squared = 0.0``, ``p_value = 1.0`` (ce que rend
   ``linregress`` quand il ne tombe pas sur ``nan``, ce qu'il fait selon la
   constante) ; < 2 points ou horodatages tous identiques → ``None``.
@@ -19,17 +19,17 @@ multi-runs), deux questions :
 - **Y a-t-il une rupture ?** ``pettitt`` — **vrai test de rupture**
   (Pettitt 1979, non paramétrique, fondé sur les rangs) : ``U_t = Σ_{i≤t}
   Σ_{j>t} sgn(x_j − x_i)``, ``K = max|U_t|``, approximation asymptotique
-  publiée ``p ≈ 2·exp(−6K²/(n³+n²))`` (clampée ≤ 1) ; rupture **significative
-  seulement si p ≤ α** — le max-diff de la source « détectait » toujours
-  quelque chose (aucune statistique de test) ; réparation R11. Une série sans
+  publiée ``p ≈ 2·exp(−6K²/(n³+n²))`` (clampée ≤ 1) — le max-diff de la source
+  « détectait » toujours quelque chose (aucune statistique de test) ;
+  réparation R11. Une série sans
   variation (K = 0) n'a pas de rupture : la position n'en est pas définie, le
   test n'est pas calculé.
 
-**Exploratoire (rév. 7, ``CONTRATS.md`` § 2.1 d).** Les booléens ``significant``
-de ces deux résultats sont des **calculs internes** : l'historique publie la p
-comme un nombre, étiquetée *exploratoire*, et affiche la rupture dès qu'elle est
-calculable, quelle que soit sa p, sans qualifier le résultat de « significatif ».
-« Calculable » =
+**Exploratoire (rév. 7, ``CONTRATS.md`` § 2.1 d et f).** Aucun de ces deux
+résultats ne porte de booléen « significatif » (verdict implicite, sans
+consommateur) : l'historique publie la p comme un nombre, avec ``alpha``,
+étiquetée *exploratoire*, et affiche la rupture dès qu'elle est calculable,
+quelle que soit sa p. « Calculable » =
 au moins ``MIN_POINTS_FOR_TEST`` (3) points pour la rupture *publiée*, comme
 pour la p de la pente (le seuil est appliqué par ``app.history`` ; ``pettitt``
 reste calculable dès 2 points, sa p y valant 1 par construction) et une série
@@ -68,8 +68,8 @@ class TrendResult:
     """Régression linéaire d'une série temporelle (pente par **jour**).
 
     ``p_value`` : test bilatéral de pente nulle (``None`` à 2 points, où aucun
-    test n'est possible) ; ``significant`` n'est vrai que si
-    ``p_value ≤ alpha`` — sinon la pente n'est pas une tendance établie.
+    test n'est possible) ; ``alpha`` est le seuil de référence que le lecteur
+    compare à la p, sans que le résultat ne porte de verdict.
     """
 
     slope_per_day: float
@@ -78,7 +78,6 @@ class TrendResult:
     n_points: int
     p_value: float | None
     alpha: float
-    significant: bool
 
 
 @dataclass(frozen=True)
@@ -88,9 +87,8 @@ class PettittResult:
     ``boundary`` = taille du premier segment : la série se lit
     ``série[:boundary]`` (avant) / ``série[boundary:]`` (après) — le point
     d'indice ``boundary`` est le **premier du nouveau régime**. À égalité de
-    ``|U|``, la plus petite frontière gagne (déterministe). ``significant``
-    n'est vrai que si ``p_value ≤ alpha`` — sinon il n'y a **pas** de rupture
-    à signaler, quelle que soit l'ampleur de ``delta``.
+    ``|U|``, la plus petite frontière gagne (déterministe). La p est publiée
+    avec ``alpha`` ; ``delta`` seul n'établit aucune rupture.
     """
 
     n_points: int
@@ -98,7 +96,6 @@ class PettittResult:
     u_statistic: int
     p_value: float
     alpha: float
-    significant: bool
     mean_before: float
     mean_after: float
     delta: float
@@ -131,7 +128,6 @@ def linear_trend(
             n_points=len(points),
             p_value=1.0,
             alpha=alpha,
-            significant=False,
         )
     fit = stats.linregress(xs, ys)
     p_value = float(fit.pvalue) if len(points) >= MIN_POINTS_FOR_TEST else None
@@ -142,7 +138,6 @@ def linear_trend(
         n_points=len(points),
         p_value=p_value,
         alpha=alpha,
-        significant=p_value is not None and p_value <= alpha,
     )
 
 
@@ -185,7 +180,6 @@ def pettitt(
         u_statistic=k,
         p_value=p_value,
         alpha=alpha,
-        significant=p_value <= alpha,
         mean_before=mean_before,
         mean_after=mean_after,
         delta=mean_after - mean_before,

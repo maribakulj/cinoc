@@ -327,7 +327,7 @@ class ReportRenderer:
         # Pied : widget « comparer un run » + dialog glossaire + script (onglets +
         # dialog + nav clavier + palette). Tous client-side, déterministes, inlinés.
         footer = Html(
-            compare_widget(result) + gloss_dialog + inline_script("report.js")
+            compare_widget(result, lang) + gloss_dialog + inline_script("report.js")
         )
         return render_document(
             title, Html(body), footer=footer, lang=lang, tabs=switch, meta=meta

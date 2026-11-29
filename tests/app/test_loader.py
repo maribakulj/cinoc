@@ -111,3 +111,15 @@ def test_malformed_yaml_rejected(tmp_path: Path) -> None:
 def test_unknown_field_rejected(tmp_path: Path) -> None:
     with pytest.raises(RunSpecError):
         load_run_spec(_write(tmp_path, _VALID + "\nbogus_field: 1\n"))
+
+
+def test_a_view_targeting_an_unknown_step_is_a_run_spec_error(tmp_path: Path) -> None:
+    """Le refus de ``_check_view_targets`` (cible d'étape inconnue) est une
+    ``RunSpecError``, comme tout refus de chargement, et nomme la vue (m4)."""
+    texte = _VALID.replace(
+        "{name: text, candidate_types: [raw_text], metric_names: [cer, wer]}",
+        "{name: text, candidate_types: [raw_text], metric_names: [cer],"
+        " target_step: ghost}",
+    )
+    with pytest.raises(RunSpecError, match=r"vue 'text'.*'ghost'"):
+        load_run_spec(_write(tmp_path, texte))

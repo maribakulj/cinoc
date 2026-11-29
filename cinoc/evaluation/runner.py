@@ -280,7 +280,10 @@ def evaluate_run(
         # de sortie, donc invisible partout ailleurs.
         decisions = None
         if actives is None or "decisions" in actives:
-            decisions = decisions_analysis(view.name, pools)
+            undeclared = frozenset(
+                name for name in pipeline_order if _line_outcomes(name, units) is None
+            )
+            decisions = decisions_analysis(view.name, pools, undeclared)
         if decisions is not None:
             analyses.append(decisions)
 
@@ -430,12 +433,22 @@ def _pipeline_result(
 def _line_outcomes(
     pipeline: str, units: Mapping[tuple[str, str], DocumentUsage]
 ) -> LineOutcomes | None:
-    """Somme des issues de lignes des unités d'un pipeline (``None`` : aucune
-    étape de correction structurée n'en a déclaré)."""
+    """Somme des issues de lignes des unités d'un pipeline.
+
+    ``None`` : aucune étape de correction structurée n'en a déclaré, **ou** une
+    unité au moins ne déclare rien (cache de format 3, unité relue sans
+    déclaration : ``not_declared``, § 2.1 f). Un pipeline qui a une telle unité
+    ne publie aucun compte — la somme des seules unités déclarées sous-compterait
+    sans le dire, et ce n'est pas un zéro. Une unité en échec n'a rien produit à
+    déclarer : elle ne rend pas le pipeline non déclaré (son échec est publié par
+    son issue)."""
     total: LineOutcomes | None = None
     for (name, _), unit in sorted(units.items()):
-        if name == pipeline and unit.line_outcomes is not None:
-            total = unit.line_outcomes.merged_with(total)
+        if name != pipeline or unit.outcome == "failed":
+            continue
+        if unit.line_outcomes is None:
+            return None
+        total = unit.line_outcomes.merged_with(total)
     return total
 
 

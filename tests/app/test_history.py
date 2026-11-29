@@ -131,7 +131,8 @@ def test_series_insight_trend_and_significant_shift() -> None:
     insight = series_insight(records)
     assert insight.trend is not None
     assert insight.trend.slope_per_day < 0 and insight.trend.n_points == 12
-    assert insight.rupture is not None and insight.rupture.significant
+    assert insight.rupture is not None
+    assert insight.rupture.p_value <= insight.rupture.alpha
     assert insight.rupture.delta == pytest.approx(-0.2)
     assert insight.rupture_run_id == "r07"
 

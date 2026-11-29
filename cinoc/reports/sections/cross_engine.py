@@ -31,6 +31,7 @@ from cinoc.evaluation.analysis import (
     InterEngineDivergence,
     InterEnginePayload,
 )
+from cinoc.evaluation.comparison import GlobalSupport
 from cinoc.evaluation.result import MetricScore, RunResult
 from cinoc.reports._numbers import localize_decimal
 from cinoc.reports.engine_badges import engine_cell, engine_order
@@ -44,6 +45,7 @@ from cinoc.reports.sections._inference_text import (
     reason_text,
     support_name,
 )
+from cinoc.reports.sections._tables import global_support
 
 
 def _format_p(value: float | None, lang: str) -> str:
@@ -99,15 +101,29 @@ def _row(
 def _inference_block(
     view: str,
     payload: InferencePayload,
+    support: GlobalSupport | None,
     order: Mapping[str, int],
     lang: str,
     policy: FailurePolicy,
 ) -> str:
-    """Rendu d'un payload ``inference`` : rangs, post-hoc, IC (mode détaillé)."""
+    """Rendu d'un payload ``inference`` : rangs, post-hoc, IC (mode détaillé).
+
+    À côté de la colonne des rangs, la valeur de l'**estimande du test** : le CER
+    macro de chaque pipeline sur D^M, le support des rangs (``support``, avec sa
+    taille). Le « agrégat (micro) » de l'intervalle est une autre quantité, sur
+    le support propre du pipeline."""
     rows: list[str] = []
     intervals = {item.pipeline: item for item in payload.intervals}
+    macros = {} if support is None else support.macro
+    n_macro = 0 if support is None else len(support.macro_documents)
     for rank in payload.mean_ranks:
         interval = intervals.get(rank.pipeline)
+        macro = macros.get(rank.pipeline)
+        macro_cell = (
+            '<td class="disp muted">—</td>'
+            if macro is None
+            else f'<td class="disp">{localize_decimal(f"{macro:.4f}", lang)}</td>'
+        )
         cells = ""
         if intervals:
             ic = (
@@ -127,7 +143,7 @@ def _inference_block(
         rows.append(
             f'<tr><td class="eng-cell">{badge}</td>'
             f'<td class="disp">{localize_decimal(f"{rank.mean_rank:.3f}", lang)}</td>'
-            f"{cells}</tr>"
+            f"{macro_cell}{cells}</tr>"
         )
     posthoc = posthoc_text(payload, lang) or escape(
         reason_text(payload, lang, policy)
@@ -151,6 +167,11 @@ def _inference_block(
     )
     th_pipeline = localized(lang, "Pipeline", "Pipeline")
     th_mean_rank = localized(lang, "rang moyen", "mean rank")
+    th_macro = localized(
+        lang,
+        f"{escape(payload.metric)} macro (moyenne par document, n={n_macro})",
+        f"macro {escape(payload.metric)} (per-document mean, n={n_macro})",
+    )
     th_ic = ""
     if intervals:
         th_point = localized(lang, "agrégat (micro)", "aggregate (micro)")
@@ -164,7 +185,8 @@ def _inference_block(
         + f'<p class="muted">{posthoc}</p>\n'
         + '<table class="data">\n'
         f"<thead><tr><th>{th_pipeline}</th>"
-        f'<th class="num-cell">{th_mean_rank}</th>{th_ic}</tr></thead>\n'
+        f'<th class="num-cell">{th_mean_rank}</th>'
+        f'<th class="num-cell">{th_macro}</th>{th_ic}</tr></thead>\n'
         f"<tbody>{''.join(rows)}</tbody>\n</table>\n"
     )
 
@@ -460,7 +482,11 @@ class CrossEngineSection:
         blocks = "".join(
             _inference_block(
                 f"{escape(view_label(analysis.view, lang))} · " if multi else "",
-                analysis.payload, order, lang, result.manifest.failure_policy,
+                analysis.payload,
+                global_support(result, analysis.view, analysis.payload.metric),
+                order,
+                lang,
+                result.manifest.failure_policy,
             )
             for analysis in result.analyses
             if isinstance(analysis.payload, InferencePayload)

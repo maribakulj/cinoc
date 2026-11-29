@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 
-from cinoc.evaluation.comparison import ComparisonPayload
+from cinoc.evaluation.comparison import ComparisonPayload, GlobalSupport
 from cinoc.evaluation.result import MetricScore, PipelineResult, RunResult
 from cinoc.evaluation.statistics import ErrorCounts
 from cinoc.reports._numbers import localize_decimal
@@ -29,10 +29,10 @@ def ordered_unique(values: Iterable[str]) -> tuple[str, ...]:
     return tuple(seen)
 
 
-def global_ranking(result: RunResult, view: str, metric: str) -> tuple[str, ...]:
-    """Le **tri global** publié de ``(vue, métrique)`` : le seul ordre
-    multi-pipelines (B7), calculé sur le support de toute la famille. Vide si
-    la vue n'a pas de comparaison (un seul pipeline), ou aucun support commun."""
+def global_support(result: RunResult, view: str, metric: str) -> GlobalSupport | None:
+    """Le **support global** publié de ``(vue, métrique)`` (supports D^μ et D^M de
+    toute la famille, leurs valeurs micro et macro), ou ``None`` si la vue n'a
+    pas de comparaison."""
     for analysis in result.analyses:
         payload = analysis.payload
         if (
@@ -40,8 +40,16 @@ def global_ranking(result: RunResult, view: str, metric: str) -> tuple[str, ...]
             and isinstance(payload, ComparisonPayload)
             and payload.metric == metric
         ):
-            return payload.global_support.ranking
-    return ()
+            return payload.global_support
+    return None
+
+
+def global_ranking(result: RunResult, view: str, metric: str) -> tuple[str, ...]:
+    """Le **tri global** publié de ``(vue, métrique)`` : le seul ordre
+    multi-pipelines (B7), calculé sur le support de toute la famille. Vide si
+    la vue n'a pas de comparaison (un seul pipeline), ou aucun support commun."""
+    support = global_support(result, view, metric)
+    return () if support is None else support.ranking
 
 
 def in_ranking_order(
@@ -182,6 +190,13 @@ def other_quality(
 def other_quality_legend(result: RunResult, lang: str) -> str:
     """La phrase qui explique le second chiffre des cellules (N9)."""
     principal, other = quality_names(result, lang)
+    return quality_legend(principal, other, lang)
+
+
+def quality_legend(principal: str, other: str, lang: str) -> str:
+    """La légende de l'autre qualité pour un principal et un autre donnés (le
+    widget de comparaison l'écrit pour chacun des deux runs, qui peuvent avoir des
+    politiques différentes)."""
     return localized(
         lang,
         f"Chaque valeur est celle de la qualité <b>{principal}</b> ; quand "
@@ -389,6 +404,8 @@ __all__ = [
     "bar_legend",
     "col_max",
     "format_value",
+    "global_ranking",
+    "global_support",
     "group_header_row",
     "is_displayed",
     "metric_short_label",
@@ -397,5 +414,6 @@ __all__ = [
     "ordered_unique",
     "other_quality",
     "other_quality_legend",
+    "quality_legend",
     "quality_names",
 ]

@@ -23,7 +23,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from cinoc.evaluation.analysis import InferencePayload
-from cinoc.evaluation.comparison import ComparisonPayload
 from cinoc.evaluation.result import (
     DocumentUsage,
     MetricScore,
@@ -53,6 +52,7 @@ from cinoc.reports.sections._profile_text import convention_html
 from cinoc.reports.sections._tables import (
     coverage,
     global_ranking,
+    global_support,
     in_ranking_order,
     is_displayed,
     ordered_unique,
@@ -371,7 +371,7 @@ class KeyMeasuresSection:
             txt = localized(lang, "test non calculé.", "test not computed.")
             return f'<p class="muted">{head}{txt}</p>\n'
         policy = result.manifest.failure_policy
-        values = KeyMeasuresSection._support_values(result, view, payload, lang)
+        values = KeyMeasuresSection._macro_values(result, view, payload, lang)
         if payload.test is None or payload.p_value is None or payload.p_holm is None:
             reason = escape(reason_text(payload, lang, policy))
             txt = localized(
@@ -404,39 +404,32 @@ class KeyMeasuresSection:
         return f'<p class="muted">{head}{txt}{values}{tail}</p>\n'
 
     @staticmethod
-    def _support_values(
+    def _macro_values(
         result: RunResult, view: str, payload: InferencePayload, lang: str
     ) -> str:
-        """Le CER micro de chaque moteur **sur le support du test** (N4).
+        """Le CER **macro** de chaque moteur sur le support du test (N4, B1).
 
         Le tableau donne les valeurs de chaque pipeline sur son propre support ;
-        elles ne sont pas celles que le test a comparées, et un Δ ou un test ne
-        se lisent que sur un même support. Lu du support global publié
-        (``ComparisonPayload``), jamais recalculé ici."""
-        for analysis in result.analyses:
-            comparison = analysis.payload
-            if (
-                analysis.view == view
-                and isinstance(comparison, ComparisonPayload)
-                and comparison.metric == _PRIMARY
-            ):
-                support = comparison.global_support
-                break
-        else:
+        elles ne sont pas celles que le test a comparées. La valeur suit
+        l'**estimande** du test : Wilcoxon et Friedman comparent des rangs de
+        taux **par document**, sur D^M (les observations à référence non vide) —
+        la valeur écrite est donc le macro sur D^M, avec sa taille, et non le
+        micro de D^μ (qui compte aussi les pages à référence vide). Lu du support
+        global publié (``ComparisonPayload``), jamais recalculé ici."""
+        support = global_support(result, view, _PRIMARY)
+        if support is None or not support.macro_documents:
             return ""
-        if not support.micro_documents:
-            return ""
-        names = (*support.ranking, *sorted(set(support.micro) - set(support.ranking)))
+        names = (*support.ranking, *sorted(set(support.macro) - set(support.ranking)))
         shown = " · ".join(
             f"{escape(name)} "
             + (
                 "—"
-                if support.micro.get(name) is None
-                else localize_decimal(f"{support.micro[name]:.4f}", lang)
+                if support.macro.get(name) is None
+                else localize_decimal(f"{support.macro[name]:.4f}", lang)
             )
             for name in names
         )
-        n = len(support.micro_documents)
+        n = len(support.macro_documents)
         scope = (
             localized(lang, "sur ces observations", "over these observations")
             if n == payload.n_documents
@@ -450,8 +443,8 @@ class KeyMeasuresSection:
         )
         return localized(
             lang,
-            f" CER micro de chaque moteur {scope} : {shown}.",
-            f" Each engine's micro CER {scope}: {shown}.",
+            f" CER macro de chaque moteur {scope} : {shown}.",
+            f" Each engine's macro CER {scope}: {shown}.",
         )
 
 

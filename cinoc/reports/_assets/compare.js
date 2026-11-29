@@ -21,10 +21,14 @@
     return;
   }
   var currentCer = current.cer || {};
+  var currentOther = current.other_quality || {};
   var currentPolicy = current.failure_policy;
   var SCHEMA = 7;
-  // Politique d'échec -> qualité que mesure l'agrégat principal du run.
-  var QUALITY = { exclude: "conditionnelle", empty_page: "opérationnelle" };
+  // Politique d'échec -> qualité que mesure l'agrégat principal du run, et la
+  // légende de l'autre qualité : les noms et phrases de la section, dans la
+  // langue du rapport (le rapport les écrit pour chacune des deux politiques).
+  var QUALITY = current.qualities || {};
+  var LEGENDS = current.legends || {};
   var RENOTATION =
     "Re-notez le run depuis son archive (cinoc run --resume-dir <archive> --offline).";
 
@@ -37,24 +41,63 @@
     return policy + " (qualité " + (QUALITY[policy] || "inconnue") + ")";
   }
 
-  function cerMap(run) {
-    var map = {};
-    var pipelines = run && run.pipelines;
-    if (!Array.isArray(pipelines)) return map;
-    // L'agrégat principal n'est pas stocké : il se dérive de la politique
-    // d'échec du run (exclude -> conditionnel, empty_page -> opérationnel).
-    var key = policyOf(run) === "empty_page" ? "operational_aggregate" : "conditional_aggregate";
-    for (var i = 0; i < pipelines.length; i++) {
-      var p = pipelines[i];
-      if (!p || typeof p.pipeline !== "string" || !Array.isArray(p[key])) continue;
-      for (var j = 0; j < p[key].length; j++) {
-        var s = p[key][j];
-        if (s && s.metric === "cer" && typeof s.value === "number" && isFinite(s.value)) {
-          map[p.pipeline + " · " + (p.view || "")] = s.value;
-        }
+  function cerScore(list) {
+    if (!Array.isArray(list)) return null;
+    for (var j = 0; j < list.length; j++) {
+      var s = list[j];
+      if (s && s.metric === "cer" && typeof s.value === "number" && isFinite(s.value)) {
+        return s;
       }
     }
-    return map;
+    return null;
+  }
+
+  // Le CER principal de chaque pipeline d'un run chargé et, quand elle diffère
+  // (valeur ou support), son autre qualité avec sa couverture.
+  function cerMaps(run) {
+    var main = {};
+    var other = {};
+    var pipelines = run && run.pipelines;
+    if (!Array.isArray(pipelines)) return { main: main, other: other };
+    // L'agrégat principal n'est pas stocké : il se dérive de la politique
+    // d'échec du run (exclude -> conditionnel, empty_page -> opérationnel).
+    var operational = policyOf(run) === "empty_page";
+    var mainKey = operational ? "operational_aggregate" : "conditional_aggregate";
+    var otherKey = operational ? "conditional_aggregate" : "operational_aggregate";
+    for (var i = 0; i < pipelines.length; i++) {
+      var p = pipelines[i];
+      if (!p || typeof p.pipeline !== "string") continue;
+      var s = cerScore(p[mainKey]);
+      if (!s) continue;
+      var key = p.pipeline + " · " + (p.view || "");
+      main[key] = s.value;
+      var o = cerScore(p[otherKey]);
+      if (o && (o.value !== s.value || o.support !== s.support)) {
+        other[key] = { value: o.value, support: o.support, expected: o.expected };
+      }
+    }
+    return { main: main, other: other };
+  }
+
+  function otherPolicyOf(policy) {
+    return policy === "empty_page" ? "exclude" : "empty_page";
+  }
+
+  function pct(x) {
+    return (x * 100).toFixed(2) + " %";
+  }
+
+  // « conditionnelle 10,00 % (opérationnelle 20,00 %, 2/2) » : le principal d'un
+  // côté, et son autre qualité avec sa couverture quand elle diffère.
+  function sideText(value, other, policy) {
+    var text = (QUALITY[policy] || policy) + " " + pct(value);
+    if (other) {
+      var expected = other.expected === null || other.expected === undefined ? "?" : other.expected;
+      text +=
+        " (" + (QUALITY[otherPolicyOf(policy)] || otherPolicyOf(policy)) + " " +
+        pct(other.value) + ", " + other.support + "/" + expected + ")";
+    }
+    return text;
   }
 
   function fmtDelta(x) {
@@ -71,7 +114,7 @@
     return el;
   }
 
-  function addRow(parent, key, delta) {
+  function addRow(parent, key, delta, detail) {
     var row = document.createElement("span");
     row.className =
       "cb-row " + (delta > 0 ? "worse" : delta < 0 ? "better" : "same");
@@ -83,10 +126,18 @@
     d.textContent = fmtDelta(delta);
     row.appendChild(k);
     row.appendChild(d);
+    if (detail) {
+      var v = document.createElement("span");
+      v.className = "cb-detail";
+      v.textContent = detail;
+      row.appendChild(v);
+    }
     parent.appendChild(row);
   }
 
-  function render(otherMap, otherPolicy) {
+  function render(loaded, otherPolicy) {
+    var otherMap = loaded.main;
+    var otherOther = loaded.other;
     var el = banner();
     el.textContent = "";
     var keys = Object.keys(currentCer).sort();
@@ -110,16 +161,36 @@
         ? " — politiques différentes : ce Δ compare deux qualités, pas deux pipelines."
         : ".");
     el.appendChild(policies);
+    var detailed = false;
     for (var i = 0; i < keys.length; i++) {
       var key = keys[i];
       if (!(key in otherMap)) continue;
-      addRow(el, key, otherMap[key] - currentCer[key]);
+      // L'autre qualité de chaque côté, quand elle diffère de son principal :
+      // sans elle, rien ne dit ce que mesurait chaque côté du Δ (B3).
+      var detail = "";
+      if (key in currentOther || key in otherOther) {
+        detail =
+          "ce rapport : " + sideText(currentCer[key], currentOther[key], mine) +
+          " → run chargé : " + sideText(otherMap[key], otherOther[key], otherPolicy);
+        detailed = true;
+      }
+      addRow(el, key, otherMap[key] - currentCer[key], detail);
       shown++;
     }
     if (shown === 0) {
       el.textContent = "Aucun moteur commun à comparer.";
       el.className = "compare-banner empty";
     } else {
+      if (detailed) {
+        var legend = document.createElement("span");
+        legend.className = "cb-legend";
+        legend.textContent =
+          (LEGENDS[mine] || "") +
+          (mine !== otherPolicy && LEGENDS[otherPolicy]
+            ? " Run chargé : " + LEGENDS[otherPolicy]
+            : "");
+        el.appendChild(legend);
+      }
       el.className = "compare-banner";
     }
   }
@@ -144,7 +215,16 @@
         return;
       }
       // Un JSON sans schema_version, ou d'un autre schéma que le 7, n'a pas le
-      // sens d'agrégat de celui-ci : refusé, jamais relu comme courant (N10).
+      // sens d'agrégat de celui-ci : refusé, jamais relu comme courant (N10) ;
+      // un schema_version qui n'est pas un entier (« 7 », « v7 ») l'est en le disant.
+      if (other && typeof other === "object" && other.schema_version !== undefined &&
+          !Number.isInteger(other.schema_version)) {
+        window.alert(
+          "Run refusé : schema_version " + JSON.stringify(other.schema_version) +
+            " n'est pas un entier (not an integer). " + RENOTATION
+        );
+        return;
+      }
       if (!other || typeof other !== "object" || other.schema_version !== SCHEMA) {
         window.alert(
           "Run refusé : schema_version " +
@@ -153,7 +233,7 @@
         );
         return;
       }
-      render(cerMap(other), policyOf(other));
+      render(cerMaps(other), policyOf(other));
     };
     reader.readAsText(file);
   });

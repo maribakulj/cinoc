@@ -59,7 +59,7 @@ from tests.adversarial.applicabilite_echecs._kit import (
 from tests.adversarial.applicabilite_echecs._kit_revue import (
     BriqueOctets,
     affiche,
-    micro_sur_support,
+    macro_sur_support,
     run_archive_sans_classes,
     texte_visible,
 )
@@ -212,19 +212,24 @@ def test_n4__les_valeurs_a_cote_du_test_sont_celles_de_son_support(
     """N4, question 5 (« un test et le Δ qu'il accompagne ont toujours le même
     support » ; « les valeurs affichées à côté d'un test sont calculées sur le
     support de ce test, avec sa taille ») : les mesures clés écrivent, pour chaque
-    pipeline, le CER micro **recalculé sur le support du test** (huit documents
+    pipeline, le CER **macro** recalculé sur le support du test (huit documents
     sous ``exclude`` ; dix sous ``empty_page``), et la taille de ce support à côté
     du mot « observations ». Sous ``exclude``, ces valeurs diffèrent de celles du
     support propre de ``B`` et de ``C`` (dix documents) : un tableau qui n'affiche
     que ces dernières ne dit pas ce que le test a comparé. ``r03`` : le texte du
     test ne disait que « 9 cas complets », et les valeurs voisines venaient du
-    support propre de chaque pipeline."""
+    support propre de chaque pipeline.
+
+    Révisé le 29/11 (troisième validation, B1, « la valeur suit l'estimande du
+    test ») : à côté d'un test de rangs, la valeur écrite est le **macro** sur D^M,
+    et non plus le micro ; le support (aucune page à référence vide ici : D^M =
+    D^μ) et sa taille sont inchangés."""
     result = _supports_differents(tmp_path, politique)
     data = _json(result)
     support = _support_du_test(data, politique)
     qualite = "conditionnelle" if politique == "exclude" else "operationnelle"
     attendues = {
-        nom: micro_sur_support(data, nom, "texte", REFS_N4, qualite, support)
+        nom: macro_sur_support(data, nom, "texte", REFS_N4, qualite, support)
         for nom in "ABC"
     }
     propres = {nom: _valeur_principale(data, nom, politique) for nom in "ABC"}

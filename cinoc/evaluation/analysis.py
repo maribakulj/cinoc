@@ -24,7 +24,7 @@ from cinoc.evaluation.comparison import ComparisonPayload, InventionPayload
 
 
 class PipelineRank(BaseModel):
-    """Rang moyen d'un pipeline sur les cas complets (petit = meilleur)."""
+    """Rang moyen d'un pipeline sur les observations du test (petit = meilleur)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -49,7 +49,7 @@ class PipelineInterval(BaseModel):
     value: float
     lower: float
     upper: float
-    #: Documents dotés d'une statistique (marginal, ≠ cas complets) — ceux qui
+    #: Documents dotés d'une statistique (marginal, ≠ observations du test) — ceux qui
     #: font l'agrégat, pages à référence vide comprises (leurs insertions).
     n_documents: int = Field(ge=1)
 
@@ -100,7 +100,7 @@ class InferencePayload(BaseModel):
     status: Literal["exploratory"] = "exploratory"
     metric: str = Field(min_length=1, max_length=128)
     alpha: float = Field(gt=0, lt=1)
-    #: Cas complets (documents où tous les pipelines ont une valeur).
+    #: Observations du test (documents où tous les pipelines ont une valeur).
     n_documents: int = Field(ge=0)
     test: OmnibusTest | None = None
     not_computed: NotComputedReason | None = None
@@ -1197,12 +1197,15 @@ class PipelineDecisions(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     pipeline: str = Field(min_length=1, max_length=128)
-    #: ``not_declared`` : l'archive n'a pas déclaré la classe de ses lignes (un
-    #: sidecar sans ``line_class``, N3). Une unité dont **une** ligne au moins
-    #: n'a pas de classe est entièrement non déclarée — un compte partiel
+    #: ``not_declared`` : l'exécuteur n'a pas déclaré les issues de lignes d'une
+    #: unité (cache de format 3, unité relue sans déclaration) ou le sidecar ne
+    #: porte pas la classe de ses lignes (N3). Une unité dont **une** ligne au
+    #: moins n'a pas de classe est entièrement non déclarée — un compte partiel
     #: sous-compterait sans le dire — et le pipeline qui en porte une l'est
     #: aussi. Aucun compte n'est alors publié : ``None``, jamais un zéro.
-    status: Literal["not_declared"] | None = None
+    #: Obligatoire : un statut facultatif laisserait lire « absent » comme
+    #: « déclaré ».
+    status: Literal["declared", "not_declared"]
     n_lines: int | None = Field(ge=0)
     corrected: int | None = Field(ge=0)
     review_required: int | None = Field(ge=0)
