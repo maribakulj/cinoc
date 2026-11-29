@@ -163,7 +163,7 @@ def run(
     resume_store: ResumeStore | None = None,
     max_workers: int | None = None,
     mode: RunMode = "fresh",
-    repetition_id: int | None = 0,
+    repetition_id: int = 0,
     paths_root: Path | None = None,
 ) -> RunResult:
     """Exécute ``spec`` et renvoie le ``RunResult`` (manifeste + métriques).
@@ -194,9 +194,9 @@ def run(
       l'archive (rien ne tourne, rien n'est sondé).
 
     ``resume`` et ``rescore`` exigent un cache. L'évaluation, elle, est toujours
-    recalculée : c'est tout l'objet. ``repetition_id`` (``None`` vaut 0) entre dans
-    la clé de chaque étape : une répétition ne relit jamais une autre, même dans un
-    seul dossier de cache.
+    recalculée : c'est tout l'objet. ``repetition_id`` (un entier ≥ 0, strict)
+    entre dans la clé de chaque étape : une répétition ne relit jamais une autre,
+    même dans un seul dossier de cache.
 
     ``max_workers`` (optionnel) : taille du pool de threads d'exécution. ``None``
     → ``CINOC_MAX_WORKERS`` puis ``os.cpu_count()``. ``1`` = séquentiel strict
@@ -414,15 +414,15 @@ def run(
         return portable_result(result, root) if root is not None else result
 
 
-def _checked_repetition(repetition_id: int | None) -> int:
-    """L'identifiant de répétition : un entier ≥ 0 (``None`` vaut 0)."""
-    repetition = 0 if repetition_id is None else repetition_id
-    valid = isinstance(repetition, int) and not isinstance(repetition, bool)
-    if not valid or repetition < 0:
+def _checked_repetition(repetition_id: int) -> int:
+    """L'identifiant de répétition : un entier ≥ 0, strict (ni ``None``, ni
+    booléen, ni flottant, ni chaîne)."""
+    valid = isinstance(repetition_id, int) and not isinstance(repetition_id, bool)
+    if not valid or repetition_id < 0:
         raise OrchestrationError(
             f"repetition_id {repetition_id!r} : un entier ≥ 0 est attendu."
         )
-    return repetition
+    return repetition_id
 
 
 #: Où les images distantes sont matérialisées, dans le workspace : un nom qu'aucun

@@ -258,7 +258,7 @@ def test_an_unknown_mode_is_refused_before_anything_runs(tmp_path: Path) -> None
     assert calls == []
 
 
-@pytest.mark.parametrize("repetition", [-1, 1.5, "0", True])
+@pytest.mark.parametrize("repetition", [-1, 1.5, "0", True, None])
 def test_a_repetition_id_is_a_non_negative_integer(
     tmp_path: Path, repetition: object
 ) -> None:
