@@ -21,17 +21,18 @@ from cinoc.app.variance import summarize_runs
 from cinoc.domain.pipeline import PipelineStep
 from cinoc.domain.usage import LineOutcomes
 from cinoc.evaluation.decisions import declared_line_outcomes
-from cinoc.evaluation.result import DocumentUsage, PipelineResult, ResourceUsage
+from cinoc.evaluation.result import DocumentUsage, PipelineResult
+from tests.unit_support import unit_usage
 
 from ._kit import T, pipeline, step
 from .test_ce_revue_1ab_4 import run_historique, run_rangs
 
 
-def _unite(document: str, outcome: str) -> DocumentUsage:
-    return DocumentUsage(
-        document_id=document,
-        pipeline="P",
-        usage=ResourceUsage(),
+def _unite(document: str, outcome: str, etape: str = "corr") -> DocumentUsage:
+    return unit_usage(
+        document,
+        "P",
+        steps=(etape,),
         outcome=outcome,  # type: ignore[arg-type]
         reason="engine" if outcome == "failed" else None,
     )
@@ -60,7 +61,10 @@ def test_4__un_pipeline_sans_classes_a_declarer_n_a_pas_de_statut() -> None:
     """(4) (``None`` pour un pipeline sans étape qui déclare des classes de
     lignes) : une étape OCR, des unités qui n'ont rien déclaré, ou toutes échouées."""
     ocr = pipeline("P", step("ocr", "ce_ocr"))
-    unites = {("P", "d1"): _unite("d1", "ok"), ("P", "d2"): _unite("d2", "failed")}
+    unites = {
+        ("P", "d1"): _unite("d1", "ok", "ocr"),
+        ("P", "d2"): _unite("d2", "failed", "ocr"),
+    }
     assert declared_line_outcomes(ocr, unites) == (None, None)
 
 

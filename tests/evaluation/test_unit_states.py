@@ -31,6 +31,7 @@ from tests.evaluation.test_runner import TEXT_VIEW
 
 
 def _unit(outcome: str, **fields: object) -> DocumentUsage:
+    fields.setdefault("steps", ())  # une unité qui ne détaille aucune étape
     return DocumentUsage(
         document_id="d",
         pipeline="p",
@@ -70,9 +71,9 @@ def test_a_view_reads_the_declared_state_of_its_own_step() -> None:
     assert view_outcome(upstream, STEPS, "__initial__") == "ok"
 
 
-def test_without_named_steps_the_unit_outcome_applies_to_every_view() -> None:
-    assert view_outcome(_unit("partial"), STEPS, "ocr") == "partial"
-    assert view_outcome(_unit("failed", reason="engine"), STEPS, "ocr") == "failed"
+def test_an_absent_unit_is_ok_for_every_view() -> None:
+    # D10 : il n'existe plus de ligne « sans étapes » dont l'issue vaudrait pour
+    # toutes les vues ; une unité absente de l'exécution n'a pas d'issue à lire.
     assert view_outcome(None, STEPS, "ocr") == "ok"
 
 

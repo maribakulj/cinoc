@@ -197,8 +197,10 @@ class _Run1:
 
     def archived_steps(self, pipeline: PipelineSpec, doc: DocumentRef) -> list[Any]:
         """Les records d'étape de ``pipeline`` pour ``doc`` : un fichier par
-        record dans l'archive, retrouvés par leur définition (la clé de chaque
-        étape en dérive), leurs fichiers nommés où l'archive est maintenant."""
+        record dans l'archive, retrouvés par leur définition, leurs fichiers
+        nommés où l'archive est maintenant. Un record appartient à **un**
+        pipeline (son nom est dans la clé) mais ne le dit pas : deux pipelines
+        d'une étape de même définition y ont chacun le leur, et tous sont rendus."""
         wanted = {step.id: step.model_dump(mode="json") for step in pipeline.steps}
         found: list[Any] = []
         for path in sorted((self.archive / "records").glob("*.json")):
@@ -230,11 +232,15 @@ def _replay_offline(run1: _Run1, folder: Path) -> RunSpec:
         last = pipeline.steps[-1]
         kind = last.adapter_name.split(":", 1)[0]
         for doc in run1.spec.corpus.documents:
-            (entry,) = (
-                e for e in run1.archived_steps(pipeline, doc) if e["step_id"] == last.id
-            )
-            sidecar = Path(entry["artifacts"]["native_json"]["uri"])
-            texte = _READ[kind](json.loads(sidecar.read_bytes()))
+            # Une étape de même définition dans deux pipelines a deux records
+            # (un par pipeline) : sur la même page, la même réponse.
+            (texte,) = {
+                _READ[kind](
+                    json.loads(Path(e["artifacts"]["native_json"]["uri"]).read_bytes())
+                )
+                for e in run1.archived_steps(pipeline, doc)
+                if e["step_id"] == last.id
+            }
             (folder / f"{doc.id}.{label}.txt").write_text(texte, encoding="utf-8")
         name = f"precomputed:{label}"
         kwargs[name] = {"source_label": label}
@@ -340,10 +346,14 @@ def test_the_sidecar_travels_through_by_step_and_the_artifact_sink(run1: _Run1) 
     for doc in run1.spec.corpus.documents:
         for step in ("ocr", "correction"):
             lu = run1.sidecars_in_sink[(chaine.name, doc.id, step)]
-            (entry,) = (
-                e for e in run1.archived_steps(chaine, doc) if e["step_id"] == step
-            )
-            assert Path(entry["artifacts"]["native_json"]["uri"]).read_bytes() == lu
+            # L'OCR de la chaîne a **son** record, à côté de celui du pipeline de
+            # même OCR (un record par pipeline).
+            gardes = {
+                Path(e["artifacts"]["native_json"]["uri"]).read_bytes()
+                for e in run1.archived_steps(chaine, doc)
+                if e["step_id"] == step
+            }
+            assert lu in gardes
     assert len(run1.sidecars_in_sink) == 18
 
 
@@ -380,8 +390,10 @@ def test_a_missing_sidecar_file_re_executes_the_unit(
     """Le cache ne rend pas une unité à qui manque sa réponse native : elle est
     incomplète, donc ré-exécutée (ici : refusée, le réseau est coupé)."""
     pipeline, doc = run1.spec.pipelines[0], run1.spec.corpus.documents[0]
-    (entry,) = (e for e in run1.archived_steps(pipeline, doc) if e["step_id"] == "ocr")
-    Path(entry["artifacts"]["native_json"]["uri"]).unlink()
+    entries = [e for e in run1.archived_steps(pipeline, doc) if e["step_id"] == "ocr"]
+    assert len(entries) == 2  # le record du pipeline et celui de la chaîne
+    for entry in entries:  # un même contenu n'a qu'un blob (B3 : mutualisés)
+        Path(entry["artifacts"]["native_json"]["uri"]).unlink(missing_ok=True)
     cut_network(monkeypatch)
     result = run(
         run1.spec,
@@ -393,9 +405,9 @@ def test_a_missing_sidecar_file_re_executes_the_unit(
     )
     outcomes = {(u.pipeline, u.document_id): u.outcome for u in result.usage}
     assert outcomes[(pipeline.name, doc.id)] == "failed"
-    # Le record de l'étape est partagé par tout pipeline qui l'a à l'identique (la
-    # clé est celle de l'étape, pas du pipeline) : la chaîne Mistral OCR → OpenAI
-    # rejoue le même OCR sur la même page, et lui manque le même sidecar.
+    # Chaque pipeline a son record (le nom du pipeline est dans la clé) : on a
+    # retiré le sidecar de celui du pipeline et de celui de la chaîne Mistral OCR
+    # → OpenAI, qui rejoue le même OCR sur la même page.
     failed = {unit for unit, outcome in outcomes.items() if outcome == "failed"}
     assert failed == {
         (pipeline.name, doc.id),

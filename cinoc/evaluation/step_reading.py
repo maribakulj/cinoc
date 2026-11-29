@@ -79,6 +79,10 @@ def scored_outputs(
 
 #: Les types de texte qu'un correcteur rend.
 _TEXT = (ArtifactType.RAW_TEXT, ArtifactType.CORRECTED_TEXT)
+#: Ce qui **fait** d'une étape un correcteur : elle déclare l'un de ces types en
+#: sortie. Jamais la forme de ses seuls types d'entrée (une projection
+#: ``LAYOUT → RAW_TEXT`` n'en est pas un).
+_CORRECTOR_OUTPUTS = (ArtifactType.CORRECTED_TEXT, ArtifactType.DECISIONS)
 #: Ce qu'un correcteur lit : un texte, ou une mise en page (correcteur structuré).
 _CORRECTABLE = (*_TEXT, ArtifactType.LAYOUT)
 
@@ -90,7 +94,8 @@ def correction_readings(
     pipeline_outputs: PipelineOutputs,
 ) -> dict[str, dict[str, CorrectionReading]]:
     """Ce que le bilan de correction lit : pour chaque pipeline dont l'étape
-    **notée** est un correcteur — son **entrée déclarée** est un texte (``RAW_TEXT``
+    **notée** est un correcteur — elle **déclare** ``CORRECTED_TEXT`` ou
+    ``DECISIONS`` en sortie, et son **entrée déclarée** est un texte (``RAW_TEXT``
     ou ``CORRECTED_TEXT``) ou une mise en page —, le « avant » est cette entrée,
     quel que soit son type (A11), le « après » est la sortie notée. Jamais le pool
     du pipeline."""
@@ -102,7 +107,10 @@ def correction_readings(
         if step is None or spec is None or step.merge_from:
             continue
         inputs = [t for t in step.input_types if t in _CORRECTABLE]
-        if len(inputs) != 1 or not any(t in _TEXT for t in step.output_types):
+        corrector = any(t in _CORRECTOR_OUTPUTS for t in step.output_types)
+        if not corrector or len(inputs) != 1:
+            continue
+        if not any(t in _TEXT for t in step.output_types):
             continue
         source = spec.source_step(step.id, inputs[0])
         for document_id, by_step in by_document.items():

@@ -155,7 +155,12 @@ def test_a_json_without_the_flag_reads_as_not_resumed() -> None:
     from cinoc.evaluation.result import DocumentUsage
 
     unit = DocumentUsage.model_validate(
-        {"document_id": "d", "pipeline": "p", "usage": ResourceUsage().model_dump()}
+        {
+            "document_id": "d",
+            "pipeline": "p",
+            "usage": ResourceUsage().model_dump(),
+            "steps": [],
+        }
     )
     assert unit.resumed is False
 

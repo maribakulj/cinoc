@@ -13,6 +13,8 @@ caller a besoin de discriminer.
 
 from __future__ import annotations
 
+from enum import Enum
+
 from cinoc.domain.usage import ResourceUsage
 
 
@@ -45,6 +47,16 @@ class CorpusSpecError(CinocError):
     """Le ``CorpusSpec`` est mal formé (id dupliqués, GT incohérente…)."""
 
 
+class Undeclared(Enum):
+    """Valeur de ce qu'une erreur n'a **pas déclaré** (≠ ``None``, qui est une
+    déclaration : « inconnu »)."""
+
+    UNDECLARED = "undeclared"
+
+
+UNDECLARED = Undeclared.UNDECLARED
+
+
 class AdapterStepError(CinocError):
     """Racine commune des erreurs d'adapter (OCR / LLM / VLM).
 
@@ -56,11 +68,23 @@ class AdapterStepError(CinocError):
     refusée, une tentative coupée après envoi. L'unité est en échec (rien à
     noter), mais sa consommation facturable est comptée à l'économie. ``None``
     = rien de facturable connu.
+
+    ``served_models`` : les modèles qui ont **servi** l'étape avant l'échec, tels
+    que le module les connaît — ``()`` pour un moteur local, ``None`` pour
+    « inconnu » (un appel distant a eu lieu sans que l'on sache lequel). Sans
+    déclaration (``UNDECLARED``), l'exécuteur tranche : ``None`` si l'étape a fait
+    facturer, ``()`` sinon.
     """
 
-    def __init__(self, *args: object, billed: ResourceUsage | None = None) -> None:
+    def __init__(
+        self,
+        *args: object,
+        billed: ResourceUsage | None = None,
+        served_models: tuple[str, ...] | None | Undeclared = UNDECLARED,
+    ) -> None:
         super().__init__(*args)
         self.billed = billed
+        self.served_models = served_models
 
 
 class DeadlineExceeded(AdapterStepError):
@@ -123,6 +147,8 @@ __all__ = [
     "ProjectionError",
     "CorpusSpecError",
     "AdapterStepError",
+    "UNDECLARED",
+    "Undeclared",
     "DeadlineExceeded",
     "RunCancelledError",
     "FormatError",

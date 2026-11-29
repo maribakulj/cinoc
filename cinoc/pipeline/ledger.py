@@ -51,7 +51,10 @@ class UnboundLedger:
     """Le ledger de l'exécuteur sans couche 6 : une clé, rien à retrouver, rien à
     conserver. Il n'est pas un mode : c'est l'absence de ledger."""
 
-    def __init__(self, document_id: str, repetition_id: int = 0) -> None:
+    def __init__(
+        self, pipeline_name: str, document_id: str, repetition_id: int = 0
+    ) -> None:
+        self._pipeline_name = pipeline_name
         self._document_id = document_id
         self._repetition_id = repetition_id
 
@@ -63,6 +66,7 @@ class UnboundLedger:
     ) -> str:
         return lookup_key(
             definition,
+            pipeline_name=self._pipeline_name,
             document_id=self._document_id,
             consumed=[(a.type.value, a.content_hash or "") for a in consumed],
             unit_inputs=(),

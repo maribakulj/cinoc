@@ -7,7 +7,6 @@ from datetime import UTC, datetime
 from cinoc.domain.run import RunManifest
 from cinoc.domain.usage import ResourceUsage
 from cinoc.evaluation.result import (
-    DocumentUsage,
     MetricScore,
     PipelineResult,
     RunDocumentResult,
@@ -15,6 +14,7 @@ from cinoc.evaluation.result import (
 )
 from cinoc.evaluation.statistics import EditCounts, ErrorCounts
 from cinoc.reports.csv_export import run_result_csv
+from tests.unit_support import unit_usage
 
 FIXED = datetime(2026, 6, 1, tzinfo=UTC)
 
@@ -74,11 +74,11 @@ def _result() -> RunResult:
             ),
         ),
         usage=(
-            DocumentUsage(
+            unit_usage(
                 document_id="d1", pipeline="tess",
                 usage=ResourceUsage(duration_seconds=1.5),
             ),
-            DocumentUsage(
+            unit_usage(
                 document_id="d2", pipeline="tess", usage=ResourceUsage(),
                 outcome="failed", reason="engine", message="boom",
             ),

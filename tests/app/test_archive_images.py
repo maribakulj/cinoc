@@ -61,10 +61,10 @@ def test_the_page_image_is_not_copied_into_the_archive(tmp_path: Path) -> None:
         max_workers=1,
     )
 
-    # Les deux pipelines ont la même définition d'étape ET lisent la même page :
-    # la seconde relit le record de la première (une clé par étape, pas par
-    # pipeline) — le moteur n'a tourné qu'une fois pour la page.
-    assert calls == ["d1"]
+    # Les deux pipelines ont la même définition d'étape ET lisent la même page,
+    # mais un record n'est jamais partagé entre pipelines (le nom du pipeline est
+    # dans la clé) : le moteur tourne une fois par pipeline.
+    assert calls == ["d1", "d1"]
     assert _copies(store.base_dir) == []
     second = run(
         spec,
@@ -73,7 +73,7 @@ def test_the_page_image_is_not_copied_into_the_archive(tmp_path: Path) -> None:
         resume_store=store,
         mode="rescore",
     )
-    assert calls == ["d1"]
+    assert calls == ["d1", "d1"]  # rescore n'exécute rien
     assert _cer(second) == _cer(first)
 
 

@@ -25,6 +25,7 @@ from cinoc.evaluation.economics import (
 from cinoc.evaluation.result import DocumentUsage, MetricScore
 from cinoc.evaluation.statistics import EditCounts
 from tests.evaluation.served_support import with_served
+from tests.unit_support import unit_usage
 
 FIXED = datetime(2026, 6, 1, tzinfo=UTC)
 
@@ -91,26 +92,24 @@ def _usage() -> tuple[DocumentUsage, ...]:
     # ocr_seul : 2 docs × 90 s, pas de jetons. ocr_llm : 2 docs × 270 s,
     # 500k jetons in + 100k out au total.
     return (
-        DocumentUsage(
+        unit_usage(
             document_id="d1", pipeline="ocr_seul",
             usage=ResourceUsage(duration_seconds=90.0),
         ),
-        DocumentUsage(
+        unit_usage(
             document_id="d2", pipeline="ocr_seul",
             usage=ResourceUsage(duration_seconds=90.0),
         ),
-        DocumentUsage(
+        unit_usage(
             document_id="d1", pipeline="ocr_llm",
             usage=ResourceUsage(
                 duration_seconds=270.0, tokens_in=250_000, tokens_out=50_000
-            ),
-        ),
-        DocumentUsage(
+            ), steps=("ocr", "llm")),
+        unit_usage(
             document_id="d2", pipeline="ocr_llm",
             usage=ResourceUsage(
                 duration_seconds=270.0, tokens_in=250_000, tokens_out=50_000
-            ),
-        ),
+            ), steps=("ocr", "llm")),
     )
 
 
@@ -172,7 +171,7 @@ def test_throughput_effective_hand_computed() -> None:
 def test_failed_unit_is_not_counted_as_a_processed_page() -> None:
     """Une unité en échec n'a rien produit ni rien mesuré : la compter dans le
     débit inventerait une page traitée en zéro seconde."""
-    failed = DocumentUsage(
+    failed = unit_usage(
         document_id="d3", pipeline="ocr_seul", usage=ResourceUsage(),
         outcome="failed", reason="engine", message="boom",
     )
@@ -559,11 +558,11 @@ def test_every_billed_page_is_counted_not_one_per_document() -> None:
     tentative facturée avant le succès) en coûte trois, pas une. Machine :
     180 s × 0,10 €/h = 0,005 € ; pages : (3 + 1) / 1000 × 1 € = 0,004 €."""
     usage = (
-        DocumentUsage(
+        unit_usage(
             document_id="d1", pipeline="ocr_seul",
             usage=ResourceUsage(duration_seconds=90.0, billed_pages=3),
         ),
-        DocumentUsage(
+        unit_usage(
             document_id="d2", pipeline="ocr_seul",
             usage=ResourceUsage(duration_seconds=90.0, billed_pages=1),
         ),
@@ -580,16 +579,15 @@ def test_a_failed_unit_s_billed_consumption_is_paid_not_processed() -> None:
     """Une unité en échec n'est pas une page traitée (débit, durée) — mais ce
     qu'elle a fait facturer est payé : la page soumise à Azure avant une sonde
     perdue, les jetons d'une réponse refusée."""
-    failed_page = DocumentUsage(
+    failed_page = unit_usage(
         document_id="d3", pipeline="ocr_seul",
         usage=ResourceUsage(billed_pages=1),
         outcome="failed", reason="engine", message="sonde perdue",
     )
-    refused = DocumentUsage(
+    refused = unit_usage(
         document_id="d3", pipeline="ocr_llm",
         usage=ResourceUsage(tokens_in=1_000_000, tokens_out=0),
-        outcome="failed", reason="engine", message="refus",
-    )
+        outcome="failed", reason="engine", message="refus", steps=("ocr", "llm"))
     rows = _rows((*_usage(), failed_page, refused), _page_manifest())
     ocr = rows["ocr_seul"]
     assert ocr.n_documents == 2  # type: ignore[attr-defined]
@@ -603,9 +601,18 @@ def test_a_failed_unit_s_billed_consumption_is_paid_not_processed() -> None:
 
 
 def test_resumed_units_are_counted() -> None:
-    usage = tuple(
-        u.model_copy(update={"resumed": u.document_id == "d1"}) for u in _usage()
-    )
+    def resumed(u: DocumentUsage) -> DocumentUsage:
+        again = u.document_id == "d1"
+        return u.model_copy(
+            update={
+                "resumed": again,
+                "steps": tuple(
+                    line.model_copy(update={"reread": again}) for line in u.steps
+                ),
+            }
+        )
+
+    usage = tuple(resumed(u) for u in _usage())
     analysis = economics_analysis(
         "text", "cer", _series(), usage, _manifest(), pricing=_PRICING
     )

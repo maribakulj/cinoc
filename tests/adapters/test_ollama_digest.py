@@ -120,6 +120,7 @@ def _key(tmp_path: Path) -> str:
     identity = module_identities(spec, modules)["ollama:o"]
     return lookup_key(
         StepDefinition.of(step, identity),
+        pipeline_name=pipeline.name,
         document_id=document.id,
         consumed=[("image", "0" * 64)],
         unit_inputs=[],

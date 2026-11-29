@@ -327,10 +327,10 @@ class DocumentUsage(BaseModel):
     lignes de correction en repli) — l'évaluation lit cet état, ne le reconstruit
     jamais.
 
-    ``steps`` : une ligne par étape **enregistrée**, dans l'ordre. Une étape en
-    aval d'un échec n'y figure pas (jamais atteinte). Une ligne sans ``steps``
-    décrit une unité dont l'exécution n'a pas détaillé les étapes : son issue
-    s'applique alors à toutes les vues. ``step_issues`` et ``line_outcomes`` ne
+    ``steps`` (**obligatoire**) : une ligne par étape **enregistrée**, dans
+    l'ordre. Une étape en aval d'un échec n'y figure pas (jamais atteinte). Il
+    n'existe pas de ligne « sans étapes » : un JSON dont une ligne a perdu ses
+    ``steps`` est refusé. ``step_issues`` et ``line_outcomes`` ne
     sont plus stockés ici : ce sont ceux des lignes d'étape, lus en une seule
     place.
 
@@ -348,7 +348,7 @@ class DocumentUsage(BaseModel):
     reason: FailureReason | None = None
     message: str | None = Field(default=None, max_length=2000)
     resumed: bool = False
-    steps: tuple[StepLine, ...] = ()
+    steps: tuple[StepLine, ...]
 
     @model_validator(mode="after")
     def _reason_iff_failed(self) -> Self:

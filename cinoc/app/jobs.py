@@ -132,6 +132,18 @@ class JobRunner:
         control.trigger_cancel()
         return True
 
+    def cancel_all(self, timeout: float = 30.0) -> None:
+        """Annule **tous** les jobs en cours et attend leur fin (``timeout`` par
+        job). Posé à l'arrêt du serveur (``SIGINT`` compris) : un job ne démarre plus
+        d'étape, et ce qu'il a payé est dans son archive (record ``step_cancelled``)
+        au lieu de mourir avec le processus."""
+        with self._lock:
+            ids = tuple(self._controls)
+        for job_id in ids:
+            self.cancel(job_id)
+        for job_id in ids:
+            self.join(job_id, timeout)
+
     def join(self, job_id: str, timeout: float = 10.0) -> bool:
         """Attend la fin du thread du job (usage tests). ``True`` si terminé."""
         with self._lock:

@@ -23,6 +23,7 @@ from cinoc.app import (
 from cinoc.app import run as run_orchestrator
 from cinoc.app.analyses_demandees import appliquer_analyses
 from cinoc.app.demo import demo_run_spec, write_demo_corpus
+from cinoc.app.interrupt import cancel_on_interrupt
 from cinoc.app.modules import (
     ModuleRegistry,
     discover_plugins,
@@ -335,6 +336,7 @@ def _run_config(
             spec,
             registry=registry,
             code_version=resolve_code_version(),
+            control=control,
             # Un seul dossier pour toutes les répétitions : la répétition entre
             # dans la clé de chaque étape, aucune ne relit une autre.
             resume_store=store,
@@ -346,7 +348,8 @@ def _run_config(
             on_progress=print_progress,
         )
 
-    results, variance = run_repeatedly(_once, repeat)
+    with cancel_on_interrupt() as control:  # Ctrl-C = annulation coopérative
+        results, variance = run_repeatedly(_once, repeat)
     # Le rapport porte le DERNIER run : un rapport qui mélangerait des runs
     # n'en décrirait aucun. La fourchette vit à côté, dans son propre fichier.
     result = results[-1]
@@ -459,13 +462,15 @@ def _run_hybrid(
     def _sink(outputs: PipelineOutputs, manifest: RunManifest) -> None:
         written.extend(ecrire(out_dir, outputs))
 
-    run_orchestrator(
-        spec,
-        registry=registry,
-        code_version=resolve_code_version(),
-        artifact_sink=_sink,
-        on_progress=print_progress,
-    )
+    with cancel_on_interrupt() as control:
+        run_orchestrator(
+            spec,
+            registry=registry,
+            code_version=resolve_code_version(),
+            control=control,
+            artifact_sink=_sink,
+            on_progress=print_progress,
+        )
     quoi = "LAYOUT" if segment_only else "ALTO"
     print(f"{len(written)} {quoi} écrit(s) dans {out_dir}")
     return 0

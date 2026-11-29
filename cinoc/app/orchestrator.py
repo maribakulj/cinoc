@@ -293,6 +293,7 @@ def run(
                 store=resume_store,
                 mode=mode,
                 unit=f"{pipeline.name} × {document.id}",
+                pipeline_name=pipeline.name,
                 document=document,
                 modules=modules,
                 repetition_id=repetition,
@@ -521,7 +522,8 @@ def _materialize_remote_images(
     pas en octets : les moteurs, eux, lisent un **fichier local**. On matérialise
     donc chaque image distante **une fois par document** via le fetch durci
     (anti-SSRF, plafond ``IMAGE_MAX_BYTES``, écriture atomique) — ce qui rend
-    aussi la **reprise** opérante (``unit_key`` hache les octets). La copie vit
+    aussi la **reprise** opérante (la clé d'une étape contient le haché des octets de
+    l'image qu'elle consomme). La copie vit
     dans le workspace temporaire (nettoyé en fin de run) ; la **spec d'origine
     n'est pas réécrite** → le ``RunResult``/rapport garde l'URL de référence.
 

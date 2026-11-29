@@ -133,9 +133,7 @@ def _prefix_of(
     unit: DocumentUsage, spec: PipelineSpec, scored_step: str | None
 ) -> _Prefix:
     """Le préfixe d'une unité : la somme des records des étapes jusqu'à celle
-    qui est notée (A12). Sans cible, ou sans ligne par étape, l'unité entière."""
-    if not unit.steps:
-        return _Prefix(unit.usage, unit.outcome != "failed", unit.resumed, {})
+    qui est notée (A12). Sans cible, l'unité entière."""
     lines = []
     produced = unit.outcome != "failed"
     for line in unit.steps:

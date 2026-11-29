@@ -63,6 +63,27 @@ def _served_models(result: RunResult, lang: str) -> dict[str, str]:
     return {adapter: ", ".join(sorted(found)) for adapter, found in models.items()}
 
 
+def _reread_steps(result: RunResult, lang: str) -> dict[str, str]:
+    """``{pipeline · étape: run d'origine, répétition}`` des étapes **relues** de
+    l'archive : ce run ne les a pas exécutées, un run antérieur les a produites
+    (``produced_in``). Une étape relue de plusieurs runs les nomme tous."""
+    origins: dict[str, set[tuple[str, int]]] = {}
+    for unit in result.usage:
+        for line in unit.steps:
+            if line.reread:
+                key = f"{unit.pipeline} · {line.step_id}"
+                origins.setdefault(key, set()).add(line.produced_in)
+    run_word = localized(lang, "run", "run")
+    repetition = localized(lang, "répétition", "repetition")
+    return {
+        key: "; ".join(
+            f"{run_word} {run_id} ({repetition} {index})"
+            for run_id, index in sorted(found)
+        )
+        for key, found in origins.items()
+    }
+
+
 def _view_block(view: EvaluationView, lang: str) -> str:
     """Métadonnées méthodologiques d'une vue (champs présents seulement)."""
     rows = ""
@@ -165,6 +186,12 @@ class MethodologySection:
             + _locks(
                 localized(lang, "Modèles servis", "Served models"),
                 _served_models(result, lang),
+            )
+            + _locks(
+                localized(
+                    lang, "Étapes relues de l’archive", "Steps re-read from the archive"
+                ),
+                _reread_steps(result, lang),
             )
             + _locks(
                 localized(lang, "Dépendances", "Dependencies"),

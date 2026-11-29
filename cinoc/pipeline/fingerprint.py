@@ -124,6 +124,7 @@ def step_fingerprint(step: PipelineStep, identity: ModuleIdentity) -> str:
 def lookup_key(
     definition: StepDefinition,
     *,
+    pipeline_name: str,
     document_id: str,
     consumed: Sequence[tuple[str, str]],
     unit_inputs: Sequence[tuple[str, str]],
@@ -131,10 +132,14 @@ def lookup_key(
 ) -> str:
     """Clé de recherche du record d'une étape (``lookup_key``, § 2.2).
 
-    ``H(définition déclarée, document, artefacts consommés, fichiers d'entrée
-    déclarés, répétition)`` : ``consumed`` est la liste des
-    ``(type, content_hash)`` lus, **triée** ici ; ``unit_inputs`` celle des
-    ``(nom, sha256)`` déclarés par le module, dans l'ordre où il les déclare.
+    ``H(définition déclarée, pipeline, document, artefacts consommés, fichiers
+    d'entrée déclarés, répétition)`` : le **nom du pipeline** est une entrée de
+    l'étape (une brique le reçoit dans ``RunContext.pipeline_name``) et fait que
+    deux pipelines ne partagent jamais un record, même à définition et entrées
+    égales ; seuls les blobs, adressés par contenu, sont mutualisés.
+    ``consumed`` est la liste des ``(type, content_hash)`` lus, **triée** ici ;
+    ``unit_inputs`` celle des ``(nom, sha256)`` déclarés par le module, dans
+    l'ordre où il les déclare.
     Seule la partie connue **avant** l'exécution y entre : la recherche trouve
     un record, la validation (tranche 3) décide s'il se réutilise.
     """
@@ -142,6 +147,7 @@ def lookup_key(
         canonical_json(
             {
                 "definition": definition.fingerprint,
+                "pipeline": pipeline_name,
                 "document": document_id,
                 "consumed": sorted([t, h] for t, h in consumed),
                 "unit_inputs": [[name, digest] for name, digest in unit_inputs],

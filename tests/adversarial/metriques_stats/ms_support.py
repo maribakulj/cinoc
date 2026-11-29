@@ -26,9 +26,10 @@ from cinoc.domain.run import RunManifest
 from cinoc.domain.usage import ResourceUsage
 from cinoc.evaluation.analysis import InferencePayload
 from cinoc.evaluation.registry import MetricRegistry, register_default_metrics
-from cinoc.evaluation.result import DocumentUsage, MetricScore, RunResult
+from cinoc.evaluation.result import MetricScore, RunResult
 from cinoc.evaluation.runner import evaluate_run
 from tests.adversarial._contrat import issue_partielle
+from tests.unit_support import unit_usage
 
 FIXED = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -125,10 +126,10 @@ class Bench:
         analyses: object = "toutes",
     ) -> RunResult:
         usage = [
-            DocumentUsage(
-                document_id=d,
-                pipeline=p,
-                usage=ResourceUsage(),
+            unit_usage(
+                d,
+                p,
+                steps=("step",),
                 outcome="failed",
                 reason="engine",
                 message="panne simulée",
@@ -137,18 +138,21 @@ class Bench:
         ]
         for p, by_doc in self.outputs.items():
             for d in by_doc:
+                issue = (
+                    "truncated"
+                    if (p, d) in self.truncated
+                    else "partial"
+                    if (p, d) in self.partials
+                    else None
+                )
                 usage.append(
-                    DocumentUsage(
-                        document_id=d,
-                        pipeline=p,
-                        usage=ResourceUsage(duration_seconds=1.0),
-                        outcome=(
-                            "truncated"
-                            if (p, d) in self.truncated
-                            else "partial"
-                            if (p, d) in self.partials
-                            else "ok"
-                        ),
+                    unit_usage(
+                        d,
+                        p,
+                        ResourceUsage(duration_seconds=1.0),
+                        steps=("step",),
+                        outcome=issue or "ok",
+                        issues=(issue,) if issue else (),
                     )
                 )
         manifest = RunManifest(

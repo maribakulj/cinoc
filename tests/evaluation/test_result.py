@@ -15,6 +15,7 @@ from cinoc.evaluation.result import (
     PipelineResult,
     RunResult,
 )
+from tests.unit_support import unit_usage
 
 
 def _manifest() -> RunManifest:
@@ -61,12 +62,10 @@ def test_usage_channel_round_trips() -> None:
     result = RunResult(
         manifest=_manifest(),
         usage=(
-            DocumentUsage(
-                document_id="d1",
-                pipeline="p",
-                usage=ResourceUsage(
-                    duration_seconds=1.5, tokens_in=100, tokens_out=40
-                ),
+            unit_usage(
+                "d1",
+                "p",
+                ResourceUsage(duration_seconds=1.5, tokens_in=100, tokens_out=40),
             ),
         ),
     )
@@ -84,9 +83,8 @@ def test_v1_payload_without_usage_still_loads() -> None:
 
 
 def test_failed_unit_carries_its_reason_and_message() -> None:
-    record = DocumentUsage(
-        document_id="d1", pipeline="p", usage=ResourceUsage(),
-        outcome="failed", reason="infrastructure", message="HTTP 404",
+    record = unit_usage(
+        "d1", "p", outcome="failed", reason="infrastructure", message="HTTP 404"
     )
     reloaded = RunResult.model_validate_json(
         RunResult(manifest=_manifest(), usage=(record,)).model_dump_json()
@@ -105,6 +103,7 @@ def test_a_reason_goes_with_failed_and_only_with_it(
         DocumentUsage(
             document_id="d1", pipeline="p", usage=ResourceUsage(),
             outcome=outcome, reason=reason,  # type: ignore[arg-type]
+            steps=(),
         )
 
 

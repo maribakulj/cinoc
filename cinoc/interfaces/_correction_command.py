@@ -25,6 +25,7 @@ from cinoc.app import run as run_orchestrator
 # une interface qui énumère est une interface qui dérive.
 from cinoc.app.alto_corpus import PRODUCERS, corpus_from_alto, truth_summary
 from cinoc.app.evaluation_views import EvaluationOptions
+from cinoc.app.interrupt import cancel_on_interrupt
 from cinoc.app.modules import (
     ModuleRegistry,
     discover_plugins,
@@ -212,11 +213,13 @@ def run_correction(
             spec,
             registry=registry,
             code_version=resolve_code_version(),
+            control=control,
             paths_root=root,
             on_progress=print_progress,
         )
 
-    results, variance = run_repeatedly(_once, repeat)
+    with cancel_on_interrupt() as control:  # Ctrl-C = annulation coopérative
+        results, variance = run_repeatedly(_once, repeat)
     if repeat > 1:
         write_variance(Path(output), variance)
     Path(output).write_text(

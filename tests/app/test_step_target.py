@@ -223,18 +223,18 @@ def test_resume_cache_keeps_every_step(
     assert [u.usage for u in second.usage] == [u.usage for u in first.usage]
 
 
-def test_resume_cache_of_the_previous_format_is_refused(tmp_path: Path) -> None:
-    """Un cache d'un format antérieur (une unité par dossier, ``index.json``) n'est
-    ni relu ni converti : il est **refusé**, d'une erreur typée qui le dit."""
+def test_resume_cache_of_another_format_is_refused(tmp_path: Path) -> None:
+    """Un cache d'un autre format n'est ni relu ni converti : il est **refusé**,
+    d'une erreur typée qui le dit. ``cache.json`` est le **seul** témoin du format
+    (D7) : un dossier d'unités à ``index.json`` ne se reconnaît pas comme un format
+    antérieur, il s'ouvre comme un dossier neuf."""
     legacy = tmp_path / "cache" / ("a" * 64)
     legacy.mkdir(parents=True)
     (legacy / "index.json").write_text(
         json.dumps({"format": 3, "steps": [], "outcome": "ok"}), encoding="utf-8"
     )
-
-    with pytest.raises(CacheFormatError, match=r"format 3.*format 4"):
-        ResumeStore(tmp_path / "cache")
-    # Un marqueur d'un autre format est refusé de même.
+    ResumeStore(tmp_path / "cache")  # aucun refus : pas de ``cache.json``
+    # Un marqueur d'un autre format est refusé.
     other = tmp_path / "other"
     other.mkdir()
     (other / "cache.json").write_text(json.dumps({"format": 99}), encoding="utf-8")

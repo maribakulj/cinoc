@@ -21,11 +21,13 @@ présence d'un cache :
   est une erreur (``RecordMissing``).
 
 **Clé** (``lookup_key``, ``pipeline.fingerprint``) : la définition déclarée de
-l'étape, le document, le ``(type, content_hash)`` de chaque artefact consommé, le
-contenu des fichiers que le module déclare lire (hook facultatif
-``unit_inputs(document)`` : une brique ``precomputed`` lit ``<stem>.<label>.txt``
-posé à côté), et l'identifiant de **répétition**. Seul le **nom** d'un fichier
-d'entrée y entre, pas son dossier : l'archive et son corpus se déplacent. Un fichier
+l'étape, le **nom du pipeline** (deux pipelines ne partagent jamais un record ;
+seuls les blobs sont mutualisés), le document, le ``(type, content_hash)`` de
+chaque artefact consommé, le contenu des fichiers que le module déclare lire
+(hook facultatif ``unit_inputs(document)`` : une brique ``precomputed`` lit
+``<stem>.<label>.txt`` posé à côté), et l'identifiant de **répétition**. Seul le
+**nom** d'un fichier d'entrée y entre, pas son dossier : l'archive et son corpus
+se déplacent. Un fichier
 déclaré mais absent est haché « absent » : qu'il apparaisse ou disparaisse change
 la clé. La version du paquet et l'identifiant du run n'y entrent pas.
 
@@ -41,8 +43,14 @@ déjà durable ne la réexécute pas.
 Le dossier **est** l'archive du run (``RunManifest.artifacts_dir``). Il garde
 aussi les **binaires** sous lesquels il a été produit (``binaries.json``) : un run
 ``rescore`` n'exécute rien, il ne sonde donc pas le tesseract de la machine qui
-relit — il reprend ceux de l'archive. Un dossier d'un format antérieur est
-**refusé** (``CacheFormatError``), jamais relu ni converti.
+relit — il reprend ceux de l'archive. Le format est dit par **un seul** fichier,
+``cache.json``, écrit comme un record (temporaire, ``fsync``, ``os.replace``, ``fsync``
+du dossier) : un autre format est **refusé** (``CacheFormatError``), jamais relu ni
+converti, et aucun autre fichier — ``binaries.json``, ``index.json`` d'un
+sous-dossier — ne sert à en reconnaître un. Les fichiers temporaires d'une écriture
+interrompue (``.<nom>.<hôte>.<pid>.<aléa>.tmp``) sont retirés à l'ouverture, **s'ils
+sont morts** : même hôte et processus absent (vérifiable sous POSIX), sinon plus de
+24 heures ; jamais le temporaire d'un écrivain vivant.
 """
 
 from __future__ import annotations
@@ -50,6 +58,9 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
+import socket
+import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Literal
@@ -136,11 +147,69 @@ def _fsync_dir(folder: Path) -> None:
         os.close(descriptor)
 
 
+#: L'hôte, tel qu'il entre dans le nom d'un temporaire (lettres, chiffres, tirets).
+_HOST = re.sub(r"[^A-Za-z0-9-]", "-", socket.gethostname()) or "hote"
+#: ``.<nom>.<hôte>.<pid>.<aléa>.tmp`` : à qui est un temporaire laissé sur disque.
+_TEMPORARY = re.compile(
+    r"^\.(?P<name>.+)\.(?P<host>[A-Za-z0-9-]+)\.(?P<pid>\d+)\.[0-9a-f]+\.tmp$"
+)
+#: Un temporaire d'un autre hôte, ou d'une plateforme où la vivacité d'un processus
+#: ne se vérifie pas, n'est retiré qu'au-delà de cet âge.
+_TEMPORARY_MAX_AGE = 24 * 3600.0
+
+
+def _temporary_name(destination: Path) -> str:
+    return f".{destination.name}.{_HOST}.{os.getpid()}.{uuid4().hex}.tmp"
+
+
+def _process_is_gone(pid: int) -> bool:
+    """``True`` si le processus ``pid`` de **cet hôte** n'existe plus (POSIX)."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    except OSError:  # PermissionError : il existe, à un autre utilisateur
+        return False
+    return False
+
+
+def _is_dead_temporary(path: Path, now: float) -> bool:
+    """Un temporaire est **mort** si son écrivain ne peut plus le finir : même hôte
+    et processus absent (POSIX) ; sinon, s'il a plus de 24 heures. Un nom qui n'est
+    pas celui d'un temporaire n'est jamais mort."""
+    match = _TEMPORARY.match(path.name)
+    if match is None:
+        return False
+    if os.name != "nt" and match["host"] == _HOST:
+        return _process_is_gone(int(match["pid"]))
+    try:
+        return now - path.stat().st_mtime > _TEMPORARY_MAX_AGE
+    except OSError:
+        return False
+
+
+def _remove_dead_temporaries(*folders: Path) -> None:
+    """Retire les temporaires morts de ``folders`` (une écriture interrompue ne
+    laisse jamais de fichier référencé : ils ne sont lus de personne)."""
+    now = time.time()
+    for folder in folders:
+        try:
+            names = [p for p in folder.iterdir() if p.is_file()]
+        except OSError:
+            continue
+        for path in names:
+            if _is_dead_temporary(path, now):
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError as exc:
+                    logger.warning("[resume] temporaire non retiré %s : %s", path, exc)
+
+
 def _write_durably(destination: Path, payload: bytes) -> None:
     """``payload`` sous ``destination`` : fichier temporaire, ``fsync``, puis
     ``os.replace`` — le nom final ne désigne jamais un contenu partiel. Le dossier
     n'est **pas** synchronisé ici : l'appelant le fait une fois pour tous."""
-    temporary = destination.parent / f".{destination.name}.{uuid4().hex}.tmp"
+    temporary = destination.parent / _temporary_name(destination)
     try:
         with open(temporary, "wb") as handle:
             handle.write(payload)
@@ -162,6 +231,7 @@ class ResumeStore:
         self._blobs = base_dir / BLOBS_DIR
         self._records.mkdir(parents=True, exist_ok=True)
         self._blobs.mkdir(exist_ok=True)
+        _remove_dead_temporaries(self._base, self._records, self._blobs)
 
     @property
     def base_dir(self) -> Path:
@@ -171,7 +241,8 @@ class ResumeStore:
         return self._base
 
     def _check_format(self) -> None:
-        """Pose le marqueur d'un dossier neuf ; refuse un format antérieur."""
+        """Pose le marqueur d'un dossier sans ``cache.json`` ; refuse un autre
+        format. Ce fichier est le **seul** témoin du format."""
         marker = self._base / _MARKER
         if marker.is_file():
             try:
@@ -185,21 +256,13 @@ class ResumeStore:
                 )
             return
         self._base.mkdir(parents=True, exist_ok=True)
-        old = (self._base / _BINARIES).is_file() or any(
-            (entry / "index.json").is_file()
-            for entry in self._base.iterdir()
-            if entry.is_dir()
+        # Écrit comme un record (P14) : un second processus qui ouvre le même
+        # dossier neuf lit le marqueur entier ou pas de marqueur, jamais un
+        # fragment — et pose, lui, le même contenu.
+        _write_durably(
+            marker, json.dumps({"format": CACHE_FORMAT}, sort_keys=True).encode()
         )
-        if old:
-            raise CacheFormatError(
-                f"{self._base} : cache de reprise au format 3 (une unité par "
-                f"dossier, ``index.json``), ce code lit le format {CACHE_FORMAT} — "
-                "il n'est ni relu ni converti. Utilisez un dossier neuf, ou la "
-                "version de Cinoc qui l'a produit."
-            )
-        marker.write_text(
-            json.dumps({"format": CACHE_FORMAT}, sort_keys=True), encoding="utf-8"
-        )
+        _fsync_dir(self._base)
 
     # -- lecture -------------------------------------------------------------
 
@@ -352,6 +415,7 @@ class UnitLedger:
         store: ResumeStore | None,
         mode: RunMode,
         unit: str,
+        pipeline_name: str,
         document: DocumentRef,
         modules: Mapping[str, Module],
         repetition_id: int,
@@ -360,6 +424,7 @@ class UnitLedger:
         self._store = store
         self._mode = mode
         self._unit = unit
+        self._pipeline_name = pipeline_name
         self._document = document
         self._modules = modules
         self._repetition_id = repetition_id
@@ -374,6 +439,7 @@ class UnitLedger:
     ) -> str:
         return lookup_key(
             definition,
+            pipeline_name=self._pipeline_name,
             document_id=self._document.id,
             consumed=[(a.type.value, self._content_hash(a)) for a in consumed],
             unit_inputs=self._unit_inputs(step),

@@ -200,9 +200,27 @@ suivantes ne les répètent pas.
   - la clé de reprise est **par étape** (`lookup_key` : définition déclarée,
     artefacts consommés, fichiers d'entrée déclarés — l'image comprise —,
     répétition) ; `--repeat` écrit toutes les répétitions dans **un** dossier
-    (`<archive>/repetition-<k>` disparaît). Deux pipelines qui partagent une
-    étape en partagent le record. Un cache d'un format antérieur (3) est
-    **refusé** (`CacheFormatError`), jamais relu ni converti ; l'archive ne
+    (`<archive>/repetition-<k>` disparaît). Le **nom du pipeline** est dans la clé :
+    un record n'est jamais partagé entre pipelines (chacun paie et garde le
+    sien) ; seuls les blobs, adressés par contenu, sont mutualisés. Un cache
+    d'un autre format est **refusé** (`CacheFormatError`), jamais relu ni
+    converti ; `cache.json`, écrit comme un record (temporaire, `fsync`,
+    `os.replace`, `fsync` du dossier), est le **seul** témoin du format — ni
+    `binaries.json` ni un `index.json` d'unité n'en reconnaissent un —, et
+    l'ouverture du cache retire les temporaires morts d'une écriture
+    interrompue (`.<nom>.<hôte>.<pid>.<aléa>.tmp` : même hôte et processus
+    absent, sinon plus de 24 h ; jamais celui d'un écrivain vivant) ;
+  - un **Ctrl-C** sur `cinoc run`, `correct` ou `hybrid` annule le run comme le
+    bouton Arrêt du web (aucune étape ne démarre après le signal, l'étape en
+    cours laisse un record `step_cancelled` durable ; un second Ctrl-C tue le
+    processus), et l'arrêt du serveur annule ses jobs ; `run()` ne pose aucun
+    gestionnaire de signal ;
+  - le modèle servi d'une étape **en échec** est celui que l'erreur du module
+    déclare (`AdapterStepError.served_models`) ; à défaut, « inconnu » si l'étape
+    a fait facturer, aucun sinon ; l'analyse `correction` ne lit comme
+    correcteur que l'étape qui **déclare** `CORRECTED_TEXT` ou `DECISIONS` ; le
+    rapport (Méthodologie, Environnement) dit, par étape relue, le run et la
+    répétition qui l'ont produite ; `DocumentUsage.steps` est obligatoire ; l'archive ne
     copie plus l'image des pages ;
   - le **modèle servi** n'est plus au manifeste ni sur les artefacts : il est
     publié par étape (`StepLine.served_models` des lignes d'exécution du

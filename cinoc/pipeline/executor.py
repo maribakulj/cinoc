@@ -41,11 +41,13 @@ from cinoc.domain.artifacts import (
 )
 from cinoc.domain.deadline import Deadline
 from cinoc.domain.errors import (
+    UNDECLARED,
     AdapterStepError,
     ArtifactIntegrityError,
     CinocError,
     DeadlineExceeded,
     RunCancelledError,
+    Undeclared,
 )
 from cinoc.domain.pipeline import INITIAL_STEP_ID, PipelineSpec, PipelineStep
 from cinoc.domain.provenance import ProvenanceRecord
@@ -172,7 +174,7 @@ class PipelineExecutor:
         ctrl = control if control is not None else RunControl()
         dl = deadline if deadline is not None else Deadline.infinite()
         book = ledger if ledger is not None else UnboundLedger(
-            document_id, self._repetition_id
+            spec.name, document_id, self._repetition_id
         )
         by_step: dict[str, dict[ArtifactType, Artifact]] = {
             INITIAL_STEP_ID: dict(initial_inputs)
@@ -244,7 +246,7 @@ class PipelineExecutor:
             return self._failed(
                 step,
                 definition,
-                UnboundLedger(document_id, self._repetition_id).key(
+                UnboundLedger(spec.name, document_id, self._repetition_id).key(
                     step, definition, consumed
                 ),
                 unavailable,
@@ -295,6 +297,7 @@ class PipelineExecutor:
                 key,
                 (failure_reason(exc), str(exc)),
                 getattr(exc, "billed", None),
+                getattr(exc, "served_models", UNDECLARED),
             )
             ledger.commit(record)
             return record
@@ -313,7 +316,12 @@ class PipelineExecutor:
             # Le cache refuse un artefact dont l'empreinte déclarée n'est pas celle
             # de ses octets : l'étape est en échec, et ce refus est durable.
             record = self._failed(
-                step, definition, key, ("engine", str(exc)), output.usage
+                step,
+                definition,
+                key,
+                ("engine", str(exc)),
+                output.usage,
+                output.served_models,
             )
             ledger.commit(record)
         return record
@@ -372,18 +380,24 @@ class PipelineExecutor:
         key: str,
         failure: tuple[FailureReason, str],
         billed: ResourceUsage | None,
+        served: tuple[str, ...] | None | Undeclared = UNDECLARED,
     ) -> StepRecord:
         """Le record d'une étape en échec : aucun artefact, et pour seule
         consommation ce qu'elle a fait **facturer** avant d'échouer — sans
-        durée mesurée."""
+        durée mesurée. Le modèle servi est ce que l'erreur du module déclare ;
+        à défaut, « inconnu » (``None``) si l'étape a facturé — un appel distant
+        a eu lieu —, ``()`` sinon (D8)."""
         reason, message = failure
+        if isinstance(served, Undeclared):
+            charged = billed is not None and billed != ResourceUsage()
+            served = None if charged else ()
         return StepRecord(
             step_id=step.id,
             outcome="failed",
             reason=reason,
             message=self._redact(message),
             usage=billed if billed is not None else ResourceUsage(),
-            served_models=(),
+            served_models=served,
             definition=definition,
             lookup_key=key,
             produced_in=(self._run_id, self._repetition_id),

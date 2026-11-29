@@ -420,13 +420,10 @@ def view_outcome(
     correction aval coupée laisse la lecture amont complète (A2), une étape amont
     incomplète rend ce qui en dérive incomplet, et une étape à la fois incomplète
     et coupée est ``partial`` (la part manquante l'emporte sur l'axe 3). L'échec
-    d'une étape **aval** ne change rien (F2). Une ligne qui ne détaille pas ses
-    étapes (``steps`` vide) vaut son issue pour toutes les vues.
+    d'une étape **aval** ne change rien (F2).
     """
     if unit is None:
         return "ok"
-    if not unit.steps:
-        return unit.outcome
     lines = {line.step_id: line for line in unit.steps}
     if scored_step is not None:
         line = lines.get(scored_step)

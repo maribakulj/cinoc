@@ -317,18 +317,18 @@ def _with_usage(
     *, archive: str | None, resumed: tuple[tuple[str, str], ...] = ()
 ) -> RunResult:
     from cinoc.domain.usage import ResourceUsage
-    from cinoc.evaluation.result import DocumentUsage
+    from tests.unit_support import unit_usage
 
     base = _result()
     usage = (
-        DocumentUsage(document_id="d1", pipeline="pero",
+        unit_usage(document_id="d1", pipeline="pero",
                       usage=ResourceUsage(duration_seconds=60.0)),
-        DocumentUsage(document_id="d2", pipeline="pero",
+        unit_usage(document_id="d2", pipeline="pero",
                       usage=ResourceUsage(duration_seconds=67.0)),
-        DocumentUsage(document_id="d1", pipeline="tesseract",
+        unit_usage(document_id="d1", pipeline="tesseract",
                       usage=ResourceUsage(duration_seconds=2.5)),
         # Une unité en échec n'a rien mesuré : elle ne fait pas une page rapide.
-        DocumentUsage(document_id="d2", pipeline="tesseract",
+        unit_usage(document_id="d2", pipeline="tesseract",
                       usage=ResourceUsage(), outcome="failed", reason="engine"),
     )
     usage = tuple(
