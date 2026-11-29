@@ -465,18 +465,18 @@ def _porte(brut: Any, issue: str, type_: str) -> bool:
 def test_type_absent__le_record_porte_l_issue_output_missing_pour_layout(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """« Le record porte l'issue `output_missing` **pour ce type** » : le JSON du
-    ``StepRecord`` de l'étape associe ``output_missing`` et ``layout`` (le contrat
-    ne fixe pas le nom du champ : la lecture est locale, pas nominale), alors que
-    ``raw_text`` n'est pas dit manquant."""
+    """« Le record porte l'issue `output_missing` **pour ce type** », sous la
+    forme fixée le 29/11 (puce « Forme ») : ``missing_outputs == ("layout",)``,
+    issue ``ok``, ``step_issues`` vide. Resserré par l'architecte : la première
+    version, écrite avant que le nom soit fixé, se satisfaisait d'un message libre."""
     _resultat, espion, _ = _mistral_markdown(tmp_path, monkeypatch)
     enregistrement = etapes(espion.une())[0]
     brut = json.loads(enregistrement.model_dump_json())
-    assert _porte(brut, "output_missing", "layout"), (
-        "aucun champ du record n'associe `output_missing` à `layout` : "
-        f"issues={brut.get('step_issues')!r}, outcome={brut.get('outcome')!r}"
+    assert brut.get("missing_outputs") == ["layout"], (
+        f"missing_outputs={brut.get('missing_outputs')!r} (attendu ['layout'])"
     )
-    assert not _porte(brut, "output_missing", "raw_text")
+    assert brut.get("outcome") == "ok", brut.get("outcome")
+    assert not brut.get("step_issues"), brut.get("step_issues")
 
 
 # ---------------------------------------------------------------------------
