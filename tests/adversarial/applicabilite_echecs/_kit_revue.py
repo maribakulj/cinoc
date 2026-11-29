@@ -17,6 +17,12 @@ contre-exemple exécutable. Ce module porte ce qu'ils partagent :
   grappe **déclarée** d'un **singleton** (N6, seconde revue) ;
 - ``BriqueArchiveSansClasses`` : une étape de correction qui rend un sidecar de
   décisions **sans** ``line_class`` (N3, seconde revue : une archive S30).
+
+Ajouts de la troisième revue (``test_ce_revue_1ab_3``), sans rien changer à
+l'existant : ``support_commun`` et ``macro_sur_support`` (le support d'un test de
+rangs, D^M_F, et la valeur macro exacte qui lui correspond, B1) ;
+``BriqueArchiveMixte`` et ``run_pipeline_mixte`` (un pipeline dont une unité
+déclare ses issues de lignes et l'autre non, B2).
 """
 
 from __future__ import annotations
@@ -45,6 +51,7 @@ from cinoc.domain.evaluation import EvaluationView
 from cinoc.domain.layout import CanonicalLayout, LayoutPage, Line, Region
 from cinoc.domain.pipeline import PipelineStep
 from cinoc.domain.projection import ProjectionSpec
+from cinoc.domain.usage import LineOutcomes
 from cinoc.evaluation.result import RunResult
 
 from . import test_ce_saknussemm_issues as sak
@@ -627,6 +634,135 @@ def run_archive_sans_classes(tmp_path: Path) -> RunResult:
             [chaine],
             [text_view(candidates=(T.CORRECTED_TEXT,))],
             analyses=["decisions"],
+        ),
+        registry_with(brique),
+    )
+
+
+# --------------------------------------------------------------------------
+# Ajouts de la troisième revue.
+# --------------------------------------------------------------------------
+
+
+def support_commun(
+    data: Mapping[str, Any],
+    view: str,
+    references: Mapping[str, str],
+    qualite: str,
+    pipelines: Sequence[str],
+    macro: bool,
+) -> frozenset[str]:
+    """Le support **commun** d'une famille de pipelines, lu dans le seul JSON
+    (``CONTRATS.md`` § 2.1 c, ligne « Global, sur la famille ») : D^μ_F, les
+    documents que **tous** les pipelines ont notés dans la qualité ``qualite`` ;
+    avec ``macro=True``, D^M_F, ceux-là dont de plus la **référence** définit le
+    scalaire (n_réf > 0). Oracle indépendant : ``_contributions``, jamais
+    ``cinoc.evaluation.comparison``."""
+    communs: frozenset[str] | None = None
+    for nom in pipelines:
+        documents = frozenset(
+            document
+            for document, stat in _contributions(data, nom, view, references, qualite)
+            if not macro or stat["reference_length"] > 0
+        )
+        communs = documents if communs is None else communs & documents
+    return communs if communs is not None else frozenset()
+
+
+def macro_sur_support(
+    data: Mapping[str, Any],
+    pipeline: str,
+    view: str,
+    references: Mapping[str, str],
+    qualite: str,
+    documents: Sequence[str] | frozenset[str],
+) -> float | None:
+    """Le CER **macro** d'un pipeline restreint à ``documents`` : moyenne en
+    ``Fraction`` des taux par document de la qualité ``qualite`` (les documents à
+    référence vide n'ont pas de taux et sont écartés), une seule conversion
+    flottante. Pondération par document (aucune grappe déclarée)."""
+    taux = [
+        Fraction(_erreurs(stat), stat["reference_length"])
+        for document, stat in _contributions(data, pipeline, view, references, qualite)
+        if document in documents and stat["reference_length"] > 0
+    ]
+    return None if not taux else float(sum(taux) / len(taux))
+
+
+@dataclass
+class BriqueArchiveMixte(BriqueArchiveSansClasses):
+    """Une étape de correction dont le sidecar, et la déclaration des issues de
+    lignes (``StepOutput.line_outcomes``), varient d'un document à l'autre
+    (B2) : ``par_document`` donne les lignes du sidecar, ``declare`` les issues
+    déclarées par l'étape (absentes : l'unité ne déclare rien)."""
+
+    par_document: Mapping[str, Sequence[Mapping[str, object]]] = field(
+        default_factory=dict
+    )
+    declare: Mapping[str, LineOutcomes] = field(default_factory=dict)
+
+    def execute(
+        self,
+        inputs: Mapping[ArtifactType, Artifact],
+        params: Mapping[str, object],
+        context: RunContext,
+        control: RunControl,
+    ) -> StepOutput:
+        self.lignes = self.par_document[context.document_id]
+        sortie = super().execute(inputs, params, context, control)
+        issues = self.declare.get(context.document_id)
+        if issues is None:
+            return sortie
+        return dataclasses.replace(sortie, line_outcomes=issues)
+
+
+#: Les lignes d'un sidecar **déclaré** (classes présentes) : une corrigée, une
+#: abstention.
+LIGNES_DECLAREES: tuple[dict[str, object], ...] = (
+    {**LIGNES_SANS_CLASSE[0], "line_class": "corrected", "class_code": None},
+    {**LIGNES_SANS_CLASSE[1], "line_class": "abstained", "class_code": None},
+)
+
+#: Ce que déclare l'étape pour ``LIGNES_DECLAREES``.
+ISSUES_DECLAREES = LineOutcomes(corrected=1, abstained=1)
+
+
+def run_pipeline_mixte(
+    tmp_path: Path,
+    analyses: Sequence[str] | str | None,
+    sidecar_d2_sans_classe: bool = True,
+) -> RunResult:
+    """B2 : ``d1`` déclare ses classes (sidecar à ``line_class`` et issues de
+    lignes déclarées par l'étape) ; ``d2`` ne déclare **rien** (aucune issue de
+    ligne ; son sidecar est à l'ancienne forme, sans ``line_class``, ou, avec
+    ``sidecar_d2_sans_classe=False``, à la forme déclarée : une unité relue sans
+    déclaration). ``analyses=None`` : les analyses par défaut."""
+    brique = BriqueArchiveMixte(
+        "ce_mixte",
+        "le soleil luit",
+        (),
+        par_document={
+            "d1": LIGNES_DECLAREES,
+            "d2": LIGNES_SANS_CLASSE if sidecar_d2_sans_classe else LIGNES_DECLAREES,
+        },
+        declare={"d1": ISSUES_DECLAREES},
+    )
+    chaine = pipeline(
+        "mixte",
+        PipelineStep(
+            id="corr",
+            kind="correction",
+            adapter_name="ce_mixte",
+            input_types=(T.IMAGE,),
+            output_types=(T.CORRECTED_TEXT, T.DECISIONS),
+        ),
+    )
+    return execute(
+        spec(
+            corpus(tmp_path, {"d1": "le soleil luit", "d2": "le soleil luit"}),
+            [chaine],
+            [text_view(candidates=(T.CORRECTED_TEXT,))],
+            analyses=analyses,
         ),
         registry_with(brique),
     )
