@@ -39,8 +39,14 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from importlib.machinery import ModuleSpec
 from pathlib import Path
+from typing import Literal
+
+from cinoc.domain.run import ModifiedFile
 
 logger = logging.getLogger(__name__)
+
+#: Ce qu'un nom publié désigne (``ModifiedFile.kind``).
+Kind = Literal["module", "library", "binary", "weight"]
 
 #: Étiquette d'une fermeture que la résolution statique ne peut pas garantir.
 STATIC_RESOLUTION = "resolution_statique"
@@ -253,11 +259,16 @@ class SourceProbe:
         self._sha: dict[Path, str | None] = {}
         #: ``{fichier : (sha256, (taille, mtime_ns, inode))}`` au moment du hachage.
         self._seen: dict[Path, tuple[str, tuple[int, int, int]]] = {}
+        #: ``{fichier : (nature, nom)}`` : sous quel nom un fichier est publié s'il
+        #: change (le premier nom donné fait foi) — jamais son chemin.
+        self._names: dict[Path, tuple[Kind, str]] = {}
         self._imports: dict[Path, tuple[tuple[str, ...], bool]] = {}
-        self._closures: dict[str, SourceClosure] = {}
+        self._closures: dict[tuple[str, tuple[str, ...]], SourceClosure] = {}
 
-    def sha(self, path: Path) -> str | None:
-        """SHA-256 du fichier, une fois par run (**portée : ce run**)."""
+    def sha(self, path: Path, kind: Kind, name: str) -> str | None:
+        """SHA-256 du fichier, une fois par run (**portée : ce run**). ``kind`` et
+        ``name`` disent sous quel nom le fichier est publié s'il change."""
+        self._names.setdefault(path, (kind, name))
         if path not in self._sha:
             self._sha[path] = file_sha256(path)
             stat = _signature(path)
@@ -265,32 +276,54 @@ class SourceProbe:
                 self._seen[path] = (str(self._sha[path]), stat)
         return self._sha[path]
 
-    def modified(self) -> list[Path]:
+    def modified(self) -> list[ModifiedFile]:
         """Les fichiers hachés dans ce run dont le contenu a **changé depuis** : à
         la fin du run, chacun est re-contrôlé (taille, ``mtime_ns``, inode) et
-        re-haché si l'un d'eux a bougé. Limite publiée : une écriture qui garde la
-        taille, la date et l'inode échappe à ce contrôle (``ctime`` la trahit côté
-        cache de processus, pas ici)."""
+        re-haché si l'un d'eux a bougé. Chaque entrée porte le nom publié du fichier
+        (module, bibliothèque, binaire, poids) et les deux empreintes, jamais son
+        chemin. Limite publiée : une écriture qui garde la taille, la date et
+        l'inode échappe à ce contrôle (``ctime`` la trahit côté cache de processus,
+        pas ici)."""
         changed = []
         for path, (digest, stat) in self._seen.items():
-            if _signature(path) != stat and file_sha256(path) != digest:
-                changed.append(path)
-        return sorted(changed)
+            if _signature(path) == stat:
+                continue
+            after = file_sha256(path)
+            if after != digest:
+                kind, name = self._names[path]
+                changed.append(
+                    ModifiedFile(
+                        kind=kind, name=name, sha256_before=digest, sha256_after=after
+                    )
+                )
+        return sorted(changed, key=lambda f: (f.kind, f.name))
 
-    def closure(self, module_name: str) -> SourceClosure:
-        """La fermeture statique des imports depuis ``module_name``."""
-        if module_name not in self._closures:
-            self._closures[module_name] = self._build(module_name)
-        return self._closures[module_name]
+    def closure(
+        self, module_name: str, dynamic: tuple[str, ...] = ()
+    ) -> SourceClosure:
+        """La fermeture statique des imports depuis ``module_name``, plus celle des
+        ``dynamic`` : les modules que la brique déclare importer dynamiquement
+        (``dynamic_modules``), racines supplémentaires traitées comme des imports
+        statiques — dans le paquet de la brique, leurs fichiers entrent dans la
+        fermeture ; ailleurs, leur distribution."""
+        key = (module_name, dynamic)
+        if key not in self._closures:
+            self._closures[key] = self._build(module_name, dynamic)
+        return self._closures[key]
 
     # -- construction ---------------------------------------------------------
 
-    def _build(self, start: str) -> SourceClosure:
+    def _build(self, start: str, dynamic: tuple[str, ...]) -> SourceClosure:
         top = start.split(".", 1)[0]
         labels: set[str] = set()
         files: dict[Path, str] = {}
         outside: set[str] = set()
         pending = [start]
+        for name in dynamic:
+            if name.split(".", 1)[0] == top:
+                pending.append(name)
+            elif not is_stdlib(name):
+                outside.add(name.split(".", 1)[0])
         seen: set[str] = set()
         while pending:
             name = pending.pop()
@@ -310,7 +343,7 @@ class SourceProbe:
                     continue
             if path.suffix != ".py":
                 continue  # extension compilée : ni source ni imports à lire
-            digest = self.sha(path)
+            digest = self.sha(path, "module", name)
             if digest is None:
                 continue
             files[path] = digest
@@ -436,6 +469,7 @@ class SourceProbe:
 __all__ = [
     "STATIC_RESOLUTION",
     "DistributionIndex",
+    "Kind",
     "NameResolver",
     "SourceClosure",
     "SourceProbe",

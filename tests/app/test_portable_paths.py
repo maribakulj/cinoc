@@ -128,7 +128,7 @@ def test_cli_run_result_has_no_local_path_and_report_finds_images(
     texte = sortie.read_text(encoding="utf-8")
     assert str(tmp_path) not in texte
     data = json.loads(texte)
-    assert data["manifest"]["artifacts_dir"] is None  # le cache n'est pas l'archive
+    assert "artifacts_dir" not in data["manifest"]  # le cache n'est pas l'archive
     refs = {d["image_ref"] for d in data["documents"]}
     assert refs == {f"corpus/{d}.png" for d in (
         "folio_001", "folio_002", "folio_003", "imprime_001", "imprime_002"

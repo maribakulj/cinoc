@@ -87,6 +87,49 @@ def _output_parts(row: PipelineEconomics, lang: str) -> tuple[str, ...]:
     )
 
 
+def _inherited(payload: EconomicsPayload, lang: str) -> str:
+    """Les unités relues de l'archive : ce que ce run n'a **pas** engagé, publié à
+    part par run d'origine — jamais ajouté aux colonnes du tableau."""
+    resumed = [r for r in payload.pipelines if r.n_resumed]
+    if not resumed:
+        return ""
+    names = ", ".join(
+        f"{escape(r.pipeline)} : {r.n_resumed}/{r.n_documents}" for r in resumed
+    )
+    items = []
+    for row in resumed:
+        for origin in row.historical:
+            run_id, repetition = origin.produced_in
+            figures = ", ".join(
+                (
+                    f"{_fmt(origin.duration_seconds, lang, '{:.1f}')} s",
+                    localized(
+                        lang,
+                        f"{_fmt_int(origin.tokens_in)} jetons in, "
+                        f"{_fmt_int(origin.tokens_out)} jetons out",
+                        f"{_fmt_int(origin.tokens_in)} tokens in, "
+                        f"{_fmt_int(origin.tokens_out)} tokens out",
+                    ),
+                    f"{_fmt(origin.cost_eur, lang)} {escape(payload.currency)}",
+                )
+            )
+            items.append(
+                f"<li>{escape(row.pipeline)} · {escape(run_id)} "
+                f"({repetition}) : {origin.n_documents} u. — {figures}</li>"
+            )
+    return localized(
+        lang,
+        f'<p class="muted">Unités relues de l\'archive ({names}) : ce run n\'a pas '
+        "engagé leur production ; les colonnes ci-dessus ne portent que ce qu'il "
+        "a exécuté. Coût historique de production, par run d'origine, jamais "
+        "additionné aux colonnes :</p>\n",
+        f'<p class="muted">Units read from the archive ({names}): this run did not '
+        "engage their production; the columns above carry only what it executed. "
+        "Historical production cost, per origin run, never added to the "
+        "columns:</p>\n",
+    ) + f'<ul class="muted">{"".join(items)}</ul>\n'
+
+
 def _block(
     view: str, payload: EconomicsPayload, lang: str, order: dict[str, int]
 ) -> str:
@@ -94,8 +137,6 @@ def _block(
     for row in payload.pipelines:
         badge = engine_cell(row.pipeline, order.get(row.pipeline, 0))
         dur = _fmt(row.duration_seconds, lang, "{:.1f}")
-        if row.n_resumed:
-            dur += " ↺"  # durées relues de l'archive (note sous le tableau)
         if row.unpriced_cache:
             # La base est une phrase : elle se dit dans la langue du rapport.
             models = ", ".join(escape(m) for m in row.unpriced_cache)
@@ -176,21 +217,7 @@ def _block(
             f'<th class="num-cell">{th_per_avoided}</th>'
             f"</tr></thead>\n<tbody>{items}</tbody>\n</table>\n"
         )
-    resumed = [r for r in payload.pipelines if r.n_resumed]
-    inherited = ""
-    if resumed:
-        names = ", ".join(
-            f"{escape(r.pipeline)} : {r.n_resumed}/{r.n_documents}" for r in resumed
-        )
-        inherited = localized(
-            lang,
-            f'<p class="muted">↺ Unités relues de l\'archive ({names}) : leur durée '
-            "et leurs jetons sont ceux de leur première exécution, pas une "
-            "mesure de ce run.</p>\n",
-            f'<p class="muted">↺ Units read from the archive ({names}): their '
-            "duration and tokens are those of their first execution, not a "
-            "measurement of this run.</p>\n",
-        )
+    inherited = _inherited(payload, lang)
     self_hosted = (
         localized(
             lang,

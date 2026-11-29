@@ -1,9 +1,8 @@
-"""Le manifeste dit **où** les sorties d'un run ont été conservées.
+"""Le dossier du cache et le manifeste d'un run : deux objets (K4).
 
-Le workspace d'un run est un dossier temporaire, effacé à la sortie. Sans cette
-trace, un ``RunResult`` ne peut pas retrouver ce qu'il a lui-même produit : ni
-relire ce qu'un moteur a écrit sur une page, ni recalculer une analyse après
-coup.
+Le workspace d'un run est un dossier temporaire, effacé à la sortie ; le cache
+conserve les sorties. Le manifeste ne désigne plus le cache comme l'archive du
+run (``artifacts_dir`` retiré) : l'archive est un sac scellé, ``cinoc archive``.
 """
 
 from __future__ import annotations
@@ -11,6 +10,9 @@ from __future__ import annotations
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
 
 from cinoc.app.resume import ResumeStore
 
@@ -75,28 +77,17 @@ def test_le_store_copie_les_fichiers_hors_du_workspace(tmp_path: Path) -> None:
     assert Path(conserve.uri).parent == store.base_dir / "blobs"
 
 
-def test_le_manifeste_porte_le_dossier(tmp_path: Path) -> None:
+def test_le_manifeste_ne_porte_plus_le_dossier() -> None:
+    """K4 : le cache n'est pas l'archive du run. ``artifacts_dir`` est retiré du
+    manifeste (inversion prescrite par CONTRATS.md, tranche 3) : un champ inconnu est
+    refusé, il ne désigne plus rien."""
     from cinoc.domain.run import RunManifest
 
-    manifeste = RunManifest(
-        run_id="r",
-        corpus_name="c",
-        n_documents=1,
-        code_version="1.0",
-        started_at=datetime(2026, 1, 1, tzinfo=UTC),
-        completed_at=datetime(2026, 1, 1, tzinfo=UTC),
-        artifacts_dir=str(tmp_path),
-    )
-    assert manifeste.artifacts_dir == str(tmp_path)
-
-
-def test_sans_conservation_le_champ_est_vide() -> None:
-    """``None`` dit la vérité : un run sans cache n'a rien gardé."""
-    from cinoc.domain.run import RunManifest
-
+    assert "artifacts_dir" not in RunManifest.model_fields
     horodatage = datetime(2026, 1, 1, tzinfo=UTC)
-    manifeste = RunManifest(
-        run_id="r", corpus_name="c", n_documents=1, code_version="1.0",
-        started_at=horodatage, completed_at=horodatage,
-    )
-    assert manifeste.artifacts_dir is None
+    with pytest.raises(ValidationError):
+        RunManifest(
+            run_id="r", corpus_name="c", n_documents=1, code_version="1.0",
+            started_at=horodatage, completed_at=horodatage,
+            artifacts_dir="/quelque/part",  # type: ignore[call-arg]
+        )

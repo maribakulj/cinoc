@@ -42,15 +42,17 @@ from cinoc.app.portable_paths import (
     portable_result,
     relativize_message,
 )
-from cinoc.app.resume import RecordMissing, ResumeStore, RunMode, UnitLedger
+from cinoc.app.resume import ResumeStore, RunMode
 from cinoc.app.run_manifest import (
     SECRET_PLACEHOLDER,
+    archived_identities,
     binaries_lock,
     build_manifest,
     module_identities,
     secret_values,
 )
 from cinoc.app.security import safe_stem
+from cinoc.app.unit_ledger import RecordMissing, UnitLedger
 from cinoc.app.usage_lines import MESSAGE_MAX, usage_line
 from cinoc.domain.artifacts import Artifact, ArtifactType, StepArtifacts
 from cinoc.domain.deadline import Deadline
@@ -67,6 +69,7 @@ from cinoc.evaluation.runner import evaluate_run
 from cinoc.evaluation.scoring import unusable_ground_truths
 from cinoc.pipeline.environment import IdentityProbe
 from cinoc.pipeline.executor import PipelineExecutor
+from cinoc.pipeline.protocols import Module
 from cinoc.pipeline.run_control import RunControl
 from cinoc.pipeline.types import DocumentExecution, StepRecord
 
@@ -164,7 +167,7 @@ class _ProgressCounter:
 def run(
     spec: RunSpec,
     *,
-    registry: ModuleRegistry,
+    registry: ModuleRegistry | None = None,
     code_version: str,
     deadline: Deadline | None = None,
     control: RunControl | None = None,
@@ -208,8 +211,10 @@ def run(
     ``archived`` (``rescore`` seulement) : les records de chaque unité
     ``(pipeline, document)`` d'une **archive scellée** (``app.archive``), relus tels
     quels — leur clé était celle de la machine d'origine, que rien ne sait recalculer
-    sans son corpus. ``derived_from`` : l'empreinte racine de cette archive,
-    publiée au manifeste.
+    sans son corpus. **Aucun module n'est construit** (``registry`` peut manquer) :
+    les identités se lisent dans les records. ``derived_from`` : l'empreinte racine
+    de cette archive, publiée au manifeste. Un ``rescore`` d'un cache, lui, construit
+    les modules : la clé d'une étape dérive de leur définition déclarée.
 
     ``resume`` et ``rescore`` exigent un cache (ou ``archived``). L'évaluation, elle,
     est toujours recalculée : c'est tout l'objet. ``repetition_id`` (un entier ≥ 0,
@@ -249,18 +254,29 @@ def run(
     needed = sorted(
         {step.adapter_name for pipeline in spec.pipelines for step in pipeline.steps}
     )
-    modules = {
-        name: registry.build(name, spec.adapter_kwargs.get(name, {}))
-        for name in needed
-    }
+    modules: dict[str, Module] = {}
+    if archived is None:
+        if registry is None:
+            raise OrchestrationError(
+                "un registre de modules est requis : seule la relecture d'une "
+                "archive (« archived ») s'en passe."
+            )
+        modules = {
+            name: registry.build(name, spec.adapter_kwargs.get(name, {}))
+            for name in needed
+        }
     # Une seule identité par module, lue une fois : la définition de chaque étape,
     # sa clé de reprise et le manifeste en dérivent tous trois. Sa partie calculée
-    # (sources, poids, binaires) se lit sur le disque — pas en ``rescore``, qui
-    # n'exécute ni ne valide rien.
+    # (sources, poids, binaires) se lit sur le disque, **avec ou sans cache** — pas en
+    # ``rescore``, qui n'exécute ni ne valide rien. L'instantané de l'environnement,
+    # lui, n'est lu que pour un record qu'on écrit.
     probe = IdentityProbe() if mode != "rescore" else None
-    # Sources et environnement ne servent qu'à des records qu'on écrit ou valide.
     stored = resume_store is not None
-    identities = module_identities(spec, modules, probe=probe, sources=stored)
+    identities = (
+        archived_identities(spec, archived)
+        if archived is not None
+        else module_identities(spec, modules, probe=probe)
+    )
     metric_registry = metric_registry_for(spec)
     # F8, D9 : une vérité terrain référencée mais absente du disque, ou qui ne
     # se décode pas, est refusée **avant** le premier appel de moteur — jamais
@@ -433,13 +449,14 @@ def run(
             pipeline_outputs[pipeline.name] = per_document
 
         completed_at = utcnow()
-        modified = tuple(str(p) for p in probe.modified()) if probe else ()
-        for path in modified:
+        modified = tuple(probe.modified()) if probe else ()
+        for changed in modified:
             logger.warning(
-                "[orchestrator] %s a changé pendant le run : les records écrits "
+                "[orchestrator] %s %s a changé pendant le run : les records écrits "
                 "portent l'empreinte lue au début, la prochaine validation les "
                 "refusera.",
-                path,
+                changed.kind,
+                changed.name,
             )
         manifest = build_manifest(
             spec,

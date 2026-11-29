@@ -16,7 +16,7 @@ plus, les mêmes métriques.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -24,6 +24,24 @@ from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.evaluation import EvaluationView, FailurePolicy
 from cinoc.domain.identity import CorpusIdentity
 from cinoc.domain.pipeline import PipelineSpec
+
+
+class ModifiedFile(BaseModel):
+    """Un fichier dont l'empreinte a changé **pendant** le run (voir
+    ``RunManifest.modified_during_run``) : son **nom** — jamais un chemin absolu — et
+    les deux empreintes.
+
+    ``kind`` dit ce que ``name`` désigne : un ``module`` (nom pointé), une
+    ``library`` partagée, un ``binary`` (le nom que la brique déclare lancer) ou un
+    fichier de ``weight`` (nom relatif à sa racine déclarée)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: Literal["module", "library", "binary", "weight"]
+    name: str = Field(min_length=1, max_length=512)
+    sha256_before: str = Field(pattern=r"^[0-9a-f]{64}$")
+    #: ``None`` : le fichier a disparu ou ne se lit plus.
+    sha256_after: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 
 class RunManifest(BaseModel):
@@ -65,13 +83,6 @@ class RunManifest(BaseModel):
         Version de la base Unicode de l'interpréteur
         (``unicodedata.unidata_version``) : la normalisation NFC/NFD, la
         casse et les catégories de caractères en dépendent, donc les métriques.
-    artifacts_dir:
-        **Plus renseigné** : le dossier du cache n'est plus l'archive du run
-        (K4) — le cache est mutable et jetable, l'archive est un sac scellé
-        (``cinoc archive seal``), deux objets que ce champ confondait. Il reste
-        ``None`` ; le champ attend le retrait que sa lecture par un test de la
-        tranche 3 (``test_supprime__le_cache_n_est_plus_l_archive_du_run``)
-        retarde.
     corpus / corpus_identity:
         Le corpus **tel qu'il a été lu** : une ``CorpusSpec`` dont chaque image et
         chaque vérité terrain porte l'empreinte SHA-256 de ses octets
@@ -98,9 +109,11 @@ class RunManifest(BaseModel):
         sa fin (taille, ``mtime_ns`` ou inode changés, puis contenu différent au
         re-hachage). Les records écrits portent l'empreinte lue au début : la
         prochaine validation les refuse, et le cache se répare de lui-même. Vide :
-        rien n'a bougé. Limite publiée : une écriture qui garde taille, date et
-        inode échappe à ce contrôle. Chemins **absolus** : le seul champ du résultat
-        qui en porte, parce qu'il désigne des fichiers de la machine qui a couru.
+        rien n'a bougé. Chaque entrée porte le **nom** du module, de la
+        bibliothèque, du binaire ou du fichier de poids (relatif à sa racine
+        déclarée) et les deux empreintes : jamais un chemin absolu, le résultat
+        reste portable. Limite publiée : une écriture qui garde taille, date et
+        inode échappe à ce contrôle.
     module_versions:
         ``{adapter_name: module.version}`` — version déclarée de chaque
         module exécuté (R-2). La version *binaire* d'un moteur externe
@@ -130,13 +143,12 @@ class RunManifest(BaseModel):
     unicode_version: str | None = Field(default=None, max_length=32)
     module_versions: dict[str, str] = Field(default_factory=dict)
     metadata: dict[str, str] = Field(default_factory=dict)
-    artifacts_dir: str | None = Field(default=None, max_length=4096)
     corpus: CorpusSpec | None = None
     corpus_identity: CorpusIdentity | None = None
     protocol: dict[str, Any] | None = None
     protocol_environment: dict[str, Any] | None = None
     derived_from: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
-    modified_during_run: tuple[str, ...] = ()
+    modified_during_run: tuple[ModifiedFile, ...] = ()
 
     @property
     def duration_seconds(self) -> float:
@@ -149,4 +161,4 @@ def utcnow() -> datetime:
     return datetime.now(tz=UTC)
 
 
-__all__ = ["RunManifest", "utcnow"]
+__all__ = ["ModifiedFile", "RunManifest", "utcnow"]

@@ -135,9 +135,14 @@ def test_cache_and_reasoning_tokens_survive_the_archive(
     analysis = economics_analysis("text", "cer", series, second.usage, second.manifest)
     assert analysis is not None and isinstance(analysis.payload, EconomicsPayload)
     rows = {_kind(r.pipeline): r for r in analysis.payload.pipelines}
-    assert rows["openai"].tokens_cache_read == 1536
-    assert rows["anthropic"].tokens_reasoning == 28
-    # Les deux modèles ont un tarif de lecture en cache sourcé : coût chiffré.
-    assert rows["openai"].cost_eur is not None
-    assert rows["anthropic"].cost_eur is not None
+    # Engagé / historique (CONTRATS.md, tranche 3) : la relecture n'engage rien, sa
+    # ligne est à zéro ; le coût de production, jetons de cache chiffrés au tarif de
+    # lecture sourcé de chaque modèle, est publié à part, par run d'origine.
+    for row in rows.values():
+        assert row.tokens_in is None and row.cost_eur == 0.0
+        (origin,) = row.historical
+        assert origin.produced_in == ("s22", 0)
+        assert origin.cost_eur is not None and origin.cost_eur > 0
+    assert rows["openai"].historical[0].tokens_in == 2048
+    assert rows["anthropic"].historical[0].tokens_in == 1905
     assert rows["openai"].unpriced_cache == ()

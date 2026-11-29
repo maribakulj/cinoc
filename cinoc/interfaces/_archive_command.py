@@ -179,9 +179,9 @@ def run_archive(args: argparse.Namespace) -> int:
         return 0
     if args.archive_command == "rescore":
         spec = load_run_spec(args.spec) if args.spec else None
-        result = archive.rescore(registry=_registry(), spec=spec)
+        result = archive.rescore(spec=spec)
     elif args.archive_command == "reproduce":
-        result = archive.reproduce(registry=_registry())
+        result = archive.reproduce()
     elif args.archive_command == "rerun":
         result = archive.rerun(registry=_registry())
     else:  # pragma: no cover (argparse borne les verbes)

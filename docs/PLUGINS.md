@@ -287,7 +287,14 @@ the record holds, and needs nothing from you except these optional hooks:
   A third-party distribution those files import is recorded with its version. A
   package that rewrites its `__path__` at run time is labelled
   `resolution_statique`; a **dynamic** `importlib.import_module(name)` escapes the
-  AST (the loaded file is still caught by the environment snapshot below).
+  AST (the loaded file is still caught by the environment snapshot below) — declare
+  it with `dynamic_modules`.
+- **`dynamic_modules: tuple[str, ...]`** (optional attribute) — the modules your
+  brick imports dynamically, extra **roots** of its source closure. A module of
+  your package enters the closure with its own imports; a module of another
+  top-level package counts as a third-party distribution. Without the declaration
+  the validation still catches a change of the loaded file through the
+  environment, but the *definition* does not name it.
 - **`weight_paths(self, settings) -> tuple[Path, ...]`** — the weight files your
   brick loads (static: derived from its effective settings). Their SHA‑256 is
   part of the definition; without the hook, the definition says *weights not

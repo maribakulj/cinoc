@@ -76,7 +76,7 @@ def test_web_result_carries_no_server_path(tmp_path: Path) -> None:
     result = load_run_result(tmp_path / "reports" / "web-rel.json")
     assert {d.image_ref for d in result.documents} >= {"c1/folio_001.png"}
     # K4 : le manifeste ne désigne plus le cache comme l'archive du run.
-    assert result.manifest.artifacts_dir is None
+    assert "artifacts_dir" not in type(result.manifest).model_fields
 
 
 def test_domain_error_marks_failed(tmp_path: Path) -> None:

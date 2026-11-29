@@ -301,7 +301,7 @@ suivantes ne les répètent pas.
   - la **clé ne lit plus l'image du corpus** : elle dérive de l'empreinte
     déclarée ; `rescore` retrouve ses records sans l'image, et ne télécharge plus
     une image distante. Un `RunResult` ne porte plus jamais un chemin absolu local
-    (avec ou sans racine) ; `RunManifest.artifacts_dir` n'est plus renseigné ;
+    (avec ou sans racine) ; `RunManifest.artifacts_dir` est **retiré** (un JSON qui le porte est refusé : le champ est inconnu) ;
   - **cache et archive** sont deux objets. `BlobStore` (blobs adressés par
     SHA-256), `Cache` (= `BlobStore` + index mutable des records) et `ResumeStore`
     (= `Cache` + la règle de réutilisation) ; `binaries.json` et le rôle d'archive
@@ -327,11 +327,29 @@ suivantes ne les répètent pas.
   - **coûts** : `DocumentUsage.usage` est ce que **ce run** a engagé (un run qui ne
     fait que relire n'engage rien), `historical_usage` publie à part, par run
     d'origine, le coût des étapes relues ; jamais une somme (A12) ; chaque
-    `StepLine` porte sa `lookup_key` ;
+    `StepLine` porte sa `lookup_key`. L'analyse `economics` publie les mêmes deux
+    grandeurs : la ligne d'un pipeline est l'**engagé** de ce run, `historical`
+    (`HistoricalEconomics`) le coût de production par run d'origine, jamais ajouté
+    à l'engagé, préfixes de vue compris ; le débit est celui des unités que ce run a
+    entièrement exécutées, le débit effectif n'est publié que sans unité relue ;
   - **mémoïsation** : l'empreinte d'un fichier est mémoïsée pour le run (une fois) et,
     d'un run à l'autre, par clé de métadonnées (taille, `mtime_ns`, `ctime_ns`, inode) ;
     à la fin du run chaque fichier haché est re-contrôlé et ceux qui ont changé sont
-    publiés (`RunManifest.modified_during_run`) ;
+    publiés (`RunManifest.modified_during_run`) par **nom** — module, bibliothèque,
+    binaire ou fichier de poids relatif à sa racine — et les deux empreintes
+    (`ModifiedFile`), jamais par chemin absolu ;
+  - **l'environnement d'un record est un blob** adressé par contenu
+    (`environments/<sha256>.json`), cité par son SHA-256 : le même environnement
+    n'est écrit qu'une fois par cache et la validation relit (et re-hache) ce blob.
+    `CACHE_FORMAT` passe à 5 : un cache de la tranche 2 est refusé par son marqueur ;
+  - une brique qui importe dynamiquement déclare ses modules par l'attribut
+    facultatif `dynamic_modules: tuple[str, ...]`, racines supplémentaires de sa
+    fermeture de sources (`docs/PLUGINS.md`) ;
+  - `rescore` et `reproduce` d'une archive ne **construisent aucun module** (les
+    identités se lisent dans les records et la spec archivée ; `Archive.rescore`
+    et `Archive.reproduce` n'exigent plus de registre) ; seule `rerun` en construit.
+    La définition calculée (sources, poids, binaires) est lue **avec ou sans
+    cache** : l'identité publiée d'un run ne dépend pas de la présence d'un cache ;
   - **isolement de bagit** : dinglehopper et OCR-D (qui tirent `ocrd-fork-bagit`,
     lequel fournit le même module `bagit`) vivent dans un **venv d'oracles**
     (`tests/oracles/requirements.txt`), invoqués **par sous-processus**
@@ -340,10 +358,11 @@ suivantes ne les répètent pas.
     par deux distributions (`tests/oracles/check_isolation.py`) ; l'extra `oracle` de
     Cinoc ne porte plus que `roman` ;
   - `cinoc archive` : une seule capacité, quatre verbes plus `seal` ; aucune route web ;
-  - surcoût mesuré (50 pages factices, deux étapes) : sans cache 50 → 78 ms ; avec cache
-    194 → 536 ms (l'environnement fait ~125 Ko par record : 140 Ko → 12,5 Mo) ; reprise
-    56 → 277 ms ; `cinoc demo` 1 265 → 1 283 ms. Suite : 4 452 passés, 214 ignorés
-    (Python 3.13) ; 4 438 passés, 216 ignorés (Python 3.11) ; oracles : 188 passés.
+  - surcoût mesuré (50 pages factices, deux étapes, médiane de 7) : sans cache 50 → 84 ms
+    (la fermeture des sources se lit désormais sans cache) ; avec cache 194 → 476 ms ;
+    cache 140 → 297 Ko (l'environnement, ~125 Ko, n'est écrit qu'une fois : 12,5 Mo
+    sans cette déduplication) ; reprise 56 → 242 ms ; `cinoc demo` 1 265 → 1 395 ms.
+    Suite : `make check-fast` (Python 3.13) 4 457 passés, 214 ignorés, 7 échoués ; Python 3.11 : 4 443 passés, 216 ignorés, 7 échoués ; les 7 sont les rouges que le contrat désigne comme à ajuster par le mainteneur (cinq de `test_ce_tranche_3_environnement.py` cherchent l'empreinte dans le record alors que le record cite le blob ; deux de mémoïsation ne reconnaissent la limite que par le nom du test) ; oracles (`-m oracle`, venv d'oracles) : 188 passés ; `tests/installed` : 7 passés, 1 ignoré.
 - `RunResult` passe en version **7** (D-313) : `MetricScore` gagne `stat`
   (la statistique suffisante), `scalar_reason`, `untruncated_error_rate` et
   les axes de l'observation ; par document, `support` n'est plus un poids

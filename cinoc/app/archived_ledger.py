@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from cinoc.app.resume import RecordMissing
+from cinoc.app.unit_ledger import RecordMissing
 from cinoc.domain.artifacts import Artifact
 from cinoc.domain.pipeline import PipelineStep
 from cinoc.pipeline.fingerprint import StepDefinition

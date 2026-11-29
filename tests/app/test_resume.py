@@ -9,7 +9,7 @@ import pytest
 
 from cinoc.app.modules.registry import ModuleRegistry
 from cinoc.app.orchestrator import OrchestrationError, run
-from cinoc.app.resume import ResumeStore
+from cinoc.app.resume import CACHE_FORMAT, ResumeStore
 from cinoc.domain.artifacts import Artifact, ArtifactType, compute_content_hash
 from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.documents import DocumentRef, GroundTruthRef
@@ -440,12 +440,13 @@ def test_a_marker_written_by_another_process_is_read_not_refused(
     ``os.replace`` refusé (Windows, ``cache.json`` ouvert par l'autre) alors que
     le marqueur est posé — elle le relit au lieu d'échouer."""
     monkeypatch.setattr("cinoc.app.resume._WINDOWS", True)
+    marker = json.dumps({"format": CACHE_FORMAT}).encode()
     refused = _refusing_replace(
-        monkeypatch, "cache.json", times=99, then_writes=b'{"format": 4}'
+        monkeypatch, "cache.json", times=99, then_writes=marker
     )
     store = ResumeStore(tmp_path / "cache")
     assert refused and json.loads((store.base_dir / "cache.json").read_bytes()) == {
-        "format": 4
+        "format": CACHE_FORMAT
     }
     assert not [p for p in store.base_dir.glob(".*.tmp")]
 

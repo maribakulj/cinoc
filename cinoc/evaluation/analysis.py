@@ -148,8 +148,32 @@ class InferencePayload(BaseModel):
         return self
 
 
+class HistoricalEconomics(BaseModel):
+    """Le coût de production, par **un** run d'origine, des étapes qu'un run a
+    **relues** : un coût historique, attribué à son run (``produced_in`` =
+    ``(run_id, répétition)``), que le run qui relit n'a pas engagé. Jamais ajouté
+    aux grandeurs engagées de la ligne qui le porte : une campagne qui veut un total
+    compte chaque run d'origine une fois."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    produced_in: tuple[str, int]
+    #: Unités dont une étape du préfixe vient de ce run d'origine.
+    n_documents: int = Field(ge=0)
+    duration_seconds: float | None = Field(default=None, ge=0)
+    tokens_in: int | None = Field(default=None, ge=0)
+    tokens_out: int | None = Field(default=None, ge=0)
+    billed_pages: int | None = Field(default=None, ge=0)
+    cost_eur: float | None = Field(default=None, ge=0)
+    basis: str = Field(min_length=1, max_length=256)
+
+
 class PipelineEconomics(BaseModel):
     """Ressources et coût estimé d'un pipeline sur le run (par vue : CER joint).
+
+    Les durées, jetons, pages et coûts sont ceux que **ce run a engagés** (les
+    étapes qu'il a exécutées) ; le coût de production des étapes qu'il a relues est
+    publié à part, par run d'origine (``historical``) — jamais sommé aux premiers.
 
     ``cost_eur`` est **indicatif** : temps machine (durée mesurée × taux
     horaire) + jetons cloud au tarif de la table ; ``None`` si un étage cloud
@@ -179,14 +203,17 @@ class PipelineEconomics(BaseModel):
     #: par requête d'image : fan-out, tentative coupée après envoi), unités en
     #: échec comprises ; ``None`` sans étage facturé à la page.
     billed_pages: int | None = Field(default=None, ge=0)
-    #: Unités **relues de l'archive** : leur durée et leurs jetons sont ceux de
-    #: leur première exécution, pas une mesure de ce run (D10).
+    #: Unités **relues de l'archive** : leurs étapes relues n'engagent rien dans ce
+    #: run (voir ``historical``).
     n_resumed: int = Field(default=0, ge=0)
     #: Modèles (``kind/modèle``) servis par un serveur **auto-hébergé** déclaré
     #: (``self_hosted``) : aucun tarif de fournisseur ne leur est appliqué, leur
     #: coût est le temps machine ; leurs jetons restent mesurés et affichés.
     self_hosted: tuple[str, ...] = ()
     cost_eur: float | None = Field(default=None, ge=0)
+    #: Le coût de production des étapes **relues**, par run d'origine (trié) : une
+    #: autre grandeur que ``cost_eur``, jamais additionnée à elle.
+    historical: tuple[HistoricalEconomics, ...] = ()
     #: « machine » · « machine+jetons » · « tarif inconnu : <kind:model> » (un
     #: endpoint hors de la table : « <kind/model> @ <hôte:port> ») ·
     #: « jetons de cache non tarifés : <kind/model> » ;

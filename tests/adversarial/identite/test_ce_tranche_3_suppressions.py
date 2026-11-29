@@ -94,13 +94,17 @@ def test_supprime__le_cache_n_ecrit_plus_binaries_json(tmp_path: Path) -> None:
 
 def test_supprime__le_cache_n_est_plus_l_archive_du_run(tmp_path: Path) -> None:
     """§ 2.3 e « Supprime » : « rôle d'archive du ``ResumeStore`` ». Le manifeste d'un
-    run ne désigne plus le dossier du cache comme **archive** (``artifacts_dir``) : le
-    cache est mutable et jetable, l'archive est un sac scellé — deux objets."""
+    run ne désigne plus le dossier du cache comme **archive** : le champ
+    ``artifacts_dir`` est retiré (le cache est mutable et jetable, l'archive est un sac
+    scellé — deux objets). Inversion prescrite par CONTRATS.md (« Après
+    l'implémentation de la tranche 3 ») : la lecture du champ devient la vérification
+    de son absence."""
     campagne = monter_campagne(tmp_path / "campagne")
-    dossier = campagne.resultat.manifest.artifacts_dir
-    assert dossier is None or Path(dossier).resolve() != campagne.cache.resolve(), (
-        f"RunManifest.artifacts_dir désigne le cache ({dossier}) comme l'archive du run"
+    manifeste = campagne.resultat.manifest
+    assert "artifacts_dir" not in type(manifeste).model_fields, (
+        "RunManifest.artifacts_dir existe encore : le cache n'est pas l'archive du run"
     )
+    assert "artifacts_dir" not in manifeste.model_dump(mode="json")
 
 
 def _avec_empreintes(

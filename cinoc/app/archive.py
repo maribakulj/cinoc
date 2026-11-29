@@ -369,10 +369,12 @@ class Archive:
     # -- opérations -------------------------------------------------------------
 
     def rescore(
-        self, *, registry: ModuleRegistry, spec: RunSpec | None = None
+        self, *, registry: ModuleRegistry | None = None, spec: RunSpec | None = None
     ) -> RunResult:
-        """**Réévalue** depuis l'archive seule : aucun moteur ne s'exécute, rien
-        n'est téléchargé, l'archive n'est pas écrite. ``spec`` remplace l'évaluation
+        """**Réévalue** depuis l'archive seule : aucun moteur ne s'exécute **ni ne
+        se construit** (``registry`` est accepté, jamais utilisé : les identités se
+        lisent dans les records et la spec archivée), rien n'est téléchargé,
+        l'archive n'est pas écrite. ``spec`` remplace l'évaluation
         (vues, profils, métriques) ; le corpus et les pipelines sont ceux de
         l'archive. Le résultat cite l'archive dont il dérive (``derived_from``).
         Sans ``spec``, l'évaluation est celle de l'archive (voir :meth:`reproduce`,
@@ -384,22 +386,22 @@ class Archive:
             effective = base.model_copy(update={"evaluation": spec.evaluation})
         return run(
             effective,
-            registry=registry,
             code_version=resolve_code_version(),
             mode="rescore",
             archived=self.units(),
             derived_from=self.root_fingerprint,
         )
 
-    def reproduce(self, *, registry: ModuleRegistry) -> RunResult:
+    def reproduce(self, *, registry: ModuleRegistry | None = None) -> RunResult:
         """**Reproduit métrologiquement** : réévalue les sorties archivées sous le
         **même protocole** et exige l'égalité stricte des statistiques, scalaires et
         agrégats de l'archive. Aucun moteur ne s'exécute. ``ArchiveError`` si le
         protocole d'aujourd'hui n'est plus celui de l'archive (les sources de
         ``domain``, ``formats`` ou ``evaluation`` ont changé : c'est une
-        réévaluation, :meth:`rescore`) ou si un nombre diffère."""
+        réévaluation, :meth:`rescore`) ou si un nombre diffère. Aucun module ne se
+        construit : ``registry`` est accepté, jamais utilisé."""
         archived = self.run_result
-        result = self.rescore(registry=registry)
+        result = self.rescore()
         was = (archived.manifest.protocol or {}).get("digest")
         now = (result.manifest.protocol or {}).get("digest")
         if was != now:

@@ -33,12 +33,13 @@ from cinoc.app.versioning import dependencies_lock
 from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.errors import CorpusSpecError
 from cinoc.domain.identity import CorpusIdentity
-from cinoc.domain.run import RunManifest
+from cinoc.domain.run import ModifiedFile, RunManifest
 from cinoc.domain.run_spec import RunSpec
 from cinoc.pipeline.environment import IdentityProbe
 from cinoc.pipeline.fingerprint import ComputedDefinition, ModuleIdentity
 from cinoc.pipeline.params import declared_params
 from cinoc.pipeline.protocols import Module
+from cinoc.pipeline.types import StepRecord
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +100,6 @@ def module_identities(
     modules: Mapping[str, Module],
     *,
     probe: IdentityProbe | None = None,
-    sources: bool = True,
 ) -> dict[str, ModuleIdentity]:
     """L'identité de chaque module construit pour ``spec``.
 
@@ -110,8 +110,6 @@ def module_identities(
     manifeste, hors de l'empreinte. ``computed`` : ce que ``probe`` lit sur le
     disque (sources, poids, binaires) ; sans sonde — ``rescore``, qui n'exécute
     rien et ne sonde donc pas la machine qui relit — la partie calculée est vide.
-    ``sources=False`` : sans la fermeture des sources, que seule la validation d'un
-    record écrit lit (un run sans cache n'en écrit aucun).
     """
     identities: dict[str, ModuleIdentity] = {}
     for name in sorted(modules):
@@ -128,12 +126,40 @@ def module_identities(
             settings=settings,
             operational={k: v for k, v in saisis.items() if k in exploitation},
             computed=(
-                probe.computed_definition(module, settings, sources=sources)
+                probe.computed_definition(module, settings)
                 if probe is not None
                 else ComputedDefinition()
             ),
         )
     return identities
+
+
+def archived_identities(
+    spec: RunSpec,
+    archived: Mapping[tuple[str, str], tuple[StepRecord, ...]],
+) -> dict[str, ModuleIdentity]:
+    """L'identité de chaque module **lue dans les records d'une archive** : aucun
+    module n'est construit (relire ou reproduire n'exécute rien, et la machine qui
+    relit n'a pas forcément le moteur). Version et réglages effectifs sont ceux de
+    la définition du record ; les réglages d'exploitation, ceux de la spec
+    archivée (secrets déjà masqués) que la définition ne porte pas."""
+    identities: dict[str, ModuleIdentity] = {}
+    for records in archived.values():
+        for record in records:
+            definition = record.definition
+            name = definition.step.adapter_name
+            if name in identities:
+                continue
+            saisis = sans_secrets(spec.adapter_kwargs.get(name, {}))
+            identities[name] = ModuleIdentity(
+                version=definition.version,
+                settings=definition.settings,
+                operational={
+                    k: v for k, v in saisis.items() if k not in definition.settings
+                },
+                computed=definition.computed,
+            )
+    return dict(sorted(identities.items()))
 
 
 def binaries_lock(computeds: Iterable[ComputedDefinition]) -> dict[str, str]:
@@ -174,7 +200,7 @@ def build_manifest(
     binaries: Mapping[str, str] | None = None,
     corpus: CorpusSpec | None = None,
     derived_from: str | None = None,
-    modified_during_run: tuple[str, ...] = (),
+    modified_during_run: tuple[ModifiedFile, ...] = (),
 ) -> RunManifest:
     """Le manifeste : ce que les identités ont haché, plus l'environnement.
 
@@ -216,6 +242,7 @@ def build_manifest(
 __all__ = [
     "SECRET_KWARGS",
     "SECRET_PLACEHOLDER",
+    "archived_identities",
     "binaries_lock",
     "build_manifest",
     "module_identities",

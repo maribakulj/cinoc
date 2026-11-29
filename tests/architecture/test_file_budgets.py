@@ -39,7 +39,9 @@ FILE_BUDGETS: dict[str, int] = {
     # Revue de 1a + 1b : chemin d'alignement de ``word_errors``, ``textual_
     # fidelity`` et ``correction`` (D8), classes déclarées du bilan des décisions
     # (D6) — moins le booléen de Nemenyi (D11) : 1316 LOC.
-    "evaluation/analysis.py": 1350,
+    # Tranche 3 : le coût de production des étapes relues, par run d'origine
+    # (``HistoricalEconomics``, ``PipelineEconomics.historical``) : 1378 LOC.
+    "evaluation/analysis.py": 1400,
     # Orchestrateur de run (couche 6) : la boucle de reprise, d'exécution
     # parallèle et d'assemblage déterministe forme un seul flux. Tranche 1b :
     # refus des vérités terrain absentes avant le premier appel, issues de

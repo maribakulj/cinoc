@@ -321,7 +321,7 @@ def test_the_sidecar_lives_in_the_artifacts_dir_and_nowhere_in_the_run_result(
 ) -> None:
     manifest = run1.result.manifest
     # K4 : le dossier est un cache, le manifeste ne le désigne plus comme archive.
-    assert manifest.artifacts_dir is None
+    assert "artifacts_dir" not in type(manifest).model_fields
     # Chaque étape de chaque pipeline a son sidecar archivé : un record par étape,
     # dont le blob (adressé par son contenu) contient la réponse native.
     for pipeline in run1.spec.pipelines:

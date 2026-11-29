@@ -728,7 +728,7 @@ def test_a_web_job_keeps_its_archive_in_the_data_dir(tmp_path: Path) -> None:
     result = load_run_result(tmp_path / "reports" / "web-archive.json")
     archive = tmp_path / "archives" / job_id
     # K4 : le dossier du job est un cache ; le manifeste ne le désigne plus.
-    assert result.manifest.artifacts_dir is None
+    assert "artifacts_dir" not in type(result.manifest).model_fields
     # 2 moteurs × 5 pages : un record par étape et par unité.
     assert len(list((archive / "records").glob("*.json"))) == 10
 
@@ -755,4 +755,4 @@ def test_a_moved_archive_is_still_rescored_offline(
         mode="rescore",
     )
     assert _scores(second) == _scores(first)
-    assert second.manifest.artifacts_dir is None  # K4 : un cache, pas une archive
+    assert "artifacts_dir" not in type(second.manifest).model_fields  # K4

@@ -50,6 +50,7 @@ def test_each_repetition_has_its_own_keys_in_the_same_folder(tmp_path: Path) -> 
     assert sorted(p.name for p in archive.iterdir()) == [
         "blobs",
         "cache.json",
+        "environments",
         "records",
     ]
     keys = _keys(archive)

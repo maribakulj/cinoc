@@ -10,7 +10,7 @@ une somme (A12) ; chaque étape garde le sien (``steps``, ``produced_in``).
 from __future__ import annotations
 
 from cinoc.app.archived_ledger import ArchivedLedger
-from cinoc.app.resume import UnitLedger
+from cinoc.app.unit_ledger import UnitLedger
 from cinoc.domain.usage import ResourceUsage
 from cinoc.evaluation.result import DocumentUsage, HistoricalUsage, StepLine
 from cinoc.pipeline.types import DocumentExecution

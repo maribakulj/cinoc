@@ -28,7 +28,7 @@ présence d'un cache :
   de la clé) ; ``partial`` et ``failed`` sont **retentées**, même après un réglage
   opérationnel relevé ;
 - ``rescore`` : tout se relit, rien ne s'exécute ni ne s'écrit ni ne se valide ; un
-  record absent est une erreur (``RecordMissing``).
+  record absent est une erreur (``RecordMissing``, ``app.unit_ledger``).
 
 **Deux temps** (P10, N4). La **clé** (``lookup_key``, ``pipeline.fingerprint``)
 ne porte que ce qui est connu **avant** l'exécution : la définition déclarée de
@@ -50,7 +50,10 @@ cache seulement.
 
 **Disque** : un fichier par record, ``records/<lookup_key>.json`` ; les contenus
 sont des blobs adressés par SHA-256, ``blobs/<sha256><suffixe>``, nommés dans le
-record relativement au dossier du cache (il se déplace). Séquence de durabilité
+record relativement au dossier du cache (il se déplace). L'**environnement** d'un
+record est lui aussi un blob adressé par contenu (``environments/<sha256>.json``)
+que le record cite par ``{"sha256": …}`` : le même environnement n'est écrit
+qu'une fois par cache, et la validation relit ce blob (re-haché). Séquence de durabilité
 (P14) : ``fsync`` de chaque blob (nom temporaire, puis renommé) et du dossier des
 blobs ; record écrit dans un temporaire, ``fsync`` ; ``os.replace`` ; ``fsync`` du
 dossier des records — un record ne désigne jamais un blob absent ou partiel. Le
@@ -70,7 +73,6 @@ import os
 import re
 import socket
 import time
-from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Literal
 from uuid import uuid4
@@ -78,16 +80,13 @@ from uuid import uuid4
 from pydantic import ValidationError
 
 from cinoc.domain.artifacts import Artifact, compute_content_hash
-from cinoc.domain.documents import DocumentRef
 from cinoc.domain.errors import CinocError
-from cinoc.domain.pipeline import PipelineStep
 from cinoc.pipeline.environment import IdentityProbe
 from cinoc.pipeline.fingerprint import (
     ComputedDefinition,
-    StepDefinition,
-    lookup_key,
+    StepEnvironment,
+    canonical_json,
 )
-from cinoc.pipeline.protocols import Module
 from cinoc.pipeline.types import StepRecord
 
 logger = logging.getLogger(__name__)
@@ -95,50 +94,25 @@ logger = logging.getLogger(__name__)
 #: Ce que fait un run de son cache : jamais déduit, toujours explicite.
 RunMode = Literal["fresh", "resume", "rescore"]
 
-#: Version du format du cache : un fichier par ``StepRecord`` et des blobs adressés
-#: par SHA-256. Le format 3 (une ``DocumentExecution`` par unité sous un
-#: ``index.json``) est **refusé**, jamais converti.
-CACHE_FORMAT = 4
+#: Version du format du cache : un fichier par ``StepRecord`` (la définition
+#: calculée et une référence à l'environnement) et des blobs adressés par SHA-256.
+#: Un cache antérieur — format 3 (une ``DocumentExecution`` par unité sous un
+#: ``index.json``), format 4 (tranche 2, sans définition calculée) — est **refusé**
+#: par son marqueur, jamais converti.
+CACHE_FORMAT = 5
 
+#: Les environnements : ``environments/<sha256>.json``.
+ENVIRONMENTS_DIR = "environments"
+ENVIRONMENT_SUFFIX = ".json"
 #: Marqueur du format, posé à la création du dossier.
 _MARKER = "cache.json"
 #: Sous-dossiers du cache.
 RECORDS_DIR = "records"
 BLOBS_DIR = "blobs"
-#: Haché d'un fichier d'entrée déclaré qui n'existe pas (ou n'est pas un fichier).
-ABSENT = "absent"
-#: Haché d'un fichier d'entrée qui existe mais ne se lit pas.
-UNREADABLE = "illisible"
-
-#: Issues d'un record qu'un ``resume`` relit (les autres sont retentées).
-_REREAD = frozenset({"ok", "truncated"})
 
 
 class CacheFormatError(CinocError):
     """Le dossier de reprise est d'un format que ce code ne lit pas."""
-
-
-class RecordMissing(CinocError):
-    """``rescore`` : le record d'une étape manque au cache (jamais produit, blob
-    disparu, fichier d'entrée changé, définition ou répétition différente)."""
-
-    def __init__(self, unit: str, step_id: str) -> None:
-        super().__init__(f"{unit} : étape {step_id!r}")
-        self.unit = unit
-        self.step_id = step_id
-
-
-def _file_digest(path: Path, digests: dict[Path, str]) -> str:
-    """Haché du contenu de ``path`` (mémoïsé pour le run), ou un marqueur."""
-    if path not in digests:
-        if not path.is_file():
-            digests[path] = ABSENT
-        else:
-            try:
-                digests[path] = compute_content_hash(path.read_bytes())
-            except OSError:
-                digests[path] = UNREADABLE
-    return digests[path]
 
 
 def _fsync_dir(folder: Path) -> None:
@@ -290,18 +264,33 @@ class BlobStore:
         self._blobs = folder
         folder.mkdir(parents=True, exist_ok=True)
 
+    @property
+    def folder(self) -> Path:
+        """Le dossier des blobs."""
+        return self._blobs
+
     def store(self, source: Path) -> tuple[str, str]:
+        """Range le contenu d'un fichier (voir :meth:`put`)."""
+        return self.put(source.read_bytes(), source.suffix.lower())
+
+    def put(self, payload: bytes, suffix: str) -> tuple[str, str]:
         """Range un contenu par son SHA-256, une fois ; renvoie ``(nom, sha256)``.
 
         Écrit sous un nom temporaire, ``fsync``, puis renommé : un blob sous son nom
         final est entier."""
-        payload = source.read_bytes()
         digest = compute_content_hash(payload)
-        name = f"{digest}{source.suffix.lower()}"
+        name = f"{digest}{suffix}"
         destination = self._blobs / name
         if not destination.is_file():
             _write_durably(destination, payload, same_content=True)
         return name, digest
+
+    def read(self, name: str) -> bytes | None:
+        """Les octets du blob ``name``, ``None`` s'il manque ou ne se lit pas."""
+        try:
+            return (self._blobs / name).read_bytes()
+        except OSError:
+            return None
 
     def sync(self) -> None:
         """Rend durables les noms des blobs écrits."""
@@ -320,7 +309,14 @@ class Cache(BlobStore):
         self._records = base_dir / RECORDS_DIR
         self._records.mkdir(parents=True, exist_ok=True)
         super().__init__(base_dir / BLOBS_DIR)
-        _remove_dead_temporaries(self._base, self._records, self._blobs)
+        # Les environnements ne se mêlent pas aux contenus : un autre dossier, le
+        # même adressage.
+        self._environment_blobs = BlobStore(base_dir / ENVIRONMENTS_DIR)
+        self._environments: dict[str, object] = {}
+        self._last_environment: tuple[StepEnvironment, str] | None = None
+        _remove_dead_temporaries(
+            self._base, self._records, self._blobs, self._environment_blobs.folder
+        )
 
     @property
     def base_dir(self) -> Path:
@@ -373,8 +369,9 @@ class Cache(BlobStore):
         ou ``None`` : absent, corrompu, ou dont un blob a disparu."""
         try:
             data = json.loads((self._records / f"{key}.json").read_bytes())
+            data["environment"] = self._environment(data.get("environment"))
             record = StepRecord.model_validate(data)
-        except (OSError, ValueError, ValidationError):
+        except (OSError, ValueError, TypeError, ValidationError):
             return None
         if record.lookup_key != key:
             return None
@@ -396,6 +393,34 @@ class Cache(BlobStore):
                 return None  # fichier disparu → étape incomplète : ré-exécutée
             artifacts[artifact_type] = placed
         return record.model_copy(update={"artifacts": artifacts})
+
+    def _reference(self, environment: StepEnvironment) -> str:
+        """Le SHA-256 du blob de ``environment``, écrit durablement avant que le
+        record ne le cite. Un environnement pèse ~100 Ko et ne change pas d'une
+        étape à l'autre : le même objet n'est ni re-sérialisé ni re-synchronisé."""
+        last = self._last_environment
+        if last is not None and last[0] is environment:
+            return last[1]
+        _, digest = self._environment_blobs.put(
+            canonical_json(environment.model_dump(mode="json")), ENVIRONMENT_SUFFIX
+        )
+        self._environment_blobs.sync()
+        self._last_environment = (environment, digest)
+        return digest
+
+    def _environment(self, reference: object) -> object:
+        """L'environnement que le record **référence** : le blob adressé par son
+        SHA-256, relu, re-haché et décodé (``ValueError`` s'il manque ou diffère —
+        le record n'est alors pas relu)."""
+        if not isinstance(reference, dict) or set(reference) != {"sha256"}:
+            raise ValueError("environnement : référence absente")
+        digest = str(reference["sha256"])
+        if digest not in self._environments:
+            payload = self._environment_blobs.read(f"{digest}{ENVIRONMENT_SUFFIX}")
+            if payload is None or compute_content_hash(payload) != digest:
+                raise ValueError(f"environnement {digest[:12]}… : blob altéré")
+            self._environments[digest] = json.loads(payload)
+        return self._environments[digest]
 
     def _placed(self, artifact: Artifact) -> Artifact | None:
         """Un fichier du cache est nommé relativement à son dossier : on le
@@ -419,10 +444,10 @@ class Cache(BlobStore):
         processus, elle, n'est jamais attrapée."""
         try:
             stored = self._stored(record)
+            data = stored.model_dump(mode="json", exclude={"environment"})
+            data["environment"] = {"sha256": self._reference(record.environment)}
             self.sync()
-            payload = json.dumps(
-                stored.model_dump(mode="json"), ensure_ascii=False, sort_keys=True
-            ).encode("utf-8")
+            payload = json.dumps(data, ensure_ascii=False, sort_keys=True).encode()
             _write_durably(self._records / f"{record.lookup_key}.json", payload)
             _fsync_dir(self._records)
         except OSError as exc:
@@ -469,130 +494,15 @@ class ResumeStore(Cache):
         return reasons
 
 
-class UnitLedger:
-    """Le ledger d'**une unité** (pipeline × document) : la clé de chaque étape,
-    ce qu'on en relit selon le mode, et ce qu'on en rend durable.
-
-    Implémente ``pipeline.StepLedger`` (couche 4). ``reread`` garde les étapes que
-    **ce** run a relues plutôt qu'exécutées : le ``RunResult`` le publie, étape par
-    étape, à côté de leur ``produced_in``. ``digests`` mémoïse les hachés de
-    fichiers le temps d'un run (un sidecar commun au corpus n'est lu qu'une fois) ;
-    ``computed`` est la partie calculée de la définition de chaque module, lue au
-    début du run — ce que ``resume`` compare à celle du record trouvé.
-    """
-
-    def __init__(
-        self,
-        *,
-        store: ResumeStore | None,
-        mode: RunMode,
-        unit: str,
-        pipeline_name: str,
-        document: DocumentRef,
-        modules: Mapping[str, Module],
-        repetition_id: int,
-        digests: dict[Path, str],
-        computed: Mapping[str, ComputedDefinition] | None = None,
-        probe: IdentityProbe | None = None,
-    ) -> None:
-        self._store = store
-        self._mode = mode
-        self._unit = unit
-        self._pipeline_name = pipeline_name
-        self._document = document
-        self._modules = modules
-        self._repetition_id = repetition_id
-        self._digests = digests
-        self._computed = computed or {}
-        self._probe = probe
-        self.reread: set[str] = set()
-
-    def key(
-        self,
-        step: PipelineStep,
-        definition: StepDefinition,
-        consumed: Sequence[Artifact],
-    ) -> str:
-        return lookup_key(
-            definition,
-            pipeline_name=self._pipeline_name,
-            document_id=self._document.id,
-            consumed=[(a.type.value, self._content_hash(a)) for a in consumed],
-            unit_inputs=self._unit_inputs(step),
-            repetition_id=self._repetition_id,
-        )
-
-    def reuse(self, key: str, step: PipelineStep) -> StepRecord | None:
-        if self._mode == "fresh" or self._store is None:
-            return None
-        record = self._store.lookup(key)
-        if record is not None and record.step_id != step.id:
-            record = None
-        if self._mode == "rescore":
-            if record is None:
-                raise RecordMissing(self._unit, step.id)
-        elif record is None or record.outcome not in _REREAD:
-            return None
-        elif not self._valid(record, step):
-            return None
-        self.reread.add(step.id)
-        return record
-
-    def _valid(self, record: StepRecord, step: PipelineStep) -> bool:
-        """Deuxième temps : le record trouvé se réutilise-t-il ? Sinon l'étape est
-        réexécutée et son record **remplacé** (même clé), dans le cache seulement."""
-        if self._store is None or self._probe is None:
-            return True
-        current = self._computed.get(step.adapter_name, ComputedDefinition())
-        reasons = self._store.refusals(record, current, self._probe)
-        if reasons:
-            logger.info(
-                "[resume] %s · étape %r : record refusé (%s) ; ré-exécutée.",
-                self._unit,
-                step.id,
-                "; ".join(reasons[:3]),
-            )
-        return not reasons
-
-    def commit(self, record: StepRecord) -> None:
-        if self._store is not None and self._mode != "rescore":
-            self._store.commit(record)
-
-    def _content_hash(self, artifact: Artifact) -> str:
-        """L'empreinte d'un artefact consommé : celle du blob que son étape a
-        archivé — l'exécuteur a **vérifié** qu'elle est celle des octets du fichier
-        (``ArtifactIntegrityError`` sinon) ; pour l'image d'une unité, celle que le
-        corpus **déclare** (``DocumentRef.image_sha256``) : la clé ne relit jamais
-        l'image. Sans empreinte du tout, le fichier est haché."""
-        if artifact.content_hash is not None:
-            return artifact.content_hash
-        if artifact.uri is None:
-            return ""
-        return _file_digest(Path(artifact.uri), self._digests)
-
-    def _unit_inputs(self, step: PipelineStep) -> list[tuple[str, str]]:
-        """Les fichiers que le module de ``step`` déclare lire pour ce document
-        (hook **facultatif** ``unit_inputs(document)``) : ``(nom, haché)``."""
-        probe = getattr(self._modules.get(step.adapter_name), "unit_inputs", None)
-        if not callable(probe):
-            return []
-        return [
-            (path.name, _file_digest(path, self._digests))
-            for path in (Path(p) for p in probe(self._document))
-        ]
 
 
 __all__ = [
-    "ABSENT",
     "BLOBS_DIR",
     "CACHE_FORMAT",
     "RECORDS_DIR",
-    "UNREADABLE",
     "BlobStore",
     "Cache",
     "CacheFormatError",
-    "RecordMissing",
     "ResumeStore",
     "RunMode",
-    "UnitLedger",
 ]

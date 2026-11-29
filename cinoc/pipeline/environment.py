@@ -37,7 +37,13 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Literal
 
-from cinoc.pipeline.closure import NameResolver, SourceClosure, SourceProbe, is_stdlib
+from cinoc.domain.run import ModifiedFile
+from cinoc.pipeline.closure import (
+    Kind,
+    NameResolver,
+    SourceProbe,
+    is_stdlib,
+)
 from cinoc.pipeline.fingerprint import (
     BinaryEnvironment,
     ComputedDefinition,
@@ -75,15 +81,16 @@ class IdentityProbe:
     def resolver(self) -> NameResolver:
         return self.sources.resolver
 
-    def modified(self) -> list[Path]:
-        """Les fichiers de ce run modifiés **pendant** qu'il tournait."""
+    def modified(self) -> list[ModifiedFile]:
+        """Les fichiers de ce run modifiés **pendant** qu'il tournait, par nom."""
         return self.sources.modified()
 
     # -- fichiers, binaires ---------------------------------------------------
 
-    def sha(self, path: Path) -> str | None:
-        """SHA-256 du fichier, une fois par run (``None`` : illisible)."""
-        return self.sources.sha(path)
+    def sha(self, path: Path, kind: Kind, name: str) -> str | None:
+        """SHA-256 du fichier, une fois par run (``None`` : illisible) ; ``name``
+        est le nom sous lequel il est publié s'il change."""
+        return self.sources.sha(path, kind, name)
 
     def executable(self, name: str) -> str | None:
         """Le binaire ``name`` tel que ``shutil.which`` le résout aujourd'hui."""
@@ -121,21 +128,24 @@ class IdentityProbe:
     # -- la définition calculée ----------------------------------------------
 
     def computed_definition(
-        self, module: object, settings: Mapping[str, object], *, sources: bool = True
+        self, module: object, settings: Mapping[str, object]
     ) -> ComputedDefinition:
-        """La partie calculée de la définition de la brique ``module``.
+        """La partie calculée de la définition de la brique ``module`` : sources,
+        poids, binaires, faits. Elle ne dépend **pas** de la présence d'un cache : un
+        run sans cache publie la même définition que le même run avec cache.
 
-        ``sources=False`` : sans la fermeture statique des sources — un run sans
-        cache n'écrit aucun record, donc n'a rien à valider ; les poids, binaires
-        et faits, eux, alimentent le manifeste."""
+        Les racines de la fermeture des sources sont le module de la brique et les
+        ``dynamic_modules`` qu'elle déclare (imports que l'AST ne voit pas)."""
         name = type(module).__module__
-        closure = self.sources.closure(name) if sources else SourceClosure()
+        closure = self.sources.closure(name, _dynamic_modules(module))
         labels = set(closure.labels)
         weights: dict[str, str] = {}
         paths = getattr(module, "weight_paths", None)
         if callable(paths):
             for path in paths(dict(settings)):
-                weights[Path(path).name] = self.sha(Path(path)) or _ABSENT
+                weights[Path(path).name] = (
+                    self.sha(Path(path), "weight", Path(path).name) or _ABSENT
+                )
         else:
             labels.add("poids_non_declares")
         facts = getattr(module, "identity_facts", None)
@@ -183,12 +193,12 @@ class IdentityProbe:
             if not file:
                 continue
             path = Path(file)
-            digest = self.sha(path)
+            digest = self.sha(path, "module", name)
             if digest is not None:
                 modules[name] = digest
         libraries: dict[str, str] = {}
         for path in _mapped_libraries(maps.decode("utf-8", "replace")):
-            digest = self.sha(path)
+            digest = self.sha(path, "library", path.name)
             if digest is not None:
                 libraries[str(path)] = digest
         environment = StepEnvironment(
@@ -209,7 +219,7 @@ class IdentityProbe:
             return BinaryEnvironment()
         return BinaryEnvironment(
             path=path,
-            sha256=self.sha(Path(path)),
+            sha256=self.sha(Path(path), "binary", name),
             libraries=self._binary_libraries(path),
         )
 
@@ -218,7 +228,11 @@ class IdentityProbe:
         if path not in self._libraries:
             found: dict[str, str] = {}
             for library in _list_libraries(path):
-                digest = self.sha(Path(library)) if library.startswith("/") else None
+                digest = (
+                    self.sha(Path(library), "library", Path(library).name)
+                    if library.startswith("/")
+                    else None
+                )
                 found[library] = digest or _ABSENT
             self._libraries[path] = found
         return self._libraries[path]
@@ -250,7 +264,7 @@ class IdentityProbe:
             if self._current_module(name) != digest:
                 differences.append(f"module {name}")
         for path, digest in recorded.libraries.items():
-            if self.sha(Path(path)) != digest:
+            if self.sha(Path(path), "library", Path(path).name) != digest:
                 differences.append(f"bibliothèque {path}")
         for name, was in recorded.binaries.items():
             if self._binary(name) != was:
@@ -272,8 +286,20 @@ class IdentityProbe:
             path = Path(file) if file and Path(file).is_file() else None
             if path is None:
                 path = self.resolver.origin(name)
-            self._current_modules[name] = None if path is None else self.sha(path)
+            self._current_modules[name] = (
+                None if path is None else self.sha(path, "module", name)
+            )
         return self._current_modules[name]
+
+
+def _dynamic_modules(module: object) -> tuple[str, ...]:
+    """Les ``dynamic_modules`` que la brique déclare (attribut facultatif, par
+    duck-typing) : les modules qu'elle importe par ``importlib.import_module`` et
+    que l'AST ne voit pas."""
+    declared = getattr(module, "dynamic_modules", ())
+    if isinstance(declared, str) or not isinstance(declared, (tuple, list)):
+        return ()
+    return tuple(sorted({str(name) for name in declared}))
 
 
 def binary_names(module: object) -> tuple[str, ...]:
