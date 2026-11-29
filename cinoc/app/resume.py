@@ -44,10 +44,13 @@ Le dossier **est** l'archive du run (``RunManifest.artifacts_dir``). Il garde
 aussi les **binaires** sous lesquels il a été produit (``binaries.json``) : un run
 ``rescore`` n'exécute rien, il ne sonde donc pas le tesseract de la machine qui
 relit — il reprend ceux de l'archive. Le format est dit par **un seul** fichier,
-``cache.json``, écrit comme un record (temporaire, ``fsync``, ``os.replace``, ``fsync``
-du dossier) : un autre format est **refusé** (``CacheFormatError``), jamais relu ni
-converti, et aucun autre fichier — ``binaries.json``, ``index.json`` d'un
-sous-dossier — ne sert à en reconnaître un. Les fichiers temporaires d'une écriture
+``cache.json``, écrit **en premier** comme un record (temporaire, ``fsync``,
+``os.replace``, ``fsync`` du dossier) : un autre format est **refusé**
+(``CacheFormatError``), jamais relu ni converti, et aucun autre fichier —
+``binaries.json``, ``index.json`` d'un sous-dossier — ne sert à en reconnaître un.
+Un dossier **non vide sans** ``cache.json`` (cache antérieur, archive historique) est
+refusé de même, **sans y écrire** ; vide, ou à temporaires de Cinoc seuls, il
+s'ouvre neuf. Les fichiers temporaires d'une écriture
 interrompue (``.<nom>.<hôte>.<pid>.<aléa>.tmp``) sont retirés à l'ouverture, **s'ils
 sont morts** : même hôte et processus absent (vérifiable sous POSIX), sinon plus de
 24 heures ; jamais le temporaire d'un écrivain vivant.
@@ -150,9 +153,9 @@ def _fsync_dir(folder: Path) -> None:
 #: L'hôte, tel qu'il entre dans le nom d'un temporaire (lettres, chiffres, tirets).
 _HOST = re.sub(r"[^A-Za-z0-9-]", "-", socket.gethostname()) or "hote"
 #: ``.<nom>.<hôte>.<pid>.<aléa>.tmp`` : à qui est un temporaire laissé sur disque.
-_TEMPORARY = re.compile(
-    r"^\.(?P<name>.+)\.(?P<host>[A-Za-z0-9-]+)\.(?P<pid>\d+)\.[0-9a-f]+\.tmp$"
-)
+_TEMPORARY = re.compile(r"^\.(?P<owner>.+)\.(?P<pid>\d+)\.[0-9A-Za-z]+\.tmp$")
+#: Les noms sous lesquels cet hôte s'écrit dans un temporaire.
+_OWN_HOSTS = (_HOST, socket.gethostname())
 #: Un temporaire d'un autre hôte, ou d'une plateforme où la vivacité d'un processus
 #: ne se vérifie pas, n'est retiré qu'au-delà de cet âge.
 _TEMPORARY_MAX_AGE = 24 * 3600.0
@@ -180,7 +183,9 @@ def _is_dead_temporary(path: Path, now: float) -> bool:
     match = _TEMPORARY.match(path.name)
     if match is None:
         return False
-    if os.name != "nt" and match["host"] == _HOST:
+    if os.name != "nt" and match["owner"].endswith(
+        tuple(f".{host}" for host in _OWN_HOSTS)
+    ):
         return _process_is_gone(int(match["pid"]))
     try:
         return now - path.stat().st_mtime > _TEMPORARY_MAX_AGE
@@ -256,9 +261,29 @@ class ResumeStore:
                 )
             return
         self._base.mkdir(parents=True, exist_ok=True)
-        # Écrit comme un record (P14) : un second processus qui ouvre le même
-        # dossier neuf lit le marqueur entier ou pas de marqueur, jamais un
-        # fragment — et pose, lui, le même contenu.
+        # Un dossier non vide sans marqueur (cache d'un format antérieur, archive
+        # historique, dossier étranger) est **refusé** : l'ouvrir comme un cache
+        # neuf relancerait et écrirait dans une archive sans le dire. Ne comptent
+        # pour rien les temporaires de Cinoc : celui du marqueur qu'un autre
+        # processus est en train de poser.
+        present = sorted(
+            entry.name
+            for entry in self._base.iterdir()
+            if _TEMPORARY.match(entry.name) is None
+        )
+        if present:
+            if marker.is_file():  # un autre processus l'a posé entre-temps
+                return self._check_format()
+            raise CacheFormatError(
+                f"{self._base} : dossier non vide sans {_MARKER} (contient "
+                f"{', '.join(present[:3])}{'…' if len(present) > 3 else ''}) — "
+                "ce n'est pas un cache de ce code ; il n'est ni relu, ni converti, "
+                "ni écrit. Utilisez un dossier neuf."
+            )
+        # ``cache.json`` est écrit **en premier**, avant tout autre fichier, comme
+        # un record (P14) : un second processus qui ouvre le même dossier neuf lit
+        # le marqueur entier ou pas de marqueur, jamais un fragment — et pose, lui,
+        # le même contenu.
         _write_durably(
             marker, json.dumps({"format": CACHE_FORMAT}, sort_keys=True).encode()
         )

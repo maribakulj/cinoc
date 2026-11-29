@@ -205,8 +205,10 @@ suivantes ne les répètent pas.
     sien) ; seuls les blobs, adressés par contenu, sont mutualisés. Un cache
     d'un autre format est **refusé** (`CacheFormatError`), jamais relu ni
     converti ; `cache.json`, écrit comme un record (temporaire, `fsync`,
-    `os.replace`, `fsync` du dossier), est le **seul** témoin du format — ni
-    `binaries.json` ni un `index.json` d'unité n'en reconnaissent un —, et
+    `os.replace`, `fsync` du dossier) **avant tout autre fichier**, est le
+    **seul** témoin du format — ni `binaries.json` ni un `index.json` d'unité
+    n'en reconnaissent un : un dossier non vide sans `cache.json` est refusé
+    sans qu'on y écrive, un dossier vide s'ouvre neuf —, et
     l'ouverture du cache retire les temporaires morts d'une écriture
     interrompue (`.<nom>.<hôte>.<pid>.<aléa>.tmp` : même hôte et processus
     absent, sinon plus de 24 h ; jamais celui d'un écrivain vivant) ;
