@@ -374,6 +374,19 @@ RunMode = Literal["fresh", "resume", "rescore"]
 | **Couche** | `pipeline` (4) pour `StepRecord` ; `app` (6) pour clés, modes et persistance ; `evaluation` (3) pour les consommateurs |
 | **Ne fait pas** | Pas de DAG, pas de reprise à l'intérieur d'une étape, pas de record « sautée » |
 
+**Précisions de la tranche 2 (29/11, réponses aux tests rouges).**
+- **Modèle servi (I7).** C'est le module qui sait s'il a appelé un modèle distant : `StepOutput.served_models` vaut le ou les modèles lus dans la réponse ; `()` pour un moteur sans modèle servi (local) ; `None` quand un modèle **distant** a été appelé et que la réponse ne le dit pas, publié « inconnu ». Aucune autre copie n'est stockée : `ProvenanceRecord.served_models` par artefact est retiré, comme `served_models` du manifeste ; la provenance d'un artefact renvoie au record de son étape.
+- **Modes et répétitions.** `RunMode` vit en `app` (`cinoc.app.resume`). `run(..., mode: RunMode = "fresh", repetition_id: int = 0)` ; `resume` et `rescore` exigent un cache ; la CLI et le web traduisent leurs options en un mode explicite, jamais déduit.
+- **Records sur disque.** Un fichier par record (écrit selon P14), blobs adressés par SHA-256 ; aucun record pour les entrées initiales (ce sont des `unit_inputs`, pas une étape : pas de record « sautée »).
+- **Forme.** `StepRecord` porte `step_issues` et `line_outcomes` sous ces noms ; `artifacts` est un mapping type → artefact ; issue, usage et pool sont des propriétés **déduites** de `DocumentExecution` ; un record à la fois tronqué et partiel a l'issue `partial` (comme l'unité).
+- **`produced_in` et `reread`.** Publiés par étape, dans la ligne d'exécution du document et du pipeline ; chaque observation désigne l'étape qu'elle lit.
+- **Espace de travail.** `<ws>/<nom du pipeline>/<step_id>/` (nom du pipeline, plus son indice), chemins validés.
+- **Image dans la clé.** L'image d'une unité est un `unit_input` déclaré : son SHA-256 entre dans `lookup_key` dès la tranche 2. La tranche 3 retire seulement la lecture du fichier du corpus au moment du calcul de la clé (identité calculée, K4).
+- **Cible d'une vue.** Une vue sans `target_step` lit l'étape finale : si celle-ci échoue, la disponibilité est `step_failed` ; `step_not_reached` est réservé aux étapes en aval d'une étape en échec.
+- **Analyse `correction`.** L'entrée déclarée de l'étape cible joue le rôle du « avant », quel que soit son type (`RAW_TEXT` ou `CORRECTED_TEXT`).
+- **Annulation.** Une étape interrompue laisse un record `failed` de motif `step_cancelled`, avec ce qu'elle a fait facturer, écrit durablement ; les étapes aval sont `step_not_reached` ; les unités non commencées n'ont pas de record.
+- **« Produit ⊆ déclaré ».** Une sortie d'un type que l'étape ne déclare pas met l'étape en échec, motif `undeclared_output_type`, message nommant l'étape et le type.
+
 ### 2.3 K4 : identité calculée ; cache et archive séparés (points 7 et 9 ; R9, R10, P11-P13, P15)
 
 #### a. Intégrité, pas authenticité
