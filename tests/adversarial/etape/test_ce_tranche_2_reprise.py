@@ -155,7 +155,7 @@ def _monter(
 
 
 def _cles(
-    tmp_path: Path, nom: str, *, repetition: int | None = None, **changes: Any
+    tmp_path: Path, nom: str, *, repetition: int = 0, **changes: Any
 ) -> dict[str, str]:
     code = changes.pop("code_version", "ce")
     run_spec, briques = _monter(tmp_path, nom, **changes)

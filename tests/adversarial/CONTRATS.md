@@ -387,6 +387,13 @@ RunMode = Literal["fresh", "resume", "rescore"]
 - **Annulation.** Une étape interrompue laisse un record `failed` de motif `step_cancelled`, avec ce qu'elle a fait facturer, écrit durablement ; les étapes aval sont `step_not_reached` ; les unités non commencées n'ont pas de record.
 - **« Produit ⊆ déclaré ».** Une sortie d'un type que l'étape ne déclare pas met l'étape en échec, motif `undeclared_output_type`, message nommant l'étape et le type.
 
+**Après l'implémentation de la tranche 2 (29/11).**
+- **Annexes.** `NATIVE_JSON` et `CONFIDENCES` sont des **annexes** (`domain.SIDECAR_TYPES`, ensemble fermé) : elles ne définissent aucune vue ni disponibilité, sont exemptées de « produit ⊆ déclaré » et enregistrées dans le record comme les autres artefacts. Tout autre type produit doit être déclaré.
+- **Document dans la clé.** `lookup_key` inclut l'identifiant du document (un artefact porte son document : deux pages aux octets identiques ne partagent pas un record) ; il n'inclut pas le nom du pipeline : deux pipelines qui ont la même étape (même définition, même document, mêmes entrées) partagent son record. La tranche 3 (§ 2.3 b, mutualisation) confirme ou révise ce partage.
+- **Binaires.** Ils restent provisoirement dans la définition et la clé, avec `binaries.json` ; la tranche 3 les range dans la validation (environnement résolu par nom).
+- **Correcteur à entrée de mise en page.** Son « avant » est la mise en page déclarée en entrée, lue en texte par le projecteur de l'évaluation (`layout_to_text`) ; ce projecteur est celui que la tranche 4 (K5) unifie.
+- **`repetition_id`** est un entier strict ; `None` est refusé.
+
 ### 2.3 K4 : identité calculée ; cache et archive séparés (points 7 et 9 ; R9, R10, P11-P13, P15)
 
 #### a. Intégrité, pas authenticité

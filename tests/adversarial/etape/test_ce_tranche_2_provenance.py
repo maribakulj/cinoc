@@ -65,7 +65,11 @@ def test_i7_alias__la_bascule_est_attribuee_a_chaque_unite_et_a_chaque_etape(
     cache = tmp_path / "cache"
     lancer(_montage(tmp_path, ("d1",), lecture), [lecture], cache=cache)
     servi["maintenant"] = "m-2506"  # l'alias change de cible chez le fournisseur
-    final = lancer(_montage(tmp_path, ("d1", "d2"), lecture), [lecture], cache=cache)
+    # Relecture : mode explicite (précisions de la tranche 2 : le défaut est
+    # « fresh », qui ré-exécute tout ; seule « resume » relit l'archive).
+    final = lancer(
+        _montage(tmp_path, ("d1", "d2"), lecture), [lecture], cache=cache, mode="resume"
+    )
     assert lecture.documents == ["d1", "d2"]  # d1 relue de l'archive
     par_unite = {
         u["document_id"]: json.dumps(u) for u in final.model_dump(mode="json")["usage"]
