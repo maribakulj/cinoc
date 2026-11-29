@@ -200,6 +200,20 @@ def test_a11_correction__le_brut_est_l_entree_declaree_du_correcteur(
     assert (ligne.errors_before, ligne.improvement_rate) == (1, 1.0)
 
 
+def test_a11_correction__l_entree_declaree_de_refine_joue_le_role_du_avant(
+    tmp_path: Path,
+) -> None:
+    """A11 (précisions de la tranche 2) : l'entrée déclarée de l'étape cible tient
+    le rôle du « avant » quel que soit son type. ``refine`` consomme un
+    ``CORRECTED_TEXT`` (la sortie de ``correction``, « le chat dort », 0 erreur) et
+    rend « le chien dort » (1 erreur) : le bilan de la vue qui la cible compte
+    0 erreur avant, 1 après, et une régression."""
+    resultat = _run_chaine(tmp_path, _vue("affine", "refine"))
+    ligne = _payload(resultat, "affine", CorrectionPayload).pipelines[0]
+    assert (ligne.errors_before, ligne.errors_after) == (0, 1)
+    assert (ligne.improvement_rate, ligne.regression_rate) == (0.0, 1.0)
+
+
 # --------------------------------------------------------------------------
 # A11 · décisions
 # --------------------------------------------------------------------------

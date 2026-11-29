@@ -21,6 +21,7 @@ from pathlib import Path
 import pytest
 
 import cinoc
+from cinoc.domain.provenance import ProvenanceRecord
 from cinoc.domain.run import RunManifest
 from cinoc.evaluation.result import DocumentUsage
 from cinoc.pipeline.types import DocumentExecution
@@ -139,8 +140,13 @@ def test_supprime__unit_key_n_existe_plus() -> None:
 def test_supprime__served_models_n_est_plus_stocke_a_l_unite_ni_au_run() -> None:
     """§ 2.2 « Supprime » et I7 : ``served_models`` stocké. Le modèle servi est
     publié par étape et par unité (le record), jamais en union au niveau du
-    manifeste du run ni sur la ligne d'usage de l'unité."""
-    modeles = {"RunManifest": RunManifest, "DocumentUsage": DocumentUsage}
+    manifeste du run, sur la ligne d'usage de l'unité ni sur chaque artefact
+    (précisions de la tranche 2 : la provenance d'un artefact renvoie au record)."""
+    modeles = {
+        "RunManifest": RunManifest,
+        "DocumentUsage": DocumentUsage,
+        "ProvenanceRecord": ProvenanceRecord,
+    }
     stockes = sorted(
         nom for nom, modele in modeles.items() if "served_models" in _champs(modele)
     )

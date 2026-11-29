@@ -31,7 +31,9 @@ import pytest
 
 from cinoc.adapters.extension import Param
 from cinoc.app import run
+from cinoc.domain.errors import CinocError
 from cinoc.domain.run_spec import RunSpec
+from cinoc.evaluation.result import RunResult
 from tests.adversarial._contrat import ContratNonImplemente
 from tests.adversarial.applicabilite_echecs._kit import (
     corpus,
@@ -50,7 +52,8 @@ from tests.adversarial.etape._etape import (
     enregistrements,
     etape,
     lancer,
-    observations,
+    lignes_d_execution,
+    observations_de_ligne,
     pipeline,
     texte,
 )
@@ -66,26 +69,36 @@ GT = "abcdefghijklmnopqrst"
 
 
 def test_run_mode__trois_valeurs_fresh_resume_rescore() -> None:
-    """§ 2.2 : ``RunMode = Literal["fresh", "resume", "rescore"]`` (couche
-    ``app``)."""
-    for nom in ("cinoc.app.orchestrator", "cinoc.app.resume", "cinoc.app"):
-        module = importlib.import_module(nom)
-        if hasattr(module, "RunMode"):
-            assert get_args(module.RunMode) == ("fresh", "resume", "rescore")
-            return
-    raise ContratNonImplemente(
-        "RunMode absent de cinoc.app, cinoc.app.orchestrator et "
-        "cinoc.app.resume (CONTRATS.md § 2.2)"
-    )
+    """§ 2.2, précisions : ``RunMode = Literal["fresh", "resume", "rescore"]``
+    vit en ``app``, dans ``cinoc.app.resume``."""
+    module = importlib.import_module("cinoc.app.resume")
+    if not hasattr(module, "RunMode"):
+        raise ContratNonImplemente(
+            "RunMode absent de cinoc.app.resume (CONTRATS.md § 2.2, précisions)"
+        )
+    assert get_args(module.RunMode) == ("fresh", "resume", "rescore")
 
 
-def test_run_mode__run_accepte_un_mode() -> None:
-    """§ 2.2 : ``cinoc.app.run`` reçoit le mode (``mode=``) — le nom du
-    paramètre est celui du type ``RunMode``."""
-    assert "mode" in inspect.signature(run).parameters, (
-        f"run({', '.join(inspect.signature(run).parameters)}) : aucun paramètre "
-        "`mode` ; `offline=` n'exprime ni `fresh` ni `resume`"
+def test_run_mode__run_a_mode_fresh_et_repetition_zero_par_defaut() -> None:
+    """§ 2.2, précisions : ``run(..., mode: RunMode = "fresh", repetition_id: int
+    = 0)`` — jamais déduit de la présence d'un cache."""
+    parametres = inspect.signature(run).parameters
+    assert "mode" in parametres, (
+        f"run({', '.join(parametres)}) : aucun paramètre `mode` ; `offline=` "
+        "n'exprime ni `fresh` ni `resume`"
     )
+    assert parametres["mode"].default == "fresh"
+    assert "repetition_id" in parametres, "run() n'a pas de `repetition_id`"
+    assert parametres["repetition_id"].default == 0
+
+
+def test_run_mode__resume_exige_un_cache(tmp_path: Path) -> None:
+    """§ 2.2, précisions : ``resume`` (comme ``rescore``) exige un cache — un
+    mode sans cache est une erreur typée, jamais un run silencieusement neuf."""
+    run_spec, briques = _deux_etapes(tmp_path)
+    with pytest.raises(CinocError):
+        lancer(run_spec, briques, mode="resume")
+    assert _appels(*briques) == [0, 0], "rien ne doit s'exécuter avant le refus"
 
 
 # --------------------------------------------------------------------------
@@ -540,35 +553,88 @@ def test_f4_repetition__ne_relit_jamais_une_autre_meme_dans_le_meme_dossier(
     assert {s: len(k) for s, k in par_etape.items()} == {"a": 2, "b": 2}
 
 
-def test_f4_observation__dit_produced_in_et_reread(tmp_path: Path) -> None:
-    """F4, § 2.2 : « chaque observation dit ``produced_in`` et ``reread`` ».
-    Run A (identifiant ``run-A``, répétition 0) exécute : rien n'est relu et
-    ``produced_in = (run-A, 0)``. Run B (``run-B``, répétition 0) relit : tout est
-    relu, ``produced_in`` reste ``(run-A, 0)``. Run C (``run-C``, répétition 1)
-    exécute : ``produced_in = (run-C, 1)``."""
+def _lignes(resultat: RunResult) -> list[dict[str, dict[str, Any]]]:
+    """Par ligne d'exécution (document × pipeline) : ``{step_id : observation}``
+    où l'observation est l'objet qui porte ``reread`` **et** ``produced_in`` et
+    désigne l'étape qu'elle lit (``step_id``)."""
+    lignes = []
+    for ligne in lignes_d_execution(resultat):
+        observees = observations_de_ligne(ligne, "reread")
+        assert observees, f"aucune observation `reread` dans la ligne {ligne}"
+        par_etape: dict[str, dict[str, Any]] = {}
+        for objet in observees:
+            assert "produced_in" in objet, f"`produced_in` absent de {objet}"
+            assert "step_id" in objet, (
+                f"l'observation ne désigne aucune étape : {objet}"
+            )
+            par_etape[objet["step_id"]] = objet
+        assert len(par_etape) == len(observees), "deux observations pour une étape"
+        lignes.append(par_etape)
+    return lignes
+
+
+def test_f4_observation__dit_produced_in_et_reread_par_etape(tmp_path: Path) -> None:
+    """F4, § 2.2 et précisions : chaque ligne d'exécution (document × pipeline)
+    porte, **par étape**, ``reread`` et ``produced_in``, et chaque observation
+    désigne l'étape lue. Run A (``run-A``, répétition 0) exécute : rien n'est
+    relu, ``produced_in = (run-A, 0)``. Run B (``run-B``, répétition 0) relit :
+    tout est relu, ``produced_in`` reste ``(run-A, 0)``. Run C (``run-C``,
+    répétition 1) exécute : ``produced_in = (run-C, 1)``."""
     run_spec, briques = _deux_etapes(tmp_path)
     cache = tmp_path / "cache"
-
-    def lire(identifiant: str, repetition: int) -> tuple[list[Any], list[Any]]:
+    attendu = [
+        ("run-A", 0, "fresh", False, ["run-A", 0]),
+        ("run-B", 0, "resume", True, ["run-A", 0]),
+        ("run-C", 1, "resume", False, ["run-C", 1]),
+    ]
+    for identifiant, repetition, mode, relu, origine in attendu:
         resultat = lancer(
             avec_run_id(run_spec, identifiant),
             briques,
             cache=cache,
             repetition_id=repetition,
-            mode="resume",
+            mode=mode,
         )
-        relus = observations(resultat, "reread")
-        origines = observations(resultat, "produced_in")
-        assert relus, "aucune observation du RunResult ne porte `reread`"
-        assert origines, "aucune observation du RunResult ne porte `produced_in`"
-        return [o["reread"] for o in relus], [o["produced_in"] for o in origines]
+        (ligne,) = _lignes(resultat)
+        assert set(ligne) == {"a", "b"}, set(ligne)
+        for observation in ligne.values():
+            assert observation["reread"] is relu, (identifiant, observation)
+            assert list(observation["produced_in"]) == origine, observation
 
-    relus, origines = lire("run-A", 0)
-    assert set(relus) == {False}
-    assert all(list(o) == ["run-A", 0] for o in origines), origines
-    relus, origines = lire("run-B", 0)
-    assert set(relus) == {True}
-    assert all(list(o) == ["run-A", 0] for o in origines), origines
-    relus, origines = lire("run-C", 1)
-    assert set(relus) == {False}
-    assert all(list(o) == ["run-C", 1] for o in origines), origines
+
+def test_f4_observation__reread_se_decide_etape_par_etape(tmp_path: Path) -> None:
+    """F4, F3 : dans une même ligne d'exécution, l'étape ``a`` (record ``ok``)
+    est relue et ``b`` (record ``partial``, retentée) est exécutée par le run
+    suivant : ``a`` dit ``reread`` et ``produced_in = (run-A, 0)``, ``b`` dit
+    ``reread`` faux et ``produced_in = (run-B, 0)``."""
+    etat = {"partielle": "repli"}
+    a = Brique("ce_a", texte("A"))
+    b = Brique(
+        "ce_b",
+        texte("B"),
+        in_type=T.RAW_TEXT,
+        out_type=T.CORRECTED_TEXT,
+        partielle=lambda _appel: etat["partielle"],
+    )
+    dossier = tmp_path / "corpus"
+    dossier.mkdir()
+    run_spec = spec(
+        corpus(dossier, {"d1": GT}),
+        [pipeline("p", etape("a", a), etape("b", b))],
+        [],
+    )
+    cache = tmp_path / "cache"
+    lancer(avec_run_id(run_spec, "run-A"), [a, b], cache=cache)
+    etat["partielle"] = None
+    resultat = lancer(
+        avec_run_id(run_spec, "run-B"), [a, b], cache=cache, mode="resume"
+    )
+    (ligne,) = _lignes(resultat)
+    assert (ligne["a"]["reread"], list(ligne["a"]["produced_in"])) == (
+        True,
+        ["run-A", 0],
+    )
+    assert (ligne["b"]["reread"], list(ligne["b"]["produced_in"])) == (
+        False,
+        ["run-B", 0],
+    )

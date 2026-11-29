@@ -31,7 +31,9 @@ from typing import Any
 import pytest
 
 from cinoc.domain.errors import RunCancelledError
+from cinoc.domain.usage import ResourceUsage
 from cinoc.pipeline.run_control import RunControl
+from tests.adversarial._contrat import axes
 from tests.adversarial.applicabilite_echecs._kit import (
     corpus,
     per_document,
@@ -310,59 +312,116 @@ def test_f5_panne__apres_chaque_appel_aucun_record_ne_pointe_un_blob_perdu(
 # --------------------------------------------------------------------------
 
 
-def test_f5_annulation__la_file_est_arretee_et_l_amont_paye_est_conserve(
+FACTURE_ANNULEE = ResourceUsage(tokens_in=42)
+
+
+def _annule_apres_facture(appel: Appel) -> None:
+    """Annule le run au milieu de ``b`` sur ``d1``, après qu'elle a fait
+    facturer 42 jetons (la facture voyage sur l'exception : ``billed``)."""
+    if appel.document_id == "d1":
+        appel.control.trigger_cancel()
+        erreur = RunCancelledError("annulé en cours d'étape")
+        erreur.billed = FACTURE_ANNULEE  # type: ignore[attr-defined]
+        raise erreur
+
+
+def _briques_annulables() -> tuple[Brique, Brique]:
+    a = Brique("ce_a", lambda ap: f"A-{ap.document_id}")
+    b = Brique(
+        "ce_b",
+        lambda ap: GT,
+        in_type=T.RAW_TEXT,
+        out_type=T.CORRECTED_TEXT,
+        avant=_annule_apres_facture,
+    )
+    return a, b
+
+
+def test_f5_annulation__la_file_est_arretee_et_l_etape_interrompue_est_durable(
     tmp_path: Path,
 ) -> None:
-    """F5, F2, § 1.3 (SIGINT : « unités payées sans être archivées ») : ``b``
-    déclenche l'annulation sur ``d1``, **après** que ``a`` a été exécutée et
-    payée. (1) la file est arrêtée : ni ``d2`` ni ``d3`` ne démarrent ; (2)
-    l'étape ``a`` de ``d1`` est enregistrée sur le disque, blob intact ; (3) la
-    reprise ne la réexécute pas."""
-    controle = RunControl()
-
-    def annule(appel: Appel) -> None:
-        if appel.document_id == "d1":
-            appel.control.trigger_cancel()
-
-    def faire() -> tuple[Brique, Brique]:
-        a = Brique("ce_a", lambda ap: f"A-{ap.document_id}")
-        b = Brique(
-            "ce_b",
-            lambda ap: GT,
-            in_type=T.RAW_TEXT,
-            out_type=T.CORRECTED_TEXT,
-            avant=annule,
-        )
-        return a, b
-
+    """F5, F2, § 1.3 (précisions de la tranche 2) : ``b`` est interrompue sur
+    ``d1`` après avoir fait facturer 42 jetons. (1) La file est arrêtée : ni
+    ``d2`` ni ``d3`` ne démarrent, et elles n'ont aucun record ; (2) ``a`` de
+    ``d1`` est enregistrée ; (3) ``b`` laisse un record ``failed`` de motif
+    ``step_cancelled`` qui garde la facture ; (4) tout cela **survit à la perte
+    du non-durable** ; (5) la reprise ne réexécute pas ``a``."""
+    a, b = _briques_annulables()
     dossier = tmp_path / "corpus"
     dossier.mkdir()
-    a, b = faire()
     run_spec = spec(
         corpus(dossier, {d: GT for d in ("d1", "d2", "d3")}),
         [pipeline("p", etape("a", a), etape("b", b))],
         [],
     )
     cache = tmp_path / "cache"
-    with pytest.raises(RunCancelledError):
-        lancer(run_spec, [a, b], cache=cache, control=controle)
+    cache.mkdir()
+    disque = Disque(cache)
+    with pytest.MonkeyPatch.context() as patch:
+        disque.installer(patch)
+        with pytest.raises(RunCancelledError):
+            lancer(run_spec, [a, b], cache=cache, control=RunControl())
     assert a.documents == ["d1"] and b.documents == ["d1"], (
         f"la file n'est pas arrêtée : a={a.documents}, b={b.documents}"
     )
+    disque.perdre_le_non_durable()
     try:
         records = enregistrements(cache)
     except ContratNonImplemente as erreur:
         raise AssertionError(
-            "l'étape `a` de d1, exécutée et payée avant l'annulation, n'est pas "
-            f"enregistrée : {erreur}"
+            "ni `a` (exécutée et payée) ni `b` (interrompue) ne sont durables : "
+            f"{erreur}"
         ) from erreur
-    assert [e.issue for e in records if e.step_id == "a"] == ["ok"]
-    assert not [e for e in records if e.step_id == "b" and e.issue != "failed"], (
-        "l'étape annulée ne laisse aucun record réutilisable"
-    )
+    assert sorted((e.step_id, e.issue) for e in records) == [
+        ("a", "ok"),
+        ("b", "failed"),
+    ], "un record par étape de d1, aucun pour d2 et d3"
+    interrompue = next(e for e in records if e.step_id == "b")
+    assert interrompue.brut["reason"] == "step_cancelled"
+    assert interrompue.brut["usage"]["tokens_in"] == 42
     assert blobs_manquants(cache) == []
-    a2, b2 = faire()
+    a2, b2 = _briques_annulables()
     b2.avant = None
     lancer(run_spec, [a2, b2], cache=cache, mode="resume")
     assert a2.documents.count("d1") == 0, "l'amont payé de d1 est repayé à la reprise"
+    assert b2.documents.count("d1") == 1, "le record failed de b doit être retenté"
     assert sorted(a2.documents) == ["d2", "d3"]
+
+
+def test_f5_annulation__l_etape_interrompue_et_son_aval_se_relisent(
+    tmp_path: Path,
+) -> None:
+    """§ 2.1 b, précisions : sur l'archive d'un run annulé, ``rescore`` dit
+    ``step_cancelled`` pour la vue qui cible l'étape interrompue (``b``),
+    ``step_not_reached`` pour celle de l'étape en aval (``c``), et note l'amont
+    (``a``) sur sa sortie."""
+    a, b = _briques_annulables()
+    c = Brique(
+        "ce_c", lambda ap: GT, in_type=T.CORRECTED_TEXT, out_type=T.CORRECTED_TEXT
+    )
+    dossier = tmp_path / "corpus"
+    dossier.mkdir()
+    run_spec = spec(
+        corpus(dossier, {"d1": GT}),
+        [pipeline("p", etape("a", a), etape("b", b), etape("c", c))],
+        [
+            text_view("va", candidates=(T.RAW_TEXT,), target_step="a"),
+            text_view("vb", candidates=(T.CORRECTED_TEXT,), target_step="b"),
+            text_view("vc", candidates=(T.CORRECTED_TEXT,), target_step="c"),
+        ],
+    )
+    cache = tmp_path / "cache"
+    with pytest.raises(RunCancelledError):
+        lancer(run_spec, [a, b, c], cache=cache, control=RunControl())
+    muets = [Brique(n, lambda _ap: GT) for n in ("ce_a", "ce_b", "ce_c")]
+    relu = lancer(run_spec, muets, cache=cache, mode="rescore")
+    disponibilites = {
+        vue: axes(per_document(relu, "p", "d1", view=vue))[1]
+        for vue in ("va", "vb", "vc")
+    }
+    assert disponibilites == {
+        "va": "available",
+        "vb": "step_cancelled",
+        "vc": "step_not_reached",
+    }
+    assert [len(m.appels) for m in muets] == [0, 0, 0]

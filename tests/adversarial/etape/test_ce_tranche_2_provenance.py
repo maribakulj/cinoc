@@ -22,6 +22,7 @@ from pathlib import Path
 
 import pytest
 
+from cinoc.adapters.extension import StepOutput
 from tests.adversarial.applicabilite_echecs._kit import corpus, spec
 from tests.adversarial.etape._etape import (
     Brique,
@@ -108,3 +109,41 @@ def test_i7_par_etape__chaque_record_garde_les_modeles_de_son_etape(
     lancer(run_spec, [a, b], cache=cache)
     par_etape = {e.step_id: e.brut["served_models"] for e in enregistrements(cache)}
     assert par_etape == {"a": ["modele-a-1"], "b": ["modele-b-1", "modele-b-2"]}
+
+
+def _enregistre(tmp_path: Path, brique: Brique) -> list:  # type: ignore[type-arg]
+    dossier = tmp_path / "corpus"
+    dossier.mkdir()
+    run_spec = spec(
+        corpus(dossier, {"d1": GT}),
+        [pipeline("p", etape("lecture", brique))],
+        [],
+    )
+    cache = tmp_path / "cache"
+    lancer(run_spec, [brique], cache=cache)
+    return enregistrements(cache)
+
+
+def test_i7_module_distant_sans_modele_servi__le_record_dit_inconnu(
+    tmp_path: Path,
+) -> None:
+    """I7 (précisions de la tranche 2) : un module qui a appelé un modèle
+    **distant** dont la réponse ne dit pas lequel déclare
+    ``StepOutput.served_models = None`` ; son record porte ``served_models is
+    None`` (publié « inconnu »), jamais le modèle demandé, jamais ``()``."""
+    champ = StepOutput.__dataclass_fields__["served_models"]
+    assert "None" in str(champ.type), (
+        f"StepOutput.served_models : {champ.type} n'admet pas None, donc un modèle "
+        "distant sans modèle servi ne peut pas se déclarer « inconnu »"
+    )
+    distant = Brique("ce_ocr", texte(GT), servi=lambda _appel: None)
+    (record,) = _enregistre(tmp_path, distant)
+    assert record.brut["served_models"] is None
+
+
+def test_i7_moteur_local__le_record_porte_un_tuple_vide(tmp_path: Path) -> None:
+    """I7 (précisions) : un moteur sans modèle servi (local) déclare ``()`` ;
+    son record porte ``[]`` — distinct de « inconnu » (``None``)."""
+    local = Brique("ce_ocr", texte(GT), servi=lambda _appel: ())
+    (record,) = _enregistre(tmp_path, local)
+    assert record.brut["served_models"] == []

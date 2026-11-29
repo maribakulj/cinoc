@@ -369,6 +369,42 @@ def test_k3_vue_en_aval_d_un_echec__step_not_reached(tmp_path: Path) -> None:
     }
 
 
+def test_k3_vue_sans_cible__etape_finale_en_echec_ou_en_aval_d_un_echec(
+    tmp_path: Path,
+) -> None:
+    """§ 2.2, précisions (cible d'une vue) : une vue sans ``target_step`` lit
+    l'étape **finale** du pipeline. Sur le pipeline ``long`` (``a → b → c``,
+    ``b`` échoue sur ``y``) l'étape finale ``c`` est en aval de l'échec :
+    ``step_not_reached`` ; sur ``court`` (``a → b``) l'étape finale **est**
+    l'étape en échec : ``step_failed``. ``step_not_reached`` reste réservé aux
+    étapes en aval d'une étape en échec."""
+    a = Brique("ce_a", texte(REF))
+    b = Brique(
+        "ce_b",
+        echoue(documents=frozenset({"y"}), sinon=REF),
+        in_type=T.RAW_TEXT,
+        out_type=T.CORRECTED_TEXT,
+    )
+    c = Brique("ce_c", texte(REF), in_type=T.CORRECTED_TEXT, out_type=T.CORRECTED_TEXT)
+    dossier = tmp_path / "corpus"
+    dossier.mkdir()
+    run_spec = spec(
+        corpus(dossier, {"x": REF, "y": REF}),
+        [
+            pipeline("long", etape("a", a), etape("b", b), etape("c", c)),
+            pipeline("court", etape("a", a), etape("b", b)),
+        ],
+        [text_view("final", candidates=(T.CORRECTED_TEXT,))],
+    )
+    resultat = lancer(run_spec, [a, b, c])
+    assert axes(per_document(resultat, "long", "y", view="final"))[1] == (
+        "step_not_reached"
+    )
+    assert axes(per_document(resultat, "court", "y", view="final"))[1] == "step_failed"
+    for nom in ("long", "court"):
+        assert axes(per_document(resultat, nom, "x", view="final"))[1] == "available"
+
+
 # --------------------------------------------------------------------------
 # « produit ⊆ déclaré » vérifié à l'exécution (§ 2.1, N1)
 # --------------------------------------------------------------------------
@@ -390,9 +426,9 @@ def test_k3_produit_inclus_dans_declare__etape_en_echec_typee(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """§ 2.1 (N1) : un module qui rend un type que **son étape** ne déclare pas
-    met l'étape en échec typé — record ``failed`` avec un motif codé et un
-    message qui nomme l'étape et le type ; rien n'est publié du type non
-    déclaré, et l'aval n'est pas exécuté."""
+    met l'étape en échec typé — record ``failed`` de motif
+    ``undeclared_output_type`` et un message qui nomme l'étape et le type ;
+    rien n'est publié du type non déclaré, et l'aval n'est pas exécuté."""
     espion = espionner(monkeypatch)
     trop, aval = _produit_trop()
     dossier = tmp_path / "corpus"
@@ -412,7 +448,7 @@ def test_k3_produit_inclus_dans_declare__etape_en_echec_typee(
     execution = espion.une()
     records = etapes(execution)
     assert [(r.step_id, r.outcome) for r in records] == [("a", "failed")]
-    assert records[0].reason is not None
+    assert records[0].reason == "undeclared_output_type"
     message = (records[0].message or "").lower()
     assert "corrected_text" in message
     assert re.search(r"\ba\b", message), f"le message ne nomme pas l'étape : {message}"
@@ -438,7 +474,7 @@ def test_k3_produit_inclus_dans_declare__l_unite_n_est_pas_ok(
     assert unite.outcome == "failed", (
         f"unité {unite.outcome!r} : un type non déclaré est passé sous silence"
     )
-    assert unite.reason is not None
+    assert unite.reason == "undeclared_output_type"
     assert "corrected_text" in (unite.message or "").lower()
 
 

@@ -140,7 +140,7 @@ class Brique:
     version: str = "1.0"
     troncature: Callable[[Appel], str | None] | None = None
     partielle: Callable[[Appel], str | None] | None = None
-    servi: Callable[[Appel], tuple[str, ...]] | None = None
+    servi: Callable[[Appel], tuple[str, ...] | None] | None = None
     lignes: LineOutcomes | None = None
     avant: Callable[[Appel], None] | None = None
     fichiers_declares: Callable[[DocumentRef], Sequence[Path]] | None = None
@@ -216,7 +216,7 @@ class Brique:
             artifacts=artefacts,
             usage=self.usage,
             truncation=None if self.troncature is None else self.troncature(appel),
-            served_models=() if self.servi is None else self.servi(appel),
+            served_models=() if self.servi is None else self.servi(appel),  # type: ignore[arg-type]
             partial=None if self.partielle is None else self.partielle(appel),
             line_outcomes=self.lignes,
         )
@@ -320,42 +320,41 @@ def lancer(
     *,
     cache: Path | None = None,
     mode: str | None = None,
-    repetition_id: int | None = None,
+    repetition_id: int = 0,
     control: RunControl | None = None,
     code_version: str = "ce",
 ) -> RunResult:
     """``cinoc.app.run`` en séquentiel (``max_workers=1``).
 
-    ``cache`` : dossier du cache de reprise (``resume_store``, l'API qui existe).
-    ``mode`` : ``fresh`` / ``resume`` / ``rescore`` (``RunMode``, § 2.2) ; tant
-    que ``run`` n'a pas de paramètre ``mode``, ``resume`` est le comportement
-    d'un ``resume_store`` sans ``offline`` et ``rescore`` celui de
-    ``offline=True`` (les deux équivalents actuels, pour que le test échoue sur
-    sa substance) ; ``fresh`` n'a pas d'équivalent actuel et lève
-    ``ContratNonImplemente``. ``repetition_id`` : l'identifiant de répétition du
-    contrat (§ 2.2, « Répétitions »), entier 0-based comme l'index de
-    ``--repeat`` ; absent de ``run``, il lève ``ContratNonImplemente``.
+    ``cache`` : dossier du cache de reprise (``resume_store``). ``mode`` :
+    ``fresh`` / ``resume`` / ``rescore`` (``RunMode``, ``cinoc.app.resume``) ;
+    défaut ``fresh`` ; ``resume`` et ``rescore`` exigent un cache (§ 2.2,
+    précisions de la tranche 2). ``repetition_id`` : entier, défaut 0. Tant que
+    ``run`` n'a pas ces paramètres, le banc traduit pour que les tests échouent
+    sur leur substance : ``resume`` et le défaut sont le comportement d'un
+    ``resume_store`` sans ``offline``, ``rescore`` est ``offline=True`` ; un
+    ``fresh`` **explicite** et un ``repetition_id`` non nul, sans équivalent
+    actuel, lèvent ``ContratNonImplemente``.
     """
     registry = briques if isinstance(briques, ModuleRegistry) else registre(*briques)
     parametres = inspect.signature(run).parameters
     options: dict[str, Any] = {}
-    if mode is not None:
-        if "mode" in parametres:
-            options["mode"] = mode
-        elif mode == "rescore":
-            options["offline"] = True
-        elif mode == "fresh":
-            raise ContratNonImplemente(
-                "run() n'a pas de paramètre `mode` : le mode `fresh` "
-                "(RunMode, CONTRATS.md § 2.2) n'a pas d'équivalent actuel"
-            )
-    if repetition_id is not None:
-        if "repetition_id" not in parametres:
-            raise ContratNonImplemente(
-                "run() n'a pas de paramètre `repetition_id` "
-                "(CONTRATS.md § 2.2, « Répétitions »)"
-            )
+    if "mode" in parametres:
+        options["mode"] = mode or "fresh"
+    elif mode == "rescore":
+        options["offline"] = True
+    elif mode == "fresh":
+        raise ContratNonImplemente(
+            "run() n'a pas de paramètre `mode` : le mode `fresh` "
+            "(RunMode, CONTRATS.md § 2.2) n'a pas d'équivalent actuel"
+        )
+    if "repetition_id" in parametres:
         options["repetition_id"] = repetition_id
+    elif repetition_id:
+        raise ContratNonImplemente(
+            "run() n'a pas de paramètre `repetition_id` "
+            "(CONTRATS.md § 2.2, « Répétitions »)"
+        )
     if cache is not None:
         options["resume_store"] = ResumeStore(cache)
     if control is not None:
@@ -475,12 +474,15 @@ def blobs_manquants(dossier: Path) -> list[str]:
     return manque
 
 
-def observations(resultat: RunResult, champ: str) -> list[dict[str, Any]]:
-    """Tous les objets du JSON du résultat qui portent ``champ`` (``reread``,
-    ``produced_in``, ``served_models``…) : le contrat dit que « chaque
-    observation » les publie (§ 2.2) sans dire où ; on les cherche partout."""
+def lignes_d_execution(resultat: RunResult) -> list[dict[str, Any]]:
+    """Les lignes d'exécution (document × pipeline) du JSON du résultat."""
     donnees = json.loads(resultat.model_dump_json())
-    return [objet for objet in _objets(donnees) if champ in objet]
+    return list(donnees["usage"])
+
+
+def observations_de_ligne(ligne: dict[str, Any], champ: str) -> list[dict[str, Any]]:
+    """Les objets d'une ligne d'exécution qui portent ``champ``."""
+    return [objet for objet in _objets(ligne) if champ in objet]
 
 
 @dataclass
@@ -555,13 +557,18 @@ def espionner(monkeypatch: Any) -> Espion:
 
 
 def etapes(execution: object) -> tuple[Any, ...]:
-    """Les ``StepRecord`` des étapes du pipeline, dans l'ordre. Un éventuel
-    enregistrement des entrées initiales (``__initial__``) n'est pas une étape :
-    le contrat ne dit pas s'il existe (question remontée), on l'écarte."""
+    """Les ``StepRecord`` des étapes du pipeline, dans l'ordre. Les entrées
+    initiales ne sont **pas** une étape : aucun record ``__initial__`` (précisions
+    de la tranche 2)."""
     from cinoc.domain.pipeline import INITIAL_STEP_ID
 
     steps = exige(execution, "steps", "§ 2.2, DocumentExecution(steps)")
-    return tuple(r for r in steps if getattr(r, "step_id", None) != INITIAL_STEP_ID)
+    ids = [getattr(r, "step_id", None) for r in steps]
+    assert INITIAL_STEP_ID not in ids, (
+        f"un record {INITIAL_STEP_ID!r} existe : les entrées initiales sont des "
+        "unit_inputs, pas une étape (CONTRATS.md, précisions de la tranche 2)"
+    )
+    return tuple(steps)
 
 
 def lire(objet: object, attribut: str, ou: str) -> Any:
@@ -589,8 +596,9 @@ __all__ = [
     "etape",
     "fichiers",
     "lancer",
+    "lignes_d_execution",
     "lire",
-    "observations",
+    "observations_de_ligne",
     "par_document",
     "pipeline",
     "registre",

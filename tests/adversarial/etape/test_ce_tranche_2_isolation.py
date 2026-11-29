@@ -107,6 +107,11 @@ def test_f1_workspace__un_dossier_par_pipeline_et_par_etape(tmp_path: Path) -> N
         assert dossier.name == etape_id, (
             f"workspace {dossier} : le dernier composant doit être l'étape {etape_id!r}"
         )
+    for (pipeline_nom, _), dossier in dossiers.items():
+        assert dossier.parent.name == pipeline_nom, (
+            f"workspace {dossier} : l'avant-dernier composant doit être le nom du "
+            f"pipeline {pipeline_nom!r} (et non son indice)"
+        )
     assert len(set(dossiers.values())) == 3
     assert dossiers[("p", "s1")].parent == dossiers[("p", "s2")].parent
     assert dossiers[("p", "s1")].parent != dossiers[("q", "t1")].parent
