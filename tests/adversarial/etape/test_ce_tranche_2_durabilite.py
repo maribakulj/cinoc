@@ -25,6 +25,7 @@ from __future__ import annotations
 import builtins
 import os
 import stat
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -59,6 +60,12 @@ pytestmark = pytest.mark.tranche("2")
 
 GT = "abcdefghijklmnopqrst"
 APPELS_DE_DURABILITE = ("fsync", "fsync_rep", "replace")
+#: Limite écrite (CONTRATS.md, « Après la CI de la tranche 2 ») : sous Windows,
+#: un répertoire ne se synchronise pas (``os.open`` d'un dossier est refusé) et
+#: NTFS journalise lui-même les renommages ; le disque factice modélise donc un
+#: ``os.replace`` durable sans ``fsync`` de dossier, et ne l'exige pas.
+FSYNC_REPERTOIRE = sys.platform != "win32"
+SEQUENCE_P14 = {"fsync", "replace"} | ({"fsync_rep"} if FSYNC_REPERTOIRE else set())
 
 
 class Panne(BaseException):
@@ -140,7 +147,8 @@ class Disque:
             cible = Path(os.path.realpath(dst))
             if not self.dessous(cible):
                 return
-            self.sales.setdefault(cible.parent, set()).add(cible)
+            if FSYNC_REPERTOIRE:
+                self.sales.setdefault(cible.parent, set()).add(cible)
             self._journaliser("replace", source, cible, os.stat(cible).st_ino)
 
         monkeypatch.setattr(os, "fsync", fsync)
@@ -202,7 +210,7 @@ def test_f5_sequence__blobs_puis_record_temporaire_puis_replace_puis_repertoire(
     lancer(run_spec, [a, b], cache=cache)
     journal = disque.journal
     genres = {e[0] for e in journal}
-    assert {"fsync", "fsync_rep", "replace"} <= genres, (
+    assert SEQUENCE_P14 <= genres, (
         f"appels observés sous le cache : {sorted(genres)} ; la séquence de "
         "durabilité fsync (blobs, record), os.replace, fsync (répertoire) "
         "n'est pas appliquée (CONTRATS.md § 2.2, P14)"
@@ -242,7 +250,9 @@ def test_f5_sequence__blobs_puis_record_temporaire_puis_replace_puis_repertoire(
             for i, e in enumerate(journal)
             if e[0] == "fsync_rep" and e[1] == cible.parent and i > i_replace
         ]
-        assert i_rep, f"{enr.step_id!r} : le répertoire n'est pas fsyncé après replace"
+        assert i_rep or not FSYNC_REPERTOIRE, (
+            f"{enr.step_id!r} : le répertoire n'est pas fsyncé après replace"
+        )
         suivante = {"a": "ce_b"}.get(enr.step_id)
         if suivante is not None:
             demarrage = [
@@ -277,7 +287,7 @@ def test_f5_panne__apres_chaque_appel_aucun_record_ne_pointe_un_blob_perdu(
         reference.installer(patch)
         attendu = lancer(run_spec, [a, b], cache=cache)
     n = reference.compter()
-    assert {e[0] for e in reference.journal} >= {"fsync", "fsync_rep", "replace"}, (
+    assert {e[0] for e in reference.journal} >= SEQUENCE_P14, (
         f"appels observés sous le cache : {sorted({e[0] for e in reference.journal})}"
         " : la séquence P14 manque"
     )
