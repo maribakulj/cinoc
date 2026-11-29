@@ -730,6 +730,8 @@ Tous les scripts de la revue (`revue_contre_exemples/`) et de l'auteur (`revisio
 
 ## 5. Tranches
 
+**État de reprise** (tenu à jour à chaque clôture ; une session qui reprend lit cette ligne, puis le § 2 de la tranche ouverte) : **1a + 1b closes** le 29/11 à `e3745ae` (cinq passes de contre-expertise, la dernière « validables » ; contre-exemples sur `claude/contre-expertise-04a1c17b`, `tests/adversarial/rapports/revue-1ab*`). **Tranche ouverte : 2.** Arbitrage en attente du mainteneur avant la clôture de 3 : relecture des archives au format de cache 3 (recommandation : refus, et relance locale de S30 sous le code final si elle ne coûte rien).
+
 **Ordre.** Les tranches **métrologiques** passent d'abord : 1a, 1b, 2, 3, 4. Elles ne dépendent d'aucune question statistique ouverte. La tranche **I**, inférence conditionnelle, suit 1a et 1b et ne dépend pas de 2 à 4. La rubrique **R** (recherche, § 6.3) n'a pas d'échéance. Le premier commit de chaque tranche ne contient que des tests rouges (§ 4).
 
 | Tranche | Nature | Invariants | Préalables (scripts portés en tests rouges) | Critère de fin |
