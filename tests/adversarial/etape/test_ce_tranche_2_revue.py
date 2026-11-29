@@ -984,6 +984,12 @@ def test_d9_temporaires__une_ecriture_interrompue_est_nettoyee_a_l_ouverture(
     avant = {p: p.read_bytes() for p in fichiers(cache) if p != temporaire}
     valides = [e for e in enregistrements(cache) if e.documents == {"d1"}]
     assert len(valides) == 1, "précondition : le record valide de d1 est sur disque"
+    if sys.platform == "win32":
+        # Réponses du 29/11 : là où la vivacité d'un pid ne se vérifie pas
+        # (Windows), un temporaire n'est jugé mort qu'au-delà de 24 heures. On le
+        # vieillit donc ; le cas « jeune et gardé » est couvert par d7_concurrence.
+        vieux = time.time() - 25 * 3600
+        os.utime(temporaire, (vieux, vieux))
     store = ResumeStore(cache)
     assert not temporaire.exists(), (
         f"{temporaire.relative_to(cache)} (écriture interrompue) est toujours là "
