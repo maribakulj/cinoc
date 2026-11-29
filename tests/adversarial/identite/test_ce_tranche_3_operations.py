@@ -208,8 +208,11 @@ def test_reproduction__memes_statistiques_quel_que_soit_l_environnement_ecart_pu
         différents (le second a chargé d'autres extensions compilées : ``scipy.signal``,
     que le premier n'a pas chargée) donnent les mêmes statistiques et les mêmes
     scalaires, bit à bit (arithmétique exacte, P1 canonique) ; leur
-    ``ProtocolDefinition`` est la même ; l'écart d'environnement est **publié** : leurs
-    ``ProtocolEnvironment`` diffèrent."""
+    ``ProtocolDefinition`` est la même ; l'écart d'environnement est **publié**.
+    Révisé par l'architecte (arbitrage Q4 du 29/11) : ``ProtocolEnvironment`` est
+    déterministe (fermeture du protocole résolue par nom) et doit être **égal** ;
+    l'écart se publie dans l'environnement du **processus**
+    (``RunManifest.environment_sha256``, D9), qui diffère."""
     scenario = Scenario(tmp_path)
     ecrire_paquet(scenario.paquets)
     un = scenario.lancer(cache=tmp_path / "c1")
@@ -224,9 +227,12 @@ def test_reproduction__memes_statistiques_quel_que_soit_l_environnement_ecart_pu
     assert canon(publie(un.resultat, "protocol", "§ 2.3 d")) == canon(
         publie(deux.resultat, "protocol", "§ 2.3 d")
     )
-    assert canon(publie(un.resultat, "protocol_environment", "§ 2.3 d")) != canon(
+    assert canon(publie(un.resultat, "protocol_environment", "§ 2.3 d")) == canon(
         publie(deux.resultat, "protocol_environment", "§ 2.3 d")
-    ), "l'écart d'environnement n'est pas publié : les deux environnements sont égaux"
+    ), "ProtocolEnvironment dépend de ce que le processus a chargé (Q4)"
+    assert publie(un.resultat, "environment_sha256", "D9") != publie(
+        deux.resultat, "environment_sha256", "D9"
+    ), "l'écart d'environnement du processus n'est pas publié (I5, D9)"
 
 
 # --------------------------------------------------------------------------
