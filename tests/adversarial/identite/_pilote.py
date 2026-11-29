@@ -137,6 +137,10 @@ def _records(cache: Path) -> list[dict[str, object]]:
             and "step_id" in contenu
             and "lookup_key" in contenu
         ):
+            reference = contenu.get("environment")
+            if isinstance(reference, dict) and set(reference) == {"sha256"}:
+                blob = cache / "environments" / f"{reference['sha256']}.json"
+                contenu = {**contenu, "environment": json.loads(blob.read_bytes())}
             trouves.append({"fichier": str(chemin.relative_to(cache)), **contenu})
     return trouves
 

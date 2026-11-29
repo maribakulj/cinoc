@@ -871,25 +871,6 @@ _MODIFICATION = """\
                 _fichier.write("# modifié pendant le run\\n")
 """
 
-_LIMITE = re.compile(r"m[ée]mo[iï]s|memoi[sz]|limite|limitation|caveat", re.I)
-
-
-def _limite_publiee(manifeste: Any) -> list[str]:
-    """Les clés ou valeurs textuelles du manifeste qui disent une limite de mémoïsation
-    (le contrat n'en fixe pas le nom : « ou la limite est publiée »)."""
-    trouvees: list[str] = []
-    if isinstance(manifeste, dict):
-        for cle, valeur in manifeste.items():
-            if _LIMITE.search(str(cle)) and valeur not in (None, "", [], {}):
-                trouvees.append(str(cle))
-            trouvees += _limite_publiee(valeur)
-    elif isinstance(manifeste, list):
-        for valeur in manifeste:
-            trouvees += _limite_publiee(valeur)
-    elif isinstance(manifeste, str) and _LIMITE.search(manifeste):
-        trouvees.append(manifeste[:80])
-    return trouvees
-
 
 @pytest.mark.parametrize(
     "pendant",
@@ -939,7 +920,20 @@ def test_memoisation__un_fichier_de_la_fermeture_modifie_pendant_le_run_est_dete
     premier = execution.definition("a", "d1")
     dernier = execution.definition("a", "d2")
     rehache = canon(premier) != canon(dernier) or contient_empreinte(dernier, disque)
-    limite = _limite_publiee(execution.resultat["manifest"])
+    # Forme fixée le 29/11 (« Après l'implémentation de la tranche 3 ») :
+    # ``RunManifest.modified_during_run`` publie le nom de module et les deux
+    # empreintes, sans chemin. Resserré par l'architecte : la version précédente
+    # reconnaissait la limite à un motif de texte, satisfait par le seul nom du
+    # dossier temporaire du test.
+    publies = execution.resultat["manifest"].get("modified_during_run") or []
+    limite = [
+        e
+        for e in publies
+        if e.get("name") == "ce_pkg.profond"
+        and e.get("sha256_before") == avant
+        and e.get("sha256_after") == disque
+    ]
+    assert all("/" not in str(e.get("name")) for e in publies), publies
     assert rehache or limite, (
         f"profond.py a été modifié pendant le run ({pendant}) : les records des deux "
         f"documents portent la même définition, sans l'empreinte du fichier actuel "

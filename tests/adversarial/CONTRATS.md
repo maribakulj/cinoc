@@ -533,6 +533,9 @@ GroundTruthRef.content_sha256, DocumentRef.image_sha256, RunManifest.corpus (Cor
 - **Format du cache.** `CACHE_FORMAT` passe à 5 : un cache de la tranche 2 est refusé par le marqueur, pas par une erreur de validation silencieuse.
 - **`rescore`, `reproduce` sans module.** Ni la relecture ni la reproduction métrologique ne construisent un module de moteur (ils lisent les records et la spec archivée) ; seule `rerun` les construit.
 - **Identité indépendante du cache.** La définition calculée (sources, poids, binaires) est calculée avec ou sans cache : l'identité publiée d'un run ne dépend pas de la présence d'un cache.
+- **Analyses de coût sur un run qui relit (29/11).** Le débit (`pages_per_hour`) porte sur les seules unités que le run a exécutées entièrement. Les analyses qui comparent des coûts entre pipelines (Pareto, coût marginal) ne lisent jamais le coût engagé d'un run qui a relu des étapes : elles exigent le coût de production de chaque unité, qu'un run partiellement relu répartit sur plusieurs runs ; sur un tel run, elles sont publiées « non calculé : coûts répartis sur plusieurs runs », avec le renvoi aux coûts par run d'origine. Un pipeline ne paraît jamais gratuit parce qu'il a été relu.
+- **Signatures.** `Archive.rescore(spec=None)` et `Archive.reproduce()` ne prennent pas de registre (ils ne construisent aucun module) ; seule `rerun(registry=)` en prend. Un `rescore` de **cache** (`--offline`) construit encore ses modules sans les exécuter (la clé dérive de leurs réglages effectifs) : limite écrite.
+- **Campagnes historiques.** Les `RunResult` v5 à v7 de `campaigns/` ne se chargent plus avec le code de la refonte (schéma et champs retirés) : ce sont des artefacts historiques (option 3), lisibles comme JSON, et leurs `PROVENANCE.md` le disent.
 
 ### 2.4 K5 : appariement unique, régions et empans (point 8 ; R3, R8, R11, P16-P20)
 
