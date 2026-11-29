@@ -374,14 +374,14 @@ def _list_libraries(path: str) -> list[str]:
     """Les bibliothèques qu'un binaire charge. Linux : ``ld.so --list`` ; macOS :
     ``otool -L`` ; ailleurs, rien (l'instantané dit alors ``partiel``). Une
     bibliothèque que le chargeur ne trouve pas est rendue sous son seul nom."""
+    command: list[str] = []
     if sys.platform == "linux":
         loader = _elf_interpreter(path)
-        if loader is None:
-            return []
-        command = [loader, "--list", path]
+        if loader is not None:
+            command = [loader, "--list", path]
     elif sys.platform == "darwin":
         command = ["otool", "-L", path]
-    else:
+    if not command:
         return []
     try:
         done = subprocess.run(

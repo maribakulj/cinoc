@@ -10,6 +10,10 @@
 prune corpus
 # Maquettes et sources graphiques de l'interface.
 prune design
+# Captures d'écran de la documentation : le README les cite par URL absolue
+# (raw.githubusercontent.com), le paquet n'en a pas besoin ; ~1 Mo de PNG qui
+# ne se compressent pas (le plafond du sdist est de 5 Mo).
+prune docs/screenshots
 # Campagnes de mesure (relevés et rapports, hors CI).
 prune campaigns
 # Images de déploiement du Space et CI : propres au dépôt, pas au paquet.
