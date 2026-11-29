@@ -227,3 +227,7 @@ régénérés depuis les archives S30 : le cache de ces archives est au format 3
 le code de la tranche 2 **refuse** (`CacheFormatError`, aucun lecteur ni
 convertisseur). Leur régénération attend l'arbitrage de la tranche 3 (relecture
 et archives). Ils ne sont pas modifiés ici.
+
+Ces `RunResult` ne se chargent plus avec le code de la refonte (schéma et champs retirés,
+dont `RunManifest.artifacts_dir`) : ce sont des artefacts historiques (option 3), lisibles
+comme JSON.

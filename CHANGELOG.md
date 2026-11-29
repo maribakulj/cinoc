@@ -347,7 +347,7 @@ suivantes ne les répètent pas.
     fermeture de sources (`docs/PLUGINS.md`) ;
   - `rescore` et `reproduce` d'une archive ne **construisent aucun module** (les
     identités se lisent dans les records et la spec archivée ; `Archive.rescore`
-    et `Archive.reproduce` n'exigent plus de registre) ; seule `rerun` en construit.
+    et `Archive.reproduce` n'ont plus de paramètre `registry`) ; seule `rerun(registry=)` en construit (un `rescore` de cache construit encore ses modules, sans les exécuter). Pareto et coût marginal ne sont **pas calculés** sur un run qui a relu des étapes (`EconomicsPayload.not_computed`), jamais sur le seul engagé.
     La définition calculée (sources, poids, binaires) est lue **avec ou sans
     cache** : l'identité publiée d'un run ne dépend pas de la présence d'un cache ;
   - **isolement de bagit** : dinglehopper et OCR-D (qui tirent `ocrd-fork-bagit`,
@@ -362,7 +362,7 @@ suivantes ne les répètent pas.
     (la fermeture des sources se lit désormais sans cache) ; avec cache 194 → 476 ms ;
     cache 140 → 297 Ko (l'environnement, ~125 Ko, n'est écrit qu'une fois : 12,5 Mo
     sans cette déduplication) ; reprise 56 → 242 ms ; `cinoc demo` 1 265 → 1 395 ms.
-    Suite : `make check-fast` (Python 3.13) 4 457 passés, 214 ignorés, 7 échoués ; Python 3.11 : 4 443 passés, 216 ignorés, 7 échoués ; les 7 sont les rouges que le contrat désigne comme à ajuster par le mainteneur (cinq de `test_ce_tranche_3_environnement.py` cherchent l'empreinte dans le record alors que le record cite le blob ; deux de mémoïsation ne reconnaissent la limite que par le nom du test) ; oracles (`-m oracle`, venv d'oracles) : 188 passés ; `tests/installed` : 7 passés, 1 ignoré.
+    Suite : `make check-fast` (Python 3.13) 4 466 passés, 214 ignorés, 0 échoué ; Python 3.11 : 4 452 passés, 216 ignorés, 0 échoué ; oracles (`-m oracle`, venv d'oracles) : 188 passés ; `tests/installed` : 7 passés, 1 ignoré.
 - `RunResult` passe en version **7** (D-313) : `MetricScore` gagne `stat`
   (la statistique suffisante), `scalar_reason`, `untruncated_error_rate` et
   les axes de l'observation ; par document, `support` n'est plus un poids

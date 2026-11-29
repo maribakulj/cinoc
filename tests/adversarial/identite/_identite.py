@@ -814,19 +814,21 @@ def relire(archive: Any) -> dict[str, Any]:
     return resultat  # type: ignore[no-any-return]
 
 
-def reevaluer(archive: Any, *, registre: Any, spec: Any = None) -> Any:
-    """``archive.rescore(registry=, spec=None)`` : re-note **depuis l'archive seule**
+def reevaluer(archive: Any, *, registre: Any = None, spec: Any = None) -> Any:
+    """``archive.rescore(spec=None)`` : re-note **depuis l'archive seule**
     (sa spec, ses blobs, ses vérités terrain) ; ``spec`` remplace l'évaluation pour
-    une réévaluation sous une autre définition. Forme attendue."""
+    une réévaluation sous une autre définition. Forme attendue. ``registre`` n'est
+    plus transmis (ni la relecture ni la reproduction ne construisent de module ;
+    révision du contrat « Signatures ») : il ne sert qu'aux appelants qui le donnent."""
     methode = exige_attr(archive, "rescore", "§ 2.3 d : relecture/réévaluation")
-    return methode(registry=registre, spec=spec)
+    return methode(spec=spec)
 
 
-def reproduire(archive: Any, *, registre: Any) -> Any:
-    """``archive.reproduce(registry=)`` : relance les moteurs (en rejeu) sur les
+def reproduire(archive: Any, *, registre: Any = None) -> Any:
+    """``archive.reproduce()`` : relance les moteurs (en rejeu) sur les
     entrées de l'archive, sous la **même** définition. Forme attendue."""
     methode = exige_attr(archive, "reproduce", "§ 2.3 d : reproduction")
-    return methode(registry=registre)
+    return methode()
 
 
 def resceller_comme_un_attaquant(chemin: Path) -> str:

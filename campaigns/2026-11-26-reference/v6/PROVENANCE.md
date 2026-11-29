@@ -54,3 +54,7 @@ Elles restent sur la branche d'archives `claude/campagnes-archives-2026-11`,
 dossier `avant-apres-1a/` (v5, v6, détail par métrique, journaux), et ne sont
 pas recopiées dans l'arbre. S30 se relit sur `abee7b5` seul : c'est ce qui les
 distingue.
+
+Ces `RunResult` ne se chargent plus avec le code de la refonte (schéma et champs retirés,
+dont `RunManifest.artifacts_dir`) : ce sont des artefacts historiques (option 3), lisibles
+comme JSON.

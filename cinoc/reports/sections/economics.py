@@ -232,7 +232,16 @@ def _block(
         else ""
     )
     pareto = ""
-    if payload.pareto_cost or payload.pareto_speed:
+    if payload.not_computed is not None:
+        pareto = localized(
+            lang,
+            '<p class="muted">Front de Pareto et coût marginal : '
+            f"{escape(payload.not_computed)}.</p>\n",
+            '<p class="muted">Pareto front and marginal cost: not computed — '
+            "costs are split across several runs; see the production cost per "
+            "origin run.</p>\n",
+        )
+    elif payload.pareto_cost or payload.pareto_speed:
         cost_names = ", ".join(escape(n) for n in payload.pareto_cost) or "—"
         speed_names = ", ".join(escape(n) for n in payload.pareto_speed) or "—"
         pareto = localized(

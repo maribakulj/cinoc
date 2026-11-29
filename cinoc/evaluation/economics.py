@@ -431,6 +431,13 @@ def _historical(
     )
 
 
+#: Pourquoi Pareto et coût marginal manquent sur un run qui a relu des étapes.
+NOT_COMPUTED = (
+    "non calculé : coûts répartis sur plusieurs runs — voir le coût de "
+    "production par run d'origine"
+)
+
+
 def economics_analysis(
     view: str,
     metric: str,
@@ -577,6 +584,11 @@ def economics_analysis(
                 )
             )
 
+    # Un run qui relit répartit le coût de production sur plusieurs runs : comparer
+    # l'engagé ferait paraître gratuit un pipeline relu.
+    split = any(row.historical for row in rows)
+    if split:
+        cost_points, speed_points, marginal = [], [], []
     payload = EconomicsPayload(
         metric=metric,
         currency=str(meta["currency"]),
@@ -592,6 +604,7 @@ def economics_analysis(
             [(n, x, y) for n, x, y in speed_points if x is not None and y is not None]
         ),
         marginal=tuple(marginal),
+        not_computed=NOT_COMPUTED if split else None,
     )
     return Analysis(scope="corpus", view=view, payload=payload)
 

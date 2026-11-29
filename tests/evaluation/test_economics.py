@@ -621,3 +621,42 @@ def test_resumed_units_are_counted() -> None:
         "ocr_llm": 1,
         "ocr_seul": 1,
     }
+
+
+def test_pareto_and_marginal_cost_are_not_computed_on_a_run_that_rereads() -> None:
+    """Un run qui relit répartit le coût de production sur plusieurs runs : Pareto
+    et coût marginal ne lisent jamais le seul engagé (un pipeline relu paraîtrait
+    gratuit) ; ils sont publiés « non calculé », avec le coût par run d'origine."""
+    whole = economics_analysis(
+        "text", "cer", _series(), _usage(), _manifest(), pricing=_PRICING
+    )
+    assert whole is not None and isinstance(whole.payload, EconomicsPayload)
+    assert whole.payload.marginal and whole.payload.not_computed is None
+
+    def reread(u: DocumentUsage) -> DocumentUsage:
+        again = u.document_id == "d1"
+        return u.model_copy(
+            update={
+                "resumed": again,
+                "steps": tuple(
+                    line.model_copy(update={"reread": again}) for line in u.steps
+                ),
+            }
+        )
+
+    usage = tuple(reread(u) for u in _usage())
+    analysis = economics_analysis(
+        "text", "cer", _series(), usage, _manifest(), pricing=_PRICING
+    )
+    assert analysis is not None and isinstance(analysis.payload, EconomicsPayload)
+    payload = analysis.payload
+    assert payload.not_computed is not None
+    assert payload.not_computed.startswith(
+        "non calculé : coûts répartis sur plusieurs runs"
+    )
+    assert (payload.pareto_cost, payload.pareto_speed, payload.marginal) == (
+        (),
+        (),
+        (),
+    )
+    assert all(row.historical for row in payload.pipelines)

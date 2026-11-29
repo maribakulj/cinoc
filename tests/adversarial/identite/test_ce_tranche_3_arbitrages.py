@@ -486,7 +486,7 @@ def test_operations__reproduction_metrologique_n_appelle_aucun_moteur(
     briques, moteurs = _moteurs_comptes()
     archive = ouvrir(destination)
     avant = octets_de(destination)
-    reproduit = json.loads(archive.reproduce(registry=moteurs).model_dump_json())
+    reproduit = json.loads(archive.reproduce().model_dump_json())
     assert _appels(briques) == 0, (
         f"la reproduction métrologique a appelé les moteurs "
         f"({_appels(briques)} appels) : c'est une réexécution"
@@ -520,7 +520,7 @@ def test_operations__reevaluation_cite_l_empreinte_racine_dans_derived_from(
         update={"evaluation": EvaluationSpec(views=(vue,))}
     )
     resultat = json.loads(
-        ouvrir(destination).rescore(registry=moteurs, spec=autre).model_dump_json()
+        ouvrir(destination).rescore(spec=autre).model_dump_json()
     )
     assert _appels(briques) == 0, "la réévaluation a appelé un moteur"
     assert resultat["manifest"].get("derived_from") == racine, (

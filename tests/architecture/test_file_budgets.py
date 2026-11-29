@@ -42,6 +42,10 @@ FILE_BUDGETS: dict[str, int] = {
     # Tranche 3 : le coût de production des étapes relues, par run d'origine
     # (``HistoricalEconomics``, ``PipelineEconomics.historical``) : 1378 LOC.
     "evaluation/analysis.py": 1400,
+    # Économie d'un run : coût d'un préfixe de vue, engagé et historique par run
+    # d'origine (tranche 3), Pareto et coût marginal non calculés sur un run qui
+    # relit : un seul calcul de coût, 612 LOC.
+    "evaluation/economics.py": 650,
     # Orchestrateur de run (couche 6) : la boucle de reprise, d'exécution
     # parallèle et d'assemblage déterministe forme un seul flux. Tranche 1b :
     # refus des vérités terrain absentes avant le premier appel, issues de

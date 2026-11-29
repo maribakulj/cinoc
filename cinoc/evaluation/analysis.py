@@ -264,6 +264,11 @@ class EconomicsPayload(BaseModel):
     pareto_cost: tuple[str, ...] = ()
     pareto_speed: tuple[str, ...] = ()
     marginal: tuple[MarginalCost, ...] = ()
+    #: Non-``None`` : les comparaisons de coût entre pipelines (Pareto, coût
+    #: marginal) ne sont **pas calculées** — ce run a relu des étapes, dont le coût
+    #: de production est réparti sur plusieurs runs (``PipelineEconomics.historical``).
+    #: Jamais calculées sur le seul engagé : un pipeline relu paraîtrait gratuit.
+    not_computed: str | None = Field(default=None, max_length=256)
 
 
 class CharConfusion(BaseModel):
