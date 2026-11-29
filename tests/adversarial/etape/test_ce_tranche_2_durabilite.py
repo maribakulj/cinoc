@@ -22,6 +22,7 @@ artefact référencé par un record doit se retrouver sur un fichier du cache.
 
 from __future__ import annotations
 
+import builtins
 import os
 import stat
 from dataclasses import dataclass, field
@@ -104,10 +105,25 @@ class Disque:
 
     def installer(self, monkeypatch: pytest.MonkeyPatch) -> None:
         reel_fsync, reel_replace = os.fsync, os.replace
+        reel_open = builtins.open
+        # Sous Windows, un descripteur ne dit pas son chemin (ni /proc ni
+        # F_GETPATH) : le disque factice retient le chemin de chaque fichier
+        # ouvert par ``open`` (correction du 29/11 ; sans cela aucun ``fsync`` de
+        # fichier n'était journalisé sous Windows, quel que soit le produit).
+        ouverts: dict[int, Path] = {}
+
+        def ouvrir(fichier: Any, *args: Any, **kwargs: Any) -> Any:
+            poignee = reel_open(fichier, *args, **kwargs)
+            if isinstance(fichier, (str, os.PathLike)):
+                try:
+                    ouverts[poignee.fileno()] = Path(os.fspath(fichier)).resolve()
+                except (OSError, ValueError, AttributeError):
+                    pass
+            return poignee
 
         def fsync(fd: int) -> None:
             reel_fsync(fd)
-            chemin = _chemin_de(fd)
+            chemin = _chemin_de(fd) or ouverts.get(fd)
             if chemin is None or not self.dessous(chemin):
                 return
             info = os.fstat(fd)
@@ -129,6 +145,7 @@ class Disque:
 
         monkeypatch.setattr(os, "fsync", fsync)
         monkeypatch.setattr(os, "replace", replace)
+        monkeypatch.setattr(builtins, "open", ouvrir)
 
     def perdre_le_non_durable(self) -> None:
         """La perte de courant : ce qui n'a pas été rendu durable disparaît."""
