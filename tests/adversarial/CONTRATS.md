@@ -409,6 +409,12 @@ RunMode = Literal["fresh", "resume", "rescore"]
 - **`DocumentUsage.steps` obligatoire (D10)**, sans branche de repli « ligne sans étapes ».
 - La clé contient la partie déclarée complète de l'étape (`id`, `kind`, `inputs_from`, `output_types`) : assumé.
 
+**Réponses du 29/11 aux tests rouges de la contre-expertise de la tranche 2.**
+- **Temporaire mort ou vivant (D7 × D9).** Un fichier temporaire est nommé `.<nom>.<hôte>.<pid>.<aléa>.tmp`. À l'ouverture, il est retiré seulement s'il est **mort** : même hôte et processus `pid` absent (vérifiable sous POSIX) ; sinon (autre hôte, ou plateforme où la vivacité ne se vérifie pas) seulement s'il a plus de 24 heures. Jamais un temporaire d'écrivain vivant.
+- **SIGINT (D6).** Le gestionnaire est posé par la CLI et le serveur, qui déclenchent le `RunControl` ; `run()` ne pose aucun gestionnaire de signal.
+- **Modèle servi en échec (D8).** `AdapterStepError.served_models: tuple[str, ...] | None` porte ce que le module sait ; sans déclaration, la règle facturé → `None`, sinon `()`.
+- **Correcteur (D4) :** si et seulement si l'étape déclare `CORRECTED_TEXT` ou `DECISIONS`.
+
 ### 2.3 K4 : identité calculée ; cache et archive séparés (points 7 et 9 ; R9, R10, P11-P13, P15)
 
 #### a. Intégrité, pas authenticité

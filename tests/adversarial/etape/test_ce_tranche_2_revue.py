@@ -387,6 +387,10 @@ def _lignes(journal: Path) -> list[list[str]]:
     return [ligne.split() for ligne in journal.read_text().splitlines() if ligne]
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="banc POSIX : send_signal(SIGINT) vers un sous-processus",
+)
 def test_d6_sigint__aucune_etape_ne_demarre_apres_le_signal(tmp_path: Path) -> None:
     """D6 (« un Ctrl-C déclenche le ``RunControl`` : aucune unité en vol ne démarre
     d'étape après le signal ; l'étape en cours finit ou est interrompue comme une
