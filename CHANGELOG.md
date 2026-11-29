@@ -212,6 +212,9 @@ suivantes ne les répètent pas.
     l'ouverture du cache retire les temporaires morts d'une écriture
     interrompue (`.<nom>.<hôte>.<pid>.<aléa>.tmp` : même hôte et processus
     absent, sinon plus de 24 h ; jamais celui d'un écrivain vivant) ;
+  - sous Windows, remplacer un fichier qu'un autre processus a ouvert est
+    réessayé ; un marqueur ou un blob déjà posé par un autre processus n'est
+    pas un échec, et deux ouvertures simultanées d'un cache neuf s'entendent ;
   - un **Ctrl-C** sur `cinoc run`, `correct` ou `hybrid` annule le run comme le
     bouton Arrêt du web (aucune étape ne démarre après le signal, l'étape en
     cours laisse un record `step_cancelled` durable ; un second Ctrl-C tue le

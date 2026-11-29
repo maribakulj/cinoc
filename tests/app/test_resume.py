@@ -400,3 +400,87 @@ def test_the_cache_refuses_an_artifact_whose_declared_hash_is_not_its_bytes(
     # Sans cache rien n'est vérifié : le refus est celui de l'archive.
     sans = run(spec, registry=registry, code_version="1.0", max_workers=1)
     assert sans.usage[0].outcome == "ok"
+
+
+# --- Windows : un fichier que quelqu'un d'autre a ouvert ne se remplace pas ----
+
+
+def _refusing_replace(
+    monkeypatch: pytest.MonkeyPatch, name: str, *, times: int, then_writes: bytes = b""
+) -> list[int]:
+    """``os.replace`` qui refuse (``PermissionError``, comme Windows devant un
+    fichier ouvert) ``times`` fois les remplacements dont la cible s'appelle
+    ``name``. ``then_writes`` : l'autre processus pose alors lui-même la cible."""
+    import os
+
+    real = os.replace
+    refused: list[int] = []
+
+    def replace(src: object, dst: object, *a: object, **k: object) -> None:
+        if Path(os.fspath(dst)).name == name and len(refused) < times:  # type: ignore[arg-type]
+            refused.append(1)
+            if then_writes:
+                Path(os.fspath(dst)).write_bytes(then_writes)  # type: ignore[arg-type]
+            raise PermissionError(5, "Accès refusé", str(dst))
+        real(src, dst, *a, **k)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(os, "replace", replace)
+    monkeypatch.setattr("cinoc.app.resume.time.sleep", lambda _s: None)
+    return refused
+
+
+def test_a_marker_written_by_another_process_is_read_not_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Deux ouvertures d'un dossier neuf : celle qui perd la course voit son
+    ``os.replace`` refusé (Windows, ``cache.json`` ouvert par l'autre) alors que
+    le marqueur est posé — elle le relit au lieu d'échouer."""
+    monkeypatch.setattr("cinoc.app.resume._WINDOWS", True)
+    refused = _refusing_replace(
+        monkeypatch, "cache.json", times=99, then_writes=b'{"format": 4}'
+    )
+    store = ResumeStore(tmp_path / "cache")
+    assert refused and json.loads((store.base_dir / "cache.json").read_bytes()) == {
+        "format": 4
+    }
+    assert not [p for p in store.base_dir.glob(".*.tmp")]
+
+
+@pytest.mark.parametrize("windows", [True, False])
+def test_a_record_replaced_while_open_is_retried_on_windows_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, windows: bool
+) -> None:
+    """Sous Windows le remplacement d'un record qu'un lecteur tient ouvert est
+    réessayé un court instant ; ailleurs un refus d'accès est une vraie erreur
+    (l'écriture est dégradée, le run continue)."""
+    from cinoc.pipeline.types import StepRecord
+
+    monkeypatch.setattr("cinoc.app.resume._WINDOWS", windows)
+    store = ResumeStore(tmp_path / "cache")
+    record = StepRecord(
+        step_id="s",
+        outcome="failed",
+        reason="engine",
+        message="x",
+        definition=_definition(),
+        lookup_key="k" * 8,
+        produced_in=("r", 0),
+    )
+    refused = _refusing_replace(monkeypatch, f"{record.lookup_key}.json", times=2)
+    store.commit(record)
+    assert len(refused) == (2 if windows else 1)
+    assert (store.lookup(record.lookup_key) is not None) is windows
+
+
+def _definition():  # type: ignore[no-untyped-def]
+    from cinoc.domain.pipeline import PipelineStep
+    from cinoc.pipeline.fingerprint import ModuleIdentity, StepDefinition
+
+    step = PipelineStep(
+        id="s",
+        kind="ocr",
+        adapter_name="m",
+        input_types=(ArtifactType.IMAGE,),
+        output_types=(ArtifactType.RAW_TEXT,),
+    )
+    return StepDefinition.of(step, ModuleIdentity(version="1"))

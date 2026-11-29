@@ -210,20 +210,66 @@ def _remove_dead_temporaries(*folders: Path) -> None:
                     logger.warning("[resume] temporaire non retiré %s : %s", path, exc)
 
 
-def _write_durably(destination: Path, payload: bytes) -> None:
+#: Plateforme où un fichier ouvert ne se remplace pas (testable : une constante).
+_WINDOWS = os.name == "nt"
+#: Sous Windows, ``os.replace`` vers un fichier qu'un autre processus a **ouvert**
+#: (même pour le lire) échoue (``PermissionError``) : on réessaie un court instant.
+_REPLACE_TRIES = 8
+_REPLACE_PAUSE = 0.02
+
+
+def _replace(temporary: Path, destination: Path, *, same_content: bool) -> None:
+    """``os.replace(temporary, destination)``. Sous Windows, un refus d'accès est
+    d'abord réessayé (le lecteur concurrent referme vite) ; ``same_content`` dit
+    que ``destination``, si elle existe, a **par construction** les mêmes octets (un
+    blob adressé par son contenu, le marqueur) : un refus qui persiste devant un
+    fichier présent n'est alors pas un échec — l'autre processus l'a déjà posé."""
+    for attempt in range(_REPLACE_TRIES):
+        try:
+            os.replace(temporary, destination)
+            return
+        except PermissionError:
+            if same_content and destination.is_file():
+                temporary.unlink(missing_ok=True)
+                return
+            if not _WINDOWS or attempt == _REPLACE_TRIES - 1:
+                raise
+            time.sleep(_REPLACE_PAUSE * (attempt + 1))
+
+
+def _write_durably(
+    destination: Path, payload: bytes, *, same_content: bool = False
+) -> None:
     """``payload`` sous ``destination`` : fichier temporaire, ``fsync``, puis
     ``os.replace`` — le nom final ne désigne jamais un contenu partiel. Le dossier
-    n'est **pas** synchronisé ici : l'appelant le fait une fois pour tous."""
+    n'est **pas** synchronisé ici : l'appelant le fait une fois pour tous.
+    ``same_content`` : voir :func:`_replace`."""
     temporary = destination.parent / _temporary_name(destination)
     try:
         with open(temporary, "wb") as handle:
             handle.write(payload)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, destination)
+        _replace(temporary, destination, same_content=same_content)
     except BaseException:
         temporary.unlink(missing_ok=True)
         raise
+
+
+def _read_marker(marker: Path) -> object:
+    """Le ``format`` que dit ``cache.json`` (``None`` s'il est illisible). Sous
+    Windows, lire un fichier qu'un autre processus est en train de remplacer
+    échoue un instant : on réessaie avant de conclure qu'il est illisible."""
+    for attempt in range(_REPLACE_TRIES):
+        try:
+            return json.loads(marker.read_bytes()).get("format")
+        except (ValueError, AttributeError):
+            return None
+        except OSError:
+            if not _WINDOWS or attempt == _REPLACE_TRIES - 1:
+                return None
+            time.sleep(_REPLACE_PAUSE * (attempt + 1))
+    return None
 
 
 class ResumeStore:
@@ -250,10 +296,7 @@ class ResumeStore:
         format. Ce fichier est le **seul** témoin du format."""
         marker = self._base / _MARKER
         if marker.is_file():
-            try:
-                found = json.loads(marker.read_bytes()).get("format")
-            except (OSError, ValueError, AttributeError):
-                found = None
+            found = _read_marker(marker)
             if found != CACHE_FORMAT:
                 raise CacheFormatError(
                     f"{self._base} : cache de reprise au format {found!r}, ce code "
@@ -285,7 +328,9 @@ class ResumeStore:
         # le marqueur entier ou pas de marqueur, jamais un fragment — et pose, lui,
         # le même contenu.
         _write_durably(
-            marker, json.dumps({"format": CACHE_FORMAT}, sort_keys=True).encode()
+            marker,
+            json.dumps({"format": CACHE_FORMAT}, sort_keys=True).encode(),
+            same_content=True,  # l'autre processus pose les mêmes octets
         )
         _fsync_dir(self._base)
 
@@ -386,7 +431,7 @@ class ResumeStore:
         name = f"{digest}{source.suffix.lower()}"
         destination = self._blobs / name
         if not destination.is_file():
-            _write_durably(destination, payload)
+            _write_durably(destination, payload, same_content=True)
         return name, digest
 
     # -- binaires de l'archive ----------------------------------------------
