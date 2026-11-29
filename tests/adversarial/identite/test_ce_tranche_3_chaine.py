@@ -21,22 +21,18 @@ pourtant ``seal(R1)`` archivait une sortie amont que R1 n'a pas consommée ; l'a
 ``correction`` (qui compare la sortie brute amont à la sortie corrigée) change après
 ``rescore`` de l'archive.
 
-**Ce qui n'est PAS testé ici, et pourquoi (à arbitrer).** Le contrat ne dit pas la
-*forme canonique* du record qu'on empreinte. Les records du cache portent des champs
-qui varient d'un run à l'autre de la même spec (``usage.duration_seconds``,
-``provenance.timestamp`` de chaque artefact, ``environment`` : la référence au blob
-d'environnement du processus). Une empreinte du record « tel que le cache l'écrit »
-(octets du fichier, ou JSON canonique de son contenu) ne serait donc pas égale d'un
-run à l'autre, ce qu'exige A1 (même JSON hors horodatages et hors
-``environment_sha256``) ; une empreinte qui exclurait ces champs est une convention
-que le contrat ne fixe pas. Aucun test ne recalcule donc ``record_sha256`` depuis le
-fichier : les tests ci-dessous en fixent les **propriétés** (présence, invariance par
-re-sérialisation, sensibilité au contenu, égalité d'un run à l'autre) qui, elles,
-découlent du texte du contrat.
+**Forme canonique de ``record_sha256``** (réponse du 30/11, ``CONTRATS.md``, puce
+« Forme canonique de `record_sha256` ») : SHA-256 du JSON canonique (clés triées, sans
+espaces, UTF-8) du **contenu** du record, hors champs de qualification (durées,
+horodatages, référence d'environnement, ``produced_in``). ``test_record_sha256__
+recalcule_depuis_le_fichier_du_record`` la recalcule avec ``hashlib`` et ``json`` ;
+les autres tests en fixent les propriétés (invariance par re-sérialisation,
+sensibilité au contenu, égalité d'un run à l'autre).
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections.abc import Callable, Mapping
@@ -234,6 +230,61 @@ def test_record_sha256__chaque_ligne_d_etape_le_publie_et_chaque_record_a_le_sie
     )
 
 
+#: Champs du record que la forme canonique retient tels quels (CONTRATS.md, puce
+#: « Forme canonique de `record_sha256` »).
+CHAMPS_RETENUS = (
+    "step_id",
+    "lookup_key",
+    "definition",
+    "outcome",
+    "reason",
+    "step_issues",
+    "missing_outputs",
+    "line_outcomes",
+    "served_models",
+)
+
+
+def _empreinte_attendue(fichier: Path) -> str:
+    """Oracle indépendant : le contenu du record lu **dans son fichier**, réduit
+    (consommation sans durée, artefacts réduits aux couples ``(type,
+    content_hash)`` triés ; ni durées, ni horodatages, ni référence d'environnement,
+    ni ``produced_in``), en JSON canonique, haché avec ``hashlib``."""
+    record = json.loads(fichier.read_text("utf-8"))
+    contenu = {nom: record[nom] for nom in CHAMPS_RETENUS}
+    contenu["usage"] = {
+        nom: valeur
+        for nom, valeur in record["usage"].items()
+        if nom != "duration_seconds"
+    }
+    contenu["artifacts"] = sorted(
+        [type_, artefact["content_hash"]]
+        for type_, artefact in record["artifacts"].items()
+    )
+    canonique = json.dumps(
+        contenu, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    return hashlib.sha256(canonique.encode("utf-8")).hexdigest()
+
+
+def test_record_sha256__recalcule_depuis_le_fichier_du_record(tmp_path: Path) -> None:
+    """D2-bis, forme canonique du 30/11 : pour chaque étape, ``record_sha256`` égale
+    le SHA-256 du JSON canonique (clés triées, ``separators=(",", ":")``,
+    ``ensure_ascii=False``) du contenu réduit du record **relu du cache** — au run
+    qui l'a produit comme au run ``resume`` qui le relit."""
+    chaine = _chaine(tmp_path)
+    for resultat in (chaine.run(), chaine.run("resume")):
+        for nom, ligne in _lignes_d_etapes(resultat).items():
+            publie = _record_sha(ligne, nom)
+            attendu = _empreinte_attendue(
+                _fichier_du_record(chaine.cache, ligne["lookup_key"])
+            )
+            assert publie == attendu, (
+                f"étape {nom!r} (relue : {ligne['reread']}) : record_sha256 publié "
+                f"{publie[:12]}… ≠ {attendu[:12]}… recalculé depuis le fichier"
+            )
+
+
 def test_record_sha256__un_record_reecrit_avec_une_autre_sortie_change_d_empreinte(
     tmp_path: Path,
 ) -> None:
@@ -389,10 +440,10 @@ def test_seal__refuse_un_resultat_auquel_il_manque_de_quoi_verifier(
 
 
 def _sans_mesures_de_temps(resultat: Mapping[str, Any]) -> dict[str, Any]:
-    """``json_sans_horodatage`` + les **durées** (``duration_seconds``, mesure
-    wall-clock « d'environnement, comme les horodatages du manifeste » : docstring
-    de ``DocumentUsage``) et les horodatages des artefacts, + ``environment_sha256``
-    (A1 : une qualification du processus, pas une identité)."""
+    """``json_sans_horodatage`` + les **durées mesurées** (``duration_seconds``) et
+    les horodatages d'artefacts + ``environment_sha256`` : ce que ``CONTRATS.md``,
+    puce « Déterminisme du JSON (A1) », exclut (« hors horodatages, durées mesurées
+    et `environment_sha256` : une qualification, pas une identité »)."""
     copie = json.loads(json_sans_horodatage(resultat))
     copie["manifest"].pop("environment_sha256", None)
 
