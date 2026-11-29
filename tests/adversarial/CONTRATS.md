@@ -537,6 +537,21 @@ GroundTruthRef.content_sha256, DocumentRef.image_sha256, RunManifest.corpus (Cor
 - **Signatures.** `Archive.rescore(spec=None)` et `Archive.reproduce()` ne prennent pas de registre (ils ne construisent aucun module) ; seule `rerun(registry=)` en prend. Un `rescore` de **cache** (`--offline`) construit encore ses modules sans les exécuter (la clé dérive de leurs réglages effectifs) : limite écrite.
 - **Campagnes historiques.** Les `RunResult` v5 à v7 de `campaigns/` ne se chargent plus avec le code de la refonte (schéma et champs retirés) : ce sont des artefacts historiques (option 3), lisibles comme JSON, et leurs `PROVENANCE.md` le disent.
 
+**Après la contre-expertise de la tranche 3 (29/11, première passe : non validable).**
+- **Octets relus, octets notés (D1, D1b).** Tout artefact relu d'un cache passe par `read_verified` (re-haché à chaque lecture) ; une VT relue en `rescore` est hachée depuis ses octets. Un écart est refusé (`CinocError`). `ObservationId` et `CorpusIdentity` sont calculés sur les octets **notés**, jamais sur une empreinte déclarée ; l'empreinte déclarée ne sert qu'à **retrouver** un record.
+- **Scellement cohérent (D2).** `seal` recalcule l'`ObservationId` de chaque score depuis l'artefact du record qu'il archive et refuse tout écart : une archive contient ce qui a été noté.
+- **Résolution conclusive (D3).** La résolution par nom conclut toujours, espaces de noms imbriqués compris (parent non importé) ; un échec de résolution est un verdict typé (« non résolu »), jamais une exception non typée.
+- **Bibliothèque standard par emplacement (D4, Q3).** Un module est « stdlib » si son fichier résolu est sous les répertoires de la bibliothèque standard de l'interpréteur (`sysconfig` `stdlib`/`platstdlib`) ; un homonyme placé ailleurs n'en est pas un et interdit la réutilisation.
+- **Erreurs typées (D5).** Toute erreur de lecture d'une archive est une `CinocError`, fichiers de tags compris.
+- **Relecture à l'octet (D6).** `data/run_result.json` est archivé tel que le run l'a écrit, sans re-sérialisation.
+- **Jamais exécuter ce qu'on identifie (D7).** L'instantané d'environnement ne déclenche aucun chargement paresseux.
+- **Modules locaux (D8).** Un module atteint qui n'appartient à aucune distribution installée (module local, hors du paquet de la brique) entre dans la définition par ses sources ; seuls les modules d'une distribution tierce sont résumés par `{distribution : version}`.
+- **Environnement du run (D9, révise « publiée dans le manifeste »).** L'union est un blob du cache et de l'archive ; le manifeste en publie l'empreinte (`environment_sha256`), pas le contenu.
+- **`ProtocolEnvironment` déterministe (Q4, révise « extensions compilées chargées »).** Il liste les extensions compilées de la **fermeture du protocole**, résolues par nom, avec leurs versions et la plateforme ; il ne dépend pas de ce que le processus a chargé, et deux runs de la même spec publient le même JSON hors horodatages.
+- **Mêmes sources = mêmes octets (Q2).** `.gitattributes` impose `eol=lf` aux sources Python et aux profils : un checkout Windows donne les mêmes octets, donc la même `ProtocolDefinition`.
+- **Le rapport le dit (Q1).** La méthodologie du rapport HTML (FR/EN) affiche l'identité du protocole et du corpus (empreintes abrégées), `derived_from`, `modified_during_run`, et, pour un résultat relu d'une archive, le verdict d'intégrité ou d'authenticité.
+- **Mineurs (D11, D13).** `DistributionIndex` n'existe qu'une fois (en `evaluation`, importé par `pipeline`) ; le commentaire de `test_layer_dependencies` nomme les deux modules qui importent `bagit` ; le rapport écrit « unités relues du cache » ; le crochet `identity_facts` est documenté dans `docs/PLUGINS.md` comme point du contrat de module ; un binaire identique résolu ailleurs dans le `PATH` est réexécuté (prudence, limite écrite).
+
 ### 2.4 K5 : appariement unique, régions et empans (point 8 ; R3, R8, R11, P16-P20)
 
 #### a. Objectif (R11, N6, P16, P17)
