@@ -855,6 +855,8 @@ def _serie(valeurs: Sequence[float]) -> list[HistoryRecord]:
             completed_at=f"2026-11-{i + 1:02d}T00:00:00+00:00",
             corpus_name="c",
             normalization_profile=None,
+            failure_policy="exclude",
+            principal_quality="conditional",
             code_version="x",
             pipeline="p",
             view="v",

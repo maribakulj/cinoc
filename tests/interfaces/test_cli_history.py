@@ -23,6 +23,8 @@ def _record(
         completed_at=completed,
         corpus_name=corpus,
         normalization_profile=profile,
+        failure_policy="exclude",
+        principal_quality="conditional",
         code_version="1.0",
         pipeline="tess",
         view="texte",

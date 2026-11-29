@@ -26,7 +26,7 @@ from cinoc.evaluation.longitudinal import (
     linear_trend,
     pettitt,
 )
-from cinoc.evaluation.result import RunResult
+from cinoc.evaluation.result import RunResult, principal_quality
 
 logger = logging.getLogger(__name__)
 
@@ -35,14 +35,17 @@ def records_from_run(run_result: RunResult) -> tuple[HistoryRecord, ...]:
     """Aplatit un ``RunResult`` en lignes d'historique (métriques applicables).
 
     Chaque ligne porte le **profil de normalisation** de sa vue, lu dans
-    ``manifest.view_specs`` (D-288) : c'est, avec le corpus, ce qui distingue
-    deux séries. Une vue que le manifeste ne déclare pas n'a pas de profil
-    connu : ses agrégats ne sont **pas** enregistrés (avertissement), plutôt
-    que rangés sous un profil deviné.
+    ``manifest.view_specs`` (D-288), la **politique d'échec** du run et le nom de
+    la qualité principale qu'elle désigne (D-313) : c'est, avec le corpus, ce qui
+    distingue deux séries — la valeur enregistrée est l'agrégat principal, et deux
+    politiques ne mesurent pas la même quantité. Une vue que le manifeste ne
+    déclare pas n'a pas de profil connu : ses agrégats ne sont **pas** enregistrés
+    (avertissement), plutôt que rangés sous un profil deviné.
     """
     manifest = run_result.manifest
     completed_at = manifest.completed_at.isoformat()
     profiles = {view.name: view.normalization_profile for view in manifest.view_specs}
+    quality = principal_quality(manifest.failure_policy)
     records: list[HistoryRecord] = []
     for pipeline in run_result.pipelines:
         if pipeline.view not in profiles:
@@ -63,6 +66,8 @@ def records_from_run(run_result: RunResult) -> tuple[HistoryRecord, ...]:
                     completed_at=completed_at,
                     corpus_name=manifest.corpus_name,
                     normalization_profile=profiles[pipeline.view],
+                    failure_policy=manifest.failure_policy,
+                    principal_quality=quality,
                     code_version=manifest.code_version,
                     pipeline=pipeline.pipeline,
                     view=pipeline.view,
@@ -80,7 +85,8 @@ def record_run(store: HistoryStore, run_result: RunResult) -> int:
 
 @dataclass(frozen=True)
 class SeriesInsight:
-    """Tendance + rupture d'une série (corpus, profil, pipeline, vue) d'historique.
+    """Tendance + rupture d'une série d'historique (corpus, profil, politique,
+    qualité, pipeline, vue).
 
     ``rupture_run_id`` = le **premier run du nouveau régime**, renseigné dès que
     le test de Pettitt est calculable — **au moins** ``MIN_POINTS_FOR_TEST``

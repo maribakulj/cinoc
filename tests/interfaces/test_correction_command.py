@@ -58,6 +58,8 @@ def _spread(metric: str, spread: float | None) -> MetricSpread:
         pipeline="alto→rules",
         view="texte",
         metric=metric,
+        failure_policy="exclude",
+        principal_quality="conditional",
         n=3,
         minimum=0.10,
         median_value=0.20,

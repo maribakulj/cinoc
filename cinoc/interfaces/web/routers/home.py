@@ -108,12 +108,15 @@ def _corpora_summaries(corpus_store: CorpusStore | None) -> list[dict[str, objec
 def _cer_trends(
     history_store: HistoryStore, records: tuple[HistoryRecord, ...]
 ) -> list[dict[str, object]]:
-    """Sparklines CER : une série chronologique par (corpus, profil, pipeline, vue).
+    """Sparklines CER : une série chronologique par (corpus, profil, politique,
+    qualité, pipeline, vue).
 
     Données réelles du store (``history``) — aucune ré-agrégation ici : la
     tendance (pente et son test, ``linregress``) et la rupture (Pettitt)
     viennent d'``app.history`` (couche 6). La clé de série est celle du store
-    (D-288) : deux corpus ou deux profils ne partagent jamais une courbe.
+    (D-288, D-313) : deux corpus, deux profils ou deux politiques d'échec ne
+    partagent jamais une courbe, et chaque courbe nomme la qualité et la politique
+    qu'elle suit.
     Ordre stable (première apparition dans ``records``, plus récent d'abord).
     """
     seen: set[SeriesKey] = set()
@@ -134,6 +137,8 @@ def _cer_trends(
                 "view": record.view,
                 "corpus": record.corpus_name,
                 "profile": record.normalization_profile,
+                "failure_policy": record.failure_policy,
+                "quality": record.principal_quality,
                 "latest": values[-1] if values else None,
                 "n": len(values),
                 "svg": sparkline_svg(values),
@@ -324,8 +329,13 @@ def build_home_router(
             # Base d'avant la clé (corpus, profil) : refusée, et la page le dit.
             logger.warning("[history] %s", exc)
             records, regressions, trends, legacy = (), [], [], True
+        t = strings_for(lang)
         context = _base_context(lang, "history", {"history": str(len(records))})
         context["legacy"] = legacy
+        context["quality_names"] = {
+            "conditional": t["history_quality_conditional"],
+            "operational": t["history_quality_operational"],
+        }
         context["records"] = records
         context["regressions"] = regressions
         context["trends"] = trends

@@ -30,7 +30,7 @@ from __future__ import annotations
 import csv
 import io
 
-from cinoc.evaluation.result import MetricScore, RunResult
+from cinoc.evaluation.result import MetricScore, RunResult, principal_quality
 
 _HEADER = (
     "scope",
@@ -74,8 +74,7 @@ def run_result_csv(result: RunResult) -> str:
         )
         for u in result.usage
     }
-    empty_page = result.manifest.failure_policy == "empty_page"
-    principal = "operational" if empty_page else "conditional"
+    principal = principal_quality(result.manifest.failure_policy)
     for pipeline in result.pipelines:
         for quality, scores in (
             ("conditional", pipeline.conditional_aggregate),

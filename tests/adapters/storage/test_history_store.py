@@ -13,7 +13,9 @@ from cinoc.adapters.storage.history_store import (
     SeriesKey,
 )
 
-KEY = SeriesKey("corpusA", "flat_text", "tesseract", "text")
+KEY = SeriesKey(
+    "corpusA", "flat_text", "exclude", "conditional", "tesseract", "text"
+)
 
 
 def _rec(
@@ -30,6 +32,8 @@ def _rec(
         completed_at=when,
         corpus_name=corpus,
         normalization_profile=profile,
+        failure_policy="exclude",
+        principal_quality="conditional",
         code_version="0.1.0",
         pipeline="tesseract",
         view="text",
@@ -137,15 +141,17 @@ def test_series_never_mix_corpora_or_profiles(tmp_path: Path) -> None:
         ]
     )
     assert [r.run_id for r in store.history(KEY, "cer")] == ["r1"]
-    raw = SeriesKey("corpusA", None, "tesseract", "text")
+    raw = SeriesKey("corpusA", None, "exclude", "conditional", "tesseract", "text")
     assert [r.run_id for r in store.history(raw, "cer")] == ["r4"]
     assert store.regressions("text", "cer") == ()
     keys = [key for key, _ in store.series("text", "cer")]
     assert keys == [
         raw,
         KEY,
-        SeriesKey("corpusA", "nfc", "tesseract", "text"),
-        SeriesKey("corpusB", "flat_text", "tesseract", "text"),
+        SeriesKey("corpusA", "nfc", "exclude", "conditional", "tesseract", "text"),
+        SeriesKey(
+            "corpusB", "flat_text", "exclude", "conditional", "tesseract", "text"
+        ),
     ]
     store.add([_rec("r5", "2026-05-01T00:00:00+00:00", 0.20)])
     (reg,) = store.regressions("text", "cer")

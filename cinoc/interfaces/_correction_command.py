@@ -111,6 +111,10 @@ def add_correct_parser(
     )
 
 
+#: Le nom français de la qualité que mesure une fourchette.
+_QUALITES = {"conditional": "conditionnelle", "operational": "opérationnelle"}
+
+
 def write_variance(output: Path, variance: VarianceSummary) -> None:
     """Écrit la fourchette à côté du rapport et l'affiche.
 
@@ -129,7 +133,9 @@ def write_variance(output: Path, variance: VarianceSummary) -> None:
         ligne = (
             f"  {spread.pipeline} · {spread.view} · {spread.metric} : "
             f"{spread.minimum:.4f} – {spread.maximum:.4f} "
-            f"(médiane {spread.median_value:.4f}, étendue {spread.spread:.1%})"
+            f"({_QUALITES[spread.principal_quality]}, politique "
+            f"{spread.failure_policy} ; médiane {spread.median_value:.4f}, "
+            f"étendue {spread.spread:.1%})"
         )
         print(console_safe(ligne, sys.stdout))
     if pires:

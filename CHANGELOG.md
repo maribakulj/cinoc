@@ -158,6 +158,20 @@ suivantes ne les répètent pas.
     `cinoc compare` (pour chacun des deux runs) et dans le widget « comparer un
     run », avec sa légende ; le CSV n'a aucune ligne de document pour un pipeline
     hors vue ;
+  - quatrième revue (29/11) : l'**historique** et la **variance** ne mêlent plus
+    deux politiques d'échec — `HistoryRecord` porte `failure_policy` et
+    `principal_quality` (`conditional` · `operational`), la clé de série les
+    inclut (une régression ne se lit qu'à politique égale), la page `/history`
+    (FR/EN), `cinoc history` et la sortie de `--repeat` nomment la qualité et la
+    politique de chaque série ; **à côté d'un test de rangs**, la valeur écrite est
+    la **moyenne par document** sur le support du test (« moyenne par document
+    (unité du test) »), quelle que soit la pondération des grappes — le macro par
+    grappe reste dans le tableau des moteurs ; le test de rangs porte sur D^M pour
+    **toute** métrique (MER et cMER compris : une page à référence vide en sort) ;
+    le pipeline dit s'il déclare ses classes de lignes (`line_outcomes_status`),
+    et le rapport écrit « classes non déclarées par l'archive » sous les analyses
+    par défaut ; `compare.js` dit en commentaire que `JSON.parse` confond `7.0`
+    et `7` (le chargeur Python le refuse) ;
   - dette connue, antérieure : le texte du widget « comparer un run »
     (`compare.js`) n'existe qu'en français, hors les noms de qualités et la
     légende de l'autre qualité, qui suivent la langue du rapport.
@@ -195,9 +209,20 @@ suivantes ne les répètent pas.
   refusés, avec un message qui le dit — le chargeur comme `compare.js`) ;
   `TrendResult` et `PettittResult` (historique) perdent leur booléen
   `significant`, sans consommateur : la p et `alpha` restent.
+  Quatrième revue : `PipelineResult` gagne `line_outcomes_status` (`declared` —
+  les comptes sont là, nuls si toutes les unités ont échoué —, `not_declared`, ou
+  `null` sans étape qui déclare des classes de lignes) et le support global de
+  `comparison` gagne `document_macro` (le macro par document sur D^M) ; le test
+  de rangs de MER et de cMER change de support (D^M, la page à référence vide
+  écartée) ; `HistoryRecord`, `SeriesKey`, `Regression` et `MetricSpread`
+  (fourchette de variance) gagnent `failure_policy` et `principal_quality`.
 
 **Ce qui est désormais refusé au lieu d'être ignoré**
 
+- Une base d'historique écrite avant `failure_policy` et `principal_quality` :
+  `HistorySchemaError` (une `CinocError`), qui dit de la reconstruire (déplacer le
+  fichier pour en commencer un nouveau) ; ses valeurs ne sont jamais relues sous
+  une politique inventée.
 - Une étape qui ne déclare aucun type de sortie (`output_types` vide) ou une
   vue qui vise une étape inconnue : refusée au chargement, par son nom
   (`load_run_spec`, qui lève `RunSpecError`, `cinoc run --check`, dépôt de spec

@@ -4,7 +4,9 @@ Procédure (Demšar 2006, *Statistical Comparisons of Classifiers over Multiple
 Data Sets*, JMLR 7:1-30 — k pipelines × n documents appariés), par
 (vue × métrique), sur les **observations communes** (celles que tous les
 pipelines ont dans l'agrégat principal : complètes sous ``exclude``,
-opérationnelles sous ``empty_page``) :
+opérationnelles sous ``empty_page``), **restreintes à D^M** — les documents dont
+la *référence* définit le scalaire : une page à référence vide en sort pour toute
+métrique, MER et cMER compris (le runner ne donne ici que les valeurs de D^M) :
 
 1. **Test omnibus** : Wilcoxon signé-rangs à 2 pipelines, Friedman (χ², ex
    æquo corrigés) au-delà — par ``scipy.stats``, réglages par défaut

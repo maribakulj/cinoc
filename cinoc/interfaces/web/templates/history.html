@@ -41,6 +41,10 @@
           <span class="mono">{{ t.history_col_corpus }} {{ tr.corpus }}</span>
           <span class="mono">{{ t.history_col_profile }} {{ tr.profile or t.history_raw_profile }}</span>
         </div>
+        <div class="trend-meta">
+          <span class="mono">{{ t.history_col_quality }} {{ quality_names[tr.quality] }}</span>
+          <span class="mono">{{ t.history_col_policy }} {{ tr.failure_policy }}</span>
+        </div>
         <div class="trend-spark">{{ tr.svg|safe }}</div>
         <div class="trend-meta">
           {% if tr.latest is not none %}
@@ -86,6 +90,8 @@
           <tr>
             <th>{{ t.history_col_corpus }}</th>
             <th>{{ t.history_col_profile }}</th>
+            <th>{{ t.history_col_policy }}</th>
+            <th>{{ t.history_col_quality }}</th>
             <th>{{ t.history_col_pipeline }}</th>
             <th>{{ t.history_col_view }}</th>
             <th>{{ t.history_col_metric }}</th>
@@ -97,6 +103,8 @@
           <tr>
             <td>{{ r.corpus_name }}</td>
             <td>{{ r.normalization_profile or t.history_raw_profile }}</td>
+            <td>{{ r.failure_policy }}</td>
+            <td>{{ quality_names[r.principal_quality] }}</td>
             <td>{{ r.pipeline }}</td>
             <td>{{ r.view }}</td>
             <td>{{ r.metric }}</td>
@@ -132,6 +140,8 @@
             <th>{{ t.history_col_run }}</th>
             <th>{{ t.history_col_corpus }}</th>
             <th>{{ t.history_col_profile }}</th>
+            <th>{{ t.history_col_policy }}</th>
+            <th>{{ t.history_col_quality }}</th>
             <th>{{ t.history_col_pipeline }}</th>
             <th>{{ t.history_col_view }}</th>
             <th>{{ t.history_col_metric }}</th>
@@ -144,6 +154,8 @@
             <td class="mono">{{ r.run_id }}</td>
             <td>{{ r.corpus_name }}</td>
             <td>{{ r.normalization_profile or t.history_raw_profile }}</td>
+            <td>{{ r.failure_policy }}</td>
+            <td>{{ quality_names[r.principal_quality] }}</td>
             <td>{{ r.pipeline }}</td>
             <td>{{ r.view }}</td>
             <td>{{ r.metric }}</td>

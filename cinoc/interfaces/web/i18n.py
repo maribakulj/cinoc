@@ -194,7 +194,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "history_title": "Historique",
         "history_desc": "Évolution des métriques par moteur au fil des runs ; "
         "régressions signalées entre les deux derniers runs. Une série = un "
-        "corpus, un profil de normalisation, un moteur et une vue : deux runs "
+        "corpus, un profil de normalisation, une politique d'échec (donc la "
+        "qualité principale qu'elle désigne), un moteur et une vue : deux runs "
         "ne se comparent que sous les mêmes.",
         "history_stat_runs": "mesures",
         "history_trends_title": "Tendances",
@@ -224,10 +225,14 @@ _STRINGS: dict[str, dict[str, str]] = {
         "history_col_corpus": "Corpus",
         "history_col_profile": "Profil",
         "history_raw_profile": "brut",
+        "history_col_policy": "Politique d'échec",
+        "history_col_quality": "Qualité",
+        "history_quality_conditional": "conditionnelle",
+        "history_quality_operational": "opérationnelle",
         "history_legacy": "Base d'historique au format antérieur : ses séries "
-        "ne disent ni corpus ni profil de normalisation, elles ne sont pas "
-        "affichées. Déplacez le fichier history.db pour en commencer une "
-        "nouvelle.",
+        "ne disent ni profil de normalisation, ni politique d'échec, ni "
+        "qualité, elles ne sont pas affichées. Reconstruisez l'historique : "
+        "déplacez le fichier history.db pour en commencer un nouveau.",
         "library_eyebrow": "Vitrine · bibliothèque",
         "library_title": "Bibliothèque de corpus",
         "library_desc": "Corpus locaux et catalogues distants — toute la matière "
@@ -454,8 +459,9 @@ _STRINGS: dict[str, dict[str, str]] = {
         "history_title": "History",
         "history_desc": "Per-engine metric evolution across runs; regressions "
         "flagged between the two most recent runs. A series = one corpus, one "
-        "normalisation profile, one engine and one view: two runs are only "
-        "compared under the same ones.",
+        "normalisation profile, one failure policy (hence the principal quality "
+        "it designates), one engine and one view: two runs are only compared "
+        "under the same ones.",
         "history_stat_runs": "records",
         "history_trends_title": "Trends",
         "history_trends_desc": "CER evolution per engine across runs "
@@ -484,9 +490,14 @@ _STRINGS: dict[str, dict[str, str]] = {
         "history_col_corpus": "Corpus",
         "history_col_profile": "Profile",
         "history_raw_profile": "raw",
+        "history_col_policy": "Failure policy",
+        "history_col_quality": "Quality",
+        "history_quality_conditional": "conditional",
+        "history_quality_operational": "operational",
         "history_legacy": "History database in an earlier format: its series "
-        "name neither corpus nor normalisation profile, so they are not "
-        "shown. Move the history.db file aside to start a new one.",
+        "name neither normalisation profile, nor failure policy, nor quality, "
+        "so they are not shown. Rebuild the history: move the history.db file "
+        "aside to start a new one.",
         "library_eyebrow": "Showcase · library",
         "library_title": "Corpus library",
         "library_desc": "Local corpora and remote catalogues — all your material "

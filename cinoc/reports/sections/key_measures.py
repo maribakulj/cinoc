@@ -407,25 +407,28 @@ class KeyMeasuresSection:
     def _macro_values(
         result: RunResult, view: str, payload: InferencePayload, lang: str
     ) -> str:
-        """Le CER **macro** de chaque moteur sur le support du test (N4, B1).
+        """Le CER **par document** de chaque moteur sur le support du test (N4, B1).
 
-        Le tableau donne les valeurs de chaque pipeline sur son propre support ;
-        elles ne sont pas celles que le test a comparées. La valeur suit
-        l'**estimande** du test : Wilcoxon et Friedman comparent des rangs de
-        taux **par document**, sur D^M (les observations à référence non vide) —
-        la valeur écrite est donc le macro sur D^M, avec sa taille, et non le
-        micro de D^μ (qui compte aussi les pages à référence vide). Lu du support
-        global publié (``ComparisonPayload``), jamais recalculé ici."""
+        Le tableau donne les valeurs de chaque pipeline sur son propre support, et
+        son macro selon la pondération déclarée (grappes comprises) ; ce ne sont
+        pas celles que le test a comparées. La valeur suit l'**estimande** du test :
+        Wilcoxon et Friedman comparent des rangs de taux **par document**, sur D^M
+        (les observations à référence non vide) — la valeur écrite est donc la
+        moyenne par document sur D^M, **quelle que soit** la pondération des
+        grappes, avec sa taille, et non le micro de D^μ (qui compte aussi les pages
+        à référence vide). Lu du support global publié (``ComparisonPayload``),
+        jamais recalculé ici."""
         support = global_support(result, view, _PRIMARY)
         if support is None or not support.macro_documents:
             return ""
-        names = (*support.ranking, *sorted(set(support.macro) - set(support.ranking)))
+        values = support.document_macro
+        names = (*support.ranking, *sorted(set(values) - set(support.ranking)))
         shown = " · ".join(
             f"{escape(name)} "
             + (
                 "—"
-                if support.macro.get(name) is None
-                else localize_decimal(f"{support.macro[name]:.4f}", lang)
+                if values.get(name) is None
+                else localize_decimal(f"{values[name]:.4f}", lang)
             )
             for name in names
         )
@@ -441,10 +444,15 @@ class KeyMeasuresSection:
                 f"({support_label(n, result.manifest.failure_policy, lang)})",
             )
         )
+        unit = localized(
+            lang,
+            "moyenne par document (unité du test)",
+            "per-document mean (test unit)",
+        )
         return localized(
             lang,
-            f" CER macro de chaque moteur {scope} : {shown}.",
-            f" Each engine's macro CER {scope}: {shown}.",
+            f" CER macro — {unit} — de chaque moteur {scope} : {shown}.",
+            f" Each engine's macro CER — {unit} — {scope}: {shown}.",
         )
 
 

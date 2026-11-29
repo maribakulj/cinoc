@@ -11,8 +11,10 @@ La **classe de chaque ligne est déclarée** par l'adaptateur (corrigée, à rev
 abstention, refus technique, repli — disjointes, § 2.1 f) : cette section la
 **lit**, jamais ne la recalcule. Les comptes viennent de l'analyse
 ``decisions`` quand elle a été demandée, sinon de ``PipelineResult.
-line_outcomes`` (déclaré par l'adaptateur, porté par l'exécuteur) : le rapport
-ne dépend pas d'une analyse facultative pour dire ce qui a été corrigé. Absente
+line_outcomes`` (déclaré par l'adaptateur, porté par l'exécuteur) et de son
+statut ``line_outcomes_status`` : le rapport ne dépend pas d'une analyse
+facultative pour dire ce qui a été corrigé, ni que les classes ne sont pas
+déclarées. Absente
 si aucun correcteur n'en déclare : pas de section vide, par construction.
 """
 
@@ -63,14 +65,31 @@ def _from_payload(row: PipelineDecisions) -> _Row:
 
 
 def _declared_rows(result: RunResult, covered: set[str]) -> list[_Row]:
-    """Les pipelines dont l'unité a déclaré des issues de lignes, sans analyse."""
+    """Les pipelines qui déclarent des classes de lignes, sans analyse.
+
+    Un pipeline ``not_declared`` (une unité qui a produit une sortie ne déclare
+    rien) a sa ligne, sans compte : le rapport le dit sous les analyses par défaut
+    comme avec l'analyse des décisions (une non-mesure, jamais un zéro, N3)."""
     rows: list[_Row] = []
     seen = set(covered)
     for entry in result.pipelines:
         declared = entry.line_outcomes
-        if declared is None or entry.pipeline in seen:
+        if entry.line_outcomes_status is None or entry.pipeline in seen:
             continue
         seen.add(entry.pipeline)
+        if declared is None:
+            rows.append(
+                _Row(
+                    pipeline=entry.pipeline,
+                    n_lines=None,
+                    corrected=None,
+                    review_required=None,
+                    abstained=None,
+                    refused=(),
+                    fallback=(),
+                )
+            )
+            continue
         refused = tuple(sorted(declared.refused.items()))
         fallback = tuple(sorted(declared.fallback.items()))
         rows.append(

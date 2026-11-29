@@ -21,11 +21,12 @@ from typing import Any
 import pytest
 
 from cinoc.domain.usage import LineOutcomes
+from cinoc.evaluation.decisions import declared_line_outcomes
 from cinoc.evaluation.result import DocumentUsage, ResourceUsage
-from cinoc.evaluation.runner import _line_outcomes
 from cinoc.reports.compare_widget import compare_widget
 from cinoc.reports.section import SectionContext
 from cinoc.reports.sections.cross_engine import CrossEngineSection
+from tests.adversarial.applicabilite_echecs._kit import pipeline, step
 from tests.adversarial.applicabilite_echecs._kit_revue import (
     macro_sur_support,
     run_pipeline_mixte,
@@ -117,9 +118,10 @@ def test_b__une_unite_en_echec_ne_rend_pas_son_pipeline_non_declare() -> None:
         ("P", "d1"): _unite("d1", "ok", ok),
         ("P", "d2"): _unite("d2", "failed", None),
     }
-    assert _line_outcomes("P", unites) == ok
+    chaine = pipeline("P", step("corr", "ce_corr"))
+    assert declared_line_outcomes(chaine, unites) == (ok, "declared")
     unites[("P", "d3")] = _unite("d3", "ok", None)
-    assert _line_outcomes("P", unites) is None
+    assert declared_line_outcomes(chaine, unites) == (None, "not_declared")
 
 
 @pytest.mark.parametrize("lang", LANGUES)

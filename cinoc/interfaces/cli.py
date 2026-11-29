@@ -131,8 +131,9 @@ def _run_history(
 ) -> int:
     """Lit le ``HistoryStore`` : séries d'un pipeline, ou régressions de la vue.
 
-    Une série = (corpus, profil, pipeline, vue) : chaque série est imprimée
-    sous son en-tête, jamais mêlée à une autre (D-288).
+    Une série = (corpus, profil, politique d'échec, qualité, pipeline, vue) :
+    chaque série est imprimée sous son en-tête, jamais mêlée à une autre (D-288,
+    D-313).
     """
     from cinoc.adapters.storage.history_store import HistoryStore
 
@@ -143,7 +144,10 @@ def _run_history(
             print(f"Aucune mesure pour {pipeline!r} ({view}:{metric}).")
             return 0
         for key, records in series:
-            print(f"[{_series_label(key)}]")
+            print(
+                f"[{_series_label(key)}] "
+                f"[politique {key.failure_policy}, qualité {key.principal_quality}]"
+            )
             for record in records:
                 print(
                     f"  {record.completed_at}  {record.run_id}  "
@@ -160,7 +164,8 @@ def _run_history(
         print(
             f"{reg.pipeline}: {reg.previous:.6f} -> {reg.latest:.6f} "
             f"(delta {reg.delta:+.6f}, run {reg.latest_run_id}) "
-            f"[corpus {reg.corpus_name}, profil {reg.normalization_profile or 'brut'}]"
+            f"[corpus {reg.corpus_name}, profil {reg.normalization_profile or 'brut'}] "
+            f"[politique {reg.failure_policy}, qualité {reg.principal_quality}]"
         )
     return 0
 

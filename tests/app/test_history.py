@@ -78,7 +78,7 @@ def test_records_carry_the_view_profile_and_keep_series_apart(
     record_run(store, _run("r2", 0.30, feb, view=_view("nfc")))
     record_run(store, _run("r3", 0.50, mar, corpus="corpusB"))
     assert store.regressions("text", "cer") == ()
-    key = SeriesKey("corpusA", "flat_text", "tesseract", "text")
+    key = _KEY
     assert [r.run_id for r in store.history(key, "cer")] == ["r1"]
     assert len(store.series("text", "cer")) == 3
 
@@ -100,11 +100,14 @@ def test_record_run_then_query_and_regression(tmp_path: Path) -> None:
     assert record_run(store, _run("r1", 0.10, datetime(2026, 1, 1, tzinfo=UTC))) == 1
     record_run(store, _run("r2", 0.20, datetime(2026, 2, 1, tzinfo=UTC)))
 
-    hist = store.history(SeriesKey("corpusA", "flat_text", "tesseract", "text"), "cer")
+    hist = store.history(_KEY, "cer")
     assert [r.value for r in hist] == [0.10, 0.20]
 
     regs = store.regressions("text", "cer")
     assert len(regs) == 1 and regs[0].latest == 0.20
+
+
+_KEY = SeriesKey("corpusA", "flat_text", "exclude", "conditional", "tesseract", "text")
 
 
 def _record(run_id: str, completed_at: str, value: float) -> HistoryRecord:
@@ -113,6 +116,8 @@ def _record(run_id: str, completed_at: str, value: float) -> HistoryRecord:
         completed_at=completed_at,
         corpus_name="c",
         normalization_profile="flat_text",
+        failure_policy="exclude",
+        principal_quality="conditional",
         code_version="1.0",
         pipeline="tesseract",
         view="text",

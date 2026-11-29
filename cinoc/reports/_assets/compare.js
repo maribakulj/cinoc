@@ -217,6 +217,9 @@
       // Un JSON sans schema_version, ou d'un autre schéma que le 7, n'a pas le
       // sens d'agrégat de celui-ci : refusé, jamais relu comme courant (N10) ;
       // un schema_version qui n'est pas un entier (« 7 », « v7 ») l'est en le disant.
+      // Limite acceptée : JSON.parse ne distingue pas 7.0 de 7 (JavaScript n'a
+      // qu'un type numérique), donc un fichier qui porte 7.0 passe ici comme 7 ; le
+      // chargeur Python, qui fait foi, le refuse (entier strict).
       if (other && typeof other === "object" && other.schema_version !== undefined &&
           !Number.isInteger(other.schema_version)) {
         window.alert(

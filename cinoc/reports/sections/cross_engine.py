@@ -108,13 +108,14 @@ def _inference_block(
 ) -> str:
     """Rendu d'un payload ``inference`` : rangs, post-hoc, IC (mode détaillé).
 
-    À côté de la colonne des rangs, la valeur de l'**estimande du test** : le CER
-    macro de chaque pipeline sur D^M, le support des rangs (``support``, avec sa
-    taille). Le « agrégat (micro) » de l'intervalle est une autre quantité, sur
-    le support propre du pipeline."""
+    À côté de la colonne des rangs, la valeur de l'**estimande du test** : la
+    moyenne **par document** de chaque pipeline sur D^M, le support des rangs
+    (``support``, avec sa taille), quelle que soit la pondération des grappes — le
+    test a pour unité le document. Le « agrégat (micro) » de l'intervalle est une
+    autre quantité, sur le support propre du pipeline."""
     rows: list[str] = []
     intervals = {item.pipeline: item for item in payload.intervals}
-    macros = {} if support is None else support.macro
+    macros = {} if support is None else support.document_macro
     n_macro = 0 if support is None else len(support.macro_documents)
     for rank in payload.mean_ranks:
         interval = intervals.get(rank.pipeline)
@@ -169,8 +170,10 @@ def _inference_block(
     th_mean_rank = localized(lang, "rang moyen", "mean rank")
     th_macro = localized(
         lang,
-        f"{escape(payload.metric)} macro (moyenne par document, n={n_macro})",
-        f"macro {escape(payload.metric)} (per-document mean, n={n_macro})",
+        f"{escape(payload.metric)} macro — moyenne par document (unité du test), "
+        f"n={n_macro}",
+        f"macro {escape(payload.metric)} — per-document mean (test unit), "
+        f"n={n_macro}",
     )
     th_ic = ""
     if intervals:

@@ -27,6 +27,8 @@ from pathlib import Path
 from typing import cast, get_args
 
 from cinoc.domain.artifacts import Artifact, ArtifactType
+from cinoc.domain.pipeline import PipelineSpec
+from cinoc.domain.usage import LineOutcomes
 from cinoc.evaluation.analysis import (
     Analysis,
     DecisionReasonCount,
@@ -36,6 +38,7 @@ from cinoc.evaluation.analysis import (
     LineClass,
     PipelineDecisions,
 )
+from cinoc.evaluation.result import DocumentUsage, LineOutcomesStatus
 
 logger = logging.getLogger(__name__)
 
@@ -205,4 +208,38 @@ def decisions_analysis(
     )
 
 
-__all__ = ["decisions_analysis"]
+def declared_line_outcomes(
+    pipeline: PipelineSpec, units: Mapping[tuple[str, str], DocumentUsage]
+) -> tuple[LineOutcomes | None, LineOutcomesStatus | None]:
+    """``(comptes, statut)`` des issues de lignes **déclarées** d'un pipeline.
+
+    Un pipeline a des classes de lignes à déclarer quand une de ses étapes déclare
+    le type ``DECISIONS`` en sortie, ou quand une de ses unités en a déclaré :
+    sinon ``(None, None)``, rien à déclarer. Une unité en échec n'a rien produit à
+    déclarer (son échec est publié par son issue) : elle ne rend pas le pipeline
+    ``not_declared``. Une unité qui a produit une sortie sans rien déclarer (cache
+    de format 3, unité relue sans déclaration) le rend ``not_declared`` : aucun
+    compte, la somme des seules unités déclarées sous-compterait sans le dire, et
+    ce n'est pas un zéro. Sinon ``declared`` : la somme des unités, nulle si toutes
+    ont échoué (aucune ligne produite, aucune non déclarée)."""
+    declares = any(
+        ArtifactType.DECISIONS in step.output_types for step in pipeline.steps
+    )
+    total: LineOutcomes | None = None
+    silent = False
+    for (name, _), unit in sorted(units.items()):
+        if name != pipeline.name:
+            continue
+        if unit.line_outcomes is not None:
+            declares = True
+            total = unit.line_outcomes.merged_with(total)
+        elif unit.outcome != "failed":
+            silent = True
+    if not declares:
+        return None, None
+    if silent:
+        return None, "not_declared"
+    return (LineOutcomes() if total is None else total), "declared"
+
+
+__all__ = ["declared_line_outcomes", "decisions_analysis"]

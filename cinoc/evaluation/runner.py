@@ -39,7 +39,7 @@ from cinoc.evaluation.calibration import calibration_analysis
 from cinoc.evaluation.conformity import conformity_analysis
 from cinoc.evaluation.context import CrossEngineContext
 from cinoc.evaluation.correction import correction_analysis
-from cinoc.evaluation.decisions import decisions_analysis
+from cinoc.evaluation.decisions import decisions_analysis, declared_line_outcomes
 from cinoc.evaluation.economics import economics_analysis
 from cinoc.evaluation.errors import EvaluationError
 from cinoc.evaluation.inference import InferenceEntry, inference_analyses
@@ -48,6 +48,7 @@ from cinoc.evaluation.registry import MetricRegistry
 from cinoc.evaluation.result import (
     Analysis,
     DocumentUsage,
+    LineOutcomesStatus,
     MetricScore,
     PipelineResult,
     RunDocumentResult,
@@ -220,7 +221,7 @@ def evaluate_run(
                         operational,
                         clusters,
                         corpus,
-                        _line_outcomes(pipeline_name, units),
+                        *declared_line_outcomes(pipeline_specs[pipeline_name], units),
                     )
                 )
         in_family = {
@@ -281,7 +282,9 @@ def evaluate_run(
         decisions = None
         if actives is None or "decisions" in actives:
             undeclared = frozenset(
-                name for name in pipeline_order if _line_outcomes(name, units) is None
+                name
+                for name in pipeline_order
+                if declared_line_outcomes(pipeline_specs[name], units)[1] != "declared"
             )
             decisions = decisions_analysis(view.name, pools, undeclared)
         if decisions is not None:
@@ -326,6 +329,25 @@ def evaluate_run(
     )
 
 
+def _rank_values(
+    by_pipeline: Mapping[str, list[MetricScore]],
+) -> dict[str, list[float | None]]:
+    """Les valeurs que **compare** un test de rangs : celles de D^M, les documents
+    dont la **référence** définit le scalaire (§ 2.1 d). Une page à référence vide
+    en sort pour **toute** métrique : le scalaire d'un MER ou d'un cMER y est défini
+    (le pipeline y invente), mais par la sortie et non par la référence — le test
+    de rangs et le macro écrit à côté ont le même support."""
+    return {
+        pipeline: [
+            score.value
+            if score.stat is not None and reference_defines(score.stat)
+            else None
+            for score in scores
+        ]
+        for pipeline, scores in by_pipeline.items()
+    }
+
+
 def _inference_entries(
     view: EvaluationView, series: _Series, registry: MetricRegistry
 ) -> list[InferenceEntry]:
@@ -348,10 +370,7 @@ def _inference_entries(
             (
                 view.name,
                 metric_name,
-                {
-                    pipeline: [score.value for score in scores]
-                    for pipeline, scores in series[metric_name].items()
-                },
+                _rank_values(series[metric_name]),
                 None
                 if terms is None
                 else {
@@ -375,6 +394,7 @@ def _pipeline_result(
     clusters: list[ClusterKey],
     corpus: CorpusSpec,
     line_outcomes: LineOutcomes | None,
+    line_status: LineOutcomesStatus | None,
 ) -> PipelineResult:
     """Les agrégats d'un pipeline : les deux qualités.
 
@@ -427,29 +447,8 @@ def _pipeline_result(
         target_population=corpus.target_population,
         cluster_weighting=corpus.cluster_weighting,
         line_outcomes=line_outcomes,
+        line_outcomes_status=line_status,
     )
-
-
-def _line_outcomes(
-    pipeline: str, units: Mapping[tuple[str, str], DocumentUsage]
-) -> LineOutcomes | None:
-    """Somme des issues de lignes des unités d'un pipeline.
-
-    ``None`` : aucune étape de correction structurée n'en a déclaré, **ou** une
-    unité au moins ne déclare rien (cache de format 3, unité relue sans
-    déclaration : ``not_declared``, § 2.1 f). Un pipeline qui a une telle unité
-    ne publie aucun compte — la somme des seules unités déclarées sous-compterait
-    sans le dire, et ce n'est pas un zéro. Une unité en échec n'a rien produit à
-    déclarer : elle ne rend pas le pipeline non déclaré (son échec est publié par
-    son issue)."""
-    total: LineOutcomes | None = None
-    for (name, _), unit in sorted(units.items()):
-        if name != pipeline or unit.outcome == "failed":
-            continue
-        if unit.line_outcomes is None:
-            return None
-        total = unit.line_outcomes.merged_with(total)
-    return total
 
 
 def _support_analyses(
@@ -550,8 +549,8 @@ def _cross_engine_scores(
     # Le scalaire ``significance_p`` est la p du même test : établies seules.
     for base_metric in registry.established(view.metric_names):
         per_pipeline = {
-            pipeline: tuple(score.value for score in scores_list)
-            for pipeline, scores_list in series[base_metric].items()
+            pipeline: tuple(values)
+            for pipeline, values in _rank_values(series[base_metric]).items()
         }
         context = CrossEngineContext(metric=base_metric, per_pipeline=per_pipeline)
         for metric in metrics:

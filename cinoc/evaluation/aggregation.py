@@ -228,6 +228,32 @@ def _support(
     )
 
 
+def _document_macro(
+    metric: DocumentMetric,
+    pipelines: Sequence[str],
+    series: Series,
+    document_ids: Sequence[str],
+    macro_documents: Sequence[str],
+    clusters: Sequence[ClusterKey],
+) -> dict[str, float | None]:
+    """Le macro **par document** des ``pipelines`` sur D^M (``macro_documents``)."""
+    position = {document_id: index for index, document_id in enumerate(document_ids)}
+    indexes = [position[document_id] for document_id in macro_documents]
+    return {
+        pipeline: _macro(
+            metric,
+            [
+                (i, stat)
+                for i in indexes
+                if (stat := series[pipeline][i]) is not None
+            ],
+            clusters,
+            "document",
+        )
+        for pipeline in pipelines
+    }
+
+
 def comparison_payload(
     metric: DocumentMetric,
     pipelines: Sequence[str],
@@ -274,6 +300,13 @@ def comparison_payload(
             macro_documents=macro_docs,
             micro=micro,
             macro=macro,
+            document_macro=(
+                macro
+                if weighting == "document"
+                else _document_macro(
+                    metric, pipelines, series, document_ids, macro_docs, clusters
+                )
+            ),
             ranking=ranking,
         ),
     )
