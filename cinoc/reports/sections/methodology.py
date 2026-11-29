@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from cinoc.domain.artifacts import ArtifactType
 from cinoc.domain.evaluation import EvaluationView
+from cinoc.domain.run import RunManifest
 from cinoc.evaluation.result import RunResult
 from cinoc.reports.html import escape, localized
 from cinoc.reports.section import Html, SectionContext
@@ -82,6 +83,55 @@ def _reread_steps(result: RunResult, lang: str) -> dict[str, str]:
         )
         for key, found in origins.items()
     }
+
+
+#: Longueur des empreintes abrégées affichées (hexadécimaux).
+_SHORT = 12
+
+
+def _short(digest: str) -> str:
+    return escape(f"{digest[:_SHORT]}…")
+
+
+def _identity_rows(m: RunManifest, lang: str) -> str:
+    """Identité du protocole et du corpus, filiation et fichiers modifiés pendant
+    le run : ce que le manifeste publie, le rapport ne le tait pas."""
+    rows = ""
+    if m.protocol is not None and isinstance(m.protocol.get("digest"), str):
+        rows += _kv(
+            localized(lang, "Protocole (empreinte)", "Protocol (fingerprint)"),
+            _short(m.protocol["digest"]),
+        )
+    if m.corpus_identity is not None:
+        rows += _kv(
+            localized(lang, "Corpus (identité)", "Corpus (identity)"),
+            _short(str(m.corpus_identity)),
+        )
+    if m.derived_from is not None:
+        rows += _kv(
+            localized(lang, "Dérivé de l’archive", "Derived from archive"),
+            _short(m.derived_from),
+        )
+        if m.archive_verdict is not None:
+            verdict = {
+                "integrity_only": localized(
+                    lang,
+                    "intégrité seulement (authenticité non vérifiée)",
+                    "integrity only (authenticity not checked)",
+                ),
+                "authenticated": localized(
+                    lang, "authenticité confirmée par l’ancre", "authenticity confirmed"
+                ),
+            }[m.archive_verdict]
+            rows += _kv(localized(lang, "Archive", "Archive"), verdict)
+    for changed in m.modified_during_run:
+        after = "—" if changed.sha256_after is None else _short(changed.sha256_after)
+        rows += _kv(
+            localized(lang, "Modifié pendant le run", "Modified during the run"),
+            f"{escape(changed.name)} ({escape(changed.kind)}) : "
+            f"{_short(changed.sha256_before)} → {after}",
+        )
+    return rows
 
 
 def _view_block(view: EvaluationView, lang: str) -> str:
@@ -166,6 +216,7 @@ class MethodologySection:
                 localized(lang, "Version du code", "Code version"),
                 escape(m.code_version),
             )
+            + _identity_rows(m, lang)
         )
         views = "".join(_view_block(v, lang) for v in m.view_specs)
         views_html = (
@@ -189,7 +240,7 @@ class MethodologySection:
             )
             + _locks(
                 localized(
-                    lang, "Étapes relues de l’archive", "Steps re-read from the archive"
+                    lang, "Étapes relues du cache", "Steps re-read from the cache"
                 ),
                 _reread_steps(result, lang),
             )

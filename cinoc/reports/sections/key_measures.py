@@ -463,7 +463,7 @@ def _mean(values: tuple[float, ...], lang: str) -> str:
 
 
 def _duration_note(durations: dict[str, _Durations], lang: str) -> str:
-    """Ce que ce run a mesuré, séparé de ce qu'il a relu de l'archive (D10).
+    """Ce que ce run a mesuré, séparé de ce qu'il a relu du cache (D10).
 
     Une unité reprise (``--resume-dir``) garde la durée de sa première
     exécution — 114,6 s mesurées sous contention donnaient « 244,6 pages/h »
@@ -476,10 +476,10 @@ def _duration_note(durations: dict[str, _Durations], lang: str) -> str:
     if not any(d.measured for d in durations.values()):
         head = localized(
             lang,
-            "Durées ↺ : toutes les unités sont relues de l'archive — aucune durée "
+            "Durées ↺ : toutes les unités sont relues du cache — aucune durée "
             "n'est mesurée par ce run ; chacune est celle de la première "
             "exécution de son unité.",
-            "Durations ↺: every unit is read from the archive — no duration is "
+            "Durations ↺: every unit is read from the cache — no duration is "
             "measured by this run; each is its unit's first-execution duration.",
         )
         return f'<p class="muted">{head}</p>\n'
@@ -498,17 +498,17 @@ def _duration_note(durations: dict[str, _Durations], lang: str) -> str:
         )
         inherited = localized(
             lang,
-            f"{len(d.resumed)} reprise(s) de l'archive "
+            f"{len(d.resumed)} reprise(s) du cache "
             f"({_mean(d.resumed, lang)} s/page, durée de leur première exécution)",
-            f"{len(d.resumed)} resumed from the archive "
+            f"{len(d.resumed)} resumed from the cache "
             f"({_mean(d.resumed, lang)} s/page, first-execution duration)",
         )
         parts.append(f"{escape(name)} — {measured} · {inherited}")
     head = localized(
         lang,
-        "Durées ↺ : une unité reprise de l'archive garde la durée de sa "
+        "Durées ↺ : une unité reprise du cache garde la durée de sa "
         "première exécution, pas une mesure de ce run. Séparées :",
-        "Durations ↺: a unit resumed from the archive keeps its "
+        "Durations ↺: a unit resumed from the cache keeps its "
         "first-execution duration, not a measurement of this run. Split:",
     )
     return f'<p class="muted">{head} ' + " ; ".join(parts) + ".</p>\n"

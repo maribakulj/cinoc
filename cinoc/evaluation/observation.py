@@ -49,18 +49,20 @@ class ObservationIdentifier:
         """``scores`` avec l'identité de chacun : la sortie notée, la vérité
         terrain **de ce document**, le protocole, la vue et la métrique. Rien noté
         ni attendu → pas d'identité."""
+        # Les octets **notés**, jamais une empreinte déclarée : celle-ci ne sert qu'à
+        # retrouver un record. Sans fichier lisible, faute de mieux, la déclarée.
         output = None
         if candidate is not None:
-            output = candidate.content_hash or (
+            output = (
                 self._sha(candidate.uri) if candidate.uri is not None else None
-            )
+            ) or candidate.content_hash
         identified: list[MetricScore] = []
         for name, score in zip(view.metric_names, scores, strict=True):
             reference_type = metric_of(self._registry, name).input_types[0]
             truth = ground_truth_of(document, view, reference_type)
             truth_sha = None
             if truth is not None:
-                truth_sha = truth.content_sha256 or self._sha(truth.uri)
+                truth_sha = self._sha(truth.uri) or truth.content_sha256
             if output is None and truth_sha is None:
                 identified.append(score)
                 continue

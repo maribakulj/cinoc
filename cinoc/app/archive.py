@@ -8,6 +8,8 @@ dont tout le contenu est sous ``data/`` ::
     data/run_result.json      le RunResult du run, octet pour octet
     data/observations.json    les records d'étape de chaque unité (définition,
                               environnement, artefacts) — ce qui a été noté
+    data/environment.json     l'union des environnements des étapes du run (le
+                              manifeste en publie l'empreinte, D9)
     data/objects/<sha256>.*   les sorties des étapes et les images du corpus
     data/ground_truth/<sha256>.*   les vérités terrain
 
@@ -91,16 +93,17 @@ import bagit
 from pydantic import BaseModel, ConfigDict
 
 from cinoc.app.archive_check import ArchiveError, parse_manifest, verify
+from cinoc.app.archive_observations import check_observations
 from cinoc.app.corpus_hashes import file_sha256
 from cinoc.app.metric_registry import metric_registry_for
 from cinoc.app.modules.registry import ModuleRegistry
 from cinoc.app.orchestrator import run
-from cinoc.app.resume import Cache, ResumeStore
+from cinoc.app.results import run_result_bytes
+from cinoc.app.resume import Cache, ResumeStore, read_verified
 from cinoc.app.run_manifest import sans_secrets
 from cinoc.app.versioning import resolve_code_version
-from cinoc.domain.artifacts import Artifact, compute_content_hash
+from cinoc.domain.artifacts import compute_content_hash
 from cinoc.domain.documents import DocumentRef, GroundTruthRef
-from cinoc.domain.errors import ArtifactIntegrityError
 from cinoc.domain.run_spec import RunSpec
 from cinoc.evaluation.consistency import inconsistencies
 from cinoc.evaluation.result import RunResult
@@ -115,37 +118,12 @@ Sharing = Literal["auto", "lien_dur"]
 _DATA = "data"
 _SPEC = "spec.json"
 _RESULT = "run_result.json"
+_ENVIRONMENT = "environment.json"
 _OBSERVATIONS = "observations.json"
 _TAGMANIFEST = "tagmanifest-sha256.txt"
 _MANIFEST = "manifest-sha256.txt"
 #: ``FICLONE`` (``linux/fs.h``) : cloner les extents d'un fichier (reflink).
 _FICLONE = 0x40049409
-
-
-def read_verified(artifact: Artifact) -> bytes:
-    """Les octets du fichier de ``artifact``, **après** avoir re-haché et comparé à
-    son empreinte déclarée — à chaque appel : jamais d'octets que personne n'a
-    vérifiés. ``ArtifactIntegrityError`` si le fichier manque, si l'artefact ne
-    déclare pas d'empreinte, ou si les octets ne sont pas ceux déclarés."""
-    if artifact.uri is None or "://" in artifact.uri:
-        raise ArtifactIntegrityError(f"artefact {artifact.id!r} : aucun fichier local.")
-    if artifact.content_hash is None:
-        raise ArtifactIntegrityError(
-            f"artefact {artifact.id!r} : aucune empreinte déclarée à vérifier."
-        )
-    try:
-        payload = Path(artifact.uri).read_bytes()
-    except OSError as exc:
-        raise ArtifactIntegrityError(
-            f"artefact {artifact.id!r} : fichier illisible ({exc})."
-        ) from exc
-    actual = compute_content_hash(payload)
-    if actual != artifact.content_hash:
-        raise ArtifactIntegrityError(
-            f"artefact {artifact.id!r} : empreinte déclarée "
-            f"{artifact.content_hash[:12]}… ≠ octets lus {actual[:12]}…"
-        )
-    return payload
 
 
 def _reflink(source: Path, destination: Path) -> bool:
@@ -245,10 +223,20 @@ class Archive:
         try:
             data.mkdir(parents=True)
             sealed_spec = _seal_corpus(spec, result, partial, sharing)
-            units = _seal_records(store, result, partial, sharing)
+            units, outputs = _seal_records(store, result, partial, sharing)
+            check_observations(result, spec, outputs)
             (partial / _SPEC).write_bytes(_json(sealed_spec.model_dump(mode="json")))
-            (partial / _RESULT).write_bytes(_json(result.model_dump(mode="json")))
+            (partial / _RESULT).write_bytes(run_result_bytes(result))
             (partial / _OBSERVATIONS).write_bytes(_json({"units": units}))
+            digest = result.manifest.environment_sha256
+            if digest is not None:
+                union = store.run_environment(digest)
+                if union is None:
+                    raise ArchiveError(
+                        f"l'environnement du run ({digest[:12]}…) manque au cache ou "
+                        "n'est pas celui que le manifeste désigne."
+                    )
+                (partial / _ENVIRONMENT).write_bytes(union)
             bagit.make_bag(
                 str(partial),
                 bag_info={
@@ -368,6 +356,12 @@ class Archive:
 
     # -- opérations -------------------------------------------------------------
 
+    @property
+    def _verdict_name(self) -> Literal["integrity_only", "authenticated"]:
+        """Le verdict, sous le nom que le manifeste d'un résultat dérivé publie."""
+        confirmed = self.verdict.authenticity == "confirmed"
+        return "authenticated" if confirmed else "integrity_only"
+
     def rescore(self, *, spec: RunSpec | None = None) -> RunResult:
         """**Réévalue** depuis l'archive seule : aucun moteur ne s'exécute **ni ne
         se construit** (les identités se lisent dans les records et la spec archivée),
@@ -388,6 +382,7 @@ class Archive:
             mode="rescore",
             archived=self.units(),
             derived_from=self.root_fingerprint,
+            archive_verdict=self._verdict_name,
         )
 
     def reproduce(self) -> RunResult:
@@ -432,6 +427,7 @@ class Archive:
                 mode="fresh",
                 resume_store=ResumeStore(Path(work) / "cache"),
                 derived_from=self.root_fingerprint,
+                archive_verdict=self._verdict_name,
             )
 
 
@@ -514,12 +510,15 @@ def _seal_truth(
 
 def _seal_records(
     cache: Cache, result: RunResult, bag: Path, sharing: Sharing
-) -> list[dict[str, Any]]:
+) -> tuple[list[dict[str, Any]], dict[tuple[str, str], dict[str, Any]]]:
     """Les records de chaque unité du ``result``, tirés du cache par leur clé ;
-    leurs artefacts copiés sous ``objects/`` et re-hachés au passage."""
+    leurs artefacts copiés sous ``objects/`` et re-hachés au passage. Rend aussi les
+    artefacts de chaque étape, tels que le cache les porte (pour D2)."""
     units: list[dict[str, Any]] = []
+    outputs: dict[tuple[str, str], dict[str, Any]] = {}
     for line in result.usage:
         records = []
+        outputs[(line.pipeline, line.document_id)] = {}
         for step in line.steps:
             record = cache.lookup(step.lookup_key) if step.lookup_key else None
             if record is None:
@@ -528,6 +527,7 @@ def _seal_records(
                     "record introuvable dans le cache — le cache n'est pas celui de "
                     "ce run, ou une étape n'a pas été conservée."
                 )
+            outputs[(line.pipeline, line.document_id)][step.step_id] = record.artifacts
             artifacts = {}
             for kind, artifact in record.artifacts.items():
                 shared = artifact
@@ -544,7 +544,7 @@ def _seal_records(
             )
         unit = {"pipeline": line.pipeline, "document_id": line.document_id}
         units.append({**unit, "steps": records})
-    return units
+    return units, outputs
 
 
 __all__ = ["Archive", "ArchiveError", "ArchiveVerdict", "Sharing", "read_verified"]

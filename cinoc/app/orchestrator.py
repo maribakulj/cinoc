@@ -29,6 +29,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
+from typing import Literal
 from urllib.parse import urlsplit
 
 from cinoc.adapters.corpus._http import CorpusHttpError, download
@@ -43,6 +44,7 @@ from cinoc.app.portable_paths import (
     relativize_message,
 )
 from cinoc.app.resume import ResumeStore, RunMode
+from cinoc.app.run_environment import run_environment
 from cinoc.app.run_manifest import (
     SECRET_PLACEHOLDER,
     archived_identities,
@@ -180,6 +182,7 @@ def run(
     paths_root: Path | None = None,
     archived: Mapping[tuple[str, str], tuple[StepRecord, ...]] | None = None,
     derived_from: str | None = None,
+    archive_verdict: Literal["integrity_only", "authenticated"] | None = None,
 ) -> RunResult:
     """Exécute ``spec`` et renvoie le ``RunResult`` (manifeste + métriques).
 
@@ -213,7 +216,8 @@ def run(
     quels — leur clé était celle de la machine d'origine, que rien ne sait recalculer
     sans son corpus. **Aucun module n'est construit** (``registry`` peut manquer) :
     les identités se lisent dans les records. ``derived_from`` : l'empreinte racine
-    de cette archive, publiée au manifeste. Un ``rescore`` d'un cache, lui, construit
+    de cette archive, publiée au manifeste avec ``archive_verdict`` (intégrité seule, ou
+    authenticité confirmée par l'ancre). Un ``rescore`` d'un cache, lui, construit
     les modules : la clé d'une étape dérive de leur définition déclarée.
 
     ``resume`` et ``rescore`` exigent un cache (ou ``archived``). L'évaluation, elle,
@@ -458,6 +462,11 @@ def run(
                 changed.kind,
                 changed.name,
             )
+        environment_sha256 = None
+        if resume_store is not None and mode != "rescore":
+            union = run_environment(r for e in results.values() for r in e.steps)
+            if union is not None:
+                environment_sha256 = resume_store.store_run_environment(union)
         manifest = build_manifest(
             spec,
             identities,
@@ -470,6 +479,8 @@ def run(
             ),
             corpus=portable_corpus(hashed, root),
             derived_from=derived_from,
+            archive_verdict=archive_verdict,
+            environment_sha256=environment_sha256,
             modified_during_run=modified,
         )
         # Sink avant la sortie du ``with`` : les URI des artefacts (LAYOUT…)

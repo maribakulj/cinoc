@@ -372,13 +372,13 @@ def test_a_resumed_unit_s_duration_is_not_presented_as_measured() -> None:
     assert ">63,5 ↺<" in html  # la valeur reste, marquée
     assert ">2,5<" in html  # tesseract : rien de repris, rien de marqué
     assert "1 mesurée(s) par ce run (67,0 s/page)" in html
-    assert "1 reprise(s) de l'archive (60,0 s/page" in html
+    assert "1 reprise(s) du cache (60,0 s/page" in html
     assert "première exécution" in html
     english = KeyMeasuresSection().render(
         _with_usage(resumed=(("pero", "d1"),)),
         SectionContext(lang="en"),
     )
-    assert english is not None and "1 resumed from the archive" in english
+    assert english is not None and "1 resumed from the cache" in english
 
 
 def test_an_offline_rescore_measures_no_duration() -> None:

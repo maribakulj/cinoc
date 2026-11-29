@@ -80,7 +80,7 @@ from uuid import uuid4
 from pydantic import ValidationError
 
 from cinoc.domain.artifacts import Artifact, compute_content_hash
-from cinoc.domain.errors import CinocError
+from cinoc.domain.errors import ArtifactIntegrityError, CinocError
 from cinoc.pipeline.environment import IdentityProbe
 from cinoc.pipeline.fingerprint import (
     ComputedDefinition,
@@ -253,6 +253,32 @@ def _read_marker(marker: Path) -> object:
     return None
 
 
+def read_verified(artifact: Artifact) -> bytes:
+    """Les octets du fichier de ``artifact``, **après** avoir re-haché et comparé à
+    son empreinte déclarée — à chaque appel : jamais d'octets que personne n'a
+    vérifiés. ``ArtifactIntegrityError`` si le fichier manque, si l'artefact ne
+    déclare pas d'empreinte, ou si les octets ne sont pas ceux déclarés."""
+    if artifact.uri is None or "://" in artifact.uri:
+        raise ArtifactIntegrityError(f"artefact {artifact.id!r} : aucun fichier local.")
+    if artifact.content_hash is None:
+        raise ArtifactIntegrityError(
+            f"artefact {artifact.id!r} : aucune empreinte déclarée à vérifier."
+        )
+    try:
+        payload = Path(artifact.uri).read_bytes()
+    except OSError as exc:
+        raise ArtifactIntegrityError(
+            f"artefact {artifact.id!r} : fichier illisible ({exc})."
+        ) from exc
+    actual = compute_content_hash(payload)
+    if actual != artifact.content_hash:
+        raise ArtifactIntegrityError(
+            f"artefact {artifact.id!r} : empreinte déclarée "
+            f"{artifact.content_hash[:12]}… ≠ octets lus {actual[:12]}…"
+        )
+    return payload
+
+
 class BlobStore:
     """Des contenus adressés par leur SHA-256 : ``<dossier>/<sha256><suffixe>``.
 
@@ -391,8 +417,27 @@ class Cache(BlobStore):
                 and not Path(placed.uri).is_file()
             ):
                 return None  # fichier disparu → étape incomplète : ré-exécutée
+            if placed.uri is not None and "://" not in placed.uri:
+                # Tout artefact relu d'un cache est re-haché à chaque lecture : un
+                # blob altéré (même taille, même date) est refusé, pas relu (D1).
+                read_verified(placed)
             artifacts[artifact_type] = placed
         return record.model_copy(update={"artifacts": artifacts})
+
+    def store_run_environment(self, payload: bytes) -> str:
+        """Range l'environnement **du run** (l'union de ceux de ses étapes) comme un
+        blob d'environnement ; rend son SHA-256."""
+        _, digest = self._environment_blobs.put(payload, ENVIRONMENT_SUFFIX)
+        self._environment_blobs.sync()
+        return digest
+
+    def run_environment(self, digest: str) -> bytes | None:
+        """Les octets du blob d'environnement ``digest``, ``None`` s'ils manquent ou
+        ne sont pas ceux que l'empreinte désigne."""
+        payload = self._environment_blobs.read(f"{digest}{ENVIRONMENT_SUFFIX}")
+        if payload is None or compute_content_hash(payload) != digest:
+            return None
+        return payload
 
     def _reference(self, environment: StepEnvironment) -> str:
         """Le SHA-256 du blob de ``environment``, écrit durablement avant que le
@@ -505,4 +550,5 @@ __all__ = [
     "CacheFormatError",
     "ResumeStore",
     "RunMode",
+    "read_verified",
 ]

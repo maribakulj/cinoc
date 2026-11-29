@@ -88,7 +88,7 @@ def _output_parts(row: PipelineEconomics, lang: str) -> tuple[str, ...]:
 
 
 def _inherited(payload: EconomicsPayload, lang: str) -> str:
-    """Les unités relues de l'archive : ce que ce run n'a **pas** engagé, publié à
+    """Les unités relues du cache : ce que ce run n'a **pas** engagé, publié à
     part par run d'origine — jamais ajouté aux colonnes du tableau."""
     resumed = [r for r in payload.pipelines if r.n_resumed]
     if not resumed:
@@ -123,7 +123,7 @@ def _inherited(payload: EconomicsPayload, lang: str) -> str:
         "engagé leur production ; les colonnes ci-dessus ne portent que ce qu'il "
         "a exécuté. Coût historique de production, par run d'origine, jamais "
         "additionné aux colonnes :</p>\n",
-        f'<p class="muted">Units read from the archive ({names}): this run did not '
+        f'<p class="muted">Units read from the cache ({names}): this run did not '
         "engage their production; the columns above carry only what it executed. "
         "Historical production cost, per origin run, never added to the "
         "columns:</p>\n",

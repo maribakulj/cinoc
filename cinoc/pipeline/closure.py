@@ -30,18 +30,27 @@ l'identité (invariants A, I1) échoue.
 from __future__ import annotations
 
 import ast
+import functools
 import hashlib
-import importlib.metadata as metadata
 import logging
-import re
 import sys
-from collections.abc import Iterable
+import sysconfig
 from dataclasses import dataclass, field
-from importlib.machinery import ModuleSpec
+from importlib.machinery import (
+    BYTECODE_SUFFIXES,
+    EXTENSION_SUFFIXES,
+    SOURCE_SUFFIXES,
+    ExtensionFileLoader,
+    FileFinder,
+    ModuleSpec,
+    SourceFileLoader,
+    SourcelessFileLoader,
+)
 from pathlib import Path
 from typing import Literal
 
 from cinoc.domain.run import ModifiedFile
+from cinoc.evaluation.distributions import DistributionIndex, distribution_index
 
 logger = logging.getLogger(__name__)
 
@@ -53,11 +62,61 @@ STATIC_RESOLUTION = "resolution_statique"
 
 #: Ce que cherche un chercheur et ne trouve pas, ou ne sait pas dire : ces erreurs
 #: veulent dire « je n'ai pas ce nom », jamais « la résolution est cassée ».
-_FINDER_ERRORS = (ImportError, AttributeError, ValueError, OSError, TypeError)
+_FINDER_ERRORS = (
+    ImportError,
+    AttributeError,
+    ValueError,
+    OSError,
+    TypeError,
+    LookupError,
+)
 
-def is_stdlib(name: str) -> bool:
-    """Le module de premier niveau de ``name`` est de la bibliothèque standard."""
-    return name.split(".", 1)[0] in sys.stdlib_module_names
+@functools.cache
+def _stdlib_roots() -> tuple[Path, ...]:
+    """Les répertoires de la bibliothèque standard de l'interpréteur."""
+    roots = {
+        Path(sysconfig.get_path(key)).resolve() for key in ("stdlib", "platstdlib")
+    }
+    return tuple(sorted(roots))
+
+
+def is_stdlib_path(path: Path) -> bool:
+    """``path`` est sous les répertoires de la bibliothèque standard (``sysconfig``
+    ``stdlib`` / ``platstdlib``), hors ``site-packages`` qu'une installation
+    système y range parfois."""
+    try:
+        resolved = path.resolve()
+    except OSError:
+        return False
+    if {"site-packages", "dist-packages"} & set(resolved.parts):
+        return False
+    return any(resolved.is_relative_to(root) for root in _stdlib_roots())
+
+
+def is_stdlib(name: str, resolver: NameResolver | None = None) -> bool:
+    """Le module ``name`` est de la bibliothèque standard — **par emplacement** : son
+    nom est un nom de la bibliothèque standard **et** le fichier que la résolution
+    par nom lui trouve est sous ses répertoires (ou n'en a pas : intégré, gelé).
+    Un homonyme placé ailleurs, plus tôt dans ``sys.path``, n'en est pas un."""
+    top = name.split(".", 1)[0]
+    if top not in sys.stdlib_module_names:
+        return False
+    spec = (resolver if resolver is not None else NameResolver()).find(top)
+    if spec is None or not spec.has_location or not spec.origin:
+        return True
+    return is_stdlib_path(Path(spec.origin))
+
+
+def loaded_file(module: object) -> str | None:
+    """Le ``__file__`` d'un module **chargé**, lu dans son dictionnaire : un module
+    paresseux (``importlib.util.LazyLoader``) s'exécute à la première lecture d'un
+    attribut — identifier un module ne l'exécute jamais."""
+    try:
+        namespace = object.__getattribute__(module, "__dict__")
+    except AttributeError:
+        return None
+    file = namespace.get("__file__")
+    return file if isinstance(file, str) and file else None
 
 
 #: **Portée : le processus.** ``(chemin, mtime, ctime, taille, inode) → sha256`` : un
@@ -66,75 +125,6 @@ def is_stdlib(name: str) -> bool:
 #: falsifie pas par ``utime``). **Portée : le run** (:class:`SourceProbe`) : chaque
 #: fichier est haché une fois, puis re-contrôlé à la fin (:meth:`SourceProbe.modified`).
 _SHA_BY_STAT: dict[tuple[str, int, int, int, int], str] = {}
-
-
-class DistributionIndex:
-    """Nom d'import de premier niveau → distribution installée, et sa version.
-
-    ``importlib.metadata.packages_distributions()`` lit le ``RECORD`` de **chaque**
-    distribution (~125 ms) pour répondre à des questions qui portent sur une
-    vingtaine de paquets. Ici : une lecture du ``METADATA`` de chaque distribution
-    (nom, version) et de son ``top_level.txt`` quand elle en a un ; le ``RECORD``
-    d'une distribution qui n'en a pas n'est lu que si la question l'exige, une fois.
-    """
-
-    def __init__(self) -> None:
-        self._declared: dict[str, str] = {}
-        self._versions: dict[str, str] = {}
-        self._normalized: dict[str, str] = {}
-        self._silent: list[metadata.Distribution] = []
-        self._from_record: dict[str, str] | None = None
-        for dist in metadata.distributions():
-            fields = dist.metadata
-            name, version = fields["Name"], fields["Version"]
-            if name is None:
-                continue
-            if name in self._versions:
-                continue  # la première trouvée sur ``sys.path`` fait foi
-            self._versions[name] = version or ""
-            self._normalized[_normalize(name)] = name
-            tops = (dist.read_text("top_level.txt") or "").split()
-            for top in tops:
-                self._declared.setdefault(top, name)
-            if not tops:
-                self._silent.append(dist)
-
-    def of(self, top: str) -> str | None:
-        """La distribution qui fournit le paquet de premier niveau ``top``."""
-        if top in self._declared:
-            return self._declared[top]
-        guess = self._normalized.get(_normalize(top))
-        if guess is not None:
-            return guess
-        if self._from_record is None:  # une fois : le RECORD des silencieuses
-            self._from_record = {}
-            for dist in self._silent:
-                owner = str(dist.metadata["Name"])
-                for line in (dist.read_text("RECORD") or "").splitlines():
-                    first = line.split(",", 1)[0].split("/", 1)[0]
-                    if first and not first.endswith((".dist-info", ".pth", "..")):
-                        self._from_record.setdefault(first.removesuffix(".py"), owner)
-        return self._from_record.get(top)
-
-    def version(self, distribution: str) -> str | None:
-        return self._versions.get(distribution)
-
-
-def _normalize(name: str) -> str:
-    return re.sub(r"[-_.]+", "-", name).lower()
-
-
-#: L'index des distributions, par ``sys.path`` : rien ne le change tant que
-#: ``sys.path`` ne change pas.
-_INDEX: dict[tuple[str, ...], DistributionIndex] = {}
-
-
-def distribution_index() -> DistributionIndex:
-    key = tuple(sys.path)
-    if key not in _INDEX:
-        _INDEX.clear()
-        _INDEX[key] = DistributionIndex()
-    return _INDEX[key]
 
 
 def _signature(path: Path) -> tuple[int, int, int] | None:
@@ -188,13 +178,10 @@ class NameResolver:
             return self._specs[name]
         spec: ModuleSpec | None = None
         parent, _, _ = name.rpartition(".")
-        search: Iterable[str] | None = None
+        search: list[str] | None = None
         resolvable = True
         if parent:
-            parent_spec = self.find(parent)
-            search = (
-                None if parent_spec is None else parent_spec.submodule_search_locations
-            )
+            search = self._locations(parent, name.rpartition(".")[2])
             resolvable = search is not None
         if resolvable:
             for finder in tuple(sys.meta_path):
@@ -202,7 +189,11 @@ class NameResolver:
                 if find is None:
                     continue
                 try:
-                    spec = find(name, None if search is None else list(search))
+                    spec = find(name, search)
+                except LookupError:
+                    # ``PathFinder`` lit ``sys.modules[parent]`` pour bâtir un paquet
+                    # d'espace de noms : un parent non importé le rend illisible.
+                    spec = self._by_directories(name, search)
                 except _FINDER_ERRORS as exc:
                     logger.debug("[closure] %r : chercheur %r : %s", name, finder, exc)
                     continue
@@ -210,6 +201,60 @@ class NameResolver:
                     break
         self._specs[name] = spec
         return spec
+
+    @staticmethod
+    def _by_directories(name: str, search: list[str] | None) -> ModuleSpec | None:
+        """``PathFinder`` sans ``sys.modules`` : chaque dossier de ``search`` est
+        interrogé par un ``FileFinder`` ; un module ou paquet ordinaire l'emporte, sinon
+        les dossiers « portions » forment un paquet d'espace de noms (liste simple)."""
+        details = [
+            (ExtensionFileLoader, EXTENSION_SUFFIXES),
+            (SourceFileLoader, SOURCE_SUFFIXES),
+            (SourcelessFileLoader, BYTECODE_SUFFIXES),
+        ]
+        portions: list[str] = []
+        for entry in search or ():
+            try:
+                found = FileFinder(entry, *details).find_spec(name)
+            except _FINDER_ERRORS as exc:
+                logger.debug("[closure] %r : dossier %s : %s", name, entry, exc)
+                continue
+            if found is None:
+                continue
+            if found.loader is not None:
+                return found
+            portions.extend(found.submodule_search_locations or ())
+        if not portions:
+            return None
+        spec = ModuleSpec(name, None, is_package=True)
+        spec.submodule_search_locations = portions
+        return spec
+
+    def _locations(self, parent: str, child: str) -> list[str] | None:
+        """Où chercher ``child`` dans ``parent`` : les emplacements de la spec du
+        parent, ``None`` si le parent n'est pas un paquet.
+
+        Les emplacements d'un paquet d'**espace de noms** se recalculent à la lecture
+        depuis ``sys.modules[<parent du parent>]`` : un parent que le processus n'a
+        pas importé les rend illisibles (``KeyError``). Ils se déduisent alors de
+        ceux du parent, comme le fait ``PathFinder`` : chaque dossier ``child`` de
+        chacun d'eux."""
+        spec = self.find(parent)
+        raw = None if spec is None else spec.submodule_search_locations
+        if raw is None:
+            return None
+        try:
+            return list(raw)
+        except LookupError:
+            grandparent, _, base = parent.rpartition(".")
+            above = (
+                self._locations(grandparent, base) if grandparent else list(sys.path)
+            )
+            return [
+                str(Path(entry, base))
+                for entry in above or ()
+                if Path(entry, base).is_dir()
+            ]
 
     def origin(self, name: str) -> Path | None:
         """Le fichier que ``name`` désigne (``.py``, ``.so``, ``.pyd``…), ou
@@ -315,21 +360,35 @@ class SourceProbe:
 
     def _build(self, start: str, dynamic: tuple[str, ...]) -> SourceClosure:
         top = start.split(".", 1)[0]
+        index = distribution_index()
         labels: set[str] = set()
-        files: dict[Path, str] = {}
+        files: dict[Path, tuple[str, str]] = {}  # chemin → (paquet, sha256)
         outside: set[str] = set()
         pending = [start]
+
+        def reach(imported: str, own_top: str) -> None:
+            """Où mène un ``import`` : le même paquet (ses sources), la bibliothèque
+            standard (rien), une distribution installée (son nom et sa version), ou
+            un module **local** — ni stdlib ni installé — dont les sources entrent."""
+            imported_top = imported.split(".", 1)[0]
+            if imported_top == own_top:
+                pending.append(imported)
+            elif imported_top == "cinoc" or is_stdlib(imported, self.resolver):
+                return
+            elif index.of(imported_top) is not None:
+                outside.add(imported_top)
+            else:
+                pending.append(imported)
+
         for name in dynamic:
-            if name.split(".", 1)[0] == top:
-                pending.append(name)
-            elif not is_stdlib(name):
-                outside.add(name.split(".", 1)[0])
+            reach(name, top)
         seen: set[str] = set()
         while pending:
             name = pending.pop()
             if name in seen:
                 continue
             seen.add(name)
+            own_top = name.split(".", 1)[0]
             parent, _, _ = name.rpartition(".")
             if parent:
                 pending.append(parent)  # importer a.b exécute a/__init__
@@ -346,20 +405,16 @@ class SourceProbe:
             digest = self.sha(path, "module", name)
             if digest is None:
                 continue
-            files[path] = digest
+            files[path] = (own_top, digest)
             names, dynamic_path = self._imports_of(
-                path, name, self._is_package(name), top
+                path, name, self._is_package(name), own_top
             )
             if dynamic_path:
                 labels.add(STATIC_RESOLUTION)
             for imported in names:
-                imported_top = imported.split(".", 1)[0]
-                if imported_top == top:
-                    pending.append(imported)
-                elif not is_stdlib(imported):
-                    outside.add(imported_top)
+                reach(imported, own_top)
         return SourceClosure(
-            files=self._relative(files, top),
+            files=self._relative(files),
             distributions=self._third_party(outside),
             labels=tuple(sorted(labels)),
         )
@@ -367,8 +422,7 @@ class SourceProbe:
     def _loaded_file(self, name: str) -> Path | None:
         """Repli : le fichier du module **chargé** sous ce nom (paquet dont la
         résolution statique ne retrouve pas la brique)."""
-        module = sys.modules.get(name)
-        file = getattr(module, "__file__", None)
+        file = loaded_file(sys.modules.get(name))
         path = Path(file) if file else None
         return path if path is not None and path.is_file() else None
 
@@ -429,19 +483,24 @@ class SourceProbe:
             return f"{base}.{node.module}" if base else node.module
         return base or None
 
-    def _relative(self, files: dict[Path, str], top: str) -> dict[str, str]:
+    def _relative(self, files: dict[Path, tuple[str, str]]) -> dict[str, str]:
         """Chemins relatifs au dossier qui **contient** le paquet de premier
-        niveau : le même arbre, ailleurs sur le disque, donne les mêmes noms."""
-        package = self.resolver.package_dir(top)
-        origin = self.resolver.origin(top)
-        if package is not None:
-            anchor = package.parent
-        elif origin is not None:
-            anchor = origin.parent
-        else:
-            anchor = None
+        niveau de chaque fichier : le même arbre, ailleurs sur le disque, donne les
+        mêmes noms."""
+        anchors: dict[str, Path | None] = {}
         relative: dict[str, str] = {}
-        for path, digest in files.items():
+        for path, (own_top, digest) in files.items():
+            if own_top not in anchors:
+                package = self.resolver.package_dir(own_top)
+                origin = self.resolver.origin(own_top)
+                anchors[own_top] = (
+                    package.parent
+                    if package is not None
+                    else origin.parent
+                    if origin is not None
+                    else None
+                )
+            anchor = anchors[own_top]
             if anchor is not None:
                 try:
                     relative[path.relative_to(anchor).as_posix()] = digest
@@ -476,4 +535,6 @@ __all__ = [
     "distribution_index",
     "file_sha256",
     "is_stdlib",
+    "is_stdlib_path",
+    "loaded_file",
 ]

@@ -7,8 +7,9 @@ fichier ; ``RunManifest.corpus`` les publie ; ``CorpusIdentity`` les résume.
 
 Une empreinte **déclarée** par la spec est vérifiée contre les octets quand on les
 lit (un écart est refusé avant d'appeler un moteur) ; en ``rescore``, où le corpus
-peut avoir disparu, elle est **crue** : c'est ce qui permet de retrouver les
-records sans l'image — ni, pour une image distante, sans la télécharger.
+peut avoir disparu, celle d'une **image** est **crue** : c'est ce qui permet de
+retrouver les records sans l'image — ni, pour une image distante, sans la
+télécharger. Une vérité terrain, elle, se relit toujours : c'est contre elle qu'on note.
 """
 
 from __future__ import annotations
@@ -53,8 +54,9 @@ def hashed_corpus(
 
     ``images`` : le fichier **local** de chaque image à lire (``{id : chemin}`` — la
     copie d'une image distante, ou le fichier lui-même). ``read_declared`` : relire
-    aussi ce qui est déjà déclaré, pour le vérifier ; ``False`` (``rescore``) croit
-    l'empreinte déclarée et ne lit que ce qui n'en a pas.
+    aussi l'**image** déjà déclarée, pour la vérifier ; ``False`` (``rescore``) croit
+    son empreinte et ne lit que celle qui n'en a pas. Une vérité terrain se relit
+    toujours.
     """
     documents = []
     for document in corpus.documents:
@@ -67,7 +69,7 @@ def hashed_corpus(
                 file_sha256(path),
             )
         truths = tuple(
-            _hashed_truth(document, t, read_declared) for t in document.ground_truths
+            _hashed_truth(document, t) for t in document.ground_truths
         )
         documents.append(
             document.model_copy(update={"image_sha256": sha, "ground_truths": truths})
@@ -75,16 +77,15 @@ def hashed_corpus(
     return corpus.model_copy(update={"documents": tuple(documents)})
 
 
-def _hashed_truth(
-    document: DocumentRef, truth: GroundTruthRef, read_declared: bool
-) -> GroundTruthRef:
-    sha = truth.content_sha256
-    if read_declared or sha is None:
-        sha = _checked(
-            f"document {document.id!r} : vérité terrain {truth.type.value!r}",
-            sha,
-            file_sha256(truth.uri),
-        )
+def _hashed_truth(document: DocumentRef, truth: GroundTruthRef) -> GroundTruthRef:
+    # Une vérité terrain est toujours hachée depuis ses octets, ``rescore`` compris
+    # (D1b) : c'est contre elle qu'on note. Seule l'**image**, qu'un ``rescore`` ne
+    # lit pas, se croit sur déclaration.
+    sha = _checked(
+        f"document {document.id!r} : vérité terrain {truth.type.value!r}",
+        truth.content_sha256,
+        file_sha256(truth.uri),
+    )
     return truth.model_copy(update={"content_sha256": sha})
 
 

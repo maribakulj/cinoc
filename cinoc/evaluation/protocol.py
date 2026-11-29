@@ -13,8 +13,10 @@ Deux objets, séparés comme le sont une question et la machine qui y répond :
   paquets la change — coût assumé — ; un fichier de ``reports`` ou d'``adapters`` n'y
   entre pas : le rapport et les moteurs ne décident d'aucune mesure.
 - :class:`ProtocolEnvironment` (dépend de la plateforme) : les **extensions
-  compilées** chargées (``rapidfuzz``, ``numpy``, ``scipy``…) et les versions de
-  leurs distributions, la plateforme, l'interpréteur. Deux runs de même définition
+  compilées de la fermeture du protocole** (``rapidfuzz``, ``numpy``, ``scipy``…,
+  celles des distributions que ses sources importent, résolues par nom, jamais lues
+  de ``sys.modules``) et les versions de ces distributions, la plateforme,
+  l'interpréteur. Deux runs de même définition
   donnent mêmes statistiques et scalaires (arithmétique exacte), quel que soit
   l'environnement ; l'écart d'environnement est **publié**. Les sorties
   inférentielles qui reposent sur des tirages ne se reproduisent que sous
@@ -23,11 +25,10 @@ Deux objets, séparés comme le sont une question et la machine qui y répond :
 
 from __future__ import annotations
 
+import ast
 import hashlib
-import importlib.metadata as metadata
 import logging
 import platform
-import re
 import sys
 import unicodedata
 from collections.abc import Mapping
@@ -39,6 +40,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from cinoc.domain.artifacts import native_json_bytes
 from cinoc.domain.evaluation import EvaluationSpec
 from cinoc.evaluation.archaic import resolve_archaic_list
+from cinoc.evaluation.distributions import distribution_index
 from cinoc.evaluation.errors import EvaluationError
 from cinoc.evaluation.registry import MetricRegistry
 from cinoc.evaluation.representations import view_profile
@@ -143,86 +145,37 @@ class ProtocolDefinition(BaseModel):
         return cls(**body, digest=digest)
 
 
-#: Même index que ``pipeline.closure.DistributionIndex`` : ``evaluation`` n'importe
-#: pas ``pipeline`` (couche 4), et la question — quelle distribution fournit cette
-#: extension compilée — y est posée de l'autre côté.
-
-
-class DistributionIndex:
-    """Nom d'import de premier niveau → distribution installée, et sa version.
-
-    ``importlib.metadata.packages_distributions()`` lit le ``RECORD`` de **chaque**
-    distribution (~125 ms) pour répondre à des questions qui portent sur une
-    vingtaine de paquets. Ici : une lecture du ``METADATA`` de chaque distribution
-    (nom, version) et de son ``top_level.txt`` quand elle en a un ; le ``RECORD``
-    d'une distribution qui n'en a pas n'est lu que si la question l'exige, une fois.
-    """
-
-    def __init__(self) -> None:
-        self._declared: dict[str, str] = {}
-        self._versions: dict[str, str] = {}
-        self._normalized: dict[str, str] = {}
-        self._silent: list[metadata.Distribution] = []
-        self._from_record: dict[str, str] | None = None
-        for dist in metadata.distributions():
-            fields = dist.metadata
-            name, version = fields["Name"], fields["Version"]
-            if name is None:
+def protocol_imports(root: Path = _CINOC) -> tuple[str, ...]:
+    """Les paquets de premier niveau **tiers** que les sources du protocole
+    importent (lus de l'AST, ``import`` dans une fonction compris, rien n'est
+    importé) : la fermeture du protocole, hors ``cinoc`` et bibliothèque standard."""
+    tops: set[str] = set()
+    for package in _PROTOCOL_PACKAGES:
+        for path in sorted((root / package).rglob("*.py")):
+            if "__pycache__" in path.parts:
                 continue
-            if name in self._versions:
-                continue  # la première trouvée sur ``sys.path`` fait foi
-            self._versions[name] = version or ""
-            self._normalized[_normalize(name)] = name
-            tops = (dist.read_text("top_level.txt") or "").split()
-            for top in tops:
-                self._declared.setdefault(top, name)
-            if not tops:
-                self._silent.append(dist)
-
-    def of(self, top: str) -> str | None:
-        """La distribution qui fournit le paquet de premier niveau ``top``."""
-        if top in self._declared:
-            return self._declared[top]
-        guess = self._normalized.get(_normalize(top))
-        if guess is not None:
-            return guess
-        if self._from_record is None:  # une fois : le RECORD des silencieuses
-            self._from_record = {}
-            for dist in self._silent:
-                owner = str(dist.metadata["Name"])
-                for line in (dist.read_text("RECORD") or "").splitlines():
-                    first = line.split(",", 1)[0].split("/", 1)[0]
-                    if first and not first.endswith((".dist-info", ".pth", "..")):
-                        self._from_record.setdefault(first.removesuffix(".py"), owner)
-        return self._from_record.get(top)
-
-    def version(self, distribution: str) -> str | None:
-        return self._versions.get(distribution)
-
-
-def _normalize(name: str) -> str:
-    return re.sub(r"[-_.]+", "-", name).lower()
-
-
-#: L'index des distributions, par ``sys.path`` : rien ne le change tant que
-#: ``sys.path`` ne change pas.
-_INDEX: dict[tuple[str, ...], DistributionIndex] = {}
-
-
-def distribution_index() -> DistributionIndex:
-    key = tuple(sys.path)
-    if key not in _INDEX:
-        _INDEX.clear()
-        _INDEX[key] = DistributionIndex()
-    return _INDEX[key]
-
-
-_COMPILED = (".so", ".pyd")
+            try:
+                tree = ast.parse(path.read_bytes())
+            except (OSError, SyntaxError, ValueError) as exc:
+                logger.warning("[protocole] %s non lu : %s", path, exc)
+                continue
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    tops.update(alias.name.split(".", 1)[0] for alias in node.names)
+                elif (
+                    isinstance(node, ast.ImportFrom)
+                    and node.level == 0
+                    and node.module
+                ):
+                    tops.add(node.module.split(".", 1)[0])
+    return tuple(
+        sorted(t for t in tops if t != "cinoc" and t not in sys.stdlib_module_names)
+    )
 
 
 class ProtocolEnvironment(BaseModel):
-    """L'environnement qui a calculé : extensions compilées chargées, leurs
-    versions, plateforme, interpréteur (voir le module)."""
+    """L'environnement qui a calculé : les extensions compilées de la **fermeture du
+    protocole**, leurs versions, plateforme, interpréteur (voir le module)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -230,29 +183,28 @@ class ProtocolEnvironment(BaseModel):
     machine: str
     implementation: str
     python: str
-    #: ``{distribution : version}`` de chaque distribution qui fournit une
-    #: extension compilée **chargée**.
+    #: ``{distribution : version}`` de chaque distribution tierce que les sources
+    #: du protocole importent et qui installe une extension compilée.
     distributions: dict[str, str] = Field(default_factory=dict)
-    #: Chaque extension compilée chargée (nom de module, triés).
+    #: Chaque extension compilée de ces distributions (nom de module, triés).
     extensions: tuple[str, ...] = ()
 
     @classmethod
     def current(cls) -> ProtocolEnvironment:
-        """L'instantané du processus, à l'instant où on le demande."""
-        extensions: list[str] = []
-        for name, module in list(sys.modules.items()):
-            if name.split(".", 1)[0] in sys.stdlib_module_names:
-                continue
-            file = getattr(module, "__file__", None)
-            if file and file.endswith(_COMPILED):
-                extensions.append(name)
+        """L'environnement du protocole, **résolu par nom** : les distributions que
+        ses sources importent, lues de l'index des distributions installées — jamais
+        de ``sys.modules``. Deux runs de même spec le publient identique, quoi que le
+        processus ait chargé d'autre."""
         index = distribution_index()
         distributions: dict[str, str] = {}
-        for name in extensions:
-            dist = index.of(name.split(".", 1)[0])
+        extensions: set[str] = set()
+        for top in protocol_imports():
+            dist = index.of(top)
             version = index.version(dist) if dist is not None else None
-            if dist is not None and version is not None:
+            compiled = index.extensions(dist) if dist is not None else ()
+            if dist is not None and version is not None and compiled:
                 distributions[dist] = version
+                extensions.update(compiled)
         return cls(
             system=platform.system(),
             machine=platform.machine(),
@@ -263,4 +215,9 @@ class ProtocolEnvironment(BaseModel):
         )
 
 
-__all__ = ["ProtocolDefinition", "ProtocolEnvironment", "protocol_sources"]
+__all__ = [
+    "ProtocolDefinition",
+    "ProtocolEnvironment",
+    "protocol_imports",
+    "protocol_sources",
+]

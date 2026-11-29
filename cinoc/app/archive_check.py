@@ -88,7 +88,10 @@ def verify(path: Path, anchor: str | None, allow_links: bool) -> None:
         raise ArchiveError(f"{path} : le manifeste nomme un fichier hors de data/.")
     try:
         bagit.Bag(str(path)).validate(processes=1, fast=False)
-    except bagit.BagError as exc:
+    except Exception as exc:  # noqa: BLE001 - toute erreur de ``bagit`` est un refus typé
+        # ``bagit`` lève des ``BagError`` — mais aussi des ``ValueError`` sur un
+        # ``Payload-Oxum`` illisible, des ``UnicodeError``… : tout refus de lecture
+        # d'une archive est une ``CinocError`` (D5).
         raise ArchiveError(f"{path} : {exc}") from exc
     _verify_tags(path)
     if anchor is not None:

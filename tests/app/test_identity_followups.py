@@ -93,7 +93,10 @@ def test_a_record_cites_its_environment_by_hash(tmp_path: Path) -> None:
         payload = blobs[f"{digest}.json"].read_bytes()
         assert hashlib.sha256(payload).hexdigest() == digest
         cited.add(digest)
-    assert cited == {name.removesuffix(".json") for name in blobs}
+    # Le blob de l'union des environnements du run s'ajoute à ceux des étapes.
+    union = result.manifest.environment_sha256
+    assert union is not None and f"{union}.json" in blobs
+    assert cited | {union} == {name.removesuffix(".json") for name in blobs}
     # La validation lit ce blob : le record se relit avec son environnement.
     record = store.lookup(keys[0])
     assert record is not None and record.environment.python

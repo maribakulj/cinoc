@@ -94,8 +94,9 @@ class RunManifest(BaseModel):
     protocol / protocol_environment:
         ``ProtocolDefinition`` (portable : spec des vues, métriques, profils,
         version Unicode, sources de ``domain``/``formats``/``evaluation``) et
-        ``ProtocolEnvironment`` (extensions compilées chargées, leurs versions,
-        plateforme) **sous la forme publiée** (``digest`` + contenu) : ces types
+        ``ProtocolEnvironment`` (extensions compilées de la fermeture du
+        protocole, leurs versions, plateforme) **sous la forme publiée**
+        (``digest`` + contenu) : ces types
         sont de la couche ``evaluation``, que la couche 1 ne peut pas nommer.
         Deux runs de même ``protocol`` donnent mêmes statistiques et scalaires,
         quel que soit l'environnement ; l'écart d'environnement est publié, pas
@@ -103,6 +104,16 @@ class RunManifest(BaseModel):
     derived_from:
         Empreinte racine de l'**archive** dont ce résultat dérive (réévaluation,
         reproduction) ; ``None`` pour un run qui n'en dérive pas.
+    archive_verdict:
+        Ce que la lecture de l'archive dont ce résultat dérive a conclu :
+        ``integrity_only`` (aucune ancre fournie : l'intégrité seule est vérifiée) ou
+        ``authenticated`` (l'ancre fournie égale l'empreinte racine) ; ``None`` sans
+        ``derived_from``. Le rapport l'affiche à côté de ``derived_from``.
+    environment_sha256:
+        L'empreinte du **blob** qui porte l'union des environnements des étapes du run
+        (``environments/<sha256>.json`` dans le cache, ``data/environment.json`` dans
+        une archive) : le manifeste en publie l'empreinte, pas le contenu. ``None``
+        sans cache (aucun environnement n'est lu).
     modified_during_run:
         Les fichiers dont l'empreinte a été **mémoïsée** pendant ce run (sources de
         la fermeture des briques, modules chargés) et qu'on a trouvés **modifiés** à
@@ -148,6 +159,8 @@ class RunManifest(BaseModel):
     protocol: dict[str, Any] | None = None
     protocol_environment: dict[str, Any] | None = None
     derived_from: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    archive_verdict: Literal["integrity_only", "authenticated"] | None = None
+    environment_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     modified_during_run: tuple[ModifiedFile, ...] = ()
 
     @property

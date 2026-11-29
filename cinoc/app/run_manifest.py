@@ -27,6 +27,7 @@ import logging
 import unicodedata
 from collections.abc import Iterable, Mapping
 from datetime import datetime
+from typing import Literal
 
 from cinoc.app.modules.params import operational_names, secret_names
 from cinoc.app.versioning import dependencies_lock
@@ -200,6 +201,8 @@ def build_manifest(
     binaries: Mapping[str, str] | None = None,
     corpus: CorpusSpec | None = None,
     derived_from: str | None = None,
+    archive_verdict: Literal["integrity_only", "authenticated"] | None = None,
+    environment_sha256: str | None = None,
     modified_during_run: tuple[ModifiedFile, ...] = (),
 ) -> RunManifest:
     """Le manifeste : ce que les identités ont haché, plus l'environnement.
@@ -235,6 +238,8 @@ def build_manifest(
         corpus=corpus,
         corpus_identity=_identity(corpus),
         derived_from=derived_from,
+        archive_verdict=archive_verdict,
+        environment_sha256=environment_sha256,
         modified_during_run=modified_during_run,
     )
 

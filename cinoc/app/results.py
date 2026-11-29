@@ -17,9 +17,15 @@ class RunResultError(CinocError):
     """Un fichier de résultat est illisible ou n'est pas un ``RunResult`` valide."""
 
 
+def run_result_bytes(result: RunResult) -> bytes:
+    """Les octets d'un ``RunResult`` sur disque : ce que ``dump_run_result`` écrit, et
+    ce qu'une archive scelle, octet pour octet (D6)."""
+    return result.model_dump_json(indent=2).encode("utf-8")
+
+
 def dump_run_result(result: RunResult, path: str | Path) -> None:
     """Écrit le ``RunResult`` en JSON (déterministe)."""
-    Path(path).write_text(result.model_dump_json(indent=2), encoding="utf-8")
+    Path(path).write_bytes(run_result_bytes(result))
 
 
 def load_run_result(path: str | Path) -> RunResult:
@@ -41,4 +47,4 @@ def load_run_result(path: str | Path) -> RunResult:
         raise RunResultError(f"RunResult illisible : {exc}.") from exc
 
 
-__all__ = ["RunResultError", "dump_run_result", "load_run_result"]
+__all__ = ["RunResultError", "dump_run_result", "load_run_result", "run_result_bytes"]

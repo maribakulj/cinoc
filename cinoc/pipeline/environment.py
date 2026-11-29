@@ -42,7 +42,8 @@ from cinoc.pipeline.closure import (
     Kind,
     NameResolver,
     SourceProbe,
-    is_stdlib,
+    is_stdlib_path,
+    loaded_file,
 )
 from cinoc.pipeline.fingerprint import (
     BinaryEnvironment,
@@ -184,15 +185,16 @@ class IdentityProbe:
             return self._snapshot[1]
         modules: dict[str, str] = {}
         for name, module in list(sys.modules.items()):
-            if name == "__main__" or is_stdlib(name):
+            if name == "__main__":
                 continue
-            try:
-                file = getattr(module, "__file__", None)
-            except (ImportError, AttributeError):  # module paresseux : rien à dire
-                continue
+            file = loaded_file(module)  # jamais d'attribut d'un module paresseux
             if not file:
                 continue
             path = Path(file)
+            if name.split(".", 1)[0] in sys.stdlib_module_names and is_stdlib_path(
+                path
+            ):
+                continue  # la bibliothèque standard, par emplacement
             digest = self.sha(path, "module", name)
             if digest is not None:
                 modules[name] = digest
@@ -282,7 +284,7 @@ class IdentityProbe:
         enregistré, qui dirait « intact » d'un module que ce processus résout ailleurs
         (autre venv, homonyme plus tôt dans ``sys.path``)."""
         if name not in self._current_modules:
-            file = getattr(sys.modules.get(name), "__file__", None)
+            file = loaded_file(sys.modules.get(name))
             path = Path(file) if file and Path(file).is_file() else None
             if path is None:
                 path = self.resolver.origin(name)

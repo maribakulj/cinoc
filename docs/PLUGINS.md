@@ -284,7 +284,11 @@ the record holds, and needs nothing from you except these optional hooks:
 - **Sources — automatic.** The `.py` files of your top-level package that your
   brick's module reaches through its `import`s (read from the AST, resolved by
   name **without importing** — an `import` inside a function counts) are hashed.
-  A third-party distribution those files import is recorded with its version. A
+  A third-party distribution those files import is recorded with its version; a
+  **local** module — neither standard library nor an installed distribution — enters
+  by its sources too. "Standard library" is decided **by location** (the resolved
+  file is under the interpreter's `stdlib`/`platstdlib`): a `colorsys.py` next to
+  your code that shadows the real one is local, and forbids reusing a record. A
   package that rewrites its `__path__` at run time is labelled
   `resolution_statique`; a **dynamic** `importlib.import_module(name)` escapes the
   AST (the loaded file is still caught by the environment snapshot below) — declare
@@ -302,7 +306,8 @@ the record holds, and needs nothing from you except these optional hooks:
 - **`system_binaries(self) -> iterable of names`** — the **names** of the
   binaries it runs. Cinoc resolves them with `shutil.which`, runs `--version`
   itself, keeps the full output, and hashes the executable and the libraries it
-  loads (`ld.so --list`, `otool -L`).
+  loads (`ld.so --list`, `otool -L`). A binary of the same name resolved elsewhere
+  in the `PATH` — even byte-identical — is re-run (caution; a written limit).
 - **`identity_facts(self) -> dict[str, str]`** — what the module knows before the
   call and that is not a file (the digest of a model a local server serves).
 

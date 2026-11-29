@@ -291,7 +291,7 @@ suivantes ne les répètent pas.
     ne sonde rien ;
   - le **protocole** est identifié : `ProtocolDefinition` (portable : vues,
     métriques, profils, version Unicode, SHA-256 des `.py` de `domain`, `formats`
-    et `evaluation`) et `ProtocolEnvironment` (extensions compilées chargées, leurs
+    et `evaluation`) et `ProtocolEnvironment` (extensions compilées de la fermeture du protocole, leurs
     versions, plateforme), publiés dans `RunManifest.protocol` et
     `.protocol_environment` ; le **corpus** aussi (`DocumentRef.image_sha256`,
     `GroundTruthRef.content_sha256`, `RunManifest.corpus`, `corpus_identity`) ; et
@@ -342,6 +342,25 @@ suivantes ne les répètent pas.
     (`environments/<sha256>.json`), cité par son SHA-256 : le même environnement
     n'est écrit qu'une fois par cache et la validation relit (et re-hache) ce blob.
     `CACHE_FORMAT` passe à 5 : un cache de la tranche 2 est refusé par son marqueur ;
+  - **contre-expertise (D1-D13, Q1-Q4)** : un artefact relu d'un cache est re-haché à
+    chaque lecture (`read_verified`), une vérité terrain l'est toujours depuis ses
+    octets (`rescore` compris), `ObservationId` se calcule sur les octets **notés** ;
+    `seal` recalcule les `ObservationId` depuis le cache et refuse tout écart ; la
+    résolution par nom conclut pour un espace de noms imbriqué dont le parent n'est
+    pas importé ; la bibliothèque standard se reconnaît **par emplacement** (un
+    homonyme placé plus tôt dans `sys.path` interdit la réutilisation) ; un module
+    local (ni stdlib ni distribution) entre dans la définition par ses sources ;
+    toute erreur de lecture d'une archive est une `CinocError` ; `run_result.json`
+    est archivé octet pour octet ; l'instantané d'environnement n'exécute jamais un
+    module paresseux ; `RunManifest.environment_sha256` publie l'empreinte du blob
+    d'union des environnements du run (cache et archive) ; `ProtocolEnvironment`
+    liste les extensions compilées de la **fermeture du protocole**, résolues par
+    nom, et ne dépend plus de ce que le processus a chargé ; `.gitattributes`
+    impose `eol=lf` aux `.py` et à `cinoc/formats/**` ; un résultat dérivé d'une
+    archive porte `RunManifest.archive_verdict` et la méthodologie du rapport affiche
+    protocole, corpus, `derived_from`, verdict et fichiers modifiés (empreintes
+    abrégées à 12 hexadécimaux, FR/EN) ; `DistributionIndex` n'existe qu'une fois
+    (`evaluation/distributions.py`) ;
   - une brique qui importe dynamiquement déclare ses modules par l'attribut
     facultatif `dynamic_modules: tuple[str, ...]`, racines supplémentaires de sa
     fermeture de sources (`docs/PLUGINS.md`) ;
