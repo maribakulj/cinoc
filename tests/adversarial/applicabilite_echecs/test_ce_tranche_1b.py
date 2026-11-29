@@ -377,7 +377,7 @@ def test_a2_saknussemm_repli_total__unite_partielle(tmp_path: Path) -> None:
                 kind="post_correction",
                 adapter_name="saknussemm:llm",
                 input_types=(T.LAYOUT,),
-                output_types=(T.LAYOUT, T.CORRECTED_TEXT),
+                output_types=(T.LAYOUT, T.CORRECTED_TEXT, T.DECISIONS),
             ),
         ),
     )

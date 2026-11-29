@@ -102,7 +102,7 @@ def _run(spec: RunSpec, store: ResumeStore, *, offline: bool = False) -> RunResu
         registry=_registry(),
         code_version="1.0",
         resume_store=store,
-        offline=offline,
+        mode=("rescore" if offline else "resume"),
     )
 
 

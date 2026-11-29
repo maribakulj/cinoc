@@ -126,7 +126,6 @@
       "precomputed:pero": "1.0",
       "precomputed:tesseract": "1.0"
     },
-    "served_models": {},
     "metadata": {
       "archaic_list": "archaic_core",
       "archaic_list_hash": "71ef04713304dc76220ea57d18167313115d7807166d51a1a2936ac5387cb005"
@@ -3171,9 +3170,32 @@
       "outcome": "ok",
       "reason": null,
       "message": null,
-      "line_outcomes": null,
-      "step_issues": {},
-      "resumed": false
+      "resumed": false,
+      "steps": [
+        {
+          "step_id": "ocr",
+          "outcome": "ok",
+          "reason": null,
+          "message": null,
+          "usage": {
+            "duration_seconds": null,
+            "tokens_in": null,
+            "tokens_out": null,
+            "tokens_cache_read": null,
+            "tokens_cache_write": null,
+            "tokens_reasoning": null,
+            "billed_pages": null
+          },
+          "served_models": [],
+          "step_issues": [],
+          "line_outcomes": null,
+          "reread": false,
+          "produced_in": [
+            "demo",
+            0
+          ]
+        }
+      ]
     },
     {
       "document_id": "folio_002",
@@ -3190,9 +3212,32 @@
       "outcome": "ok",
       "reason": null,
       "message": null,
-      "line_outcomes": null,
-      "step_issues": {},
-      "resumed": false
+      "resumed": false,
+      "steps": [
+        {
+          "step_id": "ocr",
+          "outcome": "ok",
+          "reason": null,
+          "message": null,
+          "usage": {
+            "duration_seconds": null,
+            "tokens_in": null,
+            "tokens_out": null,
+            "tokens_cache_read": null,
+            "tokens_cache_write": null,
+            "tokens_reasoning": null,
+            "billed_pages": null
+          },
+          "served_models": [],
+          "step_issues": [],
+          "line_outcomes": null,
+          "reread": false,
+          "produced_in": [
+            "demo",
+            0
+          ]
+        }
+      ]
     },
     {
       "document_id": "folio_003",
@@ -3209,9 +3254,32 @@
       "outcome": "ok",
       "reason": null,
       "message": null,
-      "line_outcomes": null,
-      "step_issues": {},
-      "resumed": false
+      "resumed": false,
+      "steps": [
+        {
+          "step_id": "ocr",
+          "outcome": "ok",
+          "reason": null,
+          "message": null,
+          "usage": {
+            "duration_seconds": null,
+            "tokens_in": null,
+            "tokens_out": null,
+            "tokens_cache_read": null,
+            "tokens_cache_write": null,
+            "tokens_reasoning": null,
+            "billed_pages": null
+          },
+          "served_models": [],
+          "step_issues": [],
+          "line_outcomes": null,
+          "reread": false,
+          "produced_in": [
+            "demo",
+            0
+          ]
+        }
+      ]
     },
     {
       "document_id": "imprime_001",
@@ -3228,9 +3296,32 @@
       "outcome": "ok",
       "reason": null,
       "message": null,
-      "line_outcomes": null,
-      "step_issues": {},
-      "resumed": false
+      "resumed": false,
+      "steps": [
+        {
+          "step_id": "ocr",
+          "outcome": "ok",
+          "reason": null,
+          "message": null,
+          "usage": {
+            "duration_seconds": null,
+            "tokens_in": null,
+            "tokens_out": null,
+            "tokens_cache_read": null,
+            "tokens_cache_write": null,
+            "tokens_reasoning": null,
+            "billed_pages": null
+          },
+          "served_models": [],
+          "step_issues": [],
+          "line_outcomes": null,
+          "reread": false,
+          "produced_in": [
+            "demo",
+            0
+          ]
+        }
+      ]
     },
     {
       "document_id": "imprime_002",
@@ -3247,9 +3338,32 @@
       "outcome": "ok",
       "reason": null,
       "message": null,
-      "line_outcomes": null,
-      "step_issues": {},
-      "resumed": false
+      "resumed": false,
+      "steps": [
+        {
+          "step_id": "ocr",
+          "outcome": "ok",
+          "reason": null,
+          "message": null,
+          "usage": {
+            "duration_seconds": null,
+            "tokens_in": null,
+            "tokens_out": null,
+            "tokens_cache_read": null,
+            "tokens_cache_write": null,
+            "tokens_reasoning": null,
+            "billed_pages": null
+          },
+          "served_models": [],
+          "step_issues": [],
+          "line_outcomes": null,
+          "reread": false,
+          "produced_in": [
+            "demo",
+            0
+          ]
+        }
+      ]
     },
     {
       "document_id": "folio_001",
@@ -3266,9 +3380,32 @@
       "outcome": "ok",
       "reason": null,
       "message": null,
-      "line_outcomes": null,
-      "step_issues": {},
-      "resumed": false
+      "resumed": false,
+      "steps": [
+        {
+          "step_id": "ocr",
+          "outcome": "ok",
+          "reason": null,
+          "message": null,
+          "usage": {
+            "duration_seconds": null,
+            "tokens_in": null,
+            "tokens_out": null,
+            "tokens_cache_read": null,
+            "tokens_cache_write": null,
+            "tokens_reasoning": null,
+            "billed_pages": null
+          },
+          "served_models": [],
+          "step_issues": [],
+          "line_outcomes": null,
+          "reread": false,
+          "produced_in": [
+            "demo",
+            0
+          ]
+        }
+      ]
     },
     {
       "document_id": "folio_002",
@@ -3285,9 +3422,32 @@
       "outcome": "ok",
       "reason": null,
       "message": null,
-      "line_outcomes": null,
-      "step_issues": {},
-      "resumed": false
+      "resumed": false,
+      "steps": [
+        {
+          "step_id": "ocr",
+          "outcome": "ok",
+          "reason": null,
+          "message": null,
+          "usage": {
+            "duration_seconds": null,
+            "tokens_in": null,
+            "tokens_out": null,
+            "tokens_cache_read": null,
+            "tokens_cache_write": null,
+            "tokens_reasoning": null,
+            "billed_pages": null
+          },
+          "served_models": [],
+          "step_issues": [],
+          "line_outcomes": null,
+          "reread": false,
+          "produced_in": [
+            "demo",
+            0
+          ]
+        }
+      ]
     },
     {
       "document_id": "folio_003",
@@ -3304,9 +3464,32 @@
       "outcome": "ok",
       "reason": null,
       "message": null,
-      "line_outcomes": null,
-      "step_issues": {},
-      "resumed": false
+      "resumed": false,
+      "steps": [
+        {
+          "step_id": "ocr",
+          "outcome": "ok",
+          "reason": null,
+          "message": null,
+          "usage": {
+            "duration_seconds": null,
+            "tokens_in": null,
+            "tokens_out": null,
+            "tokens_cache_read": null,
+            "tokens_cache_write": null,
+            "tokens_reasoning": null,
+            "billed_pages": null
+          },
+          "served_models": [],
+          "step_issues": [],
+          "line_outcomes": null,
+          "reread": false,
+          "produced_in": [
+            "demo",
+            0
+          ]
+        }
+      ]
     },
     {
       "document_id": "imprime_001",
@@ -3323,9 +3506,32 @@
       "outcome": "ok",
       "reason": null,
       "message": null,
-      "line_outcomes": null,
-      "step_issues": {},
-      "resumed": false
+      "resumed": false,
+      "steps": [
+        {
+          "step_id": "ocr",
+          "outcome": "ok",
+          "reason": null,
+          "message": null,
+          "usage": {
+            "duration_seconds": null,
+            "tokens_in": null,
+            "tokens_out": null,
+            "tokens_cache_read": null,
+            "tokens_cache_write": null,
+            "tokens_reasoning": null,
+            "billed_pages": null
+          },
+          "served_models": [],
+          "step_issues": [],
+          "line_outcomes": null,
+          "reread": false,
+          "produced_in": [
+            "demo",
+            0
+          ]
+        }
+      ]
     },
     {
       "document_id": "imprime_002",
@@ -3342,9 +3548,32 @@
       "outcome": "ok",
       "reason": null,
       "message": null,
-      "line_outcomes": null,
-      "step_issues": {},
-      "resumed": false
+      "resumed": false,
+      "steps": [
+        {
+          "step_id": "ocr",
+          "outcome": "ok",
+          "reason": null,
+          "message": null,
+          "usage": {
+            "duration_seconds": null,
+            "tokens_in": null,
+            "tokens_out": null,
+            "tokens_cache_read": null,
+            "tokens_cache_write": null,
+            "tokens_reasoning": null,
+            "billed_pages": null
+          },
+          "served_models": [],
+          "step_issues": [],
+          "line_outcomes": null,
+          "reread": false,
+          "produced_in": [
+            "demo",
+            0
+          ]
+        }
+      ]
     }
   ],
   "analyses": [

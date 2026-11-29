@@ -3,9 +3,17 @@
 Mono-document, séquentiel : résout les entrées de chaque étape (DAG via
 ``inputs_from``, sinon dernière version par type), appelle ``Module.execute``,
 puis **estampille la provenance** (``code_version``, ``parameters_hash`` = empreinte
-de l'étape, modèles servis) et le ``produced_by_step`` sur chaque artefact
+de la définition de l'étape) et le ``produced_by_step`` sur chaque artefact
 produit — le module n'a pas à connaître ces concerns. L'annulation coopérative
 est vérifiée avant chaque étape.
+
+**L'étape est l'unité d'enregistrement** (K3, § 2.2) : chacune laisse un
+``StepRecord`` — réussie, coupée, partielle, en échec ou interrompue —, rendu
+durable par le ``StepLedger`` (couche 6) **avant** que la suivante ne démarre. Un
+échec est un record ``failed`` et le dernier : l'amont garde ses records et ses
+artefacts, l'aval n'est pas atteint. Seule l'annulation du run (``RunCancelledError``)
+sort de l'exécuteur : après avoir laissé son record ``failed`` de motif
+``step_cancelled``, avec ce que l'étape a fait facturer.
 
 Une étape ``fanout=True`` (reconnaissance par région) exécute son module **une
 fois par région** du ``LAYOUT`` d'entrée et réassemble un ``LAYOUT`` rempli
@@ -13,54 +21,87 @@ fois par région** du ``LAYOUT`` d'entrée et réassemble un ``LAYOUT`` rempli
 identique. L'orchestration multi-documents (threads, timeout, backpressure) vit
 dans l'orchestrateur (couche 6) ; l'exécuteur reste **mono-document** — il est
 sans état mutable partagé, donc sûr à appeler depuis plusieurs threads.
+
+Chaque étape écrit dans son **propre** dossier, ``<workspace>/<étape>/`` : deux
+étapes d'un même adaptateur ne se partagent jamais un fichier de sortie.
 """
 
 from __future__ import annotations
 
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from pathlib import Path
 
 from cinoc.domain.artifacts import (
+    SIDECAR_TYPES,
     Artifact,
     ArtifactType,
     latest_by_type,
 )
 from cinoc.domain.deadline import Deadline
-from cinoc.domain.errors import AdapterStepError, CinocError, DeadlineExceeded
+from cinoc.domain.errors import (
+    AdapterStepError,
+    CinocError,
+    DeadlineExceeded,
+    RunCancelledError,
+)
 from cinoc.domain.pipeline import INITIAL_STEP_ID, PipelineSpec, PipelineStep
 from cinoc.domain.provenance import ProvenanceRecord
-from cinoc.domain.usage import FailureReason, LineOutcomes, ResourceUsage, StepIssue
+from cinoc.domain.usage import FailureReason, ResourceUsage, StepIssue, UnitOutcome
 from cinoc.pipeline.fanout import RegionCropper, execute_region_fanout
-from cinoc.pipeline.fingerprint import ModuleIdentity, step_fingerprint
+from cinoc.pipeline.fingerprint import ModuleIdentity, StepDefinition
+from cinoc.pipeline.ledger import StepLedger, UnboundLedger
 from cinoc.pipeline.protocols import Module
 from cinoc.pipeline.run_control import RunControl
-from cinoc.pipeline.types import DocumentExecution, RunContext, StepOutput
+from cinoc.pipeline.types import (
+    DocumentExecution,
+    RunContext,
+    StepOutput,
+    StepRecord,
+)
 
 
 class PipelineStepError(CinocError):
     """Une étape n'a pas pu s'exécuter (module, entrée ou sortie manquante)."""
 
 
-#: Erreurs qui font échouer **une** unité sans arrêter le run. L'annulation
-#: (``RunCancelledError``) n'en est pas : elle arrête tout.
+class UndeclaredOutputError(PipelineStepError):
+    """Le module a rendu un type que **son étape** ne déclare pas (« produit ⊆
+    déclaré », § 2.1) : l'étape est en échec, motif ``undeclared_output_type``."""
+
+
+#: Erreurs qui font échouer **une étape** — donc l'unité — sans arrêter le run.
+#: L'annulation (``RunCancelledError``) n'en est pas : elle arrête tout.
 UNIT_FAILURES: tuple[type[CinocError], ...] = (AdapterStepError, PipelineStepError)
+
+#: Ce que l'exécuteur écrit d'une étape interrompue qui n'a pas de message.
+_CANCELLED = "étape interrompue par l'annulation du run."
 
 
 def failure_reason(exc: CinocError) -> FailureReason:
-    """Motif codé d'un échec d'unité, lu sur la **classe** de l'erreur.
+    """Motif codé d'un échec d'étape, lu sur la **classe** de l'erreur.
 
-    ``DeadlineExceeded`` avant ``AdapterStepError`` (elle en hérite) : une unité
+    ``DeadlineExceeded`` avant ``AdapterStepError`` (elle en hérite) : une étape
     arrêtée à expiration — du run ou du délai propre de l'étape — n'est pas un
-    moteur en panne (pilote D-281, D3). ``PipelineStepError`` =
-    l'exécuteur n'a pas pu câbler l'étape (entrée introuvable, sortie déclarée
+    moteur en panne (pilote D-281, D3). ``UndeclaredOutputError`` avant
+    ``PipelineStepError`` : un type rendu sans être déclaré. ``PipelineStepError``
+    = l'exécuteur n'a pas pu câbler l'étape (entrée introuvable, sortie déclarée
     non produite, brique inadaptée) : le pipeline ne s'applique pas tel que
-    déclaré à ce document.
+    déclaré à ce document. ``RunCancelledError`` : l'étape est interrompue.
     """
+    if isinstance(exc, RunCancelledError):
+        return "step_cancelled"
     if isinstance(exc, DeadlineExceeded):
         return "cancelled"
+    if isinstance(exc, UndeclaredOutputError):
+        return "undeclared_output_type"
     if isinstance(exc, PipelineStepError):
         return "unsupported"
     return "engine"
+
+
+def _identity_text(message: str) -> str:
+    return message
 
 
 class PipelineExecutor:
@@ -71,17 +112,29 @@ class PipelineExecutor:
     sert la clé de reprise et le manifeste. Un module absent de la table (appel
     direct, tests) n'est identifié que par sa ``version`` : l'exécuteur ne voit
     pas les kwargs saisis.
+
+    ``run_id`` et ``repetition_id`` disent dans quel run, à quelle répétition, les
+    records produits ici l'ont été (``produced_in``). ``redact`` caviarde un
+    message (secrets, chemin du workspace) **avant** qu'il n'entre dans un record
+    — donc avant qu'il ne soit écrit : l'exécuteur ignore ce qui est secret.
     """
 
     def __init__(
         self,
         code_version: str,
         identities: Mapping[str, ModuleIdentity] | None = None,
+        *,
+        run_id: str = "run",
+        repetition_id: int = 0,
+        redact: Callable[[str], str] = _identity_text,
     ) -> None:
         if not code_version:
             raise CinocError("PipelineExecutor : code_version vide.")
         self._code_version = code_version
         self._identities = dict(identities or {})
+        self._run_id = run_id
+        self._repetition_id = repetition_id
+        self._redact = redact
 
     def execute_document(
         self,
@@ -94,111 +147,252 @@ class PipelineExecutor:
         control: RunControl | None = None,
         workspace_uri: str | None = None,
         cropper: RegionCropper | None = None,
+        ledger: StepLedger | None = None,
+        unavailable: tuple[FailureReason, str] | None = None,
     ) -> DocumentExecution:
-        """Exécute ``spec`` ; renvoie les sorties et la consommation **par étape**.
+        """Exécute ``spec`` ; renvoie la suite des records de ses étapes.
 
         ``cropper`` (couche 5, injecté par l'app) active le découpage réel des
         blocs dans les étapes ``fanout`` (pipeline hybride seg→OCR par bloc).
         La **durée** de chaque étape est mesurée ici (horloge monotone, source
         unique) puis fusionnée avec les jetons remontés par les modules.
 
-        ``by_step`` est la seule structure tenue : les entrées initiales y
-        figurent sous ``INITIAL_STEP_ID``, et le pool (« dernière version par
-        type ») s'en déduit à la demande (``latest_by_type``).
+        ``workspace_uri`` est la racine du pipeline : chaque étape écrit dans
+        ``<workspace_uri>/<id de l'étape>/``. ``ledger`` (couche 6) retrouve un
+        record déjà produit et rend chaque nouveau record durable ; sans lui,
+        rien n'est relu ni conservé. ``unavailable`` dit que l'entrée de ce
+        document n'a pas pu être obtenue (image distante injoignable) : la
+        première étape est en échec de ce motif, rien n'est exécuté ni conservé.
+
+        Les entrées initiales ne sont pas une étape : elles n'ont pas de record
+        (elles sont les ``unit_inputs`` de la première).
         """
         ctrl = control if control is not None else RunControl()
         dl = deadline if deadline is not None else Deadline.infinite()
+        book = ledger if ledger is not None else UnboundLedger(
+            document_id, self._repetition_id
+        )
         by_step: dict[str, dict[ArtifactType, Artifact]] = {
             INITIAL_STEP_ID: dict(initial_inputs)
         }
-        step_usage: dict[str, ResourceUsage] = {}
-        # Une coupure par étape qui en déclare une : l'unité garde ses sorties
-        # (elles seront notées) et son issue dit laquelle est coupée.
-        truncations: list[str] = []
-        # Les étapes qui déclarent leur sortie incomplète (``StepOutput.partial``)
-        # et les issues de lignes qu'elles comptent : déclarées par l'étape,
-        # portées ici, jamais reconstruites en aval.
-        partials: list[str] = []
-        step_issues: dict[str, tuple[StepIssue, ...]] = {}
-        line_outcomes: LineOutcomes | None = None
-
-        for step in spec.steps:
+        records: list[StepRecord] = []
+        for index, step in enumerate(spec.steps):
             ctrl.raise_if_cancelled()
-            module = modules.get(step.adapter_name)
-            if module is None:
-                raise PipelineStepError(
-                    f"étape {step.id!r} : module {step.adapter_name!r} "
-                    "absent du registre."
-                )
-            inputs = (
-                {}
-                if step.merge_from
-                else self._resolve_inputs(step, by_step)
-            )
-            context = RunContext(
+            record = self._record(
+                step,
+                spec,
+                modules,
+                by_step,
                 document_id=document_id,
-                code_version=self._code_version,
-                pipeline_name=spec.name,
                 deadline=dl,
+                control=ctrl,
                 workspace_uri=workspace_uri,
+                cropper=cropper,
+                ledger=book,
+                unavailable=unavailable if index == 0 else None,
             )
-            started = time.monotonic()
-            if step.merge_from:
-                output = self._run_merge(step, module, by_step, context, ctrl)
-            elif step.fanout:
-                output = self._run_fanout(step, module, inputs, context, ctrl, cropper)
-            else:
-                output = module.execute(inputs, dict(step.params), context, ctrl)
-            step_usage[step.id] = ResourceUsage(
-                duration_seconds=time.monotonic() - started
-            ).merged_with(output.usage)
-            stamped = self._stamp(output, step, module)
-            self._check_outputs(step, stamped)
-            by_step[step.id] = stamped
-            issues: set[StepIssue] = set()
-            if output.truncation is not None:
-                truncations.append(f"étape {step.id!r} : {output.truncation}")
-                issues.add("truncated")
-            if output.partial is not None:
-                partials.append(f"étape {step.id!r} : {output.partial}")
-                issues.add("partial")
-            if issues:
-                # L'ensemble **trié** des issues de l'étape : la troncature reste
-                # typée à côté de ``partial`` (D12), pas seulement dans le message.
-                step_issues[step.id] = tuple(sorted(issues))  # type: ignore[arg-type]
-            if output.line_outcomes is not None:
-                line_outcomes = output.line_outcomes.merged_with(line_outcomes)
-        return DocumentExecution(
-            by_step=by_step,
-            step_usage=step_usage,
-            outcome=(
-                "partial" if partials else "truncated" if truncations else "ok"
-            ),
-            message="; ".join([*partials, *truncations]) or None,
-            line_outcomes=line_outcomes,
-            step_issues=step_issues,
-        )
+            records.append(record)
+            if record.outcome == "failed":
+                break
+            by_step[step.id] = dict(record.artifacts)
+        return DocumentExecution(steps=tuple(records))
 
-    def _run_merge(
+    # -- une étape -----------------------------------------------------------
+
+    def _record(
         self,
         step: PipelineStep,
-        module: object,
+        spec: PipelineSpec,
+        modules: Mapping[str, Module],
         by_step: Mapping[str, dict[ArtifactType, Artifact]],
-        context: RunContext,
-        ctrl: RunControl,
-    ) -> StepOutput:
-        """Réunit les sorties de plusieurs étapes en une seule.
+        *,
+        document_id: str,
+        deadline: Deadline,
+        control: RunControl,
+        workspace_uri: str | None,
+        cropper: RegionCropper | None,
+        ledger: StepLedger,
+        unavailable: tuple[FailureReason, str] | None,
+    ) -> StepRecord:
+        """Le record de ``step`` : relu du ledger, ou produit — et rendu durable."""
+        module = modules.get(step.adapter_name)
+        definition = StepDefinition.of(
+            step, self._identity(step, module)
+        )
+        failure: tuple[FailureReason, str] | None = unavailable
+        inputs: dict[ArtifactType, Artifact] = {}
+        sources: dict[str, Artifact] = {}
+        if failure is None and module is None:
+            failure = (
+                "unsupported",
+                f"étape {step.id!r} : module {step.adapter_name!r} "
+                "absent du registre.",
+            )
+        if failure is None:
+            try:
+                if step.merge_from:
+                    sources = self._merge_sources(step, by_step)
+                else:
+                    inputs = self._resolve_inputs(step, by_step)
+            except PipelineStepError as exc:
+                failure = ("unsupported", str(exc))
+        consumed = [*inputs.values(), *sources.values()]
+        if unavailable is not None:
+            # Rien à retrouver ni à conserver : l'entrée n'existe pas.
+            return self._failed(
+                step,
+                definition,
+                UnboundLedger(document_id, self._repetition_id).key(
+                    step, definition, consumed
+                ),
+                unavailable,
+                None,
+            )
+        key = ledger.key(step, definition, consumed)
+        reused = ledger.reuse(key, step)
+        if reused is not None:
+            return reused
+        if failure is not None:
+            record = self._failed(step, definition, key, failure, None)
+            ledger.commit(record)
+            return record
+        assert module is not None  # failure l'aurait porté
+        context = RunContext(
+            document_id=document_id,
+            code_version=self._code_version,
+            pipeline_name=spec.name,
+            deadline=deadline,
+            workspace_uri=self._step_workspace(workspace_uri, step),
+        )
+        started = time.monotonic()
+        try:
+            if step.merge_from:
+                output = self._run_merge(step, module, sources, context, control)
+            elif step.fanout:
+                output = self._run_fanout(
+                    step, module, inputs, context, control, cropper
+                )
+            else:
+                output = module.execute(inputs, dict(step.params), context, control)
+            stamped = self._stamp(output, step, definition)
+            self._check_outputs(step, stamped)
+        except RunCancelledError as exc:
+            record = self._failed(
+                step,
+                definition,
+                key,
+                ("step_cancelled", str(exc) or _CANCELLED),
+                exc.billed,
+            )
+            ledger.commit(record)
+            raise
+        except UNIT_FAILURES as exc:
+            record = self._failed(
+                step,
+                definition,
+                key,
+                (failure_reason(exc), str(exc)),
+                getattr(exc, "billed", None),
+            )
+            ledger.commit(record)
+            return record
+        record = self._succeeded(
+            step,
+            definition,
+            key,
+            output,
+            stamped,
+            ResourceUsage(duration_seconds=time.monotonic() - started),
+        )
+        ledger.commit(record)
+        return record
+
+    def _succeeded(
+        self,
+        step: PipelineStep,
+        definition: StepDefinition,
+        key: str,
+        output: StepOutput,
+        stamped: Mapping[ArtifactType, Artifact],
+        measured: ResourceUsage,
+    ) -> StepRecord:
+        # Les issues **déclarées** par l'étape : une coupure et une part
+        # manquante se disent chacune, et l'issue du record est la plus grave.
+        issues: set[StepIssue] = set()
+        said: list[str] = []
+        if output.partial is not None:
+            issues.add("partial")
+            said.append(output.partial)
+        if output.truncation is not None:
+            issues.add("truncated")
+            said.append(output.truncation)
+        outcome: UnitOutcome = (
+            "partial" if "partial" in issues else "truncated" if issues else "ok"
+        )
+        served = (
+            None
+            if output.served_models is None
+            else tuple(sorted(set(output.served_models)))
+        )
+        return StepRecord(
+            step_id=step.id,
+            outcome=outcome,
+            message=self._redact("; ".join(said)) if said else None,
+            artifacts=dict(stamped),
+            usage=measured.merged_with(output.usage),
+            served_models=served,
+            definition=definition,
+            lookup_key=key,
+            produced_in=(self._run_id, self._repetition_id),
+            step_issues=tuple(sorted(issues)),  # type: ignore[arg-type]
+            line_outcomes=output.line_outcomes,
+        )
+
+    def _failed(
+        self,
+        step: PipelineStep,
+        definition: StepDefinition,
+        key: str,
+        failure: tuple[FailureReason, str],
+        billed: ResourceUsage | None,
+    ) -> StepRecord:
+        """Le record d'une étape en échec : aucun artefact, et pour seule
+        consommation ce qu'elle a fait **facturer** avant d'échouer — sans
+        durée mesurée."""
+        reason, message = failure
+        return StepRecord(
+            step_id=step.id,
+            outcome="failed",
+            reason=reason,
+            message=self._redact(message),
+            usage=billed if billed is not None else ResourceUsage(),
+            served_models=(),
+            definition=definition,
+            lookup_key=key,
+            produced_in=(self._run_id, self._repetition_id),
+        )
+
+    @staticmethod
+    def _step_workspace(workspace_uri: str | None, step: PipelineStep) -> str | None:
+        """``<workspace du pipeline>/<id de l'étape>/``, créé : l'isolation
+        physique de l'étape (F1). L'id d'étape est un nom sûr (``[A-Za-z0-9_-]``)."""
+        if workspace_uri is None:
+            return None
+        folder = Path(workspace_uri) / step.id
+        folder.mkdir(parents=True, exist_ok=True)
+        return str(folder)
+
+    def _merge_sources(
+        self,
+        step: PipelineStep,
+        by_step: Mapping[str, Mapping[ArtifactType, Artifact]],
+    ) -> dict[str, Artifact]:
+        """Les avis que réunit une étape de fusion, par étape source.
 
         ``inputs_from`` ne nomme qu'une source par type. Les avis sont donc pris
         dans ``by_step``, qui les garde **tous** — la donnée existait déjà, seule
         la façon de la demander manquait.
         """
-        if not hasattr(module, "execute_merge"):
-            raise PipelineStepError(
-                f"étape {step.id!r} : {step.adapter_name!r} n'est pas une brique "
-                "de fusion (pas d'``execute_merge``). Une étape déclarant "
-                "``merge_from`` exige un module qui sache réunir plusieurs avis."
-            )
         (attendu,) = tuple(step.input_types)
         sources: dict[str, Artifact] = {}
         for source in step.merge_from:
@@ -215,6 +409,23 @@ class PipelineExecutor:
                     f"de {attendu.value!r}."
                 )
             sources[source] = artefact
+        return sources
+
+    def _run_merge(
+        self,
+        step: PipelineStep,
+        module: object,
+        sources: dict[str, Artifact],
+        context: RunContext,
+        ctrl: RunControl,
+    ) -> StepOutput:
+        """Réunit les sorties de plusieurs étapes en une seule."""
+        if not hasattr(module, "execute_merge"):
+            raise PipelineStepError(
+                f"étape {step.id!r} : {step.adapter_name!r} n'est pas une brique "
+                "de fusion (pas d'``execute_merge``). Une étape déclarant "
+                "``merge_from`` exige un module qui sache réunir plusieurs avis."
+            )
         return module.execute_merge(  # type: ignore[attr-defined,no-any-return]
             sources, dict(step.params), context, ctrl
         )
@@ -249,7 +460,7 @@ class PipelineExecutor:
     def _resolve_inputs(
         self,
         step: PipelineStep,
-        by_step: Mapping[str, dict[ArtifactType, Artifact]],
+        by_step: Mapping[str, Mapping[ArtifactType, Artifact]],
     ) -> dict[ArtifactType, Artifact]:
         # ``INITIAL_STEP_ID`` lit le pool (dernière version du type), comme
         # avant : une recette qui prétraite l'image puis nomme ``__initial__``
@@ -269,23 +480,25 @@ class PipelineExecutor:
             resolved[t] = art
         return resolved
 
-    def identity_of(self, step: PipelineStep, module: Module) -> ModuleIdentity:
+    def _identity(self, step: PipelineStep, module: Module | None) -> ModuleIdentity:
         """L'identité du module de ``step`` (table de l'appelant, sinon sa version)."""
         identity = self._identities.get(step.adapter_name)
-        return identity if identity is not None else ModuleIdentity(module.version)
+        if identity is not None:
+            return identity
+        return ModuleIdentity(module.version if module is not None else "")
 
     def _stamp(
-        self, output: StepOutput, step: PipelineStep, module: Module
+        self, output: StepOutput, step: PipelineStep, definition: StepDefinition
     ) -> dict[ArtifactType, Artifact]:
         # Déterminisme : l'identité d'un artefact = content_hash + (code_version,
         # parameters_hash). Le timestamp wall-clock de ProvenanceRecord est de la
         # métadonnée, EXCLUE de l'identité (cf. ProvenanceRecord.is_compatible_with)
         # et jamais rendue dans RunResult/HTML. (Journal D-012.) ``parameters_hash``
-        # est l'empreinte de l'étape — celle dont dérive la clé de reprise.
+        # est l'empreinte de la définition de l'étape. Le modèle servi n'est PAS
+        # estampillé ici : il vit dans le record de l'étape.
         provenance = ProvenanceRecord(
             code_version=self._code_version,
-            parameters_hash=step_fingerprint(step, self.identity_of(step, module)),
-            served_models=tuple(sorted(set(output.served_models))),
+            parameters_hash=definition.fingerprint,
         )
         return {
             t: art.model_copy(
@@ -297,12 +510,32 @@ class PipelineExecutor:
     def _check_outputs(
         self, step: PipelineStep, outputs: Mapping[ArtifactType, Artifact]
     ) -> None:
+        """Produit = déclaré : ni un type déclaré non produit, ni un type produit
+        non déclaré. Les annexes (:data:`SIDECAR_TYPES`) voyagent sans être
+        déclarées, comme elles l'ont toujours fait."""
+        declared = set(step.output_types)
         for t in step.output_types:
             if t not in outputs:
                 raise PipelineStepError(
                     f"étape {step.id!r} : sortie déclarée {t.value!r} "
                     "non produite."
                 )
+        extra = sorted(
+            t.value
+            for t in set(outputs) - declared - SIDECAR_TYPES
+        )
+        if extra:
+            raise UndeclaredOutputError(
+                f"étape {step.id!r} : sortie non déclarée {', '.join(extra)} — "
+                "une étape déclare les types qu'elle produit "
+                f"(déclarés : {', '.join(sorted(t.value for t in declared))})."
+            )
 
 
-__all__ = ["UNIT_FAILURES", "PipelineExecutor", "PipelineStepError", "failure_reason"]
+__all__ = [
+    "UNIT_FAILURES",
+    "PipelineExecutor",
+    "PipelineStepError",
+    "UndeclaredOutputError",
+    "failure_reason",
+]

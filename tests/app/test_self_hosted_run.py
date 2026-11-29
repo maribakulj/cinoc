@@ -161,9 +161,15 @@ def test_a_run_compares_remote_openai_and_a_local_openai_compatible_server(
     kwargs = result.manifest.adapter_kwargs
     assert kwargs["openai:distant"]["base_url"] == "https://api.openai.com/v1"
     assert kwargs["openai:local"]["base_url"] == _LOCAL
-    assert result.manifest.served_models == {
-        "openai:distant": ("gpt-4o-mini-2024-07-18",),
-        "openai:local": ("qwen2.5vl:3b",),
+    # Le modèle servi est lu dans le record de chaque étape, pas au manifeste.
+    served = {
+        unit.pipeline: line.served_models
+        for unit in result.usage
+        for line in unit.steps
+    }
+    assert served == {
+        "openai_distant": ("gpt-4o-mini-2024-07-18",),
+        "serveur_local": ("qwen2.5vl:3b",),
     }
 
     # L'économie : tarifé d'un côté, auto-hébergé de l'autre.

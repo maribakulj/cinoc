@@ -5,7 +5,7 @@ du run et servie à trois consommateurs qui doivent dire la même chose :
 
 - l'**exécuteur**, qui en tire l'empreinte de chaque étape (``parameters_hash``
   de la provenance) ;
-- le **cache de reprise**, dont la clé d'unité dérive de ces empreintes ;
+- le **cache de reprise**, dont la clé de chaque étape dérive de sa définition ;
 - le **manifeste**, qui écrit les mêmes réglages, versions et binaires.
 
 Avant, trois lectures divergeaient : la clé hachait la saisie et la version du
@@ -24,7 +24,6 @@ from datetime import datetime
 
 from cinoc.app.modules.params import operational_names, secret_names
 from cinoc.app.versioning import dependencies_lock
-from cinoc.domain.artifacts import StepArtifacts
 from cinoc.domain.run import RunManifest
 from cinoc.domain.run_spec import RunSpec
 from cinoc.pipeline.fingerprint import ModuleIdentity
@@ -123,27 +122,6 @@ def module_identities(
     return identities
 
 
-def served_models(
-    spec: RunSpec, outputs: Mapping[str, Mapping[str, StepArtifacts]]
-) -> dict[str, tuple[str, ...]]:
-    """``{adapter_name: modèles servis}``, lus dans la provenance des sorties.
-
-    L'exécuteur estampille sur chaque artefact ce que le module a lu dans la
-    réponse ; une unité rechargée de l'archive garde sa provenance, donc son
-    modèle servi. Un module dont aucune réponse ne le dit n'a pas d'entrée.
-    """
-    found: dict[str, set[str]] = {}
-    for pipeline in spec.pipelines:
-        for by_step in outputs.get(pipeline.name, {}).values():
-            for step in pipeline.steps:
-                for artifact in by_step.get(step.id, {}).values():
-                    if artifact.provenance and artifact.provenance.served_models:
-                        found.setdefault(step.adapter_name, set()).update(
-                            artifact.provenance.served_models
-                        )
-    return {name: tuple(sorted(models)) for name, models in sorted(found.items())}
-
-
 def build_manifest(
     spec: RunSpec,
     identities: Mapping[str, ModuleIdentity],
@@ -151,7 +129,7 @@ def build_manifest(
     started_at: datetime,
     completed_at: datetime,
     *,
-    served: Mapping[str, tuple[str, ...]],
+    run_id: str,
     artifacts_dir: str | None = None,
 ) -> RunManifest:
     """Le manifeste : ce que les identités ont haché, plus l'environnement.
@@ -167,7 +145,7 @@ def build_manifest(
     for name in names:
         binaries.update(identities[name].binaries)
     return RunManifest(
-        run_id=spec.run_id or f"run-{started_at.strftime('%Y%m%dT%H%M%S')}",
+        run_id=run_id,
         corpus_name=spec.corpus.name,
         n_documents=len(spec.corpus.documents),
         pipeline_specs=spec.pipelines,
@@ -179,7 +157,6 @@ def build_manifest(
         system_binaries_lock=binaries,
         dependencies_lock=dependencies_lock(),
         unicode_version=unicodedata.unidata_version,
-        served_models=dict(served),
         view_specs=spec.evaluation.views,
         failure_policy=spec.evaluation.failure_policy,
         code_version=code_version,
@@ -197,5 +174,4 @@ __all__ = [
     "module_identities",
     "sans_secrets",
     "secret_values",
-    "served_models",
 ]

@@ -21,14 +21,15 @@ from pydantic import BaseModel, ConfigDict, Field
 #: ``partial`` = sortie obtenue mais **déclarée incomplète** par l'étape (régions
 #: non reconnues d'un fan-out, lignes de correction restées en repli) : le
 #: module ou l'exécuteur le **déclare**, l'évaluation le lit et ne le reconstruit
-#: jamais. ``failed`` = aucune sortie : l'unité n'a rien à noter.
+#: jamais. ``failed`` = aucune sortie : l'étape (donc l'unité, dont l'issue se
+#: déduit des records de ses étapes) n'a rien à noter à partir d'elle.
 UnitOutcome = Literal["ok", "truncated", "partial", "failed"]
 
 #: L'état **déclaré** d'une étape dont la sortie est incomplète — ce que
-#: ``StepOutput`` déclare (``partial``, ``truncation``) et que l'unité porte, par
-#: étape, pour que chaque vue lise l'état de **son** étape (``A2`` : une
-#: correction aval coupée ne rend pas incomplète la lecture amont). La tranche 2
-#: le déplace dans le ``StepRecord`` de l'étape, sans changer sa sémantique.
+#: ``StepOutput`` déclare (``partial``, ``truncation``) et que le ``StepRecord``
+#: de l'étape porte (``step_issues``), pour que chaque vue lise l'état de **son**
+#: étape (``A2`` : une correction aval coupée ne rend pas incomplète la lecture
+#: amont).
 StepIssue = Literal["partial", "truncated"]
 
 #: Motif **codé** d'un échec — ce qu'on peut agréger ou filtrer sans lire un
@@ -39,7 +40,19 @@ StepIssue = Literal["partial", "truncated"]
 #: celui du run ou celui de l'étape (réglage ``timeout`` d'un moteur), libellé
 #: « arrêtée (délai) ». Un délai dépassé ne dit rien du moteur : sous
 #: contention, une page de 2 s en dépasse 120 (pilote D-281, D3).
-FailureReason = Literal["engine", "infrastructure", "unsupported", "cancelled"]
+#: ``step_cancelled`` : l'étape a été **interrompue** par l'annulation du run
+#: (``RunCancelledError``) — son record garde ce qu'elle a fait facturer.
+#: ``undeclared_output_type`` : le module a rendu un type que **son étape** ne
+#: déclare pas (« produit ⊆ déclaré », § 2.1) ; l'étape est en échec, et rien du
+#: type non déclaré n'est publié.
+FailureReason = Literal[
+    "engine",
+    "infrastructure",
+    "unsupported",
+    "cancelled",
+    "step_cancelled",
+    "undeclared_output_type",
+]
 
 
 def _add(a: int | None, b: int | None) -> int | None:

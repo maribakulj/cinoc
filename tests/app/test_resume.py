@@ -4,16 +4,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from cinoc.app.modules.registry import ModuleRegistry
-from cinoc.app.orchestrator import run
-from cinoc.app.resume import ResumeStore, unit_key
+from cinoc.app.orchestrator import OrchestrationError, run
+from cinoc.app.resume import ResumeStore
 from cinoc.domain.artifacts import Artifact, ArtifactType, compute_content_hash
 from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.documents import DocumentRef, GroundTruthRef
 from cinoc.domain.evaluation import EvaluationSpec, EvaluationView
 from cinoc.domain.pipeline import PipelineSpec, PipelineStep
 from cinoc.domain.run_spec import RunSpec
-from cinoc.pipeline.fingerprint import ModuleIdentity
 from cinoc.pipeline.types import StepOutput
 
 
@@ -99,11 +100,19 @@ def test_second_run_executes_nothing_and_scores_identically(tmp_path: Path) -> N
     store = ResumeStore(tmp_path / "cache")
     spec = _spec(tmp_path)
     first = run(
-        spec, registry=_registry(calls), code_version="1.0", resume_store=store
+        spec,
+        registry=_registry(calls),
+        code_version="1.0",
+        resume_store=store,
+        mode="resume",
     )
     assert calls == ["d1"]
     second = run(
-        spec, registry=_registry(calls), code_version="1.0", resume_store=store
+        spec,
+        registry=_registry(calls),
+        code_version="1.0",
+        resume_store=store,
+        mode="resume",
     )
     assert calls == ["d1"]  # zéro ré-exécution
     cer = {
@@ -124,8 +133,20 @@ def test_code_version_change_keeps_the_cache(tmp_path: Path) -> None:
     calls: list[str] = []
     store = ResumeStore(tmp_path / "cache")
     spec = _spec(tmp_path)
-    run(spec, registry=_registry(calls), code_version="1.0", resume_store=store)
-    run(spec, registry=_registry(calls), code_version="2.0", resume_store=store)
+    run(
+        spec,
+        registry=_registry(calls),
+        code_version="1.0",
+        resume_store=store,
+        mode="resume",
+    )
+    run(
+        spec,
+        registry=_registry(calls),
+        code_version="2.0",
+        resume_store=store,
+        mode="resume",
+    )
     assert calls == ["d1"]
 
 
@@ -133,44 +154,61 @@ def test_module_version_change_invalidates_cache(tmp_path: Path) -> None:
     calls: list[str] = []
     store = ResumeStore(tmp_path / "cache")
     spec = _spec(tmp_path)
-    run(spec, registry=_registry(calls), code_version="1.0", resume_store=store)
+    run(
+        spec,
+        registry=_registry(calls),
+        code_version="1.0",
+        resume_store=store,
+        mode="resume",
+    )
     bumped = ModuleRegistry()
     bumped.register_builder(
         "counting",
         lambda kwargs: type("_Bumped", (_CountingOCR,), {"version": "1.1"})(calls),
     )
-    run(spec, registry=bumped, code_version="1.0", resume_store=store)
+    run(spec, registry=bumped, code_version="1.0", resume_store=store, mode="resume")
     assert calls == ["d1", "d1"]  # module relevé → ré-exécution
 
 
 def test_image_content_change_invalidates_cache(tmp_path: Path) -> None:
+    """Les octets de l'image entrent dans la clé de l'étape qui la lit : une page
+    remplacée par une autre est ré-exécutée (la clé est par étape, et l'image
+    consommée y compte par son ``content_hash``)."""
+    calls: list[str] = []
+    store = ResumeStore(tmp_path / "cache")
     spec = _spec(tmp_path)
     document = spec.corpus.documents[0]
-    identities = {"counting:eng": ModuleIdentity("1.0")}
-    key_before = unit_key(
-        pipeline=spec.pipelines[0],
-        identities=identities,
-        document=document,
-        inputs={},
-    )
-    Path(document.image_uri).write_bytes(b"\x89PNG autre contenu")
-    key_after = unit_key(
-        pipeline=spec.pipelines[0],
-        identities=identities,
-        document=document,
-        inputs={},
-    )
-    assert key_before != key_after
+    run(spec, registry=_registry(calls), code_version="1.0", resume_store=store,
+        mode="resume")
+    run(spec, registry=_registry(calls), code_version="1.0", resume_store=store,
+        mode="resume")
+    assert calls == ["d1"]
+    Path(str(document.image_uri)).write_bytes(b"\x89PNG autre contenu")
+    run(spec, registry=_registry(calls), code_version="1.0", resume_store=store,
+        mode="resume")
+    assert calls == ["d1", "d1"]
 
 
 def test_corrupted_entry_falls_back_to_execution(tmp_path: Path) -> None:
     calls: list[str] = []
     store = ResumeStore(tmp_path / "cache")
     spec = _spec(tmp_path)
-    run(spec, registry=_registry(calls), code_version="1.0", resume_store=store)
-    for index in (tmp_path / "cache").rglob("index.json"):
-        index.write_text("{corrompu", encoding="utf-8")
-    run(spec, registry=_registry(calls), code_version="1.0", resume_store=store)
+    run(
+        spec,
+        registry=_registry(calls),
+        code_version="1.0",
+        resume_store=store,
+        mode="resume",
+    )
+    for record in (tmp_path / "cache" / "records").glob("*.json"):
+        record.write_text("{corrompu", encoding="utf-8")
+    run(
+        spec,
+        registry=_registry(calls),
+        code_version="1.0",
+        resume_store=store,
+        mode="resume",
+    )
     assert calls == ["d1", "d1"]
 
 
@@ -190,10 +228,79 @@ def test_a_truncated_unit_is_reloaded_as_truncated(tmp_path: Path) -> None:
     registry.register_builder("counting", lambda kwargs: _CutOCR(calls))
     store = ResumeStore(tmp_path / "cache")
     spec = _spec(tmp_path)
-    first = run(spec, registry=registry, code_version="1.0", resume_store=store)
-    second = run(spec, registry=registry, code_version="1.0", resume_store=store)
+    first = run(
+        spec, registry=registry, code_version="1.0", resume_store=store, mode="resume"
+    )
+    second = run(
+        spec, registry=registry, code_version="1.0", resume_store=store, mode="resume"
+    )
     assert calls == ["d1"]
     for result in (first, second):
         (unit,) = result.usage
         assert unit.outcome == "truncated"
         assert unit.message == "étape 'ocr' : plafond atteint"
+
+
+# --------------------------------------------------------------------------- #
+# Le mode se dit, il ne se déduit pas (K3, § 2.2)
+# --------------------------------------------------------------------------- #
+
+
+def test_an_unknown_mode_is_refused_before_anything_runs(tmp_path: Path) -> None:
+    calls: list[str] = []
+    with pytest.raises(OrchestrationError, match="mode 'rejouer' inconnu"):
+        run(
+            _spec(tmp_path),
+            registry=_registry(calls),
+            code_version="1.0",
+            mode="rejouer",  # type: ignore[arg-type]
+        )
+    assert calls == []
+
+
+@pytest.mark.parametrize("repetition", [-1, 1.5, "0", True])
+def test_a_repetition_id_is_a_non_negative_integer(
+    tmp_path: Path, repetition: object
+) -> None:
+    with pytest.raises(OrchestrationError, match="repetition_id"):
+        run(
+            _spec(tmp_path),
+            registry=_registry([]),
+            code_version="1.0",
+            repetition_id=repetition,  # type: ignore[arg-type]
+        )
+
+
+def test_a_cache_is_written_by_a_fresh_run_and_never_read(tmp_path: Path) -> None:
+    """``fresh`` écrit le cache (un record par étape) et ne le lit jamais ; la même
+    clé reste, le record est remplacé."""
+    calls: list[str] = []
+    store = ResumeStore(tmp_path / "cache")
+    spec = _spec(tmp_path)
+    for _ in range(2):
+        run(spec, registry=_registry(calls), code_version="1.0",
+            resume_store=store, mode="fresh")
+    assert calls == ["d1", "d1"]
+    assert len(list((store.base_dir / "records").glob("*.json"))) == 1
+
+
+def test_a_rescore_never_writes_into_the_archive(tmp_path: Path) -> None:
+    calls: list[str] = []
+    store = ResumeStore(tmp_path / "cache")
+    spec = _spec(tmp_path)
+    run(spec, registry=_registry(calls), code_version="1.0", resume_store=store,
+        mode="resume")
+    before = sorted(p.name for p in store.base_dir.rglob("*") if p.is_file())
+    run(spec, registry=_registry(calls), code_version="1.0", resume_store=store,
+        mode="rescore")
+    assert sorted(p.name for p in store.base_dir.rglob("*") if p.is_file()) == before
+    assert calls == ["d1"]
+
+
+def test_a_record_survives_with_no_temporary_file_left(tmp_path: Path) -> None:
+    """P14 : le record est écrit sous un nom temporaire puis renommé ; le run fini
+    n'en laisse aucun."""
+    store = ResumeStore(tmp_path / "cache")
+    run(_spec(tmp_path), registry=_registry([]), code_version="1.0",
+        resume_store=store, mode="resume")
+    assert not [p for p in store.base_dir.rglob("*.tmp")]

@@ -11,9 +11,9 @@ jamais en exécutant la source). Modèle de coût simple et auditable :
   cache** au tarif ``cache_read_eur_per_mtok`` du modèle — sans ce tarif, ou
   à la moindre écriture en cache, « jetons de cache non tarifés » et coût
   ``None`` ; le raisonnement est déjà dans la sortie, jamais recompté. Le
-  modèle est celui que le fournisseur dit avoir **servi**
-  (``RunManifest.served_models``) quand il est connu, le modèle **demandé**
-  sinon (réponse muette, JSON antérieur) : un alias
+  modèle est celui que le fournisseur dit avoir **servi**, lu dans le record de
+  chaque étape du préfixe (``DocumentUsage.steps``), quand il est connu, le
+  modèle **demandé** sinon (réponse muette, « inconnu ») : un alias
   (``gpt-4o-mini``) peut désigner un autre modèle, à un autre prix, d'un mois à
   l'autre. Servi absent de la table mais **instantané daté de l'alias
   demandé** — l'alias exact suivi de ``-AAAA-MM-JJ`` (OpenAI :
@@ -32,10 +32,13 @@ jamais en exécutant la source). Modèle de coût simple et auditable :
 - **pages facturées** : la somme des ``billed_pages`` des unités — chaque
   tentative facturable (fan-out par région, tentative coupée après envoi) —,
   et une page par unité produite quand elle n'est pas comptée (JSON antérieur) ;
-- **ce qui a été payé n'est pas ce qui a été traité** : une unité en échec ne
-  compte ni comme page traitée ni dans la durée, mais ce qu'elle a fait
-  facturer (jetons d'une réponse refusée, page soumise dont la sonde s'est
-  perdue) entre dans le coût ;
+- **le coût d'une vue est celui de son préfixe** (A12) : les records des étapes
+  jusqu'à celle que la vue note, comprise — la vue d'un OCR ne paie pas l'étage
+  LLM qui le suit ;
+- **ce qui a été payé n'est pas ce qui a été traité** : une unité dont l'étape
+  notée a échoué (ou n'a pas été atteinte) ne compte ni comme page traitée ni
+  dans la durée, mais ce que ses étapes ont fait facturer (jetons d'une réponse
+  refusée, page soumise dont la sonde s'est perdue) entre dans le coût ;
 - **unités reprises** : comptées (``n_resumed``) — leur durée et leurs jetons
   sont ceux de leur première exécution (D10) ;
 - **débit effectif** : pages/h corrigé du temps de relecture des erreurs
@@ -52,6 +55,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date
 from importlib import resources
 from typing import Any
@@ -113,14 +117,55 @@ def _page_rates(
     ]
 
 
-def _billed_pages(units: Sequence[DocumentUsage]) -> int:
+@dataclass(frozen=True)
+class _Prefix:
+    """Ce qu'une unité a coûté **jusqu'à l'étape que la vue note** (comprise)."""
+
+    usage: ResourceUsage
+    #: L'étape notée a produit : l'unité compte comme page traitée.
+    produced: bool
+    resumed: bool
+    #: ``{adapter_name: modèles servis}`` lus dans les records du préfixe.
+    served: Mapping[str, tuple[str, ...]]
+
+
+def _prefix_of(
+    unit: DocumentUsage, spec: PipelineSpec, scored_step: str | None
+) -> _Prefix:
+    """Le préfixe d'une unité : la somme des records des étapes jusqu'à celle
+    qui est notée (A12). Sans cible, ou sans ligne par étape, l'unité entière."""
+    if not unit.steps:
+        return _Prefix(unit.usage, unit.outcome != "failed", unit.resumed, {})
+    lines = []
+    produced = unit.outcome != "failed"
+    for line in unit.steps:
+        lines.append(line)
+        if line.step_id == scored_step:
+            produced = line.outcome != "failed"
+            break
+    usage = ResourceUsage()
+    served: dict[str, set[str]] = {}
+    for line in lines:
+        usage = usage.merged_with(line.usage)
+        step = spec.step_by_id(line.step_id)
+        if step is not None and line.served_models:
+            served.setdefault(step.adapter_name, set()).update(line.served_models)
+    return _Prefix(
+        usage,
+        produced,
+        any(line.reread for line in lines),
+        {name: tuple(sorted(models)) for name, models in served.items()},
+    )
+
+
+def _billed_pages(prefixes: Sequence[_Prefix]) -> int:
     """Pages facturées : les ``billed_pages`` comptés, sinon une par unité
     **produite** (l'ancien compte, pour un JSON qui ne les portait pas)."""
     return sum(
-        u.usage.billed_pages
-        if u.usage.billed_pages is not None
-        else (0 if u.outcome == "failed" else 1)
-        for u in units
+        p.usage.billed_pages
+        if p.usage.billed_pages is not None
+        else (1 if p.produced else 0)
+        for p in prefixes
     )
 
 
@@ -183,7 +228,7 @@ def _cloud_model_keys(
     **à la page** vivent dans ``cloud_page_kinds`` (cf. ``_page_rates``) ; tout
     autre kind : temps machine seul.
 
-    Modèle : le(s) **servi(s)** quand le manifeste les connaît — plusieurs si un
+    Modèle : le(s) **servi(s)** quand les records les connaissent — plusieurs si un
     alias a changé de cible en cours de run, et le coût devient alors non
     ventilable —, sinon le **demandé** ; aucun défaut (D-268) : un manifeste
     sans modèle donne « tarif inconnu ». Une étape
@@ -282,11 +327,15 @@ def economics_analysis(
     usage: Sequence[DocumentUsage],
     manifest: RunManifest,
     pricing: Mapping[str, Any] | None = None,
+    scored: Mapping[str, str | None] | None = None,
 ) -> Analysis | None:
     """``Analysis`` économie pour une vue ; ``None`` sans mesures E1.
 
     ``series`` : scores par-document de la métrique phare, par pipeline (les
     mêmes que l'agrégat). ``usage`` : mesures par (pipeline × document).
+    ``scored`` : l'étape que la vue note, par pipeline — le coût de la vue est
+    celui de son préfixe (A12) ; sans elle, ou sans ligne par étape, l'unité
+    entière.
     """
     if not usage:
         return None
@@ -303,23 +352,33 @@ def economics_analysis(
         # Une unité en échec n'a rien produit ni rien mesuré : la compter
         # gonflerait le débit (des pages « traitées » en zéro seconde). Ce
         # qu'elle a fait facturer, en revanche, est payé (``paid``).
-        paid = [u for u in usage if u.pipeline == name]
-        entries = [u for u in paid if u.outcome != "failed"]
-        if not entries:
+        step_id = (scored or {}).get(name)
+        paid = [
+            _prefix_of(u, specs[name], step_id) for u in usage if u.pipeline == name
+        ]
+        entries = [p for p in paid if p.produced]
+        if not paid:
             continue
-        duration = sum(u.usage.duration_seconds or 0.0 for u in entries)
-        tokens_in = sum(u.usage.tokens_in or 0 for u in paid) or None
-        tokens_out = sum(u.usage.tokens_out or 0 for u in paid) or None
+        duration = sum(p.usage.duration_seconds or 0.0 for p in entries)
+        tokens_in = sum(p.usage.tokens_in or 0 for p in paid) or None
+        tokens_out = sum(p.usage.tokens_out or 0 for p in paid) or None
         # Les parties : somme ``None``-tolérante (un 0 rendu reste 0).
         parts = ResourceUsage()
-        for unit in paid:
-            parts = parts.merged_with(unit.usage)
+        for prefix in paid:
+            parts = parts.merged_with(prefix.usage)
+        served: dict[str, set[str]] = {}
+        for prefix in paid:
+            for adapter, models in prefix.served.items():
+                served.setdefault(adapter, set()).update(models)
         tokens = parts.model_copy(
             update={"tokens_in": tokens_in, "tokens_out": tokens_out}
         )
         n_documents = len(entries)
         keys, self_hosted = _cloud_model_keys(
-            specs[name], manifest.adapter_kwargs, table, manifest.served_models
+            specs[name],
+            manifest.adapter_kwargs,
+            table,
+            {adapter: tuple(sorted(models)) for adapter, models in served.items()},
         )
         token_cost, basis, note, unpriced = _token_cost(keys, tokens, table)
         rates = _page_rates(specs[name], table)
@@ -365,7 +424,7 @@ def economics_analysis(
                 tokens_reasoning=parts.tokens_reasoning,
                 unpriced_cache=unpriced,
                 billed_pages=pages,
-                n_resumed=sum(u.resumed for u in paid),
+                n_resumed=sum(p.resumed for p in paid),
                 self_hosted=self_hosted,
                 cost_eur=cost,
                 basis=basis,

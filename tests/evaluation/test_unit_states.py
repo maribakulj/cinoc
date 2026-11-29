@@ -18,7 +18,7 @@ from cinoc.domain.errors import CorpusSpecError
 from cinoc.domain.evaluation import EvaluationSpec
 from cinoc.domain.usage import ResourceUsage
 from cinoc.evaluation.registry import MetricRegistry, register_default_metrics
-from cinoc.evaluation.result import DocumentUsage
+from cinoc.evaluation.result import DocumentUsage, StepLine
 from cinoc.evaluation.scoring import unusable_ground_truths, view_outcome
 from cinoc.evaluation.statistics import (
     EditCounts,
@@ -40,17 +40,31 @@ def _unit(outcome: str, **fields: object) -> DocumentUsage:
     )
 
 
+def _line(step: str, *issues: str) -> StepLine:
+    """La ligne d'une étape : ses issues déclarées (le record les porte)."""
+    outcome = "partial" if "partial" in issues else "truncated" if issues else "ok"
+    return StepLine(
+        step_id=step,
+        outcome=outcome,  # type: ignore[arg-type]
+        usage=ResourceUsage(),
+        served_models=(),
+        step_issues=tuple(sorted(issues)),  # type: ignore[arg-type]
+        reread=False,
+        produced_in=("r", 0),
+    )
+
+
 STEPS = ["__initial__", "ocr", "corr"]
 
 
 def test_a_view_reads_the_declared_state_of_its_own_step() -> None:
     """Une correction aval coupée laisse la lecture amont complète ; une étape
     amont incomplète rend incomplet ce qui en dérive."""
-    cut = _unit("truncated", step_issues={"corr": ("truncated",)})
+    cut = _unit("truncated", steps=(_line("ocr"), _line("corr", "truncated")))
     assert view_outcome(cut, STEPS, "ocr") == "ok"
     assert view_outcome(cut, STEPS, "corr") == "truncated"
     upstream = _unit(
-        "partial", step_issues={"ocr": ("partial",), "corr": ("truncated",)}
+        "partial", steps=(_line("ocr", "partial"), _line("corr", "truncated"))
     )
     assert view_outcome(upstream, STEPS, "corr") == "partial"
     assert view_outcome(upstream, STEPS, "__initial__") == "ok"

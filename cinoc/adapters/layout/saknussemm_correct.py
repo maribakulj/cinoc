@@ -461,15 +461,18 @@ class SaknussemmCorrector:
         )
         if client is None:
             return output
-        # Chaque corps reçu dit quel modèle l'a servi (Mistral, Ollama : ``model``).
-        servis = {m for r in client.responses if (m := served_model(r)) is not None}
+        # Un client distant a répondu : chaque corps reçu dit quel modèle l'a
+        # servi (Mistral, Ollama : ``model``), sinon l'étape publie « inconnu »
+        # (``None``).
+        lus = [served_model(r) for r in client.responses]
+        servis = None if None in lus else tuple(sorted({m for m in lus if m}))
         return replace(
             output,
             artifacts={
                 **output.artifacts,
                 ArtifactType.NATIVE_JSON: self._native(client.responses, context),
             },
-            served_models=tuple(sorted(servis)),
+            served_models=servis,
             # Jetons de toutes les réponses, lus comme les adaptateurs du
             # fournisseur (cache compris quand rendu) : l'économie les voit.
             usage=client.usage(),

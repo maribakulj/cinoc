@@ -110,10 +110,6 @@ def test_the_vote_beats_every_single_engine(tmp_path: Path) -> None:
 def test_a_non_merging_brick_in_a_merge_step_is_named(tmp_path: Path) -> None:
     """Anti-silence : déclarer ``merge_from`` sur une brique ordinaire doit dire
     laquelle, et pourquoi — pas échouer sur un attribut manquant."""
-    import pytest
-
-    from cinoc.pipeline.executor import PipelineStepError
-
     image = _corpus(tmp_path)
     registre = ModuleRegistry()
     register_default_modules(registre)
@@ -151,15 +147,24 @@ def test_a_non_merging_brick_in_a_merge_step_is_named(tmp_path: Path) -> None:
         "precomputed:a": registre.build("precomputed:a", {"source_label": "a"}),
         "precomputed:b": registre.build("precomputed:b", {"source_label": "b"}),
     }
-    with pytest.raises(PipelineStepError, match="brique de fusion"):
-        PipelineExecutor(code_version="test").execute_document(
-            spec,
-            modules,
-            document_id="p1",
-            initial_inputs={
-                ArtifactType.IMAGE: Artifact(
-                    id="i", document_id="p1", type=ArtifactType.IMAGE, uri=str(image)
-                )
-            },
-            workspace_uri=str(tmp_path / "ws2"),
-        )
+    execution = PipelineExecutor(code_version="test").execute_document(
+        spec,
+        modules,
+        document_id="p1",
+        initial_inputs={
+            ArtifactType.IMAGE: Artifact(
+                id="i", document_id="p1", type=ArtifactType.IMAGE, uri=str(image)
+            )
+        },
+        workspace_uri=str(tmp_path / "ws2"),
+    )
+    # L'exécuteur rend l'échec dans le record de l'étape fautive : l'amont garde
+    # ses deux records, l'étape de fusion nomme la brique et dit pourquoi.
+    assert [(r.step_id, r.outcome) for r in execution.steps] == [
+        ("ocr_a", "ok"),
+        ("ocr_b", "ok"),
+        ("fusion", "failed"),
+    ]
+    fusion = execution.steps[-1]
+    assert fusion.reason == "unsupported"
+    assert "brique de fusion" in (fusion.message or "")

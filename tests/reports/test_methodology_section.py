@@ -6,12 +6,16 @@ from datetime import UTC, datetime
 
 from cinoc.domain.artifacts import ArtifactType
 from cinoc.domain.evaluation import EvaluationView
+from cinoc.domain.pipeline import PipelineSpec, PipelineStep
 from cinoc.domain.run import RunManifest
+from cinoc.domain.usage import ResourceUsage
 from cinoc.evaluation.result import (
+    DocumentUsage,
     MetricScore,
     PipelineResult,
     RunDocumentResult,
     RunResult,
+    StepLine,
 )
 from cinoc.reports.section import Section, SectionContext
 from cinoc.reports.sections.methodology import MethodologySection
@@ -128,19 +132,75 @@ def test_english_labels() -> None:
     assert "Méthodologie" not in html
 
 
-def test_served_models_and_unicode_database_are_shown_in_both_languages() -> None:
-    """Le modèle **servi** et la base Unicode (S9) rejoignent les verrous."""
-    manifest = _manifest(
-        served_models={"openai:c0": ("gpt-4o-mini-2024-07-18",)},
-        unicode_version="15.1.0",
+def _with_served(manifest: RunManifest, *served: tuple[str, ...] | None) -> RunResult:
+    """Un résultat dont l'étape ``ocr`` du pipeline ``tesseract`` (module
+    ``openai:c0``) a été servie, document par document, par ``served`` : le modèle
+    servi est lu dans les lignes d'exécution, non au manifeste (I7)."""
+    step = PipelineStep(
+        id="ocr",
+        kind="ocr",
+        adapter_name="openai:c0",
+        input_types=(ArtifactType.IMAGE,),
+        output_types=(ArtifactType.RAW_TEXT,),
     )
-    fr = MethodologySection().render(_result(manifest), SectionContext())
-    en = MethodologySection().render(_result(manifest), SectionContext(lang="en"))
+    manifest = manifest.model_copy(
+        update={
+            "pipeline_specs": (
+                PipelineSpec(
+                    name="tesseract",
+                    initial_inputs=(ArtifactType.IMAGE,),
+                    steps=(step,),
+                ),
+            )
+        }
+    )
+    usage = tuple(
+        DocumentUsage(
+            document_id=f"d{i}",
+            pipeline="tesseract",
+            usage=ResourceUsage(),
+            steps=(
+                StepLine(
+                    step_id="ocr",
+                    outcome="ok",
+                    usage=ResourceUsage(),
+                    served_models=models,
+                    reread=False,
+                    produced_in=("r", 0),
+                ),
+            ),
+        )
+        for i, models in enumerate(served)
+    )
+    return _result(manifest).model_copy(update={"usage": usage})
+
+
+def test_served_models_and_unicode_database_are_shown_in_both_languages() -> None:
+    """Le modèle **servi** (lu dans les records d'étape) et la base Unicode (S9)
+    rejoignent les verrous."""
+    result = _with_served(
+        _manifest(unicode_version="15.1.0"), ("gpt-4o-mini-2024-07-18",)
+    )
+    fr = MethodologySection().render(result, SectionContext())
+    en = MethodologySection().render(result, SectionContext(lang="en"))
     assert fr is not None and en is not None
     assert "Modèles servis" in fr and "Base Unicode" in fr
     assert "Served models" in en and "Unicode database" in en
     for html in (fr, en):
         assert "gpt-4o-mini-2024-07-18" in html and "15.1.0" in html
+
+
+def test_a_remote_model_that_did_not_say_which_served_is_shown_as_unknown() -> None:
+    """``served_models = None`` (un modèle distant dont la réponse ne dit pas lequel
+    l'a servi) est publié « inconnu » ; un moteur local (``()``) n'a pas de ligne."""
+    unknown = _with_served(_manifest(), None, ("m-1",))
+    fr = MethodologySection().render(unknown, SectionContext())
+    en = MethodologySection().render(unknown, SectionContext(lang="en"))
+    assert fr is not None and en is not None
+    assert "inconnu, m-1" in fr and "m-1, unknown" in en
+    local = _with_served(_manifest(), ())
+    html = MethodologySection().render(local, SectionContext())
+    assert html is not None and "Modèles servis" not in html
 
 
 def test_conventions_say_the_aggregate_is_micro_in_both_languages() -> None:
@@ -219,9 +279,7 @@ def test_the_alignment_convention_and_its_jiwer_gap_are_published() -> None:
     æquo (MER, cMER, ``ins_rate``, ``del_rate``) — CER et WER inchangés."""
     manifest = _manifest(failure_policy="exclude")
     french = MethodologySection().render(_result(manifest), SectionContext())
-    english = MethodologySection().render(
-        _result(manifest), SectionContext(lang="en")
-    )
+    english = MethodologySection().render(_result(manifest), SectionContext(lang="en"))
     assert french is not None and english is not None
     assert "maximisent les substitutions" in french
     assert "peuvent s’écarter de jiwer" in french

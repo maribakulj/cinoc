@@ -357,7 +357,8 @@ def test_failure_message_carries_no_secret_and_no_temporary_path(
     assert unit.outcome == "failed" and unit.reason == "engine"
     message = unit.message or ""
     assert secret not in message and "token=<secret>" in message
-    assert "<workspace>/pipeline0/dump.json" in message
+    # Un dossier par pipeline et par étape (F1) : ``<workspace>/<pipeline>/<étape>``.
+    assert "<workspace>/eng/ocr/dump.json" in message
     assert "cinoc-run-" not in message
     assert secret not in first.model_dump_json()
     # Le message ne dépend pas du dossier temporaire : l'issue est déterministe.

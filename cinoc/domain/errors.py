@@ -86,7 +86,15 @@ class RunCancelledError(CinocError):
     Distincte de ``DeadlineExceeded`` : la cancellation est un signal
     explicite du caller (utilisateur, deadline globale du run), pas une
     expiration de la deadline du document en cours.
+
+    ``billed`` : ce que l'étape **interrompue** a fait facturer avant de
+    s'arrêter (comme ``AdapterStepError.billed``) — son record ``failed``, de
+    motif ``step_cancelled``, le garde. ``None`` = rien de facturable connu.
     """
+
+    def __init__(self, *args: object, billed: ResourceUsage | None = None) -> None:
+        super().__init__(*args)
+        self.billed = billed
 
 
 class FormatError(CinocError):

@@ -62,15 +62,27 @@ def test_a_normal_resume_retries_it_and_offline_restores_it(tmp_path: Path) -> N
     calls: list[str] = []
     store = ResumeStore(tmp_path / "cache")
     spec = _spec(tmp_path)
-    run(spec, registry=_registry(calls), code_version="1.0", resume_store=store)
-    run(spec, registry=_registry(calls), code_version="1.0", resume_store=store)
+    run(
+        spec,
+        registry=_registry(calls),
+        code_version="1.0",
+        resume_store=store,
+        mode="resume",
+    )
+    run(
+        spec,
+        registry=_registry(calls),
+        code_version="1.0",
+        resume_store=store,
+        mode="resume",
+    )
     assert calls == ["d1", "d1"]  # la part manquante vient d'un incident : retentée
     replay = run(
         spec,
         registry=_registry(calls),
         code_version="1.0",
         resume_store=store,
-        offline=True,
+        mode="rescore",
     )
     assert calls == ["d1", "d1"]  # hors ligne : rien ne s'exécute
     (unit,) = replay.usage

@@ -23,43 +23,56 @@ def test_le_store_expose_son_dossier(tmp_path: Path) -> None:
 
 def test_le_store_copie_les_fichiers_hors_du_workspace(tmp_path: Path) -> None:
     """La propriété qui rend tout le reste possible, et qui n'était nommée nulle
-    part : ``save`` **copie**, il ne référence pas.
+    part : ``commit`` **copie** (en blobs adressés par SHA-256), il ne référence
+    pas.
 
     Un run dont le workspace a disparu garde donc ses sorties.
     """
     from cinoc.domain.artifacts import Artifact, ArtifactType
-    from cinoc.domain.usage import ResourceUsage
-    from cinoc.pipeline.types import DocumentExecution
+    from cinoc.domain.pipeline import PipelineStep
+    from cinoc.pipeline.fingerprint import ModuleIdentity, StepDefinition
+    from cinoc.pipeline.types import StepRecord
 
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     sortie = workspace / "page.txt"
     sortie.write_text("le texte produit", encoding="utf-8")
     store = ResumeStore(tmp_path / "reprise")
-    store.save(
-        "cle",
-        DocumentExecution(
-            by_step={
-                "ocr": {
-                    ArtifactType.RAW_TEXT: Artifact(
-                        id="d:p:raw_text",
-                        document_id="d",
-                        type=ArtifactType.RAW_TEXT,
-                        uri=str(sortie),
-                    )
-                }
+    store.commit(
+        StepRecord(
+            step_id="ocr",
+            outcome="ok",
+            artifacts={
+                ArtifactType.RAW_TEXT: Artifact(
+                    id="d:p:raw_text",
+                    document_id="d",
+                    type=ArtifactType.RAW_TEXT,
+                    uri=str(sortie),
+                )
             },
-            step_usage={"ocr": ResourceUsage()},
-        ),
+            definition=StepDefinition.of(
+                PipelineStep(
+                    id="ocr",
+                    kind="ocr",
+                    adapter_name="x",
+                    input_types=(ArtifactType.IMAGE,),
+                    output_types=(ArtifactType.RAW_TEXT,),
+                ),
+                ModuleIdentity("1"),
+            ),
+            lookup_key="cle",
+            produced_in=("run", 0),
+        )
     )
     # Le workspace disparaît, comme à la fin d'un vrai run.
     shutil.rmtree(workspace)
 
-    charge = store.load("cle")
+    charge = store.lookup("cle")
     assert charge is not None
-    conserve = charge.by_step["ocr"][ArtifactType.RAW_TEXT]
+    conserve = charge.artifacts[ArtifactType.RAW_TEXT]
     assert conserve.uri is not None
     assert Path(conserve.uri).read_text(encoding="utf-8") == "le texte produit"
+    assert Path(conserve.uri).parent == store.base_dir / "blobs"
 
 
 def test_le_manifeste_porte_le_dossier(tmp_path: Path) -> None:

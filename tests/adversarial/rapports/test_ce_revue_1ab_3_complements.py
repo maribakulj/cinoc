@@ -22,7 +22,7 @@ import pytest
 
 from cinoc.domain.usage import LineOutcomes
 from cinoc.evaluation.decisions import declared_line_outcomes
-from cinoc.evaluation.result import DocumentUsage, ResourceUsage
+from cinoc.evaluation.result import DocumentUsage, ResourceUsage, StepLine
 from cinoc.reports.compare_widget import compare_widget
 from cinoc.reports.section import SectionContext
 from cinoc.reports.sections.cross_engine import CrossEngineSection
@@ -98,13 +98,28 @@ def test_b__l_analyse_decisions_suit_la_declaration_de_l_executeur(
 
 
 def _unite(document: str, outcome: str, issues: LineOutcomes | None) -> DocumentUsage:
+    """Une ligne d'exécution dont l'étape ``corr`` déclare (ou non) ses issues de
+    lignes : elles vivent dans le record de l'étape (K3), ``line_outcomes`` de
+    l'unité en est la somme."""
+    reason = "engine" if outcome == "failed" else None
     return DocumentUsage(
         document_id=document,
         pipeline="P",
         usage=ResourceUsage(),
         outcome=outcome,  # type: ignore[arg-type]
-        reason="engine" if outcome == "failed" else None,
-        line_outcomes=issues,
+        reason=reason,
+        steps=(
+            StepLine(
+                step_id="corr",
+                outcome=outcome,  # type: ignore[arg-type]
+                reason=reason,
+                usage=ResourceUsage(),
+                served_models=(),
+                line_outcomes=issues,
+                reread=False,
+                produced_in=("ce", 0),
+            ),
+        ),
     )
 
 

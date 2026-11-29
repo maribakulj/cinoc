@@ -39,8 +39,7 @@ from cinoc.app import run
 from cinoc.app.modules.registry import ModuleRegistry, register_default_modules
 from cinoc.app.orchestrator import PipelineOutputs
 from cinoc.app.recipe_queue import RecipeEntry, plan_recipe_run
-from cinoc.app.resume import ResumeStore, declared_inputs, unit_key
-from cinoc.app.run_manifest import module_identities
+from cinoc.app.resume import ResumeStore
 from cinoc.domain.artifacts import ArtifactType, latest_by_type
 from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.documents import DocumentRef, GroundTruthRef
@@ -179,6 +178,9 @@ class _Run1:
             code_version="1.0",
             max_workers=1,
             resume_store=ResumeStore(self.archive),
+            # Un run neuf dans une archive neuve : toutes les unités s'exécutent
+            # (les deux pipelines qui partagent l'OCR Mistral rappellent Mistral).
+            mode="fresh",
             artifact_sink=self._sink,
         )
 
@@ -194,28 +196,23 @@ class _Run1:
                         ).read_bytes()
 
     def archived_steps(self, pipeline: PipelineSpec, doc: DocumentRef) -> list[Any]:
-        registry = _registry()
-        modules = {
-            step.adapter_name: registry.build(
-                step.adapter_name, self.spec.adapter_kwargs.get(step.adapter_name, {})
-            )
-            for step in pipeline.steps
-        }
-        key = unit_key(
-            pipeline=pipeline,
-            identities=module_identities(self.spec, modules),
-            document=doc,
-            inputs=declared_inputs(pipeline, modules, doc),
-        )
-        assert key is not None
-        index = json.loads((self.archive / key / "index.json").read_bytes())
-        steps: list[Any] = index["steps"]
-        # Un fichier archivé est nommé relativement à son unité (format 3).
-        for entry in steps:
-            for artifact in entry["artifacts"].values():
+        """Les records d'étape de ``pipeline`` pour ``doc`` : un fichier par
+        record dans l'archive, retrouvés par leur définition (la clé de chaque
+        étape en dérive), leurs fichiers nommés où l'archive est maintenant."""
+        wanted = {step.id: step.model_dump(mode="json") for step in pipeline.steps}
+        found: list[Any] = []
+        for path in sorted((self.archive / "records").glob("*.json")):
+            record = json.loads(path.read_bytes())
+            if record["definition"]["step"] != wanted.get(record["step_id"]):
+                continue
+            documents = {a["document_id"] for a in record["artifacts"].values()}
+            if doc.id not in documents:
+                continue
+            for artifact in record["artifacts"].values():
                 if artifact.get("uri") and not Path(artifact["uri"]).is_absolute():
-                    artifact["uri"] = str(self.archive / key / artifact["uri"])
-        return steps
+                    artifact["uri"] = str(self.archive / artifact["uri"])
+            found.append(record)
+        return found
 
 
 @pytest.fixture
@@ -234,7 +231,7 @@ def _replay_offline(run1: _Run1, folder: Path) -> RunSpec:
         kind = last.adapter_name.split(":", 1)[0]
         for doc in run1.spec.corpus.documents:
             (entry,) = (
-                e for e in run1.archived_steps(pipeline, doc) if e["step"] == last.id
+                e for e in run1.archived_steps(pipeline, doc) if e["step_id"] == last.id
             )
             sidecar = Path(entry["artifacts"]["native_json"]["uri"])
             texte = _READ[kind](json.loads(sidecar.read_bytes()))
@@ -318,11 +315,15 @@ def test_the_sidecar_lives_in_the_artifacts_dir_and_nowhere_in_the_run_result(
 ) -> None:
     manifest = run1.result.manifest
     assert manifest.artifacts_dir == str(run1.archive)
-    archived = sorted(p.name for p in run1.archive.rglob("*.native_json.json"))
-    # Une réponse par appel utile : 7 pipelines × 2 pages + la chaîne × 2 étapes × 2.
-    assert len(archived) == 7 * 2 + 2 * 2
-    assert archived.count("ocr.native_json.json") == 4 * 2
-    assert archived.count("correction.native_json.json") == 2
+    # Chaque étape de chaque pipeline a son sidecar archivé : un record par étape,
+    # dont le blob (adressé par son contenu) contient la réponse native.
+    for pipeline in run1.spec.pipelines:
+        for doc in run1.spec.corpus.documents:
+            archived = run1.archived_steps(pipeline, doc)
+            assert {e["step_id"] for e in archived} == {s.id for s in pipeline.steps}
+            for entry in archived:
+                sidecar = Path(entry["artifacts"]["native_json"]["uri"])
+                assert sidecar.is_file() and sidecar.parent.name == "blobs"
     dumped = run1.result.model_dump_json()
     assert "native_json" not in dumped
     assert "analyzeResult" not in dumped and "fullTextAnnotation" not in dumped
@@ -340,7 +341,7 @@ def test_the_sidecar_travels_through_by_step_and_the_artifact_sink(run1: _Run1) 
         for step in ("ocr", "correction"):
             lu = run1.sidecars_in_sink[(chaine.name, doc.id, step)]
             (entry,) = (
-                e for e in run1.archived_steps(chaine, doc) if e["step"] == step
+                e for e in run1.archived_steps(chaine, doc) if e["step_id"] == step
             )
             assert Path(entry["artifacts"]["native_json"]["uri"]).read_bytes() == lu
     assert len(run1.sidecars_in_sink) == 18
@@ -363,6 +364,7 @@ def test_the_resume_cache_reloads_the_sidecar_without_any_call(
         code_version="1.0",
         max_workers=1,
         resume_store=ResumeStore(run1.archive),
+        mode="resume",
         artifact_sink=sink,
     )
     assert _scores(result) == _scores(run1.result)
@@ -378,7 +380,7 @@ def test_a_missing_sidecar_file_re_executes_the_unit(
     """Le cache ne rend pas une unité à qui manque sa réponse native : elle est
     incomplète, donc ré-exécutée (ici : refusée, le réseau est coupé)."""
     pipeline, doc = run1.spec.pipelines[0], run1.spec.corpus.documents[0]
-    (entry,) = (e for e in run1.archived_steps(pipeline, doc) if e["step"] == "ocr")
+    (entry,) = (e for e in run1.archived_steps(pipeline, doc) if e["step_id"] == "ocr")
     Path(entry["artifacts"]["native_json"]["uri"]).unlink()
     cut_network(monkeypatch)
     result = run(
@@ -387,7 +389,15 @@ def test_a_missing_sidecar_file_re_executes_the_unit(
         code_version="1.0",
         max_workers=1,
         resume_store=ResumeStore(run1.archive),
+        mode="resume",
     )
     outcomes = {(u.pipeline, u.document_id): u.outcome for u in result.usage}
     assert outcomes[(pipeline.name, doc.id)] == "failed"
-    assert list(outcomes.values()).count("failed") == 1
+    # Le record de l'étape est partagé par tout pipeline qui l'a à l'identique (la
+    # clé est celle de l'étape, pas du pipeline) : la chaîne Mistral OCR → OpenAI
+    # rejoue le même OCR sur la même page, et lui manque le même sidecar.
+    failed = {unit for unit, outcome in outcomes.items() if outcome == "failed"}
+    assert failed == {
+        (pipeline.name, doc.id),
+        (run1.spec.pipelines[-1].name, doc.id),
+    }

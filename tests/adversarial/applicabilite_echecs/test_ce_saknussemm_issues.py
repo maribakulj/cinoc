@@ -221,7 +221,13 @@ def _run(
     chain = pipeline(
         "p",
         step("seg", "ce_pages", out_type=T.LAYOUT),
-        step("corr", "ce_sak", in_type=T.LAYOUT, out_type=T.CORRECTED_TEXT),
+        step(
+            "corr",
+            "ce_sak",
+            in_type=T.LAYOUT,
+            out_type=T.CORRECTED_TEXT,
+            also=(T.LAYOUT, T.DECISIONS),
+        ),
     )
     return execute(
         spec(

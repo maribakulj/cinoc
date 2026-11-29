@@ -16,12 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from cinoc.domain.artifacts import (
-    Artifact,
-    ArtifactType,
-    StepArtifacts,
-    latest_by_type,
-)
+from cinoc.domain.artifacts import StepArtifacts
 from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.evaluation import EvaluationSpec, EvaluationView
 from cinoc.domain.run import RunManifest
@@ -57,11 +52,18 @@ from cinoc.evaluation.result import (
 from cinoc.evaluation.scoring import (
     ReferenceProbe,
     declares_view,
+    lost_availability,
     metric_of,
     score_unit,
     view_outcome,
 )
 from cinoc.evaluation.statistics import Counts, reference_defines
+from cinoc.evaluation.step_reading import (
+    correction_readings,
+    scored_artifact,
+    scored_outputs,
+    scored_step_id,
+)
 
 #: { pipeline_name: { document_id: { step_id: { ArtifactType: Artifact } } } } —
 #: les sorties de **chaque** étape (``by_step``), dans l'ordre d'exécution.
@@ -141,16 +143,6 @@ def evaluate_run(
     clusters = [
         cluster_key(document.cluster, document.id) for document in corpus.documents
     ]
-    # Les analyses qui lisent la sortie **finale** d'un pipeline (calibration,
-    # correction, décisions) en lisent le pool : une lecture de ``by_step``.
-    pools = {
-        pipeline: {
-            document_id: latest_by_type(by_step)
-            for document_id, by_step in by_document.items()
-        }
-        for pipeline, by_document in pipeline_outputs.items()
-    }
-
     for view in evaluation.views:
         series: _Series = {name: {} for name in view.metric_names}
         operational: _Operational = {name: {} for name in view.metric_names}
@@ -167,24 +159,35 @@ def evaluate_run(
             document.id: ReferenceProbe(view, document, registry)
             for document in corpus.documents
         }
+        #: L'étape que la vue note, pour chaque pipeline : lue sur la **spec**
+        #: (``target_step``, sinon l'étape la plus aval qui déclare un type
+        #: candidat), jamais sur ce qu'une unité a produit — c'est ce qui permet
+        #: de dire qu'elle a échoué, ou qu'elle n'a pas été atteinte.
+        scored_ids = {
+            name: scored_step_id(view, pipeline_specs[name]) for name in pipeline_order
+        }
         for pipeline_name in pipeline_order:
             for name in view.metric_names:
                 series[name][pipeline_name] = []
                 operational[name][pipeline_name] = []
             by_document = pipeline_outputs.get(pipeline_name, {})
+            step_id = scored_ids[pipeline_name]
+            step_ids = [step.id for step in pipeline_specs[pipeline_name].steps]
             for document in corpus.documents:
                 by_step = by_document.get(document.id, {})
-                found = _scored_step(view, pipeline_name, by_step)
-                candidate = None if found is None else found[1][found[2]]
+                candidate = scored_artifact(
+                    view,
+                    pipeline_name,
+                    {} if step_id is None else by_step.get(step_id, {}),
+                )
                 unit = units.get((pipeline_name, document.id))
-                step_id = None if found is None else found[0]
                 scored = score_unit(
                     view,
                     probes[document.id],
                     candidate,
                     pipeline_name in family,
-                    view_outcome(unit, list(by_step), step_id),
-                    None if unit is None else unit.reason,
+                    view_outcome(unit, step_ids, step_id),
+                    lost_availability(unit, step_id),
                     registry,
                     empty_page,
                 )
@@ -262,19 +265,25 @@ def evaluate_run(
             # Les confiances de l'étape **notée** (D-285, D9) : celles d'un OCR
             # ne disent rien du texte qu'un LLM a corrigé derrière lui.
             calibration = calibration_analysis(
-                view, corpus, _scored_steps(view, pipeline_outputs)
+                view, corpus, scored_outputs(scored_ids, pipeline_outputs)
             )
         if calibration is not None:
             analyses.append(calibration)
         if "cer" in view.metric_names and (actives is None or "economics" in actives):
             economics = economics_analysis(
-                view.name, "cer", series["cer"], usage, manifest
+                view.name, "cer", series["cer"], usage, manifest, scored=scored_ids
             )
             if economics is not None:
                 analyses.append(economics)
         correction = None
         if actives is None or "correction" in actives:
-            correction = correction_analysis(view, corpus, pools)
+            correction = correction_analysis(
+                view,
+                corpus,
+                correction_readings(
+                    view, scored_ids, pipeline_specs, pipeline_outputs
+                ),
+            )
         if correction is not None:
             analyses.append(correction)
         # Ce qu'un correcteur a **refusé** de changer : invisible dans le texte
@@ -286,7 +295,17 @@ def evaluate_run(
                 for name in pipeline_order
                 if declared_line_outcomes(pipeline_specs[name], units)[1] != "declared"
             )
-            decisions = decisions_analysis(view.name, pools, undeclared)
+            decisions = decisions_analysis(
+                view.name,
+                {
+                    pipeline: {
+                        document: by_step.get(scored_ids[pipeline] or "", {})
+                        for document, by_step in by_document.items()
+                    }
+                    for pipeline, by_document in pipeline_outputs.items()
+                },
+                undeclared,
+            )
         if decisions is not None:
             analyses.append(decisions)
 
@@ -564,63 +583,6 @@ def _cross_engine_scores(
                 )
             )
     return scores
-
-
-def _candidate_for(
-    view: EvaluationView, pipeline_name: str, by_step: StepArtifacts
-) -> Artifact | None:
-    """L'artefact à noter (cf. :func:`_scored_step`)."""
-    scored = _scored_step(view, pipeline_name, by_step)
-    return None if scored is None else scored[1][scored[2]]
-
-
-def _scored_step(
-    view: EvaluationView, pipeline_name: str, by_step: StepArtifacts
-) -> tuple[str, Mapping[ArtifactType, Artifact], ArtifactType] | None:
-    """``(étape, ses sorties, type noté)`` : l'étape dont la vue note la sortie.
-
-    ``view.target_step`` nommée → cette étape. Sinon, l'étape la plus **aval**
-    (``by_step`` est dans l'ordre d'exécution) qui produit un type candidat.
-    Choisir par *type* notait un intermédiaire dès qu'une étape en aval
-    reproduisait un type plus « brut » (``… → correction VLM → ordre de lecture
-    → projection`` : texte corrigé noté **avant** la remise en ordre, CER 0,8842
-    au lieu de 0,8079) — et rendait l'étape amont d'un type répété impossible à
-    noter. Il n'y a plus de précédence par type : une étape qui publie plusieurs
-    types candidats rend la vue ambiguë (refusée au chargement pour les types
-    déclarés, ici pour ceux qu'un module publierait sans les déclarer).
-    """
-    if view.target_step is not None:
-        steps: list[tuple[str, Mapping[ArtifactType, Artifact]]] = [
-            (view.target_step, by_step.get(view.target_step, {}))
-        ]
-    else:
-        steps = list(reversed(list(by_step.items())))
-    for step_id, outputs in steps:
-        présents = sorted(
-            (t for t in outputs if t in view.candidate_types), key=lambda t: t.value
-        )
-        if len(présents) > 1:
-            raise EvaluationError(
-                f"vue {view.name!r}, pipeline {pipeline_name!r} : une même étape "
-                f"publie plusieurs types candidats ({', '.join(présents)}) — "
-                "restreignez 'candidate_types' à celui qui doit être noté."
-            )
-        if présents:
-            return step_id, outputs, présents[0]
-    return None
-
-
-def _scored_steps(
-    view: EvaluationView, pipeline_outputs: PipelineOutputs
-) -> dict[str, dict[str, tuple[str, Mapping[ArtifactType, Artifact]]]]:
-    """``{pipeline: {document: (étape notée, ses sorties)}}`` pour la vue."""
-    out: dict[str, dict[str, tuple[str, Mapping[ArtifactType, Artifact]]]] = {}
-    for pipeline, by_document in pipeline_outputs.items():
-        for document_id, by_step in by_document.items():
-            scored = _scored_step(view, pipeline, by_step)
-            if scored is not None:
-                out.setdefault(pipeline, {})[document_id] = scored[:2]
-    return out
 
 
 __all__ = ["PipelineOutputs", "evaluate_run"]

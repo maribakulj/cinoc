@@ -116,7 +116,9 @@ def run_remote_image_to_text(
     modele = served(corps[0]) if served is not None and corps else None
     return StepOutput(
         artifacts=artifacts,
-        served_models=(modele,) if modele is not None else (),
+        # Un OCR distant a répondu : le modèle servi, ou « inconnu » (``None``)
+        # quand son corps ne le dit pas.
+        served_models=(modele,) if modele is not None else None,
         usage=meter.usage(),
     )
 

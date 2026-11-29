@@ -8,7 +8,7 @@ reconstituer un run sans objets Python live.
 Garantie de reproductibilité : à ``pipeline_specs`` + ``adapter_kwargs``
 (réglages effectifs) + ``module_versions`` + ``system_binaries_lock``
 identiques, ré-exécuter donne les mêmes sorties (au déterminisme près des
-moteurs externes, et au modèle servi près — ``served_models`` dit lequel) ;
+moteurs externes, et au modèle servi près — le record de chaque étape dit lequel) ;
 à ``code_version`` + ``dependencies_lock`` + ``unicode_version`` identiques en
 plus, les mêmes métriques.
 """
@@ -63,12 +63,6 @@ class RunManifest(BaseModel):
         Version de la base Unicode de l'interpréteur
         (``unicodedata.unidata_version``) : la normalisation NFC/NFD, la
         casse et les catégories de caractères en dépendent, donc les métriques.
-    served_models:
-        ``{adapter_name: (modèle servi, …)}`` — ce que les fournisseurs disent
-        avoir servi (``response.model``), triés, sur toutes les unités ; absent
-        pour un module dont la réponse ne le dit pas. Distinct du modèle
-        **demandé** (``adapter_kwargs``) : un alias change de cible sans
-        prévenir. Une observation, pas un réglage : hors de l'empreinte.
     artifacts_dir:
         Dossier où les artefacts produits ont été **conservés** — le cache de
         reprise, quand un a été demandé. ``None`` sinon : le workspace d'un run
@@ -82,6 +76,12 @@ class RunManifest(BaseModel):
         ``{adapter_name: module.version}`` — version déclarée de chaque
         module exécuté (R-2). La version *binaire* d'un moteur externe
         (tesseract…) relève de ``system_binaries_lock`` (capture live).
+
+    Le modèle **servi** n'est pas au manifeste : un alias change de cible sans
+    prévenir, entre deux unités comme entre deux runs, et une union par run
+    attribuerait à une unité le modèle d'une autre. Il est publié par étape et
+    par unité (``StepRecord.served_models`` ; les lignes d'exécution du
+    ``RunResult``), à côté du modèle **demandé** (``adapter_kwargs``).
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -100,7 +100,6 @@ class RunManifest(BaseModel):
     system_binaries_lock: dict[str, str] = Field(default_factory=dict)
     unicode_version: str | None = Field(default=None, max_length=32)
     module_versions: dict[str, str] = Field(default_factory=dict)
-    served_models: dict[str, tuple[str, ...]] = Field(default_factory=dict)
     metadata: dict[str, str] = Field(default_factory=dict)
     artifacts_dir: str | None = Field(default=None, max_length=4096)
 

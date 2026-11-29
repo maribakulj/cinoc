@@ -31,13 +31,14 @@ class ProvenanceRecord(BaseModel):
         Empreinte SHA-256 hex de l'**étape** qui a produit l'artefact
         (``cinoc.pipeline.fingerprint.step_fingerprint``) : la brique et ses
         ``params``, les réglages effectifs du module (modèle, prompt, défauts,
-        endpoint lu dans l'environnement), sa version et ses binaires. La clé
-        du cache de reprise en dérive. ``None`` pour les artefacts initiaux
+        endpoint lu dans l'environnement), sa version et ses binaires. Elle
+        identifie l'étape ; la clé de reprise (``lookup_key``) la complète des
+        artefacts consommés. ``None`` pour les artefacts initiaux
         (image fournie, GT lue).
-    served_models:
-        Modèle(s) que le fournisseur dit avoir servi(s) pour produire
-        l'artefact (``response.model``) ; vide si la réponse ne le dit pas.
-        Une observation, pas une identité : hors de la comparaison.
+
+    Le modèle **servi** n'y figure pas : il est publié par étape, dans le
+    ``StepRecord`` de l'étape qui a produit l'artefact (``produced_by_step``) —
+    aucune copie n'en est stockée ici.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -47,14 +48,12 @@ class ProvenanceRecord(BaseModel):
     )
     code_version: str
     parameters_hash: str | None = None
-    served_models: tuple[str, ...] = ()
 
     def is_compatible_with(self, other: ProvenanceRecord) -> bool:
         """Deux artefacts produits par le même contexte de calcul.
 
-        Le timestamp et les modèles servis (des observations) n'entrent pas
-        dans la comparaison — seule la combinaison ``(code_version,
-        parameters_hash)`` la détermine.
+        Le timestamp (une observation) n'entre pas dans la comparaison — seule
+        la combinaison ``(code_version, parameters_hash)`` la détermine.
         """
         return (
             self.code_version == other.code_version

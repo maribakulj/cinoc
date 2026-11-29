@@ -63,8 +63,11 @@ Applicability = Literal[
 #: Axe 2 — la sortie à noter existe-t-elle ? ``output_unreadable`` : une sortie
 #: existe, mais ne se lit pas dans le type de la métrique (aucune projection) ;
 #: ``gt_unreadable`` : de même pour la vérité terrain ; ``step_failed`` /
-#: ``step_cancelled`` : l'exécution n'a rien produit (échec d'un moteur ; délai
-#: ou annulation) — l'exécution est une cause, déclarée par l'exécuteur.
+#: ``step_cancelled`` : l'étape que la vue note a échoué, ou a été arrêtée (délai,
+#: annulation) — l'exécution est une cause, déclarée par l'exécuteur ;
+#: ``step_not_reached`` : une étape **en amont** a échoué, celle-ci n'a jamais
+#: été atteinte (aucun record). Une vue lit l'étape qu'elle note : l'échec d'une
+#: étape aval ne touche pas la lecture de l'étape amont.
 Availability = Literal[
     "available",
     "gt_unreadable",
@@ -72,6 +75,7 @@ Availability = Literal[
     "output_unreadable",
     "step_failed",
     "step_cancelled",
+    "step_not_reached",
 ]
 
 #: Axe 3 — la sortie est-elle entière ? ``partial_output`` : l'étape l'a
@@ -263,31 +267,76 @@ class PipelineResult(BaseModel):
         return self.operational_aggregate
 
 
+class StepLine(BaseModel):
+    """L'état d'**une étape** d'une unité, tel que son ``StepRecord`` le porte.
+
+    ``outcome`` (``ok`` · ``truncated`` · ``partial`` · ``failed``) est l'issue de
+    l'étape, ``reason`` et ``message`` disent pourquoi elle a échoué. ``usage`` est
+    sa consommation (celle de l'étape fautive : ce qu'elle a fait facturer).
+    ``served_models`` : les modèles que le fournisseur dit avoir servis ; ``()``
+    pour un moteur local, ``None`` — « inconnu » — pour un modèle distant dont la
+    réponse ne le dit pas. ``step_issues`` est l'ensemble **trié** des issues
+    déclarées par l'étape (``partial`` · ``truncated``, les deux si elle est coupée
+    et incomplète), ``line_outcomes`` les issues de lignes d'une correction
+    structurée : l'évaluation les lit, ne les reconstruit jamais.
+
+    ``produced_in`` : ``(run_id, repetition_id)`` du run qui a **produit** ce
+    record ; ``reread`` : ce run-ci l'a **relu** de l'archive au lieu de
+    l'exécuter. Une relecture ne change pas ``produced_in``.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    step_id: str = Field(min_length=1, max_length=128)
+    outcome: UnitOutcome
+    reason: FailureReason | None = None
+    message: str | None = Field(default=None, max_length=2000)
+    usage: ResourceUsage
+    served_models: tuple[str, ...] | None
+    step_issues: tuple[StepIssue, ...] = ()
+    line_outcomes: LineOutcomes | None = None
+    reread: bool
+    produced_in: tuple[str, int]
+
+    @model_validator(mode="after")
+    def _coherent(self) -> Self:
+        if (self.outcome == "failed") != (self.reason is not None):
+            raise ValueError(
+                "un motif d'échec accompagne une issue « failed », et elle seule."
+            )
+        if list(self.step_issues) != sorted(set(self.step_issues)):
+            raise ValueError("les issues d'une étape forment un ensemble trié.")
+        return self
+
+
 class DocumentUsage(BaseModel):
-    """Enregistrement d'une unité (pipeline × document) : issue + ressources.
+    """Ligne d'exécution d'une unité (pipeline × document) : issue + ressources,
+    et **le détail par étape** (``steps``).
 
     L'exécution a lieu une fois par (pipeline × document) — les vues sont des
     lentilles d'évaluation, sans coût d'exécution propre. Les durées sont du
     wall-clock (mesure d'environnement, comme les horodatages du manifeste).
 
     ``outcome`` (``ok`` · ``truncated`` · ``partial`` · ``failed``) est l'issue
-    **produite par l'exécution** (``DocumentExecution``) et transportée telle
-    quelle : une unité en échec a sa ligne, avec son motif codé (``reason``) et
-    son message — c'est ce qui distingue un échec d'une absence. Une unité en
-    échec n'a pas de durée mesurée ; son ``usage`` ne porte que ce qu'elle a
-    fait **facturer** avant d'échouer (jetons d'une réponse refusée, page
-    soumise), vide sinon.
+    **déduite des records** de l'unité par l'exécution (``DocumentExecution``) et
+    transportée telle quelle : une unité en échec a sa ligne, avec son motif codé
+    (``reason``) et son message — c'est ce qui distingue un échec d'une absence.
+    ``usage`` est la somme de ses étapes, celle de l'étape fautive comprise : ce
+    qu'une unité en échec a fait **facturer** avant d'échouer reste compté.
+    ``partial`` : une étape a **déclaré** sa sortie incomplète (régions perdues,
+    lignes de correction en repli) — l'évaluation lit cet état, ne le reconstruit
+    jamais.
 
-    ``partial`` : l'étape a **déclaré** sa sortie incomplète (régions perdues,
-    lignes de correction en repli) — l'évaluation lit cet état, ne le
-    reconstruit jamais. ``line_outcomes`` : les issues des lignes d'une
-    correction structurée (corrigées, à revoir, abstentions, refus et replis par
-    code) quand l'unité en traverse une.
+    ``steps`` : une ligne par étape **enregistrée**, dans l'ordre. Une étape en
+    aval d'un échec n'y figure pas (jamais atteinte). Une ligne sans ``steps``
+    décrit une unité dont l'exécution n'a pas détaillé les étapes : son issue
+    s'applique alors à toutes les vues. ``step_issues`` et ``line_outcomes`` ne
+    sont plus stockés ici : ce sont ceux des lignes d'étape, lus en une seule
+    place.
 
-    ``resumed`` : l'unité a été **relue de l'archive** (``--resume-dir``), pas
-    exécutée par ce run — sa durée et ses jetons sont ceux de sa première
-    exécution (D10, pilote D-281). Absent d'un JSON antérieur → ``False``, qui
-    ne prétend rien : un tel JSON ne distinguait pas.
+    ``resumed`` : au moins une étape a été **relue de l'archive** (``--resume-dir``)
+    et non exécutée par ce run — sa durée et ses jetons sont alors ceux de sa
+    première exécution (D10, pilote D-281).
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -298,15 +347,8 @@ class DocumentUsage(BaseModel):
     outcome: UnitOutcome = "ok"
     reason: FailureReason | None = None
     message: str | None = Field(default=None, max_length=2000)
-    line_outcomes: LineOutcomes | None = None
-    #: L'état déclaré **par étape** : l'ensemble **trié** de ses issues
-    #: (``partial`` · ``truncated``, les deux si l'étape est coupée et incomplète),
-    #: vide si l'unité est complète. Chaque vue lit celui de **son** étape et des
-    #: étapes qui la précèdent ; absent d'une unité qui ne nomme pas ses étapes,
-    #: ``outcome`` s'applique à toutes les vues (la tranche 2 le porte au
-    #: ``StepRecord``, sans changer sa sémantique).
-    step_issues: dict[str, tuple[StepIssue, ...]] = Field(default_factory=dict)
     resumed: bool = False
+    steps: tuple[StepLine, ...] = ()
 
     @model_validator(mode="after")
     def _reason_iff_failed(self) -> Self:
@@ -314,12 +356,26 @@ class DocumentUsage(BaseModel):
             raise ValueError(
                 "un motif d'échec accompagne une issue « failed », et elle seule."
             )
-        for issues in self.step_issues.values():
-            if not issues or list(issues) != sorted(set(issues)):
-                raise ValueError(
-                    "les issues d'une étape forment un ensemble trié, non vide."
-                )
         return self
+
+    @property
+    def step_issues(self) -> dict[str, tuple[StepIssue, ...]]:
+        """L'état déclaré **par étape** : l'ensemble trié des issues de chaque
+        étape qui en déclare (vide pour une unité complète). Chaque vue lit celui
+        de **son** étape et des étapes qui la précèdent (A2)."""
+        return {
+            line.step_id: line.step_issues for line in self.steps if line.step_issues
+        }
+
+    @property
+    def line_outcomes(self) -> LineOutcomes | None:
+        """Les issues de lignes déclarées par les étapes de correction structurée
+        de l'unité, sommées ; ``None`` si aucune étape n'en déclare."""
+        total: LineOutcomes | None = None
+        for line in self.steps:
+            if line.line_outcomes is not None:
+                total = line.line_outcomes.merged_with(total)
+        return total
 
 
 class RunResult(BaseModel):
@@ -410,6 +466,7 @@ __all__ = [
     "Availability",
     "Validity",
     "DocumentUsage",
+    "StepLine",
     "MetricScore",
     "LineOutcomesStatus",
     "PipelineResult",

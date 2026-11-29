@@ -11,14 +11,18 @@ et les trois axes de l'observation (``CONTRATS.md`` § 2.1 b) :
   étapes, jamais sur ce qu'une unité a produit (D1) ;
 - **disponibilité** — la sortie existe-t-elle et se lit-elle dans le type de
   la métrique (``available`` · ``output_missing`` · ``output_unreadable`` ·
-  ``gt_unreadable`` · ``step_failed`` · ``step_cancelled``). Une unité attendue
-  dont la sortie est inexploitable (échec, délai, sortie absente **ou illisible**)
-  porte sa statistique « sortie vide » (``stat_vide``), qui entre dans la qualité
+  ``gt_unreadable`` · ``step_failed`` · ``step_cancelled`` ·
+  ``step_not_reached``). La disponibilité se lit sur **l'étape que la vue note** :
+  son record a échoué (``step_failed``), a été interrompu (``step_cancelled``), ou
+  n'existe pas parce qu'une étape amont a échoué (``step_not_reached``) ; l'échec
+  d'une étape **aval** ne la touche pas (F2). Une unité attendue dont la sortie
+  est inexploitable (échec, délai, sortie absente **ou illisible**) porte sa
+  statistique « sortie vide » (``stat_vide``), qui entre dans la qualité
   opérationnelle (D2, D3) ;
 - **validité** — est-elle entière (``valid`` · ``partial_output`` ·
-  ``truncated_output``). L'état d'exécution est **lu** (``DocumentUsage``,
-  déclaré par l'étape et porté par l'exécuteur) : il n'est jamais reconstruit
-  d'après les textes (§ 2.1 f).
+  ``truncated_output``). L'état d'exécution est **lu** (les lignes d'étape de
+  ``DocumentUsage``, déclarées par l'étape et portées par son ``StepRecord``) : il
+  n'est jamais reconstruit d'après les textes (§ 2.1 f).
 
 Une page à référence vide est applicable, disponible et valide : sa
 statistique existe (ses insertions entrent au micro), son scalaire est
@@ -44,7 +48,7 @@ from cinoc.domain.documents import DocumentRef, GroundTruthRef
 from cinoc.domain.evaluation import EvaluationSpec, EvaluationView
 from cinoc.domain.layout import CanonicalLayout
 from cinoc.domain.pipeline import PipelineSpec
-from cinoc.domain.usage import FailureReason, UnitOutcome
+from cinoc.domain.usage import UnitOutcome
 from cinoc.evaluation.context import DocContext
 from cinoc.evaluation.errors import EvaluationError
 from cinoc.evaluation.metric import DocumentMetric, Observation, observe
@@ -259,19 +263,21 @@ def score_unit(
     candidate: Artifact | None,
     in_view: bool,
     outcome: UnitOutcome,
-    reason: FailureReason | None,
+    lost: Availability | None,
     registry: MetricRegistry,
     empty_page: bool,
 ) -> UnitScores:
     """Note une unité : statistique, axes, et statistique opérationnelle.
 
-    ``outcome`` et ``reason`` : l'état d'exécution **déclaré** de l'étape que la
-    vue note (``view_outcome``), lu tel quel. ``in_view`` : faux quand le
-    **pipeline** ne déclare aucun type candidat de la vue (``declares_view``) —
-    ``not_in_view`` est une propriété du pipeline, jamais de ce qu'une unité a
-    produit ou non : ses échecs n'y changent rien (D1).
+    ``outcome`` et ``lost`` : l'état d'exécution **déclaré** de l'étape que la
+    vue note (``view_outcome``, ``lost_availability``), lu tel quel : ``lost``
+    est la disponibilité d'une étape qui n'a rien produit (``step_failed``,
+    ``step_cancelled``, ``step_not_reached``), ``None`` sinon. ``in_view`` :
+    faux quand le **pipeline** ne déclare aucun type candidat de la vue
+    (``declares_view``) — ``not_in_view`` est une propriété du pipeline, jamais
+    de ce qu'une unité a produit ou non : ses échecs n'y changent rien (D1).
     """
-    failed = outcome == "failed"
+    failed = lost is not None
     validity: Validity = (
         "partial_output"
         if outcome == "partial"
@@ -279,7 +285,6 @@ def score_unit(
         if outcome == "truncated"
         else "valid"
     )
-    lost: Availability = "step_cancelled" if reason == "cancelled" else "step_failed"
     # Représentation chargée + normalisée une seule fois par signature, partagée
     # par toutes les métriques qui la consomment (CER/WER/MER). Les contextes
     # **texte** et **entités** sont aussi renvoyés : les collecteurs (confusions,
@@ -294,7 +299,7 @@ def score_unit(
             applicability = "not_in_view"
         availability: Availability
         observation: Observation | None = None
-        if failed:
+        if lost is not None:
             availability = lost
         elif candidate is None:
             availability = "output_missing"
@@ -320,6 +325,7 @@ def score_unit(
         nothing_produced = availability in (
             "step_failed",
             "step_cancelled",
+            "step_not_reached",
             "output_missing",
             "output_unreadable",
         )
@@ -397,33 +403,70 @@ def _context_for(
     )
 
 
+#: Motifs d'échec qui disent « arrêtée » plutôt que « en panne » : le délai d'une
+#: étape (``cancelled``) et l'annulation du run (``step_cancelled``).
+_STOPPED = ("cancelled", "step_cancelled")
+
+
 def view_outcome(
     unit: DocumentUsage | None, steps: Sequence[str], scored_step: str | None
 ) -> UnitOutcome:
     """L'issue de l'unité **pour l'étape que la vue note**.
 
-    ``failed`` et ``ok`` valent pour toutes les vues. Une unité ``partial`` ou
-    ``truncated`` qui **nomme** ses étapes (``step_issues``, déclarées par
-    l'étape) l'est pour la vue seulement si une étape jusqu'à celle qu'elle note
-    (comprise) l'est : une correction aval coupée laisse la lecture amont
-    complète (A2) ; une étape amont incomplète rend ce qui en dérive incomplet.
-    Une étape à la fois incomplète et coupée est ``partial`` (la part manquante
-    l'emporte sur l'axe 3). Sans étapes nommées, l'issue de l'unité s'applique à
-    toutes les vues.
+    Lue sur les lignes d'étape de l'unité (``steps``, déclarées par l'étape et
+    portées par son record), jamais déduite : ``failed`` si l'étape notée a échoué
+    ou n'a pas été atteinte (une étape amont a échoué) ; sinon ``partial`` ou
+    ``truncated`` si une étape jusqu'à celle qu'elle note (comprise) l'est — une
+    correction aval coupée laisse la lecture amont complète (A2), une étape amont
+    incomplète rend ce qui en dérive incomplet, et une étape à la fois incomplète
+    et coupée est ``partial`` (la part manquante l'emporte sur l'axe 3). L'échec
+    d'une étape **aval** ne change rien (F2). Une ligne qui ne détaille pas ses
+    étapes (``steps`` vide) vaut son issue pour toutes les vues.
     """
-    if unit is None or unit.outcome in ("ok", "failed") or not unit.step_issues:
-        return "ok" if unit is None else unit.outcome
+    if unit is None:
+        return "ok"
+    if not unit.steps:
+        return unit.outcome
+    lines = {line.step_id: line for line in unit.steps}
+    if scored_step is not None:
+        line = lines.get(scored_step)
+        if line is None:
+            return "failed" if unit.outcome == "failed" else "ok"
+        if line.outcome == "failed":
+            return "failed"
     upstream = (
-        steps[: steps.index(scored_step) + 1]
-        if scored_step in steps
-        else steps
+        steps[: steps.index(scored_step) + 1] if scored_step in steps else steps
     )
     issues = [
-        issue for s in upstream for issue in unit.step_issues.get(s, ())
+        issue for s in upstream if s in lines for issue in lines[s].step_issues
     ]
     if "partial" in issues:
         return "partial"
     return "truncated" if "truncated" in issues else "ok"
+
+
+def lost_availability(
+    unit: DocumentUsage | None, scored_step: str | None
+) -> Availability | None:
+    """Pourquoi l'étape notée n'a **rien produit**, ou ``None`` si elle a produit.
+
+    ``step_failed`` / ``step_cancelled`` : son record est en échec (moteur,
+    configuration ; délai ou annulation). ``step_not_reached`` : elle n'a pas de
+    record parce qu'une étape **amont** a échoué — elle est réservée à l'aval d'un
+    échec : une vue sans cible lit l'étape finale, qui est en échec ou en aval
+    d'un échec. Une ligne qui ne détaille pas ses étapes fait échouer toutes les
+    vues de son issue.
+    """
+    if unit is None or unit.outcome != "failed":
+        return None
+    if unit.steps and scored_step is not None:
+        line = next((x for x in unit.steps if x.step_id == scored_step), None)
+        if line is None:
+            return "step_not_reached"
+        if line.outcome != "failed":
+            return None
+        return "step_cancelled" if line.reason in _STOPPED else "step_failed"
+    return "step_cancelled" if unit.reason in _STOPPED else "step_failed"
 
 
 def declares_view(view: EvaluationView, pipeline: PipelineSpec) -> bool:
@@ -532,5 +575,6 @@ __all__ = [
     "metric_of",
     "score_unit",
     "unusable_ground_truths",
+    "lost_availability",
     "view_outcome",
 ]

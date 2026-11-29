@@ -34,7 +34,7 @@ from cinoc.app.report_images import (
     build_thumbnails,
     write_report_bundle,
 )
-from cinoc.app.resume import ResumeStore, repetition_dir
+from cinoc.app.resume import ResumeStore, RunMode
 from cinoc.app.variance import run_repeatedly
 from cinoc.domain.errors import CinocError
 from cinoc.domain.run import RunManifest
@@ -112,7 +112,16 @@ def demo_to_html(lang: str = "fr") -> str:
             # Durées vidées, **issues gardées** : l'issue d'une unité est une
             # donnée du run, pas une mesure d'environnement.
             "usage": tuple(
-                u.model_copy(update={"usage": ResourceUsage()}) for u in result.usage
+                u.model_copy(
+                    update={
+                        "usage": ResourceUsage(),
+                        "steps": tuple(
+                            line.model_copy(update={"usage": ResourceUsage()})
+                            for line in u.steps
+                        ),
+                    }
+                )
+                for u in result.usage
             ),
             # Réfs image = chemins du TemporaryDirectory (éphémères) → neutralisés
             # comme les autres canaux environnementaux (golden octet-stable).
@@ -312,6 +321,12 @@ def _run_config(
     # Racine des chemins de la spec (``load_run_spec``) : le ``RunResult`` y
     # rapporte ses images et son archive, le rapport les y relit (D-282).
     root = Path(config_path).parent
+    # Les options se traduisent en un mode **explicite**, jamais déduit côté
+    # moteur : --offline re-note (``rescore``), --resume-dir relit ce qui est ``ok``
+    # ou ``truncated`` et exécute le reste (``resume``), sans archive tout
+    # s'exécute (``fresh``).
+    mode: RunMode = "rescore" if offline else "resume" if resume_dir else "fresh"
+    store = ResumeStore(Path(resume_dir)) if resume_dir else None
 
     def _once(index: int) -> RunResult:
         if repeat > 1:
@@ -320,15 +335,13 @@ def _run_config(
             spec,
             registry=registry,
             code_version=resolve_code_version(),
-            # Une archive par répétition : aucune ne relit une autre.
-            resume_store=(
-                ResumeStore(repetition_dir(Path(resume_dir), index, repeat))
-                if resume_dir
-                else None
-            ),
+            # Un seul dossier pour toutes les répétitions : la répétition entre
+            # dans la clé de chaque étape, aucune ne relit une autre.
+            resume_store=store,
+            mode=mode,
+            repetition_id=index,
             artifact_sink=artifact_sink,
             max_workers=max_workers,
-            offline=offline,
             paths_root=root,
             on_progress=print_progress,
         )

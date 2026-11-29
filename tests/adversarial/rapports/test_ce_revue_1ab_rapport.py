@@ -428,7 +428,17 @@ def _alignement(tmp_path: Path) -> RunResult:
                 ),
                 pipeline("Q", step("ocr", "ce_ocr_q")),
             ],
-            [text_view("brut", metrics=("cer", "wer"))],
+            # La vue note l'étape finale de chaque pipeline : le correcteur de P
+            # (dont l'entrée déclarée est le « avant » du bilan de correction), l'OCR
+            # de Q. Une vue qui ne note que ``RAW_TEXT`` noterait l'OCR de P, et le
+            # bilan de correction lit l'étape notée, jamais le pool (A11).
+            [
+                text_view(
+                    "brut",
+                    metrics=("cer", "wer"),
+                    candidates=(T.RAW_TEXT, T.CORRECTED_TEXT),
+                )
+            ],
             analyses="toutes",
         ),
         registry_with(ocr_p, corr, ocr_q),

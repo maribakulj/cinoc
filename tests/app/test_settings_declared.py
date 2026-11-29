@@ -329,7 +329,7 @@ def test_self_hosted_still_reaches_the_manifest_for_the_economics(
     module = _registre().build("openai:l", spec.adapter_kwargs["openai:l"])
     identites = module_identities(spec, {"openai:l": module}, recorded_binaries={})
     manifeste = build_manifest(
-        spec, identites, "test", utcnow(), utcnow(), served={}
+        spec, identites, "test", utcnow(), utcnow(), run_id="test"
     )
     assert manifeste.adapter_kwargs["openai:l"]["self_hosted"] is True
     assert manifeste.adapter_kwargs["openai:l"]["base_url"] == (

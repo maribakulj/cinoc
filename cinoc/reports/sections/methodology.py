@@ -40,6 +40,29 @@ def _locks(title: str, mapping: dict[str, str]) -> str:
     )
 
 
+def _served_models(result: RunResult, lang: str) -> dict[str, str]:
+    """``{module: modèles servis}``, lus dans les records d'étape (lignes
+    d'exécution), par module ; « inconnu » quand un modèle distant n'a pas dit
+    lequel l'a servi. Un moteur local (aucun modèle servi) n'a pas d'entrée."""
+    adapters = {
+        (spec.name, step.id): step.adapter_name
+        for spec in result.manifest.pipeline_specs
+        for step in spec.steps
+    }
+    models: dict[str, set[str]] = {}
+    for unit in result.usage:
+        for line in unit.steps:
+            adapter = adapters.get((unit.pipeline, line.step_id))
+            if adapter is None or line.served_models == ():
+                continue
+            found = models.setdefault(adapter, set())
+            found.update(
+                line.served_models
+                or (localized(lang, "inconnu", "unknown"),)
+            )
+    return {adapter: ", ".join(sorted(found)) for adapter, found in models.items()}
+
+
 def _view_block(view: EvaluationView, lang: str) -> str:
     """Métadonnées méthodologiques d'une vue (champs présents seulement)."""
     rows = ""
@@ -141,7 +164,7 @@ class MethodologySection:
             )
             + _locks(
                 localized(lang, "Modèles servis", "Served models"),
-                {name: ", ".join(models) for name, models in m.served_models.items()},
+                _served_models(result, lang),
             )
             + _locks(
                 localized(lang, "Dépendances", "Dependencies"),

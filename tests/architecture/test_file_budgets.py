@@ -40,15 +40,11 @@ FILE_BUDGETS: dict[str, int] = {
     # fidelity`` et ``correction`` (D8), classes déclarées du bilan des décisions
     # (D6) — moins le booléen de Nemenyi (D11) : 1316 LOC.
     "evaluation/analysis.py": 1350,
-    # ``evaluate_run`` : les trois passes d'une vue (par document, agrégats,
-    # inter-moteurs) et les supports forment un seul flux. Revue de 1a + 1b : la
-    # famille de la vue (``declares_view``, D1) et les supports sur l'agrégat
-    # principal (D10) y entrent (610 LOC).
-    "evaluation/runner.py": 640,
     # Orchestrateur de run (couche 6) : la boucle de reprise, d'exécution
     # parallèle et d'assemblage déterministe forme un seul flux. Tranche 1b :
     # refus des vérités terrain absentes avant le premier appel, issues de
-    # lignes et états d'étape portés par l'unité (605 LOC).
+    # lignes et états d'étape portés par l'unité (605 LOC). Tranche 2 : un
+    # ledger par unité, les records d'étape et leur relecture par mode (643 LOC).
     "app/orchestrator.py": 700,
     # Helpers SVG **serveur** déterministes (un par type de graphe : dispersion,
     # Venn, barres, calibration, heatmap, radar, bulles, box plot, camembert,

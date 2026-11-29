@@ -23,10 +23,10 @@ from cinoc.domain.artifacts import Artifact, ArtifactType
 from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.documents import DocumentRef, GroundTruthRef
 from cinoc.domain.evaluation import EvaluationSpec, EvaluationView
-from cinoc.domain.pipeline import PipelineSpec
+from cinoc.domain.pipeline import PipelineSpec, PipelineStep
 from cinoc.domain.run import RunManifest
 from cinoc.evaluation.analysis import CorrectionPayload
-from cinoc.evaluation.correction import correction_analysis
+from cinoc.evaluation.correction import CorrectionReading, correction_analysis
 from cinoc.evaluation.registry import MetricRegistry, register_default_metrics
 from cinoc.evaluation.runner import evaluate_run
 
@@ -91,9 +91,24 @@ def _witness_outputs(tmp_path: Path):
     return corpus, outputs
 
 
+def _readings(outputs):  # type: ignore[no-untyped-def]
+    """Ce que le runner lit de l'étape notée : son entrée déclarée (« avant »,
+    ``RAW_TEXT``) et sa sortie (« après », ``CORRECTED_TEXT``)."""
+    return {
+        pipeline: {
+            document: CorrectionReading(
+                before=stages.get(ArtifactType.RAW_TEXT),
+                after=stages.get(ArtifactType.CORRECTED_TEXT),
+            )
+            for document, stages in by_document.items()
+        }
+        for pipeline, by_document in outputs.items()
+    }
+
+
 def test_witness_values_hand_derived(tmp_path: Path) -> None:
     corpus, outputs = _witness_outputs(tmp_path)
-    analysis = correction_analysis(VIEW, corpus, outputs)
+    analysis = correction_analysis(VIEW, corpus, _readings(outputs))
     assert analysis is not None
     payload = analysis.payload
     assert isinstance(payload, CorrectionPayload)
@@ -147,16 +162,10 @@ def test_missing_corrected_stage_is_scored_empty(tmp_path: Path, caplog) -> None
                     tmp_path, "doc1", ArtifactType.RAW_TEXT, "xy"
                 ),
             },
-            # CORRECTED_TEXT ailleurs dans le pipeline → 2 étages quand même.
-            "doc0": {
-                ArtifactType.CORRECTED_TEXT: _stage(
-                    tmp_path, "doc0", ArtifactType.CORRECTED_TEXT, "zz"
-                ),
-            },
         }
     }
     with caplog.at_level(logging.WARNING):
-        analysis = correction_analysis(VIEW, corpus, outputs)
+        analysis = correction_analysis(VIEW, corpus, _readings(outputs))
     assert analysis is not None
     (row,) = analysis.payload.pipelines
     assert row.n_missing_corrected == 1
@@ -177,7 +186,7 @@ def test_missing_raw_stage_pcis_is_clamped(tmp_path: Path) -> None:
             },
         }
     }
-    analysis = correction_analysis(VIEW, corpus, outputs)
+    analysis = correction_analysis(VIEW, corpus, _readings(outputs))
     assert analysis is not None
     (row,) = analysis.payload.pipelines
     assert row.n_missing_raw == 1
@@ -199,7 +208,7 @@ def test_long_edit_run_detected(tmp_path: Path) -> None:
             },
         }
     }
-    analysis = correction_analysis(VIEW, corpus, outputs)
+    analysis = correction_analysis(VIEW, corpus, _readings(outputs))
     assert analysis is not None
     (row,) = analysis.payload.pipelines
     # « bbbb » → « cccc » : un seul bloc de 4 substitutions consécutives.
@@ -209,17 +218,10 @@ def test_long_edit_run_detected(tmp_path: Path) -> None:
 
 
 def test_mono_stage_pipeline_has_no_payload(tmp_path: Path) -> None:
+    """Un pipeline dont l'étape notée n'est pas un correcteur (son entrée déclarée
+    n'est pas un texte) n'a pas de lecture : le runner n'en donne aucune."""
     corpus = CorpusSpec(name="c", documents=(_doc(tmp_path, "doc1", "abc"),))
-    outputs = {
-        "ocr": {
-            "doc1": {
-                ArtifactType.RAW_TEXT: _stage(
-                    tmp_path, "doc1", ArtifactType.RAW_TEXT, "abc"
-                ),
-            },
-        }
-    }
-    assert correction_analysis(VIEW, corpus, outputs) is None
+    assert correction_analysis(VIEW, corpus, {}) is None
 
 
 def test_through_evaluate_run(tmp_path: Path) -> None:
@@ -244,7 +246,26 @@ def test_through_evaluate_run(tmp_path: Path) -> None:
         corpus_name="c",
         n_documents=2,
         pipeline_specs=(
-            PipelineSpec(name="chain", initial_inputs=(ArtifactType.IMAGE,)),
+            PipelineSpec(
+                name="chain",
+                initial_inputs=(ArtifactType.IMAGE,),
+                steps=(
+                    PipelineStep(
+                        id="ocr",
+                        kind="ocr",
+                        adapter_name="x",
+                        input_types=(ArtifactType.IMAGE,),
+                        output_types=(ArtifactType.RAW_TEXT,),
+                    ),
+                    PipelineStep(
+                        id="llm",
+                        kind="correction",
+                        adapter_name="y",
+                        input_types=(ArtifactType.RAW_TEXT,),
+                        output_types=(ArtifactType.CORRECTED_TEXT,),
+                    ),
+                ),
+            ),
         ),
         code_version="1.0",
         started_at=FIXED,

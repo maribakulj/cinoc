@@ -156,19 +156,23 @@ class _RecordingModule:
 
 
 def test_module_aborts_on_expired_deadline() -> None:
-    """Une deadline déjà expirée, sondée par le module, lève ``DeadlineExceeded``.
-    Pin : la ``Deadline`` est bien threadée jusqu'au module."""
+    """Une deadline déjà expirée, sondée par le module, lève ``DeadlineExceeded`` :
+    l'exécuteur la **rend** dans le record de l'étape (motif ``cancelled``, un
+    délai — pas ``engine``), il ne la propage plus. Pin : la ``Deadline`` est
+    bien threadée jusqu'au module."""
     spec = PipelineSpec(
         name="p", initial_inputs=(ArtifactType.IMAGE,), steps=(_ocr_step(),)
     )
-    with pytest.raises(DeadlineExceeded):
-        PipelineExecutor(CODE_VERSION).execute_document(
-            spec,
-            {"fake:mod": _DeadlineAwareModule()},
-            {ArtifactType.IMAGE: _image()},
-            document_id="doc1",
-            deadline=Deadline.at_monotonic(0.0),
-        )
+    execution = PipelineExecutor(CODE_VERSION).execute_document(
+        spec,
+        {"fake:mod": _DeadlineAwareModule()},
+        {ArtifactType.IMAGE: _image()},
+        document_id="doc1",
+        deadline=Deadline.at_monotonic(0.0),
+    )
+    (record,) = execution.steps
+    assert (record.outcome, record.reason) == ("failed", "cancelled")
+    assert "deadline expirée" in (record.message or "")
 
 
 def test_executor_does_not_self_enforce_deadline() -> None:

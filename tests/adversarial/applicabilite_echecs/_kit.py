@@ -161,13 +161,16 @@ def step(
     adapter: str,
     in_type: ArtifactType = T.IMAGE,
     out_type: ArtifactType = T.RAW_TEXT,
+    also: Sequence[ArtifactType] = (),
 ) -> PipelineStep:
+    """Une étape ; ``also`` : les types que son module publie en plus (une étape
+    déclare ce qu'elle produit : « produit ⊆ déclaré »)."""
     return PipelineStep(
         id=step_id,
         kind="ocr" if in_type is T.IMAGE else "correction",
         adapter_name=adapter,
         input_types=(in_type,),
-        output_types=(out_type,),
+        output_types=(out_type, *also),
     )
 
 

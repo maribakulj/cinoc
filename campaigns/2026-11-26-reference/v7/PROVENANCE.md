@@ -218,3 +218,12 @@ la relecture hors ligne de leurs archives échoue (« unité(s) absente(s) »). 
 restent sur la branche d'archives `claude/campagnes-archives-2026-11` et ne sont
 pas recopiées dans l'arbre ; leur réévaluation v7 n'a pas été faite ici. S30 se
 relit sur le code de la branche seul : c'est ce qui la distingue.
+
+## Après la tranche 2 (enregistrement par étape)
+
+Ces fichiers ont été produits **avant la tranche 2** de la refonte des contrats
+(`RunResult` v7 sans lignes d'exécution par étape). Ils ne peuvent plus être
+régénérés depuis les archives S30 : le cache de ces archives est au format 3, que
+le code de la tranche 2 **refuse** (`CacheFormatError`, aucun lecteur ni
+convertisseur). Leur régénération attend l'arbitrage de la tranche 3 (relecture
+et archives). Ils ne sont pas modifiés ici.

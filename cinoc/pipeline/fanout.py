@@ -33,7 +33,7 @@ from cinoc.domain.layout import CanonicalLayout, LayoutPage, Line, Region
 from cinoc.domain.usage import ResourceUsage
 from cinoc.pipeline.protocols import Module, ParamValue
 from cinoc.pipeline.run_control import RunControl
-from cinoc.pipeline.types import RunContext, StepOutput
+from cinoc.pipeline.types import RunContext, StepOutput, combine_served
 
 logger = logging.getLogger(__name__)
 
@@ -75,7 +75,7 @@ def run_region_fanout(
     cropper: RegionCropper | None = None,
     truncations: list[str] | None = None,
     natives: list[dict[str, object]] | None = None,
-    served: set[str] | None = None,
+    served: list[tuple[str, ...] | None] | None = None,
     lost: list[str] | None = None,
 ) -> tuple[CanonicalLayout, ResourceUsage]:
     """Remplit ``layout`` (régions seules) par reconnaissance région par région.
@@ -91,7 +91,8 @@ def run_region_fanout(
     ``natives``, si fourni, reçoit ``{"region_id", "response"}`` pour chaque
     région dont le reconnaisseur a publié une réponse native (``NATIVE_JSON``),
     dans l'ordre de lecture. ``served``, si fourni, reçoit les modèles servis
-    déclarés par chaque reconnaissance (``StepOutput.served_models``).
+    déclarés par chaque reconnaissance (``StepOutput.served_models`` : un tuple,
+    ou ``None`` quand un modèle distant n'a pas dit lequel l'a servi).
     ``lost``, si fourni, reçoit une ligne par région **perdue** (reconnaissance
     en échec, ou bloc sans géométrie à découper) : c'est ce que l'étape déclare
     ensuite comme sa part manquante (``StepOutput.partial``).
@@ -99,7 +100,7 @@ def run_region_fanout(
     step_params = dict(params) if params is not None else {}
     coupures = truncations if truncations is not None else []
     reponses = natives if natives is not None else []
-    servis = served if served is not None else set()
+    servis = served if served is not None else []
     perdues = lost if lost is not None else []
     usage = ResourceUsage()
     pages: list[LayoutPage] = []
@@ -124,7 +125,7 @@ def _fill_page(
     cropper: RegionCropper | None,
     truncations: list[str],
     natives: list[dict[str, object]],
-    served: set[str],
+    served: list[tuple[str, ...] | None],
     lost: list[str],
 ) -> tuple[LayoutPage, ResourceUsage]:
     usage = ResourceUsage()
@@ -195,7 +196,7 @@ def _fill_region(
     cropper: RegionCropper | None,
     truncations: list[str] | None = None,
     natives: list[dict[str, object]] | None = None,
-    served: set[str] | None = None,
+    served: list[tuple[str, ...] | None] | None = None,
     lost: list[str] | None = None,
 ) -> tuple[Region, ResourceUsage | None]:
     """Remplit une région de ses lignes — **en descendant** dans ses enfants.
@@ -249,7 +250,7 @@ def _fill_region(
     if native is not None and natives is not None:
         natives.append({"region_id": region.id, "response": native})
     if served is not None:
-        served.update(output.served_models)
+        served.append(output.served_models)
     return region.model_copy(update={"lines": lignes}), output.usage
 
 
@@ -386,7 +387,7 @@ def execute_region_fanout(
         raise AdapterStepError(f"fanout : LAYOUT d'entrée illisible : {exc}") from exc
     coupures: list[str] = []
     reponses: list[dict[str, object]] = []
-    servis: set[str] = set()
+    servis: list[tuple[str, ...] | None] = []
     perdues: list[str] = []
     filled, usage = run_region_fanout(
         layout=layout,
@@ -434,7 +435,7 @@ def execute_region_fanout(
         artifacts=artifacts,
         usage=usage,
         truncation="; ".join(coupures) or None,
-        served_models=tuple(sorted(servis)),
+        served_models=combine_served(servis),
         # La part manquante est **déclarée** : une page dont des régions ont été
         # perdues n'est pas une page complète (§ 2.1 f).
         partial=_lost_summary(perdues),

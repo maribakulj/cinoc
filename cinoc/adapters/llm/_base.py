@@ -536,7 +536,9 @@ def run_llm_step(
             label=label,
             adapter_name=name,
         )
-    served = (completion.model,) if completion.model else ()
+    # Un modèle distant a répondu : sa réponse dit lequel (``response.model``),
+    # sinon « inconnu » (``None``), jamais le modèle demandé.
+    served = (completion.model,) if completion.model else None
     truncation = None
     if completion.stop_reason == "length":
         plafond = f", max_tokens={max_tokens}" if max_tokens is not None else ""

@@ -178,6 +178,41 @@ suivantes ne les répètent pas.
 
 **Format**
 
+- **Enregistrement par étape** (refonte des contrats, tranche 2, D-313) :
+  - l'**étape** est l'unité d'enregistrement : chacune laisse un `StepRecord`
+    (issue, motif, message, artefacts, consommation, modèle servi, définition
+    déclarée, `lookup_key`, `produced_in`) rendu **durable avant que la suivante
+    ne démarre** (blobs et record `fsync`és, renommage atomique, dossier
+    `fsync`é) : une panne, un `SIGINT` ou une annulation ne perd plus aucune
+    étape payée, et l'annulation arrête la file (l'étape interrompue garde sa
+    facture, motif `step_cancelled`) ;
+  - un **échec** est le record `failed` de l'étape fautive : l'amont garde ses
+    records et ses artefacts, l'aval n'est pas atteint. Une vue qui note l'étape
+    fautive lit `step_failed`, celle d'une étape en aval `step_not_reached`
+    (nouveau), celle d'une étape en amont garde sa lecture ; une unité en échec
+    garde la facture de l'étape fautive. Un module qui rend un type que son étape
+    ne déclare pas met l'étape en échec (`undeclared_output_type`) ;
+  - le **mode** d'un run est explicite : `run(..., mode="fresh" | "resume" |
+    "rescore", repetition_id=0)` remplace `offline=`. `fresh` exécute tout,
+    `resume` relit les étapes `ok` et `truncated` et retente `partial` et
+    `failed`, `rescore` relit tout sans rien exécuter ni écrire. `cinoc run
+    --resume-dir` est `resume`, `--offline` est `rescore`, le web est `fresh` ;
+  - la clé de reprise est **par étape** (`lookup_key` : définition déclarée,
+    artefacts consommés, fichiers d'entrée déclarés — l'image comprise —,
+    répétition) ; `--repeat` écrit toutes les répétitions dans **un** dossier
+    (`<archive>/repetition-<k>` disparaît). Deux pipelines qui partagent une
+    étape en partagent le record. Un cache d'un format antérieur (3) est
+    **refusé** (`CacheFormatError`), jamais relu ni converti ; l'archive ne
+    copie plus l'image des pages ;
+  - le **modèle servi** n'est plus au manifeste ni sur les artefacts : il est
+    publié par étape (`StepLine.served_models` des lignes d'exécution du
+    `RunResult` ; `[]` pour un moteur local, « inconnu » quand un modèle distant
+    ne dit pas lequel l'a servi) ; chaque ligne d'étape dit `reread` et
+    `produced_in` ;
+  - les analyses `correction`, `decisions` et `economics` lisent l'étape notée et
+    son entrée déclarée, jamais le pool ; le coût d'une vue est celui de son
+    préfixe ; chaque étape écrit dans son dossier
+    (`<workspace>/<pipeline>/<étape>/`).
 - `RunResult` passe en version **7** (D-313) : `MetricScore` gagne `stat`
   (la statistique suffisante), `scalar_reason`, `untruncated_error_rate` et
   les axes de l'observation ; par document, `support` n'est plus un poids

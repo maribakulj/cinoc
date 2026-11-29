@@ -20,6 +20,7 @@ from cinoc.domain.usage import ResourceUsage
 from cinoc.evaluation.analysis import EconomicsPayload, PipelineEconomics
 from cinoc.evaluation.economics import economics_analysis, load_pricing
 from cinoc.evaluation.result import DocumentUsage, MetricScore
+from tests.evaluation.served_support import with_served
 
 FIXED = datetime(2026, 6, 1, tzinfo=UTC)
 _OPENAI = "https://api.openai.com/v1"
@@ -59,7 +60,6 @@ def _row(kwargs: dict[str, object], served: str | None = None) -> PipelineEconom
             ),
         ),
         adapter_kwargs={"openai:vlm": kwargs},
-        served_models={"openai:vlm": (served,)} if served else {},
         code_version="1.0",
         started_at=FIXED,
         completed_at=FIXED,
@@ -74,6 +74,7 @@ def _row(kwargs: dict[str, object], served: str | None = None) -> PipelineEconom
             ),
         ),
     )
+    usage = with_served(usage, manifest, {"openai:vlm": (served,)} if served else {})
     series = {"vlm": [MetricScore(metric="cer", value=0.1, support=100)]}
     analysis = economics_analysis(
         "text", "cer", series, usage, manifest, pricing=_PRICING

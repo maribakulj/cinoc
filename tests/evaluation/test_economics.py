@@ -24,6 +24,7 @@ from cinoc.evaluation.economics import (
 )
 from cinoc.evaluation.result import DocumentUsage, MetricScore
 from cinoc.evaluation.statistics import EditCounts
+from tests.evaluation.served_support import with_served
 
 FIXED = datetime(2026, 6, 1, tzinfo=UTC)
 
@@ -390,13 +391,11 @@ def _llm_row(
     """``(coût, basis)`` du pipeline ``ocr_llm`` : ``requested`` demandé,
     ``served`` servi selon la réponse du fournisseur."""
     manifest = _manifest().model_copy(
-        update={
-            "adapter_kwargs": {"openai:gpt": {"model": requested}},
-            "served_models": {"openai:gpt": (served,)},
-        }
+        update={"adapter_kwargs": {"openai:gpt": {"model": requested}}}
     )
+    usage = with_served(_usage(), manifest, {"openai:gpt": (served,)})
     analysis = economics_analysis(
-        "text", "cer", _series(), _usage(), manifest,
+        "text", "cer", _series(), usage, manifest,
         pricing=pricing if pricing is not None else _PRICING,
     )
     assert analysis is not None
@@ -506,11 +505,11 @@ def test_mistral_latest_to_yymm_is_not_taken_for_a_snapshot() -> None:
                 ocr_llm.model_copy(update={"steps": (ocr_llm.steps[0], step)}),
             ),
             "adapter_kwargs": {"mistral:c0": {"model": "mistral-small-latest"}},
-            "served_models": {"mistral:c0": ("mistral-small-2506",)},
         }
     )
+    usage = with_served(_usage(), manifest, {"mistral:c0": ("mistral-small-2506",)})
     analysis = economics_analysis(
-        "text", "cer", _series(), _usage(), manifest, pricing=pricing
+        "text", "cer", _series(), usage, manifest, pricing=pricing
     )
     assert analysis is not None
     rows = {r.pipeline: r for r in analysis.payload.pipelines}  # type: ignore[union-attr]

@@ -171,6 +171,9 @@ class JobRunner:
                         if self._archive_dir is not None
                         else None
                     ),
+                    # Un job lance un run neuf, dans une archive qui est la sienne :
+                    # tout s'exécute, l'archive est écrite et jamais relue.
+                    mode="fresh",
                     paths_root=self._paths_root,
                 )
                 self._reports_dir.mkdir(parents=True, exist_ok=True)

@@ -111,7 +111,7 @@ def _run(spec: RunSpec, store: ResumeStore, *, offline: bool = False) -> RunResu
         code_version="t",
         resume_store=store,
         max_workers=1,
-        offline=offline,
+        mode=("rescore" if offline else "resume"),
     )
 
 
@@ -191,7 +191,7 @@ def test_a_failed_unit_keeps_what_it_got_billed_through_the_archive(
     for offline in (False, True):
         result = run(
             spec, registry=registry, code_version="t", resume_store=store,
-            max_workers=1, offline=offline,
+            max_workers=1, mode=("rescore" if offline else "resume"),
         )
         (unit,) = result.usage
         assert unit.outcome == "failed"

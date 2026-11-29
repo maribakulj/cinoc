@@ -86,8 +86,15 @@ def test_cache_and_reasoning_tokens_survive_the_archive(
         run_id="s22",
     )
     store = ResumeStore(tmp_path / "archive")
-    first = run(spec, registry=_registry(), code_version="1.0", resume_store=store)
+    first = run(
+        spec,
+        registry=_registry(),
+        code_version="1.0",
+        resume_store=store,
+        mode="resume",
+    )
     usage = _usage(first)
+
     # « vlm_seul · openai (gpt-4o-mini) » : la brique suit la recette (D-298).
     def _kind(name: str) -> str:
         return name.split(" · ", 1)[1].split(" ", 1)[0]
@@ -110,16 +117,14 @@ def test_cache_and_reasoning_tokens_survive_the_archive(
         registry=_registry(),
         code_version="1.0.1",
         resume_store=store,
-        offline=True,
+        mode="rescore",
     )
     assert _usage(second) == usage
 
     series: dict[str, list[Any]] = {doc.pipeline: [] for doc in second.documents}
     for doc in second.documents:
         series[doc.pipeline].extend(s for s in doc.scores if s.metric == "cer")
-    analysis = economics_analysis(
-        "text", "cer", series, second.usage, second.manifest
-    )
+    analysis = economics_analysis("text", "cer", series, second.usage, second.manifest)
     assert analysis is not None and isinstance(analysis.payload, EconomicsPayload)
     rows = {_kind(r.pipeline): r for r in analysis.payload.pipelines}
     assert rows["openai"].tokens_cache_read == 1536

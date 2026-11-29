@@ -48,8 +48,10 @@ def _candidate(document_id: str, uri: Path) -> Artifact:
     )
 
 
-def _manifest(n: int) -> RunManifest:
-    pipeline = declared_pipeline("eng")
+def _manifest(n: int, steps: tuple[str, ...] = ("ocr",)) -> RunManifest:
+    """Le manifeste du pipeline ``eng`` : ses étapes **déclarent** leurs types, et
+    la vue note l'étape que la spec désigne (cible, sinon la plus aval)."""
+    pipeline = declared_pipeline("eng", steps)
     return RunManifest(
         run_id="r",
         corpus_name="c",
@@ -195,7 +197,7 @@ def _two_text_views(
         evaluation=EvaluationSpec(views=views, analyses="toutes"),
         pipeline_outputs=outputs,
         registry=_registry(),
-        manifest=_manifest(1),
+        manifest=_manifest(1, ("ocr", "llm")),
     )
 
 
@@ -264,7 +266,7 @@ def test_candidate_is_the_terminal_step_not_the_richest_type(tmp_path: Path) -> 
         evaluation=EvaluationSpec(views=(_MULTI,), analyses="toutes"),
         pipeline_outputs=outputs,
         registry=_registry(),
-        manifest=_manifest(1),
+        manifest=_manifest(1, ("corr", "txt")),
     )
     # L'étape terminale est ``txt`` : c'est son RAW_TEXT qui est noté.
     assert result.principal_aggregate(result.pipelines[0])[0].value == 0.0
@@ -296,7 +298,7 @@ def test_one_step_publishing_two_candidate_types_is_refused(tmp_path: Path) -> N
             evaluation=EvaluationSpec(views=(_MULTI,)),
             pipeline_outputs=outputs,
             registry=_registry(),
-            manifest=_manifest(1),
+            manifest=_manifest(1, ("llm",)),
         )
 
 

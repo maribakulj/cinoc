@@ -230,3 +230,5 @@ backlog inexistant. **Aucune logique ne change.**
 - **`RunContext`** : ne PAS le placer en `domain`. Il fait paire avec `RunControl`
   (threading, couche 4) et c'est l'argument de `execute()` → **couche 4**. Noté
   ici pour éviter une future tentation de rapatriement.
+
+> **Refonte des contrats, tranche 2 (D-313)** : `FailureReason` gagne `step_cancelled` et `undeclared_output_type` ; `RunCancelledError.billed` ; `PipelineSpec.source_step` (l'entrée déclarée d'une étape, lue sur la spec) ; `SIDECAR_TYPES` (annexes `NATIVE_JSON`, `CONFIDENCES`) ; `ProvenanceRecord.served_models` et `RunManifest.served_models` retirés (le modèle servi vit dans le record de l'étape).

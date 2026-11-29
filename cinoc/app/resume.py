@@ -1,53 +1,48 @@
-"""Reprise d'exécution : cache adressé par empreinte, et **archive** du run (couche 6).
+"""Reprise d'exécution **par étape** : cache de records adressé par clé (couche 6).
 
-Un run interrompu ou relancé ne ré-exécute pas les (pipeline × document) déjà
-produits : les artefacts sont **persistés** sous une clé d'unité SHA-256 et
-rechargés à l'identique. Périmètre strict : seule l'**exécution** est mise en
-cache — l'**évaluation est toujours recalculée** (changer la vérité-terrain ou
-les métriques re-note sans re-OCRiser ; aucun score n'est jamais en cache).
+L'unité d'enregistrement est l'**étape** d'un document (K3, ``CONTRATS.md``
+§ 2.2) : à la fin de chacune, quelle qu'en soit l'issue, l'exécuteur remet son
+``StepRecord`` au ledger, qui le rend **durable** avant que la suivante ne démarre.
+Un run interrompu — panne, annulation, ``SIGINT`` — ne perd donc aucune étape
+payée. Périmètre strict : seule l'**exécution** est conservée ; l'évaluation est
+toujours recalculée (changer la vérité-terrain ou les métriques re-note sans
+re-OCRiser).
 
-Clé d'unité = SHA-256 d'un JSON canonique : la forme du pipeline, l'**empreinte
-de chaque étape** (``cinoc.pipeline.fingerprint.step_fingerprint`` : la brique,
-la version du module, ses réglages effectifs — défauts et endpoint lu dans
-l'environnement compris — et ses binaires système), et l'identité du
-**contenu** de l'image (taille + SHA-256 des octets — pas de mtime, déterministe
-entre machines). La clé **dérive** de la provenance : ``parameters_hash`` de
-chaque artefact est l'empreinte de son étape. La version du paquet n'y entre
-plus : une correction de métrique ne rejoue aucune inférence.
+**Mode** (``RunMode``), choisi explicitement par l'appelant — jamais déduit de la
+présence d'un cache :
 
-S'y ajoute le **contenu des fichiers d'entrée** que chaque module déclare lire
-pour l'unité (hook facultatif ``unit_inputs(document)``, comme
-``system_binaries``/``effective_settings``) : une brique ``precomputed`` ne lit
-pas l'image mais ``<stem>.<label>.txt`` posé à côté, et une sortie corrigée sous
-la même image était resservie périmée. Un fichier déclaré mais absent est haché
-« absent » : qu'il apparaisse ou disparaisse invalide l'unité. Seul son **nom**
-entre dans la clé, pas son dossier : l'archive et son corpus se déplacent.
+- ``fresh`` : chaque étape s'exécute, le cache (s'il y en a un) est écrit, jamais
+  lu ;
+- ``resume`` : une étape dont le record est ``ok`` ou ``truncated`` est **relue**
+  (une troncature vient d'un réglage envoyé — ``max_tokens`` —, donc de la clé) ;
+  ``partial`` et ``failed`` sont **retentées**, même après un réglage opérationnel
+  relevé ;
+- ``rescore`` : tout se relit, rien ne s'exécute ni ne s'écrit ; un record absent
+  est une erreur (``RecordMissing``).
 
-Ce qui est persisté est l'exécution **étape par étape** (``by_step`` + la
-consommation de chaque étape) : une vue qui note une étape intermédiaire se
-note encore sur un run rechargé. L'``usage`` mesuré au run d'origine est
-restauré avec les artefacts (les ressources réellement consommées pour produire
-le résultat — un coût de re-lecture de cache serait un mensonge économique).
+**Clé** (``lookup_key``, ``pipeline.fingerprint``) : la définition déclarée de
+l'étape, le document, le ``(type, content_hash)`` de chaque artefact consommé, le
+contenu des fichiers que le module déclare lire (hook facultatif
+``unit_inputs(document)`` : une brique ``precomputed`` lit ``<stem>.<label>.txt``
+posé à côté), et l'identifiant de **répétition**. Seul le **nom** d'un fichier
+d'entrée y entre, pas son dossier : l'archive et son corpus se déplacent. Un fichier
+déclaré mais absent est haché « absent » : qu'il apparaisse ou disparaisse change
+la clé. La version du paquet et l'identifiant du run n'y entrent pas.
 
-L'**image** d'une page n'est stockée qu'une fois, quel que soit le nombre de
-pipelines qui la lisent : rangée par son contenu sous ``images/<sha256><suffixe>``
-et nommée par chaque unité relativement à son dossier (``../images/…``) — la
-règle de toujours, donc aucun format nouveau. Une archive d'avant, qui la
-recopiait sous chaque unité, se relit telle quelle (D20 du pilote D-281 :
-45 Mo pour 10 pages × 4 pipelines). Un nom relatif qui sortirait de l'archive
-n'est jamais suivi : l'unité est alors incomplète.
+**Disque** : un fichier par record, ``records/<lookup_key>.json`` ; les contenus
+sont des blobs adressés par SHA-256, ``blobs/<sha256><suffixe>``, nommés dans le
+record relativement au dossier du cache (il se déplace). Séquence de durabilité
+(P14) à la fin de chaque étape : ``fsync`` de chaque blob (écrit sous un nom
+temporaire puis renommé) et du dossier des blobs ; record écrit dans un fichier
+temporaire, ``fsync`` ; ``os.replace`` ; ``fsync`` du dossier des records. Un
+record ne désigne donc jamais un blob absent ou partiel. Le ``resume`` d'une étape
+déjà durable ne la réexécute pas.
 
-Les sidecars voyagent comme le reste : la réponse native d'un moteur distant
-(``NATIVE_JSON``) est copiée sous ``<étape>.native_json.json`` et rechargée avec
-son étape ; un fichier disparu rend l'unité incomplète, donc ré-exécutée.
-
-Le dossier **est** l'archive du run (``RunManifest.artifacts_dir``) : il garde
-aussi les unités **en échec** (issue, motif, message) — une archive complète dit
-ce qui a échoué —, mais une reprise normale les **ré-exécute** (un échec se
-retente) ; seule une relecture hors ligne (``--offline``) les restitue. Et il
-garde les **binaires** sous lesquels ses unités ont été produites
-(``binaries.json``) : un run hors ligne n'exécute rien, il ne sonde donc pas le
-tesseract de la machine qui relit — il reprend ceux de l'archive.
+Le dossier **est** l'archive du run (``RunManifest.artifacts_dir``). Il garde
+aussi les **binaires** sous lesquels il a été produit (``binaries.json``) : un run
+``rescore`` n'exécute rien, il ne sonde donc pas le tesseract de la machine qui
+relit — il reprend ceux de l'archive. Un dossier d'un format antérieur est
+**refusé** (``CacheFormatError``), jamais relu ni converti.
 """
 
 from __future__ import annotations
@@ -55,73 +50,60 @@ from __future__ import annotations
 import json
 import logging
 import os
-import shutil
 from collections.abc import Mapping, Sequence
-from hashlib import sha256
 from pathlib import Path
-from typing import cast, get_args
+from typing import Literal
+from uuid import uuid4
 
 from pydantic import ValidationError
 
-from cinoc.domain.artifacts import Artifact, ArtifactType, compute_content_hash
+from cinoc.domain.artifacts import Artifact, compute_content_hash
 from cinoc.domain.documents import DocumentRef
-from cinoc.domain.pipeline import PipelineSpec
-from cinoc.domain.usage import (
-    FailureReason,
-    LineOutcomes,
-    ResourceUsage,
-    StepIssue,
-    UnitOutcome,
-)
-from cinoc.pipeline.fingerprint import ModuleIdentity, canonical_json, step_fingerprint
+from cinoc.domain.errors import CinocError
+from cinoc.domain.pipeline import PipelineStep
+from cinoc.pipeline.fingerprint import StepDefinition, lookup_key
 from cinoc.pipeline.protocols import Module
-from cinoc.pipeline.types import DocumentExecution
+from cinoc.pipeline.types import StepRecord
 
 logger = logging.getLogger(__name__)
 
-#: Version du format de l'index d'une unité. **3** : une entrée par étape
-#: (sorties + consommation, ordre d'exécution), l'issue (``outcome``, ``reason``,
-#: ``message``) — unités en échec comprises —, sous une clé faite des empreintes
-#: d'étape. Le format entre dans la clé : un index d'un format antérieur n'est
-#: plus jamais trouvé — invalidé, pas converti. Une unité ``truncated`` est
-#: gardée (la rejouer la couperait à l'identique et la ferait repayer) et relue
-#: ``truncated``. Une unité ``partial`` est archivée comme un échec : une reprise
-#: normale la **retente** (sa part manquante vient d'un incident d'exécution),
-#: la relecture hors ligne la restitue telle qu'archivée, ses issues de lignes
-#: comprises.
-CACHE_FORMAT = 3
+#: Ce que fait un run de son cache : jamais déduit, toujours explicite.
+RunMode = Literal["fresh", "resume", "rescore"]
 
-#: Issues relues (``failed`` ne l'est que hors ligne, voir :meth:`ResumeStore.load`)
-#: et motifs d'échec — tirés des ``Literal`` de ``domain``, pas recopiés.
-_OUTCOMES = frozenset(get_args(UnitOutcome))
-_REASONS = frozenset(get_args(FailureReason))
-_STEP_ISSUES = frozenset(get_args(StepIssue))
-#: Binaires des unités de l'archive, ``{adapter_name: {binaire: version}}``.
+#: Version du format du cache. **4** : un fichier par ``StepRecord``
+#: (``records/<lookup_key>.json``) et des blobs adressés par SHA-256
+#: (``blobs/``). Le format 3 rangeait une ``DocumentExecution`` par unité sous un
+#: ``index.json`` : il n'est pas converti, il est **refusé**.
+CACHE_FORMAT = 4
+
+#: Marqueur du format, posé à la création du dossier.
+_MARKER = "cache.json"
+#: Sous-dossiers du cache.
+RECORDS_DIR = "records"
+BLOBS_DIR = "blobs"
+#: Binaires des modules de l'archive, ``{adapter_name: {binaire: version}}``.
 _BINARIES = "binaries.json"
-#: Sous-dossier des images, rangées par contenu (une par page, tous pipelines).
-IMAGES_DIR = "images"
 #: Haché d'un fichier d'entrée déclaré qui n'existe pas (ou n'est pas un fichier).
 ABSENT = "absent"
 #: Haché d'un fichier d'entrée qui existe mais ne se lit pas.
 UNREADABLE = "illisible"
 
+#: Issues d'un record qu'un ``resume`` relit (les autres sont retentées).
+_REREAD = frozenset({"ok", "truncated"})
 
-def declared_inputs(
-    pipeline: PipelineSpec, modules: Mapping[str, Module], document: DocumentRef
-) -> dict[str, tuple[Path, ...]]:
-    """``{adapter_name: fichiers}`` que les modules du pipeline lisent pour
-    ``document``, par le hook **facultatif** ``unit_inputs(document)``.
 
-    Détecté par duck-typing, hors du ``Module`` Protocol, comme
-    ``system_binaries``/``effective_settings`` : un module qui ne lit que ses
-    artefacts d'entrée n'a rien à déclarer.
-    """
-    found: dict[str, tuple[Path, ...]] = {}
-    for name in sorted({step.adapter_name for step in pipeline.steps}):
-        probe = getattr(modules[name], "unit_inputs", None)
-        if callable(probe):
-            found[name] = tuple(Path(path) for path in probe(document))
-    return found
+class CacheFormatError(CinocError):
+    """Le dossier de reprise est d'un format que ce code ne lit pas."""
+
+
+class RecordMissing(CinocError):
+    """``rescore`` : le record d'une étape manque à l'archive (jamais produit,
+    blob disparu, fichier d'entrée changé, définition ou répétition différente)."""
+
+    def __init__(self, unit: str, step_id: str) -> None:
+        super().__init__(f"{unit} : étape {step_id!r}")
+        self.unit = unit
+        self.step_id = step_id
 
 
 def _file_digest(path: Path, digests: dict[Path, str]) -> str:
@@ -137,293 +119,181 @@ def _file_digest(path: Path, digests: dict[Path, str]) -> str:
     return digests[path]
 
 
-def unit_key(
-    *,
-    pipeline: PipelineSpec,
-    identities: Mapping[str, ModuleIdentity],
-    document: DocumentRef,
-    inputs: Mapping[str, Sequence[Path]],
-    digests: dict[Path, str] | None = None,
-) -> str | None:
-    """Empreinte d'une unité d'exécution ; ``None`` si l'image est illisible.
-
-    Dérivée des empreintes d'étape — les ``parameters_hash`` que l'exécuteur
-    estampille, calculés par la même fonction sur les mêmes identités.
-    ``identities`` doit couvrir **chaque** module du pipeline ; ``inputs``
-    (:func:`declared_inputs`) dit quels fichiers chacun lit pour l'unité, et
-    leur contenu entre dans la clé. ``digests`` mémoïse ces hachés le temps
-    d'un run (un sidecar commun au corpus n'est lu qu'une fois).
-    """
-    if document.image_uri is None:
-        return None
+def _fsync_dir(folder: Path) -> None:
+    """``fsync`` d'un dossier : rend durables les renommages qu'il contient.
+    Sans objet là où un dossier ne s'ouvre pas (Windows)."""
+    if os.name == "nt":
+        return
+    descriptor = os.open(folder, os.O_RDONLY)
     try:
-        image_bytes = Path(document.image_uri).read_bytes()
-    except OSError:
-        return None
-    memo = digests if digests is not None else {}
-    payload = canonical_json(
-        {
-            "format": CACHE_FORMAT,
-            "pipeline": pipeline.model_dump(mode="json", exclude={"steps"}),
-            "steps": [
-                step_fingerprint(step, identities[step.adapter_name])
-                for step in pipeline.steps
-            ],
-            "inputs": [
-                [
-                    [path.name, _file_digest(path, memo)]
-                    for path in inputs.get(step.adapter_name, ())
-                ]
-                for step in pipeline.steps
-            ],
-            "document_id": document.id,
-            "image_size": len(image_bytes),
-            "image_sha256": compute_content_hash(image_bytes),
-        }
-    )
-    return sha256(payload).hexdigest()
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
 
 
-def repetition_dir(base: Path, index: int, times: int) -> Path:
-    """Archive de la répétition ``index`` (0-based) sur ``times`` (``--repeat``).
-
-    Un run unique archive dans ``base`` ; répété, chaque run a son dossier neuf
-    ``base/repetition-<k>`` : aucune répétition ne relit une autre (sinon on
-    mesurerait le cache, pas le dispositif), et chacune se re-note hors ligne.
-    """
-    return base if times <= 1 else base / f"repetition-{index + 1}"
-
-
-def _rebased(artifact: Artifact, unit_dir: Path, base: Path) -> Artifact | None:
-    """Un fichier archivé est nommé relativement au dossier de son unité : on le
-    rattache au dossier où l'archive se trouve **maintenant**.
-
-    ``None`` si le nom sort de l'archive (``base``) : une archive se télécharge,
-    et un ``../..`` ne doit pas y désigner un fichier de la machine qui la relit.
-    """
-    uri = artifact.uri
-    if uri is None or "://" in uri or Path(uri).is_absolute():
-        return artifact
-    resolved = Path(os.path.normpath(unit_dir / uri))
-    if not resolved.is_relative_to(Path(os.path.normpath(base))):
-        return None
-    return artifact.model_copy(update={"uri": str(resolved)})
+def _write_durably(destination: Path, payload: bytes) -> None:
+    """``payload`` sous ``destination`` : fichier temporaire, ``fsync``, puis
+    ``os.replace`` — le nom final ne désigne jamais un contenu partiel. Le dossier
+    n'est **pas** synchronisé ici : l'appelant le fait une fois pour tous."""
+    temporary = destination.parent / f".{destination.name}.{uuid4().hex}.tmp"
+    try:
+        with open(temporary, "wb") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, destination)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
 
 
 class ResumeStore:
-    """Cache disque des sorties d'exécution, adressé par clé d'unité."""
+    """Cache disque des records d'étape, adressé par ``lookup_key``."""
 
     def __init__(self, base_dir: Path) -> None:
         self._base = base_dir
-        self._base.mkdir(parents=True, exist_ok=True)
+        self._check_format()
+        self._records = base_dir / RECORDS_DIR
+        self._blobs = base_dir / BLOBS_DIR
+        self._records.mkdir(parents=True, exist_ok=True)
+        self._blobs.mkdir(exist_ok=True)
 
     @property
     def base_dir(self) -> Path:
-        """Où les artefacts sont **conservés**.
-
-        Ce cache porte deux rôles pour un seul mécanisme : éviter de
-        ré-exécuter, et — parce que ``save`` **copie** les fichiers et réécrit
-        leur chemin — garder les sorties au-delà du workspace, qui est
-        temporaire et effacé à la sortie. Le second rôle n'était nommé nulle
-        part ; le manifeste l'enregistre désormais.
-        """
+        """Où les artefacts sont **conservés** : le cache est aussi l'archive du
+        run (``RunManifest.artifacts_dir``), car ``commit`` copie les fichiers de
+        chaque étape hors du workspace, qui est temporaire."""
         return self._base
 
-    def load(self, key: str, *, failures: bool = False) -> DocumentExecution | None:
-        """Exécution d'une unité (sorties + consommation par étape), ou ``None``.
-
-        ``None`` = absente, corrompue, incomplète **ou d'un format antérieur**
-        (la clé porte le format, donc un index ancien n'est plus atteint ; s'il
-        l'était, on n'en déduirait pas ``by_step`` : l'unité est ré-exécutée,
-        puis réécrite au format courant). Une unité **en échec** n'est rendue
-        que si ``failures`` (relecture hors ligne) : une reprise normale la
-        retente. Il en va de même d'une unité **partielle**.
-        """
-        index = self._base / key / "index.json"
-        try:
-            data = json.loads(index.read_bytes())
-        except (OSError, ValueError):
-            return None
-        if not isinstance(data, dict) or data.get("format") != CACHE_FORMAT:
-            logger.info(
-                "[resume] unité %s : cache d'un format antérieur, ré-exécutée.", key
-            )
-            return None
-        unit_dir = self._base / key
-        try:
-            rebased = {
-                entry["step"]: {
-                    ArtifactType(type_name): _rebased(
-                        Artifact.model_validate(artifact), unit_dir, self._base
-                    )
-                    for type_name, artifact in entry["artifacts"].items()
-                }
-                for entry in data["steps"]
-            }
-            step_usage = {
-                entry["step"]: ResourceUsage.model_validate(entry["usage"])
-                for entry in data["steps"]
-                if entry["usage"] is not None
-            }
-            outcome = data["outcome"]
-            reason = data.get("reason")
-            message = data.get("message")
-            if outcome not in _OUTCOMES or not (
-                message is None or isinstance(message, str)
-            ):
-                return None
-        except (AttributeError, TypeError, ValueError, KeyError, ValidationError):
-            return None
-        by_step: dict[str, dict[ArtifactType, Artifact]] = {}
-        for step_id, found in rebased.items():
-            kept: dict[ArtifactType, Artifact] = {}
-            for artifact_type, artifact in found.items():
-                if artifact is None:
-                    logger.warning(
-                        "[resume] unité %s : un fichier nommé hors de l'archive "
-                        "n'est pas suivi ; unité ré-exécutée.",
-                        key,
-                    )
-                    return None
-                kept[artifact_type] = artifact
-            by_step[step_id] = kept
-        if outcome == "partial" and not failures:
-            return None
-        if outcome == "failed":
-            if not (failures and isinstance(reason, str) and message is not None):
-                return None
-            if reason not in _REASONS:
-                return None
+    def _check_format(self) -> None:
+        """Pose le marqueur d'un dossier neuf ; refuse un format antérieur."""
+        marker = self._base / _MARKER
+        if marker.is_file():
             try:
-                billed = (
-                    ResourceUsage.model_validate(data["billed"])
-                    if data.get("billed") is not None
-                    else None
+                found = json.loads(marker.read_bytes()).get("format")
+            except (OSError, ValueError, AttributeError):
+                found = None
+            if found != CACHE_FORMAT:
+                raise CacheFormatError(
+                    f"{self._base} : cache de reprise au format {found!r}, ce code "
+                    f"lit le format {CACHE_FORMAT} — il n'est ni relu ni converti."
                 )
-            except ValidationError:
-                return None
-            return DocumentExecution.failed(
-                cast(FailureReason, reason), message, billed=billed
+            return
+        self._base.mkdir(parents=True, exist_ok=True)
+        old = (self._base / _BINARIES).is_file() or any(
+            (entry / "index.json").is_file()
+            for entry in self._base.iterdir()
+            if entry.is_dir()
+        )
+        if old:
+            raise CacheFormatError(
+                f"{self._base} : cache de reprise au format 3 (une unité par "
+                f"dossier, ``index.json``), ce code lit le format {CACHE_FORMAT} — "
+                "il n'est ni relu ni converti. Utilisez un dossier neuf, ou la "
+                "version de Cinoc qui l'a produit."
             )
-        for outputs in by_step.values():
-            for artifact in outputs.values():
-                if artifact.uri is not None and not Path(artifact.uri).is_file():
-                    return None  # entrée incomplète → ré-exécution
-        try:
-            line_outcomes = (
-                LineOutcomes.model_validate(data["line_outcomes"])
-                if data.get("line_outcomes") is not None
-                else None
-            )
-        except ValidationError:
-            return None
-        raw_issues = data.get("step_issues", {})
-        if not isinstance(raw_issues, dict) or not all(
-            isinstance(issues, list)
-            and issues
-            and issues == sorted(set(issues))
-            and set(issues) <= _STEP_ISSUES
-            for issues in raw_issues.values()
-        ):
-            return None
-        step_issues = {
-            step_id: cast(tuple[StepIssue, ...], tuple(issues))
-            for step_id, issues in raw_issues.items()
-        }
-        return DocumentExecution(
-            by_step=by_step,
-            step_usage=step_usage,
-            outcome=outcome,
-            message=message,
-            line_outcomes=line_outcomes,
-            step_issues=step_issues,
+        marker.write_text(
+            json.dumps({"format": CACHE_FORMAT}, sort_keys=True), encoding="utf-8"
         )
 
-    def save(self, key: str, execution: DocumentExecution) -> None:
-        """Persiste fichiers + index ; best-effort (un échec n'abat pas le run).
+    # -- lecture -------------------------------------------------------------
 
-        Une entrée par étape, **dans l'ordre d'exécution** (une liste : l'ordre
-        est ce qui désigne l'étape la plus aval). Les fichiers sont nommés par
-        étape et par type — deux étapes de même type ne s'écrasent plus.
-        """
-        unit_dir = self._base / key
+    def lookup(self, key: str) -> StepRecord | None:
+        """Le record de la clé, ses artefacts nommés **où ils sont maintenant**,
+        ou ``None`` : absent, corrompu, ou dont un blob a disparu."""
         try:
-            unit_dir.mkdir(parents=True, exist_ok=True)
-            steps: list[dict[str, object]] = []
-            for step_id, outputs in execution.by_step.items():
-                stored: dict[str, object] = {}
-                for artifact_type, artifact in outputs.items():
-                    entry = artifact
-                    if artifact.uri is not None and Path(artifact.uri).is_file():
-                        if artifact_type is ArtifactType.IMAGE:
-                            name = self._store_image(Path(artifact.uri))
-                        else:
-                            suffix = Path(artifact.uri).suffix
-                            name = f"{step_id}.{artifact_type.value}{suffix}"
-                            shutil.copyfile(artifact.uri, unit_dir / name)
-                        # Relatif au dossier de l'unité : l'archive se déplace,
-                        # se télécharge, se re-note ailleurs (P5h).
-                        entry = artifact.model_copy(update={"uri": name})
-                    stored[artifact_type.value] = entry.model_dump(mode="json")
-                usage = execution.step_usage.get(step_id)
-                steps.append(
-                    {
-                        "step": step_id,
-                        "artifacts": stored,
-                        "usage": (
-                            usage.model_dump(mode="json") if usage is not None else None
-                        ),
-                    }
+            data = json.loads((self._records / f"{key}.json").read_bytes())
+            record = StepRecord.model_validate(data)
+        except (OSError, ValueError, ValidationError):
+            return None
+        if record.lookup_key != key:
+            return None
+        artifacts = {}
+        for artifact_type, artifact in record.artifacts.items():
+            placed = self._placed(artifact)
+            if placed is None:
+                logger.warning(
+                    "[resume] record %s : un fichier nommé hors de l'archive "
+                    "n'est pas suivi ; étape ré-exécutée.",
+                    key,
                 )
-            payload = {
-                "format": CACHE_FORMAT,
-                "steps": steps,
-                "outcome": execution.outcome,
-                "reason": execution.reason,
-                "message": execution.message,
-                # Ce qu'une unité en échec a fait facturer (champ additif :
-                # absent d'une entrée antérieure → rien de facturé connu).
-                "billed": (
-                    execution.billed.model_dump(mode="json")
-                    if execution.billed is not None
-                    else None
-                ),
-                # Issues des lignes d'une correction structurée (§ 2.1 f).
-                "line_outcomes": (
-                    execution.line_outcomes.model_dump(mode="json")
-                    if execution.line_outcomes is not None
-                    else None
-                ),
-                "step_issues": {
-                    step_id: list(issues)
-                    for step_id, issues in execution.step_issues.items()
-                },
-            }
-            (unit_dir / "index.json").write_text(
-                json.dumps(payload, ensure_ascii=False, sort_keys=True),
-                encoding="utf-8",
-            )
+                return None
+            if (
+                placed.uri is not None
+                and "://" not in placed.uri
+                and not Path(placed.uri).is_file()
+            ):
+                return None  # fichier disparu → étape incomplète : ré-exécutée
+            artifacts[artifact_type] = placed
+        return record.model_copy(update={"artifacts": artifacts})
+
+    def _placed(self, artifact: Artifact) -> Artifact | None:
+        """Un fichier archivé est nommé relativement au dossier du cache : on le
+        rattache au dossier où l'archive se trouve **maintenant**. ``None`` si le
+        nom en sort : une archive se télécharge, et un ``../..`` ne doit pas y
+        désigner un fichier de la machine qui la relit."""
+        uri = artifact.uri
+        if uri is None or "://" in uri or Path(uri).is_absolute():
+            return artifact
+        resolved = Path(os.path.normpath(self._base / uri))
+        if not resolved.is_relative_to(Path(os.path.normpath(self._base))):
+            return None
+        return artifact.model_copy(update={"uri": str(resolved)})
+
+    # -- écriture (P14) ------------------------------------------------------
+
+    def commit(self, record: StepRecord) -> None:
+        """Rend le record durable : blobs, record temporaire, ``os.replace``,
+        ``fsync`` des dossiers — dans cet ordre. Best-effort pour les erreurs
+        du système de fichiers (un disque plein n'abat pas le run) ; une panne du
+        processus, elle, n'est jamais attrapée."""
+        try:
+            stored = self._stored(record)
+            _fsync_dir(self._blobs)
+            payload = json.dumps(
+                stored.model_dump(mode="json"), ensure_ascii=False, sort_keys=True
+            ).encode("utf-8")
+            _write_durably(self._records / f"{record.lookup_key}.json", payload)
+            _fsync_dir(self._records)
         except OSError as exc:
-            logger.warning("[resume] persistance dégradée (unité %s) : %s", key, exc)
+            logger.warning(
+                "[resume] persistance dégradée (étape %s) : %s", record.step_id, exc
+            )
 
-    def _store_image(self, source: Path) -> str:
-        """Range une image par son contenu, une fois ; renvoie son nom relatif
-        au dossier d'une unité (``../images/<sha256><suffixe>``).
+    def _stored(self, record: StepRecord) -> StepRecord:
+        """``record`` dont chaque artefact-fichier est un blob du cache."""
+        artifacts = {}
+        for artifact_type, artifact in record.artifacts.items():
+            entry = artifact
+            if artifact.uri is not None and Path(artifact.uri).is_file():
+                name, digest = self._store_blob(Path(artifact.uri))
+                if artifact.content_hash not in (None, digest):
+                    logger.warning(
+                        "[resume] %s : content_hash déclaré ≠ contenu écrit ; "
+                        "le contenu fait foi.",
+                        artifact.id,
+                    )
+                entry = artifact.model_copy(
+                    update={"uri": f"{BLOBS_DIR}/{name}", "content_hash": digest}
+                )
+            artifacts[artifact_type] = entry
+        return record.model_copy(update={"artifacts": artifacts})
 
-        Le même contenu a le même nom : la deuxième unité qui lit la page ne
-        recopie rien. Écrite sous un nom temporaire puis renommée — une copie
-        interrompue ne laisse pas un fichier tronqué sous un nom qui ferait foi.
-        """
+    def _store_blob(self, source: Path) -> tuple[str, str]:
+        """Range un contenu par son SHA-256, une fois ; renvoie ``(nom, sha256)``.
+
+        Le même contenu a le même nom : une seconde étape qui produit le même
+        texte ne recopie rien. Écrit sous un nom temporaire, ``fsync``, puis
+        renommé : un blob sous son nom final est entier."""
         payload = source.read_bytes()
-        name = f"{compute_content_hash(payload)}{source.suffix.lower()}"
-        images = self._base / IMAGES_DIR
-        destination = images / name
+        digest = compute_content_hash(payload)
+        name = f"{digest}{source.suffix.lower()}"
+        destination = self._blobs / name
         if not destination.is_file():
-            images.mkdir(exist_ok=True)
-            partial = images / f".{name}.partiel"
-            partial.write_bytes(payload)
-            partial.replace(destination)
-        return f"../{IMAGES_DIR}/{name}"
+            _write_durably(destination, payload)
+        return name, digest
+
+    # -- binaires de l'archive ----------------------------------------------
 
     def recorded_binaries(self) -> dict[str, dict[str, str]]:
         """Binaires sous lesquels l'archive a été produite, par module (``{}`` si
@@ -441,11 +311,11 @@ class ResumeStore:
         }
 
     def record_binaries(self, binaries: Mapping[str, Mapping[str, str]]) -> None:
-        """Inscrit les binaires des modules qui viennent de produire des unités.
+        """Inscrit les binaires des modules qui vont produire des records.
 
         Par module, le dernier run qui en a produit l'emporte — comme pour les
-        unités elles-mêmes, réécrites sous leur clé. Best-effort.
-        """
+        records eux-mêmes, réécrits sous leur clé. Inscrits **avant** la première
+        étape : une archive interrompue se relit hors ligne. Best-effort."""
         merged = self.recorded_binaries()
         merged.update({name: dict(values) for name, values in binaries.items()})
         try:
@@ -457,13 +327,101 @@ class ResumeStore:
             logger.warning("[resume] binaires non inscrits : %s", exc)
 
 
+class UnitLedger:
+    """Le ledger d'**une unité** (pipeline × document) : la clé de chaque étape,
+    ce qu'on en relit selon le mode, et ce qu'on en rend durable.
+
+    Implémente ``pipeline.StepLedger`` (couche 4). ``reread`` garde les étapes que
+    **ce** run a relues plutôt qu'exécutées : le ``RunResult`` le publie, étape par
+    étape, à côté de leur ``produced_in``. ``digests`` mémoïse les hachés de
+    fichiers le temps d'un run (une image, ou un sidecar commun au corpus, n'est
+    lue qu'une fois).
+    """
+
+    def __init__(
+        self,
+        *,
+        store: ResumeStore | None,
+        mode: RunMode,
+        unit: str,
+        document: DocumentRef,
+        modules: Mapping[str, Module],
+        repetition_id: int,
+        digests: dict[Path, str],
+    ) -> None:
+        self._store = store
+        self._mode = mode
+        self._unit = unit
+        self._document = document
+        self._modules = modules
+        self._repetition_id = repetition_id
+        self._digests = digests
+        self.reread: set[str] = set()
+
+    def key(
+        self,
+        step: PipelineStep,
+        definition: StepDefinition,
+        consumed: Sequence[Artifact],
+    ) -> str:
+        return lookup_key(
+            definition,
+            document_id=self._document.id,
+            consumed=[(a.type.value, self._content_hash(a)) for a in consumed],
+            unit_inputs=self._unit_inputs(step),
+            repetition_id=self._repetition_id,
+        )
+
+    def reuse(self, key: str, step: PipelineStep) -> StepRecord | None:
+        if self._mode == "fresh" or self._store is None:
+            return None
+        record = self._store.lookup(key)
+        if record is not None and record.step_id != step.id:
+            record = None
+        if self._mode == "rescore":
+            if record is None:
+                raise RecordMissing(self._unit, step.id)
+        elif record is None or record.outcome not in _REREAD:
+            return None
+        self.reread.add(step.id)
+        return record
+
+    def commit(self, record: StepRecord) -> None:
+        if self._store is not None and self._mode != "rescore":
+            self._store.commit(record)
+
+    def _content_hash(self, artifact: Artifact) -> str:
+        """Le haché d'un artefact consommé : celui que son module a déclaré, sinon
+        celui de son fichier (l'image d'une unité, qui n'est le produit d'aucune
+        étape), sinon rien."""
+        if artifact.content_hash is not None:
+            return artifact.content_hash
+        if artifact.uri is None:
+            return ""
+        return _file_digest(Path(artifact.uri), self._digests)
+
+    def _unit_inputs(self, step: PipelineStep) -> list[tuple[str, str]]:
+        """Les fichiers que le module de ``step`` déclare lire pour ce document
+        (hook **facultatif** ``unit_inputs(document)``, détecté par duck-typing
+        comme ``system_binaries``/``effective_settings``) : ``(nom, haché)``."""
+        probe = getattr(self._modules.get(step.adapter_name), "unit_inputs", None)
+        if not callable(probe):
+            return []
+        return [
+            (path.name, _file_digest(path, self._digests))
+            for path in (Path(p) for p in probe(self._document))
+        ]
+
+
 __all__ = [
     "ABSENT",
+    "BLOBS_DIR",
     "CACHE_FORMAT",
-    "IMAGES_DIR",
+    "RECORDS_DIR",
     "UNREADABLE",
+    "CacheFormatError",
+    "RecordMissing",
     "ResumeStore",
-    "declared_inputs",
-    "repetition_dir",
-    "unit_key",
+    "RunMode",
+    "UnitLedger",
 ]

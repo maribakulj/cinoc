@@ -96,11 +96,18 @@ def test_b2__un_pipeline_avec_une_unite_non_declaree_ne_publie_aucun_compte_de_l
     pipeline portait ``{corrected: 1, abstained: 1}`` — la moitié des lignes, présentée
     comme celles du pipeline."""
     data = _json(run_pipeline_mixte(tmp_path, analyses, sidecar_d2_sans_classe))
-    unites = {u["document_id"]: u for u in data["usage"]}
-    assert unites["d1"]["line_outcomes"] == ISSUES_DECLAREES.model_dump(mode="json"), (
+    # Les issues de lignes vivent dans le record de l'étape (K3) : la ligne
+    # d'exécution les porte par étape, ``corr`` étant la seule qui en déclare.
+    unites = {
+        u["document_id"]: next(
+            (e["line_outcomes"] for e in u["steps"] if e["step_id"] == "corr"), None
+        )
+        for u in data["usage"]
+    }
+    assert unites["d1"] == ISSUES_DECLAREES.model_dump(mode="json"), (
         "contrôle du banc : l'unité déclarée perd ses comptes par unité"
     )
-    assert unites["d2"]["line_outcomes"] is None, (
+    assert unites["d2"] is None, (
         "contrôle du banc : d2 ne déclare rien"
     )
     (entree,) = data["pipelines"]

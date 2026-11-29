@@ -185,5 +185,28 @@ class PipelineSpec(BaseModel):
                 return s
         return None
 
+    def source_step(self, step_id: str, artifact_type: ArtifactType) -> str:
+        """L'étape dont ``step_id`` **lit** l'artefact de ce type — l'entrée
+        **déclarée** de l'étape, lue sur la spec seule.
+
+        ``inputs_from`` nomme la source quand il le fait. Sinon (ou pour
+        ``INITIAL_STEP_ID``), c'est l'étape **la plus récente** qui précède et
+        déclare ce type en sortie — la « dernière version du type » que
+        l'exécuteur donne pour un type déclaré —, et à défaut les entrées
+        initiales (``INITIAL_STEP_ID``). C'est ce que l'évaluation lit pour
+        savoir ce qu'une étape a consommé (le « avant » d'une correction),
+        sans jamais passer par le pool d'un pipeline.
+        """
+        step = self.step_by_id(step_id)
+        if step is None:
+            raise KeyError(step_id)
+        named = step.inputs_from.get(artifact_type)
+        if named is not None and named != INITIAL_STEP_ID:
+            return named
+        for earlier in reversed(self.steps[: self.steps.index(step)]):
+            if artifact_type in earlier.output_types:
+                return earlier.id
+        return INITIAL_STEP_ID
+
 
 __all__ = ["PipelineMode", "PipelineSpec", "PipelineStep", "INITIAL_STEP_ID"]

@@ -230,7 +230,7 @@ def archived(
         spec,
         registry=_registry(state),
         code_version="1.0",
-        resume_store=store,
+        resume_store=store, mode="resume",
         max_workers=1,
     )
     assert state.calls == list(_DOCS)
@@ -254,7 +254,7 @@ def test_an_archive_is_rescored_after_a_metric_upgrade_without_running_anything(
         registry=_registry(state),
         code_version="1.0.1",  # une métrique corrigée : le paquet change
         resume_store=store,
-        offline=True,
+        mode="rescore",
     )
     before, after = _scores(first), _scores(second)
     assert before  # trois pipelines × deux pages, notés
@@ -267,7 +267,7 @@ def test_an_archive_is_rescored_after_a_metric_upgrade_without_running_anything(
         k for k, v in _outcomes(second).items() if v == "truncated"
     }
     assert second.manifest.code_version == "1.0.1"
-    assert second.manifest.served_models == first.manifest.served_models
+    assert _served(second) == _served(first)
     # Hors ligne, rien n'est sondé : les binaires sont ceux de l'archive.
     assert second.manifest.system_binaries_lock == {"localocr": "5.3.0"}
 
@@ -281,7 +281,11 @@ def test_a_code_upgrade_reuses_the_archive_in_a_normal_resume(
     cut_network(monkeypatch)
     state.explode = True
     second = run(
-        spec, registry=_registry(state), code_version="2.0", resume_store=store
+        spec,
+        registry=_registry(state),
+        code_version="2.0",
+        resume_store=store,
+        mode="resume",
     )
     assert _scores(second) == _scores(first)
 
@@ -298,10 +302,17 @@ def test_a_pipeline_module_upgrade_invalidates_its_unit(
             registry=_registry(state),
             code_version="1.0",
             resume_store=store,
-            offline=True,
+            mode="rescore",
         )
     cut_network(monkeypatch)  # les unités cloud, elles, restent valides
-    run(spec, registry=_registry(state), code_version="1.0", resume_store=store)
+    run(
+        spec,
+        registry=_registry(state),
+        code_version="1.0",
+        resume_store=store,
+        mode="resume",
+        max_workers=1,  # l'ordre des appels est celui du corpus
+    )
     assert state.calls == [*_DOCS, *_DOCS]
 
 
@@ -315,7 +326,12 @@ def test_a_system_binary_upgrade_invalidates_its_unit(
     cut_network(monkeypatch)
     state.binary = "5.4.1"
     second = run(
-        spec, registry=_registry(state), code_version="1.0", resume_store=store
+        spec,
+        registry=_registry(state),
+        code_version="1.0",
+        resume_store=store,
+        mode="resume",
+        max_workers=1,  # l'ordre des appels est celui du corpus
     )
     assert state.calls == [*_DOCS, *_DOCS]
     assert second.manifest.system_binaries_lock == {"localocr": "5.4.1"}
@@ -331,8 +347,11 @@ def test_offline_ignores_the_binaries_of_the_machine_that_rescores(
     state.binary = "9.9.9"
     state.explode = True
     second = run(
-        spec, registry=_registry(state), code_version="1.0", resume_store=store,
-        offline=True,
+        spec,
+        registry=_registry(state),
+        code_version="1.0",
+        resume_store=store,
+        mode="rescore",
     )
     assert _scores(second) == _scores(first)
     assert second.manifest.system_binaries_lock == {"localocr": "5.3.0"}
@@ -367,12 +386,19 @@ def test_an_instance_endpoint_enters_the_key_and_the_manifest(
     )
     with pytest.raises(ArchiveIncompleteError, match=re.escape(_VLM)):
         run(
-            vllm, registry=_registry(state), code_version="1.0", resume_store=store,
-            offline=True,
+            vllm,
+            registry=_registry(state),
+            code_version="1.0",
+            resume_store=store,
+            mode="rescore",
         )
     _serve(monkeypatch)
     second = run(
-        vllm, registry=_registry(state), code_version="1.0", resume_store=store
+        vllm,
+        registry=_registry(state),
+        code_version="1.0",
+        resume_store=store,
+        mode="resume",
     )
     assert second.manifest.adapter_kwargs["openai:vlm"]["base_url"] == (
         "http://vllm.local:8000/v1"
@@ -385,10 +411,10 @@ def test_an_instance_endpoint_enters_the_key_and_the_manifest(
 
 
 def _archived_steps(store: ResumeStore) -> list[dict[str, Any]]:
+    """Les records d'étape de l'archive (un fichier par record)."""
     return [
-        entry
-        for index in sorted(store.base_dir.glob("*/index.json"))
-        for entry in json.loads(index.read_bytes())["steps"]
+        json.loads(record.read_bytes())
+        for record in sorted((store.base_dir / "records").glob("*.json"))
     ]
 
 
@@ -397,7 +423,7 @@ def test_the_provenance_hash_covers_model_and_prompt_and_is_the_key_s_basis(
 ) -> None:
     """``parameters_hash`` ne hachait que ``step.params`` : deux modèles, deux
     prompts donnaient la même provenance. Il est désormais l'empreinte de
-    l'étape, et la clé d'unité en dérive."""
+    la définition de l'étape, et la clé de chaque étape en dérive."""
     hashes: dict[str, set[str]] = {}
     keys: dict[str, set[str]] = {}
     for variant, kwargs in {
@@ -416,15 +442,21 @@ def test_the_provenance_hash_covers_model_and_prompt_and_is_the_key_s_basis(
             }
         )
         store = ResumeStore(tmp_path / variant / "archive")
-        run(spec, registry=_registry(_Local()), code_version="1.0",
-            resume_store=store, max_workers=1)
+        run(
+            spec,
+            registry=_registry(_Local()),
+            code_version="1.0",
+            resume_store=store,
+            mode="resume",
+            max_workers=1,
+        )
         hashes[variant] = {
             artifact["provenance"]["parameters_hash"]
             for entry in _archived_steps(store)
-            if entry["step"] == "vlm"
+            if entry["step_id"] == "vlm"
             for artifact in entry["artifacts"].values()
         }
-        keys[variant] = {p.parent.name for p in store.base_dir.glob("*/index.json")}
+        keys[variant] = {p.stem for p in (store.base_dir / "records").glob("*.json")}
     assert all(len(h) == 1 for h in hashes.values())  # une empreinte par étape
     assert len(set.union(*hashes.values())) == 3
     assert len(set.union(*keys.values())) == 3 * len(_DOCS)
@@ -442,21 +474,33 @@ def test_the_manifest_names_the_served_model_unicode_and_dependencies(
     manifest = first.manifest
     # Demandé : l'alias ; servi : ce que le fournisseur a répondu.
     assert manifest.adapter_kwargs["openai:vlm"]["model"] == "gpt-4o-mini"
-    assert manifest.served_models == {
-        "mistral_ocr:ocr": ("mistral-ocr-2505",),
-        "openai:vlm": ("gpt-4o-mini-2024-07-18",),
+    # Le modèle servi n'est pas au manifeste : il est publié par étape et par
+    # unité, dans les lignes d'exécution (I7).
+    assert not hasattr(manifest, "served_models")
+    served = _served(first)
+    assert {step: models for (_p, _d, step), models in served.items() if models} == {
+        "vlm": ("gpt-4o-mini-2024-07-18",),
+        "ocr": ("mistral-ocr-2505",),
     }
+    assert {m for (p, _d, _s), m in served.items() if p == "local"} == {()}
     assert manifest.unicode_version == unicodedata.unidata_version
     lock = manifest.dependencies_lock
     assert {"cinoc", "numpy", "scipy", "rapidfuzz", "lxml", "pydantic"} <= set(lock)
     assert lock["cinoc"]
 
 
+def _served(result: RunResult) -> dict[tuple[str, str, str], Any]:
+    """Les modèles servis, **par étape** de chaque unité (``(pipeline, document,
+    étape)``) : lus dans les lignes d'exécution, aucune union au manifeste."""
+    return {
+        (unit.pipeline, unit.document_id, line.step_id): line.served_models
+        for unit in result.usage
+        for line in unit.steps
+    }
+
 
 def _economics(result: RunResult, pricing: dict[str, Any] | None = None) -> Any:
-    series = {
-        doc.pipeline: [] for doc in result.documents
-    }
+    series = {doc.pipeline: [] for doc in result.documents}
     for doc in result.documents:
         series[doc.pipeline].extend(s for s in doc.scores if s.metric == "cer")
     analysis = economics_analysis(
@@ -488,9 +532,21 @@ def test_pricing_is_indexed_on_the_served_model(
     priced = _economics(first, table)[_VLM]
     assert priced.basis == "machine+jetons"
     assert priced.cost_eur is not None and priced.cost_eur > 0.0
-    # Modèle servi inconnu (réponse muette, JSON v3) : l'alias demandé.
+    # Modèle servi inconnu (réponse muette : ``None``) : l'alias demandé.
     muet = first.model_copy(
-        update={"manifest": first.manifest.model_copy(update={"served_models": {}})}
+        update={
+            "usage": tuple(
+                unit.model_copy(
+                    update={
+                        "steps": tuple(
+                            line.model_copy(update={"served_models": None})
+                            for line in unit.steps
+                        )
+                    }
+                )
+                for unit in first.usage
+            )
+        }
     )
     assert _economics(muet)[_VLM].basis == "machine+jetons"
 
@@ -507,32 +563,46 @@ def test_a_failed_unit_is_archived_retried_normally_and_restored_offline(
     state = _Local(fail={"folio_b"})
     spec = _spec(tmp_path)
     store = ResumeStore(tmp_path / "archive")
-    first = run(spec, registry=_registry(state), code_version="1.0",
-                resume_store=store, max_workers=1)
+    first = run(
+        spec,
+        registry=_registry(state),
+        code_version="1.0",
+        resume_store=store,
+        mode="resume",
+        max_workers=1,
+    )
     assert _outcomes(first)[("local", "folio_b")] == "failed"
-    failed = [
-        json.loads(index.read_bytes())
-        for index in store.base_dir.glob("*/index.json")
-        if json.loads(index.read_bytes())["outcome"] == "failed"
-    ]
+    failed = [r for r in _archived_steps(store) if r["outcome"] == "failed"]
     assert [(f["reason"], f["message"]) for f in failed] == [
         ("engine", "localocr : page illisible")
     ]
 
     cut_network(monkeypatch)
     state.explode = True
-    offline = run(spec, registry=_registry(state), code_version="1.0",
-                  resume_store=store, offline=True)
+    offline = run(
+        spec,
+        registry=_registry(state),
+        code_version="1.0",
+        resume_store=store,
+        mode="rescore",
+    )
     (unit,) = [u for u in offline.usage if u.outcome == "failed"]
     assert (unit.pipeline, unit.document_id, unit.reason) == (
-        "local", "folio_b", "engine"
+        "local",
+        "folio_b",
+        "engine",
     )
     assert unit.message == "localocr : page illisible"
 
     state.explode = False
     state.fail = set()
-    retried = run(spec, registry=_registry(state), code_version="1.0",
-                  resume_store=store)
+    retried = run(
+        spec,
+        registry=_registry(state),
+        code_version="1.0",
+        resume_store=store,
+        mode="resume",
+    )
     assert state.calls == [*_DOCS, "folio_b"]  # l'échec, et lui seul, retenté
     assert _outcomes(retried)[("local", "folio_b")] == "ok"
 
@@ -541,8 +611,12 @@ def test_offline_requires_an_archive(tmp_path: Path) -> None:
     from cinoc.app.orchestrator import OrchestrationError
 
     with pytest.raises(OrchestrationError, match="archive"):
-        run(_spec(tmp_path), registry=_registry(_Local()), code_version="1.0",
-            offline=True)
+        run(
+            _spec(tmp_path),
+            registry=_registry(_Local()),
+            code_version="1.0",
+            mode="rescore",
+        )
 
 
 # --------------------------------------------------------------------------- #
@@ -562,10 +636,22 @@ def test_cli_offline_rescores_and_fails_clearly_on_a_missing_unit(
 
     shutil.copytree(EXAMPLES, tmp_path / "examples")
     config = str(tmp_path / "examples" / "config.yaml")
-    assert main(["run", config, "--resume-dir", str(tmp_path / "vide"), "--offline",
-                 "-o", str(tmp_path / "x.html")]) == 1
-    # L'exemple n'a pas d'images : une unité sans image n'est jamais archivée.
-    assert "sans image lisible" in capsys.readouterr().err
+    assert (
+        main(
+            [
+                "run",
+                config,
+                "--resume-dir",
+                str(tmp_path / "vide"),
+                "--offline",
+                "-o",
+                str(tmp_path / "x.html"),
+            ]
+        )
+        == 1
+    )
+    # Rien n'a été archivé : aucune étape ne se relit, et rien ne s'exécute.
+    assert "absente(s) de l'archive" in capsys.readouterr().err
     for gt in (tmp_path / "examples" / "corpus").glob("*.gt.txt"):
         stem = gt.name.removesuffix(".gt.txt")
         (gt.parent / f"{stem}.png").write_bytes(b"png:" + stem.encode())
@@ -577,7 +663,7 @@ def test_cli_offline_rescores_and_fails_clearly_on_a_missing_unit(
     second = load_run_result(tmp_path / "2.json")
     assert _scores(second) == _scores(first)
 
-    (victim, *_rest) = sorted(archive.glob("*/index.json"))
+    (victim, *_rest) = sorted((archive / "records").glob("*.json"))
     victim.unlink()
     capsys.readouterr()
     assert main([*base, "--offline"]) == 1
@@ -619,7 +705,8 @@ def test_a_web_job_keeps_its_archive_in_the_data_dir(tmp_path: Path) -> None:
     result = load_run_result(tmp_path / "reports" / "web-archive.json")
     archive = tmp_path / "archives" / job_id
     assert result.manifest.artifacts_dir == str(archive)
-    assert len(list(archive.glob("*/index.json"))) == 10  # 2 moteurs × 5 pages
+    # 2 moteurs × 5 pages : un record par étape et par unité.
+    assert len(list((archive / "records").glob("*.json"))) == 10
 
 
 def test_a_moved_archive_is_still_rescored_offline(
@@ -637,8 +724,11 @@ def test_a_moved_archive_is_still_rescored_offline(
     cut_network(monkeypatch)
     state.explode = True
     second = run(
-        spec, registry=_registry(state), code_version="1.0",
-        resume_store=ResumeStore(moved), offline=True,
+        spec,
+        registry=_registry(state),
+        code_version="1.0",
+        resume_store=ResumeStore(moved),
+        mode="rescore",
     )
     assert _scores(second) == _scores(first)
     assert second.manifest.artifacts_dir == str(moved)
