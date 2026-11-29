@@ -220,7 +220,7 @@ suivantes ne les répètent pas.
   ou global vaut `null` pour une métrique sans macro (précisions,
   `unanchored_trigrams`, `air`, τ) — il n'est plus un ensemble calculé sur le
   premier pipeline de la spec, donc ne dépend plus de leur ordre ; `()` reste un
-  D^M défini mais vide ; `principal_quality` et `PrincipalQuality` passent de
+  D^M défini mais vide (le champ est obligatoire, sans défaut) ; `principal_quality` et `PrincipalQuality` passent de
   `evaluation.result` à `domain.evaluation` (l'historique, en couche 5, doit
   les lire).
 
@@ -230,6 +230,9 @@ suivantes ne les répètent pas.
   domaine ou contraire à celle que désigne sa `failure_policy`
   (`principal_quality(failure_policy)` fait foi) : `HistoryRecordError` (une
   `CinocError`), à la construction ; la page `/history` ne plante plus sur elle.
+  Une `failure_policy` hors `FailurePolicy` est refusée de même :
+  `principal_quality` lève `FailurePolicyError` (une `CinocError`) au lieu de la
+  lire comme `exclude`.
 - Une base d'historique écrite avant `failure_policy` et `principal_quality` :
   `HistorySchemaError` (une `CinocError`), qui dit de la reconstruire (déplacer le
   fichier pour en commencer un nouveau) ; ses valeurs ne sont jamais relues sous

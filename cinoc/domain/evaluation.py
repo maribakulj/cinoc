@@ -229,13 +229,32 @@ FailurePolicy = Literal["exclude", "empty_page"]
 PrincipalQuality = Literal["conditional", "operational"]
 
 
+class FailurePolicyError(CinocError):
+    """Une politique d'échec hors ``FailurePolicy`` (ni ``exclude`` ni
+    ``empty_page``) : elle ne désigne aucune qualité principale, et n'est jamais
+    lue comme une autre."""
+
+
+_PRINCIPAL_QUALITY: dict[str, PrincipalQuality] = {
+    "exclude": "conditional",
+    "empty_page": "operational",
+}
+
+
 def principal_quality(policy: FailurePolicy) -> PrincipalQuality:
     """Le nom de la qualité que ``policy`` désigne comme **principale** :
     ``exclude`` → ``conditional``, ``empty_page`` → ``operational``. La seule
     table de cette correspondance : l'agrégat principal, l'historique (qui la
     lit pour refuser une ligne incohérente) et le CSV la lisent ici ; elle vit en
-    ``domain`` parce que l'historique (couche 5) ne peut pas lire ``evaluation``."""
-    return "operational" if policy == "empty_page" else "conditional"
+    ``domain`` parce que l'historique (couche 5) ne peut pas lire ``evaluation``.
+    Une politique hors ``FailurePolicy`` lève ``FailurePolicyError``."""
+    try:
+        return _PRINCIPAL_QUALITY[policy]
+    except KeyError:
+        raise FailurePolicyError(
+            f"politique d'échec {policy!r} inconnue : attendue ``exclude`` ou "
+            "``empty_page``"
+        ) from None
 
 
 class EvaluationSpec(BaseModel):
@@ -294,6 +313,7 @@ __all__ = [
     "EvaluationSpec",
     "EvaluationView",
     "FailurePolicy",
+    "FailurePolicyError",
     "MetricCategory",
     "MetricSpec",
     "MetricUnit",

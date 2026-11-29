@@ -12,6 +12,7 @@ from cinoc.adapters.storage.history_store import (
     HistoryStore,
     SeriesKey,
 )
+from cinoc.domain.evaluation import FailurePolicyError
 
 KEY = SeriesKey(
     "corpusA", "flat_text", "exclude", "conditional", "tesseract", "text"
@@ -173,3 +174,22 @@ def test_legacy_database_without_profile_is_refused(tmp_path: Path) -> None:
         )
     with pytest.raises(HistorySchemaError, match="format antérieur"):
         HistoryStore(db).all_records()
+
+
+def test_a_record_with_an_unknown_failure_policy_is_refused() -> None:
+    """Une ``failure_policy`` hors domaine n'est pas lue comme ``exclude`` : la
+    ligne (même de qualité ``conditional``) est refusée, par une ``CinocError``."""
+    with pytest.raises(FailurePolicyError):
+        HistoryRecord(
+            run_id="r",
+            completed_at="2026-01-01T00:00:00+00:00",
+            corpus_name="c",
+            normalization_profile=None,
+            failure_policy="foo",
+            principal_quality="conditional",
+            code_version="1",
+            pipeline="p",
+            view="text",
+            metric="cer",
+            value=0.1,
+        )

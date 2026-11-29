@@ -127,8 +127,7 @@ class HistoryRecord:
                 "(conditional ou operational) pour "
                 f"{self.run_id}/{self.pipeline}/{self.view}/{self.metric}"
             )
-        # Une politique inconnue n'est pas refusée ici : ``principal_quality`` la
-        # lit comme son défaut, et c'est cette fonction qui fait foi.
+        # Une politique hors domaine lève ``FailurePolicyError`` (une ``CinocError``).
         expected = principal_quality(self.failure_policy)  # type: ignore[arg-type]
         if self.principal_quality != expected:
             raise HistoryRecordError(

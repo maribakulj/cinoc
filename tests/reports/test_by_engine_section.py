@@ -64,7 +64,9 @@ def _result() -> RunResult:
                 payload=ComparisonPayload(
                     metric="cer",
                     global_support=GlobalSupport(
-                        document_macro={}, ranking=("fast", "slow")
+                        macro_documents=(),
+                        document_macro={},
+                        ranking=("fast", "slow"),
                     ),
                 ),
             ),
