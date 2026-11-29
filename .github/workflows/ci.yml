@@ -76,7 +76,7 @@ jobs:
         run: |
           pip install -e ".[dev,oracle]"
           pip check
-      - name: Install (venv d'oracles : dinglehopper et OCR-D, installation complète)
+      - name: "Install (venv d'oracles : dinglehopper et OCR-D, installation complète)"
         run: |
           python -m venv "$RUNNER_TEMP/oracle-env"
           "$RUNNER_TEMP/oracle-env/bin/pip" install -r tests/oracles/requirements.txt
