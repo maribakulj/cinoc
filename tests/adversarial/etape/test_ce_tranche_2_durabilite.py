@@ -258,7 +258,8 @@ def test_f5_sequence__blobs_puis_record_temporaire_puis_replace_puis_repertoire(
             demarrage = [
                 i for i, e in enumerate(journal) if e[:2] == ("exec", suivante)
             ]
-            assert demarrage and demarrage[0] > i_rep[0], (
+            durable = i_rep[0] if i_rep else i_replace  # Windows : replace durable
+            assert demarrage and demarrage[0] > durable, (
                 f"l'étape {suivante!r} démarre avant que le record de "
                 f"{brique_de[enr.step_id]!r} soit durable"
             )

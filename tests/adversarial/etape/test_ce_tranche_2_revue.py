@@ -912,7 +912,7 @@ def test_d7_concurrence__des_ouvertures_simultanees_d_un_cache_neuf_ne_se_refuse
 #: poser : l'écriture interrompue, telle qu'une panne la laisse.
 _ENFANT_INTERROMPU = textwrap.dedent(
     """
-    import os, signal, sys
+    import os, sys
     from pathlib import Path
 
     racine, dossier, rang = Path(sys.argv[1]), sys.argv[2], int(sys.argv[3])
@@ -925,7 +925,9 @@ _ENFANT_INTERROMPU = textwrap.dedent(
             vus[0] += 1
             if vus[0] == rang:
                 (racine / "temporaire.txt").write_text(str(src), encoding="utf-8")
-                os.kill(os.getpid(), signal.SIGKILL)
+                # Arrêt brutal portable (SIGKILL n'existe pas sous Windows) :
+                # ni finally, ni atexit, comme une coupure de courant.
+                os._exit(137)
         return reel(src, dst, *a, **k)
 
     os.replace = remplacer
