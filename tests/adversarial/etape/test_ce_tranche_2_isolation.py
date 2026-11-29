@@ -331,7 +331,6 @@ def _tesseract(image: Path) -> str:
     return " ".join(sortie.stdout.decode("utf-8").split())
 
 
-@pytest.mark.live
 @pytest.mark.valide
 def test_critere_de_fin__socle_tesseract_reel(tmp_path: Path) -> None:
     """§ 5, critère de fin, sur le binaire : ``tesseract:fra`` sur une page
@@ -341,7 +340,11 @@ def test_critere_de_fin__socle_tesseract_reel(tmp_path: Path) -> None:
     d'origine, puis l'image redressée relue dans le cache)."""
     from PIL import Image, ImageDraw, ImageFont
 
-    assert shutil.which("tesseract"), "le test `live` exige le binaire tesseract"
+    if shutil.which("tesseract") is None:
+        # Convention du dépôt pour le binaire (cf. tests/adapters/test_tesseract.py) :
+        # absent, le test le dit ; le marqueur ``live`` (réseau) ne convenait pas,
+        # le test ne joint aucun réseau. Il tourne là où tesseract est installé.
+        pytest.skip("binaire tesseract absent")
     dossier = tmp_path / "corpus"
     dossier.mkdir()
     page = Image.new("L", (1400, 360), 255)
