@@ -30,7 +30,7 @@ se partagent jamais un fichier de sortie.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from cinoc.domain.artifacts import (
@@ -42,6 +42,7 @@ from cinoc.domain.artifacts import (
 from cinoc.domain.deadline import Deadline
 from cinoc.domain.errors import (
     AdapterStepError,
+    ArtifactIntegrityError,
     CinocError,
     DeadlineExceeded,
     RunCancelledError,
@@ -276,7 +277,7 @@ class PipelineExecutor:
             else:
                 output = module.execute(inputs, dict(step.params), context, control)
             stamped = self._stamp(output, step, definition)
-            self._check_outputs(step, stamped)
+            missing = self._check_outputs(step, stamped, partial=output.partial)
         except RunCancelledError as exc:
             record = self._failed(
                 step,
@@ -303,9 +304,18 @@ class PipelineExecutor:
             key,
             output,
             stamped,
+            missing,
             ResourceUsage(duration_seconds=time.monotonic() - started),
         )
-        ledger.commit(record)
+        try:
+            ledger.commit(record)
+        except ArtifactIntegrityError as exc:
+            # Le cache refuse un artefact dont l'empreinte déclarée n'est pas celle
+            # de ses octets : l'étape est en échec, et ce refus est durable.
+            record = self._failed(
+                step, definition, key, ("engine", str(exc)), output.usage
+            )
+            ledger.commit(record)
         return record
 
     def _succeeded(
@@ -315,6 +325,7 @@ class PipelineExecutor:
         key: str,
         output: StepOutput,
         stamped: Mapping[ArtifactType, Artifact],
+        missing: Sequence[ArtifactType],
         measured: ResourceUsage,
     ) -> StepRecord:
         # Les issues **déclarées** par l'étape : une coupure et une part
@@ -327,6 +338,11 @@ class PipelineExecutor:
         if output.truncation is not None:
             issues.add("truncated")
             said.append(output.truncation)
+        if missing:
+            # Le type déclaré qui manque est dit, l'étape étant partielle.
+            said.append(
+                "sortie déclarée absente : " + ", ".join(t.value for t in missing)
+            )
         outcome: UnitOutcome = (
             "partial" if "partial" in issues else "truncated" if issues else "ok"
         )
@@ -514,28 +530,32 @@ class PipelineExecutor:
         }
 
     def _check_outputs(
-        self, step: PipelineStep, outputs: Mapping[ArtifactType, Artifact]
-    ) -> None:
-        """Produit = déclaré : ni un type déclaré non produit, ni un type produit
-        non déclaré. Les annexes (:data:`SIDECAR_TYPES`) voyagent sans être
-        déclarées, comme elles l'ont toujours fait."""
+        self,
+        step: PipelineStep,
+        outputs: Mapping[ArtifactType, Artifact],
+        *,
+        partial: str | None,
+    ) -> list[ArtifactType]:
+        """Produit = déclaré : ni un type produit non déclaré, ni un type déclaré
+        non produit. Les annexes (:data:`SIDECAR_TYPES`) voyagent sans être
+        déclarées. Un type déclaré **absent** n'est toléré que si l'étape se
+        déclare ``partial`` (elle dit pourquoi) : il est alors rendu, et le record
+        le nomme."""
         declared = set(step.output_types)
-        for t in step.output_types:
-            if t not in outputs:
-                raise PipelineStepError(
-                    f"étape {step.id!r} : sortie déclarée {t.value!r} "
-                    "non produite."
-                )
-        extra = sorted(
-            t.value
-            for t in set(outputs) - declared - SIDECAR_TYPES
-        )
+        missing = [t for t in step.output_types if t not in outputs]
+        if missing and partial is None:
+            raise PipelineStepError(
+                f"étape {step.id!r} : sortie déclarée {missing[0].value!r} "
+                "non produite."
+            )
+        extra = sorted(t.value for t in set(outputs) - declared - SIDECAR_TYPES)
         if extra:
             raise UndeclaredOutputError(
                 f"étape {step.id!r} : sortie non déclarée {', '.join(extra)} — "
                 "une étape déclare les types qu'elle produit "
                 f"(déclarés : {', '.join(sorted(t.value for t in declared))})."
             )
+        return missing
 
 
 __all__ = [

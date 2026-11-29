@@ -302,13 +302,12 @@ class OcrdProcessor:
         fin = time.monotonic() + max(
             1.0, context.deadline.clamp_to_remaining(self._timeout)
         )
-        (atelier / "mets.xml").write_text(
+        (atelier / "mets.xml").write_bytes(
             _METS.format(
                 groupe=_GROUPE_ENTREE,
                 mime=quoteattr(mime_de(str(image))),
                 href=quoteattr(str(image)),
-            ),
-            encoding="utf-8",
+            ).encode("utf-8")
         )
         entree = _GROUPE_ENTREE
         for rang, nom in enumerate(self._chaine, start=1):
@@ -322,8 +321,8 @@ class OcrdProcessor:
                 # Trié : deux runs de même spec doivent écrire le même fichier —
                 # son empreinte entre dans le manifeste de reproductibilité.
                 reglages = atelier / "parametres.json"
-                reglages.write_text(
-                    json.dumps(self._parameters, sort_keys=True), encoding="utf-8"
+                reglages.write_bytes(
+                    json.dumps(self._parameters, sort_keys=True).encode("utf-8")
                 )
                 args += ["-p", str(reglages)]
             # Le délai de l'étape vaut pour la chaîne entière.

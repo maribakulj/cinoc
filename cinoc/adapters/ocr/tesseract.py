@@ -323,7 +323,8 @@ class TesseractAdapter:
         output_path = workspace_artifact_path(
             context.workspace_uri, context.document_id, self._label, "txt"
         )
-        output_path.write_text(text, encoding="utf-8")
+        # Octets écrits = octets hachés : jamais de traduction de fin de ligne.
+        output_path.write_bytes(text.encode("utf-8"))
         # Confidences best-effort : un TSV absent ou illisible ne doit pas faire
         # échouer un OCR réussi — sidecar vide + avertissement.
         try:

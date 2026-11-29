@@ -32,6 +32,15 @@ class ProjectionError(CinocError):
     """
 
 
+class ArtifactIntegrityError(CinocError):
+    """Un artefact déclare une empreinte qui n'est pas celle de ses octets.
+
+    Un module écrit ses fichiers en **octets** (ou sans traduction de fin de ligne) :
+    l'empreinte qu'il déclare est celle des octets du fichier, sur toutes les
+    plateformes. Le cache refuse (``commit``) un artefact dont ce n'est pas le cas.
+    """
+
+
 class CorpusSpecError(CinocError):
     """Le ``CorpusSpec`` est mal formé (id dupliqués, GT incohérente…)."""
 
@@ -110,6 +119,7 @@ class FormatError(CinocError):
 __all__ = [
     "CinocError",
     "ArtifactValidationError",
+    "ArtifactIntegrityError",
     "ProjectionError",
     "CorpusSpecError",
     "AdapterStepError",

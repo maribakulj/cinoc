@@ -94,6 +94,26 @@ def test_ocr_simple_declares_the_alto_its_setting_makes_it_produce(
     assert "Unités en échec" not in html
 
 
+@pytest.mark.parametrize("layout", [False, True])
+def test_ocr_simple_declares_the_layout_its_mistral_setting_asks_for(
+    tmp_path: Path, layout: bool
+) -> None:
+    """Un type de sortie est fonction du réglage, jamais de la réponse (D-313)."""
+    spec = plan_recipe_run(
+        _corpus(tmp_path / "corpus"),
+        (
+            RecipeEntry(
+                recipe="ocr_simple",
+                choices={"ocr": "mistral_ocr"},
+                params={"ocr": {"layout": layout}},
+            ),
+        ),
+        run_id="layout",
+    )
+    (step,) = spec.pipelines[0].steps
+    assert (ArtifactType.LAYOUT in step.output_types) is layout
+
+
 def test_every_failure_reason_has_a_label_in_both_languages() -> None:
     """Le bilan d'un run et le rapport lisent ``REASON_LABELS[motif]`` : un motif
     sans libellé plante au moment de dire pourquoi une unité a échoué."""

@@ -190,6 +190,48 @@ def test_declared_output_not_produced_fails_the_step() -> None:
     assert _only_failure(execution)[:2] == ("bad", "unsupported")
 
 
+class _PartialModule:
+    """Module qui annonce ne pas tout livrer : un type déclaré manque, il le dit."""
+
+    name = "fake:partial"
+    version = "0.1"
+    input_types = frozenset({ArtifactType.IMAGE})
+    output_types = frozenset({ArtifactType.RAW_TEXT, ArtifactType.LAYOUT})
+
+    def execute(self, inputs, params, context, control):  # noqa: ANN001, ANN201
+        return StepOutput(
+            artifacts={
+                ArtifactType.RAW_TEXT: Artifact(
+                    id="doc1:text", document_id="doc1", type=ArtifactType.RAW_TEXT,
+                    uri="text.txt",
+                )
+            },
+            partial="layout : absente de la réponse",
+        )
+
+
+def test_declared_output_missing_is_tolerated_only_when_the_step_says_partial() -> None:
+    step = PipelineStep(
+        id="ocr",
+        kind="ocr",
+        adapter_name="fake:partial",
+        input_types=(ArtifactType.IMAGE,),
+        output_types=(ArtifactType.RAW_TEXT, ArtifactType.LAYOUT),
+    )
+    spec = PipelineSpec(
+        name="pp", initial_inputs=(ArtifactType.IMAGE,), steps=(step,)
+    )
+    execution = PipelineExecutor(CODE_VERSION).execute_document(
+        spec, {"fake:partial": _PartialModule()}, {ArtifactType.IMAGE: _image()},
+        document_id="doc1",
+    )
+    (record,) = execution.steps
+    assert record.outcome == "partial"
+    assert set(record.artifacts) == {ArtifactType.RAW_TEXT}
+    assert "layout" in (record.message or "")
+    assert "sortie déclarée absente" in (record.message or "")
+
+
 def test_cancellation_raises_before_step() -> None:
     spec = PipelineSpec(
         name="p1", initial_inputs=(ArtifactType.IMAGE,), steps=(_ocr_step(),)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -356,12 +357,13 @@ class _Next:
         )
 
 
-def test_the_key_of_a_step_reads_the_bytes_on_disk_not_the_declared_hash(
+def test_the_cache_refuses_an_artifact_whose_declared_hash_is_not_its_bytes(
     tmp_path: Path,
 ) -> None:
-    """Le haché déclaré par un module peut différer du fichier (mode texte sous
-    Windows) : la clé de l'étape aval lit le **fichier**, comme le blob qui le
-    garde — sinon l'aval serait ré-exécutée à chaque reprise."""
+    """Un module qui écrit en mode texte sous Windows (``\\n`` → ``\\r\\n``) déclare
+    l'empreinte d'octets qu'il n'a pas écrits : le cache **refuse** l'artefact
+    (``ArtifactIntegrityError``), l'étape est en échec — jamais un repli silencieux
+    qui ferait diverger la clé de l'étape aval entre l'exécution et la relecture."""
     calls_a: list[str] = []
     calls_b: list[str] = []
     registry = ModuleRegistry()
@@ -384,7 +386,17 @@ def test_the_key_of_a_step_reads_the_bytes_on_disk_not_the_declared_hash(
         }
     )
     store = ResumeStore(tmp_path / "cache")
-    for mode in ("fresh", "resume"):
-        run(spec, registry=registry, code_version="1.0", resume_store=store,
-            mode=mode, max_workers=1)  # type: ignore[arg-type]
-    assert (calls_a, calls_b) == (["d1"], ["d1"])  # aucune réexécution
+    result = run(spec, registry=registry, code_version="1.0", resume_store=store,
+                 mode="fresh", max_workers=1)
+    (unit,) = result.usage
+    assert unit.outcome == "failed" and unit.reason == "engine"
+    assert "empreinte déclarée" in (unit.message or "")
+    assert calls_b == []  # l'aval n'est pas atteinte
+    (record,) = [
+        json.loads(p.read_text(encoding="utf-8"))
+        for p in (store.base_dir / "records").glob("*.json")
+    ]
+    assert record["outcome"] == "failed" and record["artifacts"] == {}
+    # Sans cache rien n'est vérifié : le refus est celui de l'archive.
+    sans = run(spec, registry=registry, code_version="1.0", max_workers=1)
+    assert sans.usage[0].outcome == "ok"

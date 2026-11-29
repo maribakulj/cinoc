@@ -435,7 +435,8 @@ def write_text_artifact(
     output_path = workspace_artifact_path(
         workspace_uri, document_id, label, suffix
     )
-    output_path.write_text(text, encoding="utf-8")
+    # Octets écrits = octets hachés : jamais de traduction de fin de ligne.
+    output_path.write_bytes(text.encode("utf-8"))
     return {
         output_type: Artifact(
             id=f"{document_id}:{adapter_name}:{output_type.value}",

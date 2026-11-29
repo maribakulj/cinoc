@@ -59,7 +59,7 @@ from pydantic import ValidationError
 
 from cinoc.domain.artifacts import Artifact, compute_content_hash
 from cinoc.domain.documents import DocumentRef
-from cinoc.domain.errors import CinocError
+from cinoc.domain.errors import ArtifactIntegrityError, CinocError
 from cinoc.domain.pipeline import PipelineStep
 from cinoc.pipeline.fingerprint import StepDefinition, lookup_key
 from cinoc.pipeline.protocols import Module
@@ -272,11 +272,14 @@ class ResumeStore:
             entry = artifact
             if artifact.uri is not None and Path(artifact.uri).is_file():
                 name, digest = self._store_blob(Path(artifact.uri))
-                if artifact.content_hash not in (None, digest):
-                    logger.warning(
-                        "[resume] %s : content_hash déclaré ≠ contenu écrit ; "
-                        "le contenu fait foi.",
-                        artifact.id,
+                declared = artifact.content_hash
+                if declared is not None and declared != digest:
+                    raise ArtifactIntegrityError(
+                        f"étape {record.step_id!r}, artefact {artifact.id!r} : "
+                        f"empreinte déclarée {declared[:12]}… ≠ "
+                        f"empreinte des octets écrits {digest[:12]}… — un module "
+                        "déclare l'empreinte des octets de son fichier (écrit en "
+                        "octets, sans traduction de fin de ligne)."
                     )
                 entry = artifact.model_copy(
                     update={"uri": f"{BLOBS_DIR}/{name}", "content_hash": digest}
@@ -396,17 +399,15 @@ class UnitLedger:
             self._store.commit(record)
 
     def _content_hash(self, artifact: Artifact) -> str:
-        """Le haché d'un artefact consommé : celui de **son fichier**, tel qu'il
-        est sur le disque — c'est lui que le blob archive. Le ``content_hash``
-        déclaré par le module n'est qu'un repli (artefact sans fichier) : un module
-        qui écrit en mode texte sous Windows (``\\n`` → ``\\r\\n``) déclare le haché
-        d'octets qu'il n'a pas écrits, et la clé d'une étape aval différerait entre
-        l'exécution et la relecture."""
-        if artifact.uri is not None and "://" not in artifact.uri:
-            digest = _file_digest(Path(artifact.uri), self._digests)
-            if digest not in (ABSENT, UNREADABLE):
-                return digest
-        return artifact.content_hash or ""
+        """L'empreinte d'un artefact consommé : celle du blob que son étape a
+        archivé — ``commit`` a **vérifié** qu'elle est celle des octets du fichier
+        (``ArtifactIntegrityError`` sinon). Un artefact sans empreinte déclarée
+        (l'image d'une unité, entrée initiale) est haché sur son fichier."""
+        if artifact.content_hash is not None:
+            return artifact.content_hash
+        if artifact.uri is None:
+            return ""
+        return _file_digest(Path(artifact.uri), self._digests)
 
     def _unit_inputs(self, step: PipelineStep) -> list[tuple[str, str]]:
         """Les fichiers que le module de ``step`` déclare lire pour ce document

@@ -9,8 +9,12 @@ débarrassé de sa syntaxe (``markdown_to_text`` : ``#``, ``**``, ``|---|``,
 ``![img](…)`` ne sont pas la page et ne doivent pas être notés) —, **lu** dans
 la réponse par :func:`_text_from_response` ; la réponse entière (pages, images,
 dimensions, en-têtes et pieds, blocs) gardée en sidecar ``NATIVE_JSON`` (un
-appel par page) ; et, quand la réponse porte des **blocs**, leur projection en
-``LAYOUT`` (``_mistral_layout.layout_from_response``), depuis ce même corps.
+appel par page) ; et, **si le réglage ``layout`` le demande**, la projection des
+**blocs** de la réponse en ``LAYOUT`` (``_mistral_layout.layout_from_response``),
+depuis ce même corps. Sans le réglage, les blocs restent dans ``NATIVE_JSON`` et
+l'étape ne publie pas de ``LAYOUT`` ; avec lui, l'étape le **déclare** (un type
+publié est un type déclaré) et, si la réponse n'a pas de blocs, elle est
+``partial`` et nomme le type manquant.
 
 La requête **demande** les blocs (``include_blocks=True``) et leurs confiances
 (``confidence_scores_granularity="block"``) : sans eux, la projection n'avait
@@ -30,6 +34,7 @@ le chat). Facturé à la page : chaque tentative facturable est comptée (règle
 from __future__ import annotations
 
 from base64 import b64encode
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, ClassVar, Final
 
@@ -137,14 +142,27 @@ def _invoke_mistral_ocr(
 
 class MistralOCRAdapter:
     """OCR cloud Mistral : ``IMAGE`` → ``RAW_TEXT`` + ``NATIVE_JSON`` (+ ``LAYOUT``
-    quand la réponse porte des blocs — publié en plus, non déclaré : une réponse
-    sans blocs n'en a pas)."""
+    si le réglage ``layout`` le demande : déclaré par l'étape, et l'étape est
+    partielle si la réponse n'a pas de blocs)."""
+
+    #: Le réglage ``layout`` fait publier un ``LAYOUT`` : le planificateur le
+    #: déclare sur l'étape.
+    OUTPUTS_BY_SETTING: ClassVar[Mapping[str, ArtifactType]] = {
+        "layout": ArtifactType.LAYOUT
+    }
 
     #: Réglages acceptés (``pipeline.params``) : tout autre est refusé, nommé.
     PARAMS: ClassVar[tuple[Param, ...]] = (
         label_param(),
         model_param(
             "Modèle OCR (nommé : aucun défaut)", "OCR model (named: no default)"
+        ),
+        Param(
+            "layout",
+            "bool",
+            "Publier la mise en page (blocs de la réponse)",
+            "Publish the layout (response blocks)",
+            default=False,
         ),
         timeout_param(DEFAULT_OCR_TIMEOUT),
     )
@@ -154,11 +172,13 @@ class MistralOCRAdapter:
         *,
         label: str,
         model: str,
+        layout: bool = False,
         timeout: object = DEFAULT_OCR_TIMEOUT,
     ) -> None:
         if not label or not all(c.isalnum() or c in "_-" for c in label):
             raise AdapterStepError(f"mistral_ocr : label invalide {label!r}.")
         self._label = label
+        self._layout = layout
         self._model = require_model(model, "mistral_ocr")
         self._timeout = validate_timeout(timeout, "mistral_ocr")
 
@@ -182,7 +202,10 @@ class MistralOCRAdapter:
 
     @property
     def output_types(self) -> frozenset[ArtifactType]:
-        return frozenset({ArtifactType.RAW_TEXT, ArtifactType.NATIVE_JSON})
+        types = {ArtifactType.RAW_TEXT, ArtifactType.NATIVE_JSON}
+        if self._layout:
+            types.add(ArtifactType.LAYOUT)
+        return frozenset(types)
 
     def execute(
         self,
@@ -207,7 +230,7 @@ class MistralOCRAdapter:
             ),
             extract=_text_from_response,
             served=served_model,
-            layout=layout_from_response,
+            layout=layout_from_response if self._layout else None,
         )
 
 

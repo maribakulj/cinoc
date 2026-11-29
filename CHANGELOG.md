@@ -218,10 +218,18 @@ suivantes ne les répètent pas.
     `ocr_simple` avec `ocr.alto=true` déclare l'`ALTO_XML` de Tesseract (le
     planificateur le calcule, `OUTPUTS_BY_SETTING`) ; les motifs d'échec
     `step_cancelled` et `undeclared_output_type` ont leurs libellés (FR/EN) ;
-  - la clé d'une étape lit les octets du **fichier** consommé, non le haché que
-    le module déclare : un module qui écrit en mode texte sous Windows (`\n` →
-    `\r\n`) déclarait des octets qu'il n'avait pas écrits, et l'étape aval était
-    ré-exécutée à chaque reprise.
+  - l'empreinte qu'un module déclare est celle des **octets écrits** : les
+    adaptateurs écrivent en octets (jamais de traduction de fin de ligne sous
+    Windows), l'enregistrement d'une étape **refuse** un artefact dont
+    l'empreinte déclarée n'est pas celle de son fichier (`ArtifactIntegrityError`,
+    l'étape est `failed`, motif `engine`) et la clé de l'étape lit l'empreinte
+    ainsi vérifiée ;
+  - le type de sortie d'une étape est fonction de ses **réglages**, jamais de la
+    réponse : Mistral OCR n'écrit un `LAYOUT` que si `layout` est demandé (réglage
+    `layout`, éteint par défaut ; sinon les blocs restent dans l'annexe
+    `native_json`) ; demandé et absent de la réponse (aucun bloc), l'étape est
+    `partial` et son message nomme la sortie manquante. Un type déclaré mais non
+    produit n'est toléré que si l'étape se dit `partial`.
 - `RunResult` passe en version **7** (D-313) : `MetricScore` gagne `stat`
   (la statistique suffisante), `scalar_reason`, `untruncated_error_rate` et
   les axes de l'observation ; par document, `support` n'est plus un poids
