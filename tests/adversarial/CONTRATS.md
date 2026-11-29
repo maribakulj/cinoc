@@ -416,6 +416,13 @@ RunMode = Literal["fresh", "resume", "rescore"]
 - **Correcteur (D4) :** si et seulement si l'étape déclare `CORRECTED_TEXT` ou `DECISIONS`.
 - **Dossier sans marqueur (option 3 × D7).** `cache.json` est écrit **en premier**, avant tout autre fichier. Un dossier **vide**, ou ne contenant que des temporaires Cinoc, s'ouvre comme un cache neuf ; un dossier **non vide sans `cache.json`** (cache de format 3, archive historique, dossier étranger) est **refusé** par une erreur typée qui nomme le marqueur absent sans prétendre reconnaître un format, et rien n'y est écrit.
 
+**Clôture de la tranche 2 (29/11, seconde passe : « validable »).** Quatre défauts non bloquants, corrigés avant la tranche 3.
+- **Refus avant de payer (F8).** La validation préalable (couche `app`, `--check` compris) confronte les types déclarés de chaque étape aux types que ses réglages font produire (`OUTPUTS_BY_SETTING`, statique) : une incohérence est refusée avant tout appel. « Produit ⊆ déclaré » reste vérifié à l'exécution pour le reste.
+- **Intégrité indépendante du cache.** L'exécuteur vérifie l'empreinte déclarée de chaque artefact contre ses octets, avec ou sans cache : la même spec donne la même issue.
+- **Type déclaré absent d'une réponse (révise « demandée et absente : partial »).** Quand un réglage demande un type que la réponse ne contient pas, l'étape n'est pas `partial` : le record porte l'issue `output_missing` **pour ce type** ; les vues qui lisent ce type ont la disponibilité `output_missing`, les autres vues de l'étape restent disponibles et valides. Un texte complet ne sort pas du conditionnel parce qu'une mise en page manque.
+- **Motif des temporaires.** `.<nom>.<hôte>.<pid>.<32 hex>.tmp`, hôte non vide : un fichier d'utilisateur ne se confond pas avec un temporaire Cinoc.
+- Reste de D10 : la branche de repli de `scoring.py` (ligne sans étapes) est retirée.
+
 ### 2.3 K4 : identité calculée ; cache et archive séparés (points 7 et 9 ; R9, R10, P11-P13, P15)
 
 #### a. Intégrité, pas authenticité
