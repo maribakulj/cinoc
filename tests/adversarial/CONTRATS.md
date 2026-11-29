@@ -414,6 +414,7 @@ RunMode = Literal["fresh", "resume", "rescore"]
 - **SIGINT (D6).** Le gestionnaire est posé par la CLI et le serveur, qui déclenchent le `RunControl` ; `run()` ne pose aucun gestionnaire de signal.
 - **Modèle servi en échec (D8).** `AdapterStepError.served_models: tuple[str, ...] | None` porte ce que le module sait ; sans déclaration, la règle facturé → `None`, sinon `()`.
 - **Correcteur (D4) :** si et seulement si l'étape déclare `CORRECTED_TEXT` ou `DECISIONS`.
+- **Dossier sans marqueur (option 3 × D7).** `cache.json` est écrit **en premier**, avant tout autre fichier. Un dossier **vide**, ou ne contenant que des temporaires Cinoc, s'ouvre comme un cache neuf ; un dossier **non vide sans `cache.json`** (cache de format 3, archive historique, dossier étranger) est **refusé** par une erreur typée qui nomme le marqueur absent sans prétendre reconnaître un format, et rien n'y est écrit.
 
 ### 2.3 K4 : identité calculée ; cache et archive séparés (points 7 et 9 ; R9, R10, P11-P13, P15)
 

@@ -709,44 +709,61 @@ def test_produced_in__le_rapport_dit_run_et_repetition_de_l_etape_relue(
 # --------------------------------------------------------------------------
 
 
-def test_d7_temoin__binaries_json_seul_ne_fait_pas_un_cache_de_format_3(
+def _contenu(base: Path) -> dict[str, bytes]:
+    return {
+        str(f.relative_to(base)): f.read_bytes() for f in base.rglob("*") if f.is_file()
+    }
+
+
+@pytest.mark.parametrize(
+    "fichier", ["binaries.json", "unite/index.json", "autre.txt"], ids=str
+)
+def test_d7_temoin__un_dossier_non_vide_sans_cache_json_est_refuse_sans_ecriture(
+    tmp_path: Path, fichier: str
+) -> None:
+    """D7 et arbitrage du mainteneur (option 3, 29/11) : ``cache.json`` est le
+    seul témoin du format, et un cache antérieur est **refusé**. Un dossier non
+    vide sans ``cache.json`` (cache de format 3, archive historique, dossier
+    étranger) est donc refusé par une erreur typée — qui ne prétend pas en
+    reconnaître le format — et **rien** n'y est écrit : ouvrir une archive
+    historique ne doit ni la modifier ni la relancer en silence.
+    (Correction de l'architecte, 29/11 : la version précédente exigeait de
+    l'ouvrir comme un cache neuf, ce qui contredisait l'option 3.)"""
+    base = tmp_path / "cache"
+    (base / fichier).parent.mkdir(parents=True, exist_ok=True)
+    (base / fichier).write_text("{}", encoding="utf-8")
+    avant = _contenu(base)
+    with pytest.raises(CinocError) as refus:
+        ResumeStore(base)
+    message = str(refus.value)
+    assert "cache.json" in message, f"le refus nomme le marqueur absent : {message}"
+    assert "format 3" not in message, (
+        f"un autre fichier que cache.json a servi à reconnaître un format : {message}"
+    )
+    assert _contenu(base) == avant, "le dossier refusé a été modifié"
+
+
+def test_d7_temoin__un_dossier_vide_ou_seul_un_marqueur_en_cours_s_ouvre(
     tmp_path: Path,
 ) -> None:
-    """D7 (« ``cache.json`` est le seul témoin du format ; aucun autre fichier ne
-    sert à reconnaître un format ») : un dossier sans ``cache.json`` mais avec
-    ``binaries.json`` — ce que voit un second processus entre le premier
-    ``record_binaries`` et l'écriture du marqueur — s'ouvre sans refus de format,
-    et le marqueur y est posé."""
-    base = tmp_path / "cache"
-    base.mkdir()
-    (base / "binaries.json").write_text("{}", encoding="utf-8")
-    try:
-        ResumeStore(base)
-    except CinocError as erreur:
-        pytest.fail(
-            f"ouverture d'un dossier sans cache.json : {type(erreur).__name__}: "
-            f"{erreur} — un autre fichier que cache.json a servi à reconnaître "
-            "un format"
-        )
-    marqueur = json.loads((base / "cache.json").read_bytes())
+    """D7 : un dossier vide s'ouvre et reçoit son marqueur ; un dossier qui ne
+    contient que le temporaire d'un marqueur en cours d'écriture par un autre
+    processus vivant (ce que voit le second de deux ouvertures concurrentes)
+    s'ouvre aussi, sans retirer ce temporaire."""
+    vide = tmp_path / "vide"
+    vide.mkdir()
+    ResumeStore(vide)
+    marqueur = json.loads((vide / "cache.json").read_bytes())
     assert isinstance(marqueur.get("format"), int), f"marqueur posé : {marqueur}"
 
+    en_cours = tmp_path / "en_cours"
+    en_cours.mkdir()
+    import socket
 
-def test_d7_temoin__un_dossier_d_unites_sans_cache_json_n_est_pas_reconnu(
-    tmp_path: Path,
-) -> None:
-    """D7 : ni ``index.json`` d'un sous-dossier d'unité : seul ``cache.json``
-    identifie un format."""
-    base = tmp_path / "cache"
-    (base / "unite").mkdir(parents=True)
-    (base / "unite" / "index.json").write_text("{}", encoding="utf-8")
-    try:
-        ResumeStore(base)
-    except CinocError as erreur:
-        pytest.fail(
-            f"{type(erreur).__name__}: {erreur} — un ``index.json`` a servi de "
-            "témoin de format"
-        )
+    vivant = en_cours / f".cache.json.{socket.gethostname()}.{os.getpid()}.abc.tmp"
+    vivant.write_bytes(b"{")
+    ResumeStore(en_cours)
+    assert vivant.exists(), "le temporaire d'un écrivain vivant a été retiré"
 
 
 class _Espion:
