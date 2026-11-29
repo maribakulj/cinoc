@@ -27,6 +27,7 @@ import sys
 import textwrap
 import threading
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -760,7 +761,10 @@ def test_d7_temoin__un_dossier_vide_ou_seul_un_marqueur_en_cours_s_ouvre(
     en_cours.mkdir()
     import socket
 
-    vivant = en_cours / f".cache.json.{socket.gethostname()}.{os.getpid()}.abc.tmp"
+    vivant = (
+        en_cours
+        / f".cache.json.{socket.gethostname()}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
+    )
     vivant.write_bytes(b"{")
     ResumeStore(en_cours)
     assert vivant.exists(), "le temporaire d'un écrivain vivant a été retiré"

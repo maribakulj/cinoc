@@ -132,6 +132,11 @@ class StepRecord(BaseModel):
     lookup_key: str = Field(min_length=1)
     produced_in: tuple[str, int]
     step_issues: tuple[StepIssue, ...] = ()
+    #: Les types **déclarés** que la réponse n'a pas contenus (un réglage les
+    #: demandait : une mise en page que Mistral OCR n'a pas rendue), triés. L'issue
+    #: reste ``ok`` : l'étape est allée au bout ; les vues qui lisent ce type ont la
+    #: disponibilité ``output_missing``, les autres restent disponibles.
+    missing_outputs: tuple[ArtifactType, ...] = ()
     line_outcomes: LineOutcomes | None = None
 
     @model_validator(mode="after")
@@ -145,6 +150,10 @@ class StepRecord(BaseModel):
             raise ValueError("StepRecord : une étape en échec ne publie rien.")
         if list(self.step_issues) != sorted(set(self.step_issues)):
             raise ValueError("StepRecord : step_issues est un ensemble trié.")
+        if list(self.missing_outputs) != sorted(
+            set(self.missing_outputs), key=lambda t: t.value
+        ):
+            raise ValueError("StepRecord : missing_outputs est un ensemble trié.")
         expected: UnitOutcome = (
             "failed"
             if self.outcome == "failed"

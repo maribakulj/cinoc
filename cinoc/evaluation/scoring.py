@@ -451,12 +451,11 @@ def lost_availability(
     configuration ; délai ou annulation). ``step_not_reached`` : elle n'a pas de
     record parce qu'une étape **amont** a échoué — elle est réservée à l'aval d'un
     échec : une vue sans cible lit l'étape finale, qui est en échec ou en aval
-    d'un échec. Une ligne qui ne détaille pas ses étapes fait échouer toutes les
-    vues de son issue.
+    d'un échec.
     """
     if unit is None or unit.outcome != "failed":
         return None
-    if unit.steps and scored_step is not None:
+    if scored_step is not None:
         line = next((x for x in unit.steps if x.step_id == scored_step), None)
         if line is None:
             return "step_not_reached"

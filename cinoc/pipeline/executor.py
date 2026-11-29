@@ -53,7 +53,11 @@ from cinoc.domain.pipeline import INITIAL_STEP_ID, PipelineSpec, PipelineStep
 from cinoc.domain.provenance import ProvenanceRecord
 from cinoc.domain.usage import FailureReason, ResourceUsage, StepIssue, UnitOutcome
 from cinoc.pipeline.fanout import RegionCropper, execute_region_fanout
-from cinoc.pipeline.fingerprint import ModuleIdentity, StepDefinition
+from cinoc.pipeline.fingerprint import (
+    ModuleIdentity,
+    StepDefinition,
+    verify_integrity,
+)
 from cinoc.pipeline.ledger import StepLedger, UnboundLedger
 from cinoc.pipeline.protocols import Module
 from cinoc.pipeline.run_control import RunControl
@@ -279,7 +283,7 @@ class PipelineExecutor:
             else:
                 output = module.execute(inputs, dict(step.params), context, control)
             stamped = self._stamp(output, step, definition)
-            missing = self._check_outputs(step, stamped, partial=output.partial)
+            missing = self._check_outputs(step, module, stamped)
         except RunCancelledError as exc:
             record = self._failed(
                 step,
@@ -301,20 +305,11 @@ class PipelineExecutor:
             )
             ledger.commit(record)
             return record
-        record = self._succeeded(
-            step,
-            definition,
-            key,
-            output,
-            stamped,
-            missing,
-            ResourceUsage(duration_seconds=time.monotonic() - started),
-        )
         try:
-            ledger.commit(record)
+            verify_integrity(stamped)
         except ArtifactIntegrityError as exc:
-            # Le cache refuse un artefact dont l'empreinte déclarée n'est pas celle
-            # de ses octets : l'étape est en échec, et ce refus est durable.
+            # Un module qui déclare une empreinte qui n'est pas celle de ses octets
+            # met son étape en échec — avec ou sans cache : même spec, même issue.
             record = self._failed(
                 step,
                 definition,
@@ -324,6 +319,17 @@ class PipelineExecutor:
                 output.served_models,
             )
             ledger.commit(record)
+            return record
+        record = self._succeeded(
+            step,
+            definition,
+            key,
+            output,
+            stamped,
+            missing,
+            ResourceUsage(duration_seconds=time.monotonic() - started),
+        )
+        ledger.commit(record)
         return record
 
     def _succeeded(
@@ -347,9 +353,10 @@ class PipelineExecutor:
             issues.add("truncated")
             said.append(output.truncation)
         if missing:
-            # Le type déclaré qui manque est dit, l'étape étant partielle.
+            # Le type que le réglage demandait et que la réponse n'a pas contenu :
+            # l'étape est allée au bout (issue inchangée), le record le dit.
             said.append(
-                "sortie déclarée absente : " + ", ".join(t.value for t in missing)
+                "output_missing : " + ", ".join(sorted(t.value for t in missing))
             )
         outcome: UnitOutcome = (
             "partial" if "partial" in issues else "truncated" if issues else "ok"
@@ -370,6 +377,7 @@ class PipelineExecutor:
             lookup_key=key,
             produced_in=(self._run_id, self._repetition_id),
             step_issues=tuple(sorted(issues)),  # type: ignore[arg-type]
+            missing_outputs=tuple(sorted(missing, key=lambda t: t.value)),
             line_outcomes=output.line_outcomes,
         )
 
@@ -546,22 +554,24 @@ class PipelineExecutor:
     def _check_outputs(
         self,
         step: PipelineStep,
+        module: Module,
         outputs: Mapping[ArtifactType, Artifact],
-        *,
-        partial: str | None,
     ) -> list[ArtifactType]:
         """Produit = déclaré : ni un type produit non déclaré, ni un type déclaré
         non produit. Les annexes (:data:`SIDECAR_TYPES`) voyagent sans être
-        déclarées. Un type déclaré **absent** n'est toléré que si l'étape se
-        déclare ``partial`` (elle dit pourquoi) : il est alors rendu, et le record
-        le nomme."""
+        déclarées. Un type déclaré **absent** n'est toléré que s'il est de ceux
+        que **les réglages** du module font produire (``OUTPUTS_BY_SETTING``) :
+        le réglage le demandait, la réponse ne l'a pas contenu (une mise en page
+        sans bloc). Il est alors rendu, et le record le nomme."""
         declared = set(step.output_types)
+        by_setting = set(getattr(module, "OUTPUTS_BY_SETTING", {}).values())
         missing = [t for t in step.output_types if t not in outputs]
-        if missing and partial is None:
-            raise PipelineStepError(
-                f"étape {step.id!r} : sortie déclarée {missing[0].value!r} "
-                "non produite."
-            )
+        for absent in missing:
+            if absent not in by_setting:
+                raise PipelineStepError(
+                    f"étape {step.id!r} : sortie déclarée {absent.value!r} "
+                    "non produite."
+                )
         extra = sorted(t.value for t in set(outputs) - declared - SIDECAR_TYPES)
         if extra:
             raise UndeclaredOutputError(

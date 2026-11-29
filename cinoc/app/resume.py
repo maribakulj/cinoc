@@ -73,7 +73,7 @@ from pydantic import ValidationError
 
 from cinoc.domain.artifacts import Artifact, compute_content_hash
 from cinoc.domain.documents import DocumentRef
-from cinoc.domain.errors import ArtifactIntegrityError, CinocError
+from cinoc.domain.errors import CinocError
 from cinoc.domain.pipeline import PipelineStep
 from cinoc.pipeline.fingerprint import StepDefinition, lookup_key
 from cinoc.pipeline.protocols import Module
@@ -152,8 +152,11 @@ def _fsync_dir(folder: Path) -> None:
 
 #: L'hôte, tel qu'il entre dans le nom d'un temporaire (lettres, chiffres, tirets).
 _HOST = re.sub(r"[^A-Za-z0-9-]", "-", socket.gethostname()) or "hote"
-#: ``.<nom>.<hôte>.<pid>.<aléa>.tmp`` : à qui est un temporaire laissé sur disque.
-_TEMPORARY = re.compile(r"^\.(?P<owner>.+)\.(?P<pid>\d+)\.[0-9A-Za-z]+\.tmp$")
+#: ``.<nom>.<hôte>.<pid>.<32 hex>.tmp`` (hôte non vide) : un temporaire de Cinoc,
+#: qu'un fichier d'utilisateur ne peut pas se confondre.
+_TEMPORARY = re.compile(
+    r"^\.(?P<owner>.+\.[^.]+)\.(?P<pid>\d+)\.[0-9a-f]{32}\.tmp$"
+)
 #: Les noms sous lesquels cet hôte s'écrit dans un temporaire.
 _OWN_HOSTS = (_HOST, socket.gethostname())
 #: Un temporaire d'un autre hôte, ou d'une plateforme où la vivacité d'un processus
@@ -405,15 +408,6 @@ class ResumeStore:
             entry = artifact
             if artifact.uri is not None and Path(artifact.uri).is_file():
                 name, digest = self._store_blob(Path(artifact.uri))
-                declared = artifact.content_hash
-                if declared is not None and declared != digest:
-                    raise ArtifactIntegrityError(
-                        f"étape {record.step_id!r}, artefact {artifact.id!r} : "
-                        f"empreinte déclarée {declared[:12]}… ≠ "
-                        f"empreinte des octets écrits {digest[:12]}… — un module "
-                        "déclare l'empreinte des octets de son fichier (écrit en "
-                        "octets, sans traduction de fin de ligne)."
-                    )
                 entry = artifact.model_copy(
                     update={"uri": f"{BLOBS_DIR}/{name}", "content_hash": digest}
                 )
@@ -536,7 +530,7 @@ class UnitLedger:
 
     def _content_hash(self, artifact: Artifact) -> str:
         """L'empreinte d'un artefact consommé : celle du blob que son étape a
-        archivé — ``commit`` a **vérifié** qu'elle est celle des octets du fichier
+        archivé — l'exécuteur a **vérifié** qu'elle est celle des octets du fichier
         (``ArtifactIntegrityError`` sinon). Un artefact sans empreinte déclarée
         (l'image d'une unité, entrée initiale) est haché sur son fichier."""
         if artifact.content_hash is not None:

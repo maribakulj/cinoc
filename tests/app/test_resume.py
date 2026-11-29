@@ -361,9 +361,10 @@ def test_the_cache_refuses_an_artifact_whose_declared_hash_is_not_its_bytes(
     tmp_path: Path,
 ) -> None:
     """Un module qui écrit en mode texte sous Windows (``\\n`` → ``\\r\\n``) déclare
-    l'empreinte d'octets qu'il n'a pas écrits : le cache **refuse** l'artefact
-    (``ArtifactIntegrityError``), l'étape est en échec — jamais un repli silencieux
-    qui ferait diverger la clé de l'étape aval entre l'exécution et la relecture."""
+    l'empreinte d'octets qu'il n'a pas écrits : l'exécuteur **refuse** l'artefact
+    (``ArtifactIntegrityError``), avec ou sans cache, l'étape est en échec —
+    jamais un repli silencieux qui ferait diverger la clé de l'étape aval entre
+    l'exécution et la relecture."""
     calls_a: list[str] = []
     calls_b: list[str] = []
     registry = ModuleRegistry()
@@ -397,9 +398,10 @@ def test_the_cache_refuses_an_artifact_whose_declared_hash_is_not_its_bytes(
         for p in (store.base_dir / "records").glob("*.json")
     ]
     assert record["outcome"] == "failed" and record["artifacts"] == {}
-    # Sans cache rien n'est vérifié : le refus est celui de l'archive.
+    # Clôture de la tranche 2 : l'intégrité ne dépend pas du cache, la même spec
+    # donne la même issue sans archive.
     sans = run(spec, registry=registry, code_version="1.0", max_workers=1)
-    assert sans.usage[0].outcome == "ok"
+    assert (sans.usage[0].outcome, sans.usage[0].reason) == ("failed", "engine")
 
 
 # --- Windows : un fichier que quelqu'un d'autre a ouvert ne se remplace pas ----

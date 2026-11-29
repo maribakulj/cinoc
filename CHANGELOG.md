@@ -243,16 +243,27 @@ suivantes ne les répètent pas.
     `step_cancelled` et `undeclared_output_type` ont leurs libellés (FR/EN) ;
   - l'empreinte qu'un module déclare est celle des **octets écrits** : les
     adaptateurs écrivent en octets (jamais de traduction de fin de ligne sous
-    Windows), l'enregistrement d'une étape **refuse** un artefact dont
-    l'empreinte déclarée n'est pas celle de son fichier (`ArtifactIntegrityError`,
-    l'étape est `failed`, motif `engine`) et la clé de l'étape lit l'empreinte
-    ainsi vérifiée ;
+    Windows), l'**exécuteur** refuse un artefact dont l'empreinte déclarée
+    n'est pas celle de son fichier (`ArtifactIntegrityError`, l'étape est
+    `failed`, motif `engine`), **avec ou sans cache** : la même spec donne la
+    même issue ; la clé de l'étape lit l'empreinte ainsi vérifiée ;
   - le type de sortie d'une étape est fonction de ses **réglages**, jamais de la
     réponse : Mistral OCR n'écrit un `LAYOUT` que si `layout` est demandé (réglage
     `layout`, éteint par défaut ; sinon les blocs restent dans l'annexe
-    `native_json`) ; demandé et absent de la réponse (aucun bloc), l'étape est
-    `partial` et son message nomme la sortie manquante. Un type déclaré mais non
-    produit n'est toléré que si l'étape se dit `partial`.
+    `native_json`) ; demandé et absent de la réponse (aucun bloc), l'étape reste
+    `ok` : son record porte `missing_outputs` (les types déclarés que la
+    réponse n'a pas contenus, triés), les vues qui lisent ce type ont la
+    disponibilité `output_missing` et les autres restent disponibles et valides
+    — un texte complet ne sort pas du conditionnel parce qu'une mise en page
+    manque. Un type déclaré mais non produit, que ses réglages ne demandaient
+    pas, reste un échec de l'étape ;
+  - la validation préalable (`check_spec_settings`, donc `run --check` et `run`)
+    confronte les types déclarés de chaque étape à ceux que ses réglages font
+    produire : `alto=true` sans `alto_xml` déclaré, `layout=true` sans `layout`,
+    sont refusés **avant tout appel** ; un fichier d'utilisateur ne se confond
+    plus avec un temporaire de Cinoc (`.<nom>.<hôte>.<pid>.<32 hex>.tmp`, hôte
+    non vide) ; plus aucune branche de repli « ligne sans étapes » à
+    l'évaluation ;
 - `RunResult` passe en version **7** (D-313) : `MetricScore` gagne `stat`
   (la statistique suffisante), `scalar_reason`, `untruncated_error_rate` et
   les axes de l'observation ; par document, `support` n'est plus un poids

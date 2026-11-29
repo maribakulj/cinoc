@@ -37,11 +37,13 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from cinoc.domain.artifacts import compute_content_hash
+from cinoc.domain.artifacts import Artifact, ArtifactType, compute_content_hash
+from cinoc.domain.errors import ArtifactIntegrityError
 from cinoc.domain.pipeline import PipelineStep
 
 #: Version de ce que l'**exécuteur** fait d'une étape, hors du module : le
@@ -157,6 +159,28 @@ def lookup_key(
     )
 
 
+def verify_integrity(outputs: Mapping[ArtifactType, Artifact]) -> None:
+    """L'empreinte que le module déclare pour un fichier est celle de ses octets :
+    sinon la clé des étapes aval, le blob archivé et le rapport citeraient un
+    contenu que personne n'a lu. Vérifiée **par l'exécuteur**, avec ou sans cache :
+    la même spec donne la même issue. ``ArtifactIntegrityError`` sinon."""
+    for artifact in outputs.values():
+        declared = artifact.content_hash
+        if declared is None or artifact.uri is None or "://" in artifact.uri:
+            continue
+        path = Path(artifact.uri)
+        if not path.is_file():
+            continue
+        actual = compute_content_hash(path.read_bytes())
+        if actual != declared:
+            raise ArtifactIntegrityError(
+                f"artefact {artifact.id!r} : empreinte déclarée {declared[:12]}… ≠ "
+                f"empreinte des octets écrits {actual[:12]}… — un module déclare "
+                "l'empreinte des octets de son fichier (écrit en octets, sans "
+                "traduction de fin de ligne)."
+            )
+
+
 __all__ = [
     "EXECUTION_VERSION",
     "ModuleIdentity",
@@ -164,4 +188,5 @@ __all__ = [
     "canonical_json",
     "lookup_key",
     "step_fingerprint",
+    "verify_integrity",
 ]

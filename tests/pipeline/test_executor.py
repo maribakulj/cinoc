@@ -190,13 +190,15 @@ def test_declared_output_not_produced_fails_the_step() -> None:
     assert _only_failure(execution)[:2] == ("bad", "unsupported")
 
 
-class _PartialModule:
-    """Module qui annonce ne pas tout livrer : un type déclaré manque, il le dit."""
+class _LayoutOnDemand:
+    """Module dont un réglage demande une mise en page (``OUTPUTS_BY_SETTING``) que
+    la réponse n'a pas contenue."""
 
-    name = "fake:partial"
+    name = "fake:layout"
     version = "0.1"
     input_types = frozenset({ArtifactType.IMAGE})
     output_types = frozenset({ArtifactType.RAW_TEXT, ArtifactType.LAYOUT})
+    OUTPUTS_BY_SETTING = {"layout": ArtifactType.LAYOUT}
 
     def execute(self, inputs, params, context, control):  # noqa: ANN001, ANN201
         return StepOutput(
@@ -206,30 +208,47 @@ class _PartialModule:
                     uri="text.txt",
                 )
             },
-            partial="layout : absente de la réponse",
         )
 
 
-def test_declared_output_missing_is_tolerated_only_when_the_step_says_partial() -> None:
+class _LayoutNoSetting(_LayoutOnDemand):
+    """Le même module sans réglage qui le demande : la sortie déclarée manque."""
+
+    name = "fake:nosetting"
+    OUTPUTS_BY_SETTING: dict[str, ArtifactType] = {}
+
+
+def _layout_run(module: object, name: str):  # type: ignore[no-untyped-def]
     step = PipelineStep(
         id="ocr",
         kind="ocr",
-        adapter_name="fake:partial",
+        adapter_name=name,
         input_types=(ArtifactType.IMAGE,),
         output_types=(ArtifactType.RAW_TEXT, ArtifactType.LAYOUT),
     )
     spec = PipelineSpec(
         name="pp", initial_inputs=(ArtifactType.IMAGE,), steps=(step,)
     )
-    execution = PipelineExecutor(CODE_VERSION).execute_document(
-        spec, {"fake:partial": _PartialModule()}, {ArtifactType.IMAGE: _image()},
-        document_id="doc1",
+    return PipelineExecutor(CODE_VERSION).execute_document(
+        spec, {name: module}, {ArtifactType.IMAGE: _image()}, document_id="doc1"
     )
+
+
+def test_a_declared_type_a_setting_asked_for_and_the_answer_lacked_is_named() -> None:
+    """Clôture de la tranche 2 : un type que **le réglage** du module demandait et
+    que la réponse n'a pas contenu n'est pas un échec ni une sortie partielle :
+    l'étape est ``ok``, son record porte ``missing_outputs``."""
+    execution = _layout_run(_LayoutOnDemand(), "fake:layout")
     (record,) = execution.steps
-    assert record.outcome == "partial"
+    assert record.outcome == "ok" and record.step_issues == ()
+    assert record.missing_outputs == (ArtifactType.LAYOUT,)
     assert set(record.artifacts) == {ArtifactType.RAW_TEXT}
     assert "layout" in (record.message or "")
-    assert "sortie déclarée absente" in (record.message or "")
+
+
+def test_a_declared_type_no_setting_asks_for_is_still_a_failure() -> None:
+    execution = _layout_run(_LayoutNoSetting(), "fake:nosetting")
+    assert _only_failure(execution)[:2] == ("ocr", "unsupported")
 
 
 def test_cancellation_raises_before_step() -> None:

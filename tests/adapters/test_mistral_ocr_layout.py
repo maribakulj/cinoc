@@ -297,16 +297,18 @@ def test_reglage_eteint_les_blocs_restent_dans_le_sidecar(
     assert layout_from_response(native) is not None
 
 
-def test_reglage_allume_sans_bloc_est_partiel_et_le_dit(
+def test_reglage_allume_sans_bloc_livre_le_texte_sans_layout_et_sans_partiel(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Réglage allumé, réponse sans bloc : le texte est livré, le ``LAYOUT``
-    déclaré manque — l'étape est ``partial`` et nomme la sortie absente."""
+    déclaré manque. L'adaptateur ne se dit pas partiel (clôture de la tranche 2 :
+    « un texte complet ne sort pas du conditionnel parce qu'une mise en page
+    manque ») — c'est l'exécuteur qui constate l'absence et le record la nomme
+    (``missing_outputs``)."""
     out = _execute(tmp_path, monkeypatch, "markdown", layout=True)
     assert ArtifactType.LAYOUT not in out.artifacts
     assert ArtifactType.RAW_TEXT in out.artifacts
-    assert out.partial is not None
-    assert "layout" in out.partial
+    assert out.partial is None
 
 
 # --- Ce que les métriques de structure en lisent ---------------------------

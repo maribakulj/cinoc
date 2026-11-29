@@ -81,8 +81,9 @@ def run_remote_image_to_text(
     ``layout``, de même, en projette la mise en page : il n'est donné que si le
     réglage de la brique la **demande** (la sortie est alors déclarée par
     l'étape). Un ``LAYOUT`` est publié quand elle rend un ``CanonicalLayout`` ; si
-    elle rend ``None`` (la réponse n'a pas de blocs), l'étape est **partielle** et
-    nomme le type manquant. ``confidences`` en lit les confiances
+    elle rend ``None`` (la réponse n'a pas de blocs), l'étape n'a pas ce
+    type : elle reste ``ok``, son record nomme le type manquant
+    (``missing_outputs``). ``confidences`` en lit les confiances
     par mot : un sidecar ``CONFIDENCES`` est **toujours** publié quand elle est
     donnée (vide si la réponse n'en porte pas, comme celui de Tesseract).
     """
@@ -106,9 +107,6 @@ def run_remote_image_to_text(
     )
     artifacts = dict(output.artifacts)
     mise_en_page = layout(corps[0]) if layout is not None and corps else None
-    # Demandée (``layout`` donné) et absente de la réponse : l'étape le **déclare**
-    # — elle est partielle, et nomme le type qui manque.
-    manquante = layout is not None and corps and mise_en_page is None
     if mise_en_page is not None and context.workspace_uri is not None:
         artifacts[ArtifactType.LAYOUT] = _layout_artifact(
             mise_en_page, context.workspace_uri, context.document_id, label, name
@@ -125,12 +123,6 @@ def run_remote_image_to_text(
         # quand son corps ne le dit pas.
         served_models=(modele,) if modele is not None else None,
         usage=meter.usage(),
-        partial=(
-            f"{name} : sortie « layout » demandée, absente de la réponse "
-            "(aucun bloc)"
-            if manquante
-            else None
-        ),
     )
 
 

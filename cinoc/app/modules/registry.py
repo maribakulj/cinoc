@@ -248,6 +248,11 @@ def check_spec_settings(spec: RunSpec, registry: ModuleRegistry) -> None:
     Refuse aussi des réglages posés pour une brique qu'**aucune étape**
     n'emploie (``ollama:qwen`` pour une étape ``ollama:qwen_vlm``) : ils
     seraient ignorés de la même façon, en silence.
+
+    Confronte enfin, pour chaque étape, les types qu'elle **déclare** à ceux que
+    ses réglages font produire (``OUTPUTS_BY_SETTING``) : une étape qui ne déclare
+    pas ``alto_xml`` alors que ``alto=true`` fait produire un ALTO à Tesseract est
+    refusée ici, avant tout appel — pas après avoir payé (F8).
     """
     used = sorted({s.adapter_name for p in spec.pipelines for s in p.steps})
     for name in sorted(set(spec.adapter_kwargs) - set(used)):
@@ -257,6 +262,23 @@ def check_spec_settings(spec: RunSpec, registry: ModuleRegistry) -> None:
         )
     for name in used:
         registry.build(name, spec.adapter_kwargs.get(name, {}))
+    for pipeline in spec.pipelines:
+        for step in pipeline.steps:
+            module = registry.build(
+                step.adapter_name, spec.adapter_kwargs.get(step.adapter_name, {})
+            )
+            by_setting = getattr(module, "OUTPUTS_BY_SETTING", {})
+            settings = spec.adapter_kwargs.get(step.adapter_name, {})
+            for setting, produced in by_setting.items():
+                if settings.get(setting) and produced not in step.output_types:
+                    raise ModuleSettingsError(
+                        f"pipeline {pipeline.name!r}, étape {step.id!r} : le réglage "
+                        f"{setting}=true de {step.adapter_name!r} fait produire "
+                        f"{produced.value!r}, que l'étape ne déclare pas "
+                        f"(output_types : "
+                        f"{', '.join(t.value for t in step.output_types)}). "
+                        "Déclarez-le, ou retirez le réglage."
+                    )
 
 
 def check_replay_sources(spec: RunSpec, registry: ModuleRegistry) -> None:
