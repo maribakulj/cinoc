@@ -519,9 +519,7 @@ def test_operations__reevaluation_cite_l_empreinte_racine_dans_derived_from(
     autre = campagne.spec.model_copy(
         update={"evaluation": EvaluationSpec(views=(vue,))}
     )
-    resultat = json.loads(
-        ouvrir(destination).rescore(spec=autre).model_dump_json()
-    )
+    resultat = json.loads(ouvrir(destination).rescore(spec=autre).model_dump_json())
     assert _appels(briques) == 0, "la réévaluation a appelé un moteur"
     assert resultat["manifest"].get("derived_from") == racine, (
         "RunManifest.derived_from ne vaut pas l'empreinte racine de l'archive source : "
