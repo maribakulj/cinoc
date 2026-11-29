@@ -421,6 +421,7 @@ RunMode = Literal["fresh", "resume", "rescore"]
 - **Intégrité indépendante du cache.** L'exécuteur vérifie l'empreinte déclarée de chaque artefact contre ses octets, avec ou sans cache : la même spec donne la même issue.
 - **Type déclaré absent d'une réponse (révise « demandée et absente : partial »).** Quand un réglage demande un type que la réponse ne contient pas, l'étape n'est pas `partial` : le record porte l'issue `output_missing` **pour ce type** ; les vues qui lisent ce type ont la disponibilité `output_missing`, les autres vues de l'étape restent disponibles et valides. Un texte complet ne sort pas du conditionnel parce qu'une mise en page manque.
 - **Motif des temporaires.** `.<nom>.<hôte>.<pid>.<32 hex>.tmp`, hôte non vide : un fichier d'utilisateur ne se confond pas avec un temporaire Cinoc.
+- **Forme (réponses du 29/11).** Le `StepRecord` porte `missing_outputs: tuple[ArtifactType, ...]` (trié) : les types déclarés que la réponse n'a pas contenus ; son issue reste `ok` (l'étape est allée au bout) et `step_issues` ne change pas. La vérification F8 vit dans la chaîne de validation préalable d'`app` que `--check` et `run` appellent (à côté de `check_spec_settings`).
 - Reste de D10 : la branche de repli de `scoring.py` (ligne sans étapes) est retirée.
 
 ### 2.3 K4 : identité calculée ; cache et archive séparés (points 7 et 9 ; R9, R10, P11-P13, P15)
