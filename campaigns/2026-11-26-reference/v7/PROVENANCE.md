@@ -9,7 +9,7 @@ sa filiation et ne remplace jamais l'identité d'origine (`CONTRATS.md` § 2.3 d
 
 | fichier | version | code | archive relue | unités |
 |---|---|---|---|---|
-| `bnl-sans-cle.run_result.json` | `RunResult` v7 | commit `730fabf` (branche `claude/refonte-contrats`, code final de la seconde revue de 1a + 1b) | archive S30 `archive-bnl` | 185/185 |
+| `bnl-sans-cle.run_result.json` | `RunResult` v7 | commit `3e16250` (branche `claude/refonte-contrats`, code final de la troisième revue de 1a + 1b) | archive S30 `archive-bnl` | 185/185 |
 | `dresden-sans-cle.run_result.json` | `RunResult` v7 | idem | archive S30 `archive-dresden` | 40/40 (6 « arrêtée (délai) », 1 tronquée) |
 
 ## Comment
@@ -26,8 +26,8 @@ les images, adressées par leur SHA-256, sont rétablies depuis les corpus
 (`archives-branch/images/{bnl,dresden}`) avant la relecture, comme pour la
 première production de ces fichiers. Les fichiers ne contiennent **aucun chemin local** (aucune occurrence de
 `/tmp`, `/home`, `/root` ni d'un nom de dossier de travail ; le dossier d'archive
-y est relatif). Le champ `manifest.code_version` vaut `0.1.1.dev297+g730fabf36` :
-le commit `730fabf`, arbre propre, qui produit ces fichiers.
+y est relatif). Le champ `manifest.code_version` vaut `0.1.1.dev302+g3e1625049` :
+le commit `3e16250`, arbre propre, qui produit ces fichiers.
 
 **Environnement.** Un venv jetable (Python 3.13, `pip install -e ".[saknussemm]"`)
 **sans** les paquets d'oracle (`jiwer`, `dinglehopper`, `roman`, `multimethod` et
@@ -36,6 +36,22 @@ leurs dépendances) : `dependencies_lock` ne porte que `cinoc`, `httpcore`, `htt
 porte plus `fastapi`, `jinja2`, `pillow`, `python-multipart` ni `uvicorn`, que la
 première production avait (venv de développement, extra web installé) : la
 relecture ne les utilise pas.
+
+## Régénération du 29/11 (code final de la troisième revue)
+
+Les deux fichiers ont été régénérés par `3e16250` (même procédure, même venv
+jetable sans paquets d'oracle, hors ligne : mandataire sur `127.0.0.1:9`,
+`HF_HUB_OFFLINE=1` ; images rétablies depuis les corpus ; arbres d'archive
+inchangés, `9bf28e7d…` et `863419df…` avant et après). Par rapport au v7 du 28/11
+(`0.1.1.dev297+g730fabf36`), **aucune valeur ne bouge** : seuls changent
+`manifest.code_version`, `dependencies_lock.cinoc`, `started_at` et
+`completed_at` (4 champs par fichier, rien d'autre). C'est attendu : la forme du
+JSON ne change pas (`PipelineDecisions.status`, désormais obligatoire, n'existe
+que dans une analyse `decisions`, absente de ces runs en mode rapide), et la règle
+« une unité sans `line_outcomes` rend son pipeline `not_declared` » ne change
+rien ici — les unités relues du cache de format 3 n'ont aucune issue de ligne et
+le pipeline n'en publiait déjà aucune. Les fichiers sont néanmoins régénérés : seuls
+comptent les v7 que produit le code fusionné (`CONTRATS.md` § 2.1 f).
 
 ## Régénération du 28/11 (code final de la seconde revue)
 

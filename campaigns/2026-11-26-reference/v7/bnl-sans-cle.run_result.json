@@ -412,11 +412,11 @@
       }
     ],
     "failure_policy": "exclude",
-    "code_version": "0.1.1.dev297+g730fabf36",
-    "started_at": "2026-11-28T19:43:49.048943Z",
-    "completed_at": "2026-11-28T19:43:49.267350Z",
+    "code_version": "0.1.1.dev302+g3e1625049",
+    "started_at": "2026-11-29T07:37:26.931993Z",
+    "completed_at": "2026-11-29T07:37:27.146509Z",
     "dependencies_lock": {
-      "cinoc": "0.1.1.dev297+g730fabf36",
+      "cinoc": "0.1.1.dev302+g3e1625049",
       "httpcore": "1.0.9",
       "httpx": "0.29.0",
       "lxml": "6.2.0",
