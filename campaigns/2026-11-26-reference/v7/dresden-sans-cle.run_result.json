@@ -321,11 +321,11 @@
       }
     ],
     "failure_policy": "exclude",
-    "code_version": "0.1.1.dev308+g70f1b3c72",
-    "started_at": "2026-11-29T08:28:23.437828Z",
-    "completed_at": "2026-11-29T08:28:26.724963Z",
+    "code_version": "0.1.1.dev313+g6de64496c",
+    "started_at": "2026-11-29T09:01:49.290774Z",
+    "completed_at": "2026-11-29T09:01:52.647848Z",
     "dependencies_lock": {
-      "cinoc": "0.1.1.dev308+g70f1b3c72",
+      "cinoc": "0.1.1.dev313+g6de64496c",
       "httpcore": "1.0.9",
       "httpx": "0.29.0",
       "lxml": "6.2.0",
@@ -17581,18 +17581,7 @@
               "Mscr.Dresd.K80_185",
               "Mscr.Dresd.K80_186"
             ],
-            "macro_documents": [
-              "Mscr.Dresd.K80_177",
-              "Mscr.Dresd.K80_178",
-              "Mscr.Dresd.K80_179",
-              "Mscr.Dresd.K80_180",
-              "Mscr.Dresd.K80_181",
-              "Mscr.Dresd.K80_182",
-              "Mscr.Dresd.K80_183",
-              "Mscr.Dresd.K80_184",
-              "Mscr.Dresd.K80_185",
-              "Mscr.Dresd.K80_186"
-            ],
+            "macro_documents": null,
             "micro": {
               "E0 · tesseract": 0.8412429378531073,
               "E1 · segmentation → tesseract": 0.8629711177308639
@@ -17617,18 +17606,7 @@
               "Mscr.Dresd.K80_185",
               "Mscr.Dresd.K80_186"
             ],
-            "macro_documents": [
-              "Mscr.Dresd.K80_177",
-              "Mscr.Dresd.K80_178",
-              "Mscr.Dresd.K80_179",
-              "Mscr.Dresd.K80_180",
-              "Mscr.Dresd.K80_181",
-              "Mscr.Dresd.K80_182",
-              "Mscr.Dresd.K80_183",
-              "Mscr.Dresd.K80_184",
-              "Mscr.Dresd.K80_185",
-              "Mscr.Dresd.K80_186"
-            ],
+            "macro_documents": null,
             "micro": {
               "E0 · tesseract": 0.8412429378531073,
               "E3 · segmentation → tesseract → saknussemm (règles)": 0.8629711177308639
@@ -17646,11 +17624,7 @@
               "Mscr.Dresd.K80_180",
               "Mscr.Dresd.K80_182"
             ],
-            "macro_documents": [
-              "Mscr.Dresd.K80_179",
-              "Mscr.Dresd.K80_180",
-              "Mscr.Dresd.K80_182"
-            ],
+            "macro_documents": null,
             "micro": {
               "E0 · tesseract": 0.8467908902691511,
               "E5 · qwen2.5vl:3b (local)": 0.4662828947368421
@@ -17675,18 +17649,7 @@
               "Mscr.Dresd.K80_185",
               "Mscr.Dresd.K80_186"
             ],
-            "macro_documents": [
-              "Mscr.Dresd.K80_177",
-              "Mscr.Dresd.K80_178",
-              "Mscr.Dresd.K80_179",
-              "Mscr.Dresd.K80_180",
-              "Mscr.Dresd.K80_181",
-              "Mscr.Dresd.K80_182",
-              "Mscr.Dresd.K80_183",
-              "Mscr.Dresd.K80_184",
-              "Mscr.Dresd.K80_185",
-              "Mscr.Dresd.K80_186"
-            ],
+            "macro_documents": null,
             "micro": {
               "E1 · segmentation → tesseract": 0.8629711177308639,
               "E3 · segmentation → tesseract → saknussemm (règles)": 0.8629711177308639
@@ -17704,11 +17667,7 @@
               "Mscr.Dresd.K80_180",
               "Mscr.Dresd.K80_182"
             ],
-            "macro_documents": [
-              "Mscr.Dresd.K80_179",
-              "Mscr.Dresd.K80_180",
-              "Mscr.Dresd.K80_182"
-            ],
+            "macro_documents": null,
             "micro": {
               "E1 · segmentation → tesseract": 0.8408719346049046,
               "E5 · qwen2.5vl:3b (local)": 0.4662828947368421
@@ -17726,11 +17685,7 @@
               "Mscr.Dresd.K80_180",
               "Mscr.Dresd.K80_182"
             ],
-            "macro_documents": [
-              "Mscr.Dresd.K80_179",
-              "Mscr.Dresd.K80_180",
-              "Mscr.Dresd.K80_182"
-            ],
+            "macro_documents": null,
             "micro": {
               "E3 · segmentation → tesseract → saknussemm (règles)": 0.8408719346049046,
               "E5 · qwen2.5vl:3b (local)": 0.4662828947368421
@@ -17747,11 +17702,7 @@
             "Mscr.Dresd.K80_180",
             "Mscr.Dresd.K80_182"
           ],
-          "macro_documents": [
-            "Mscr.Dresd.K80_179",
-            "Mscr.Dresd.K80_180",
-            "Mscr.Dresd.K80_182"
-          ],
+          "macro_documents": null,
           "micro": {
             "E0 · tesseract": 0.8467908902691511,
             "E1 · segmentation → tesseract": 0.8408719346049046,

@@ -105,11 +105,11 @@
       }
     ],
     "failure_policy": "exclude",
-    "code_version": "0.1.1.dev308+g70f1b3c72",
+    "code_version": "0.1.1.dev313+g6de64496c",
     "started_at": "2026-01-01T00:00:00Z",
     "completed_at": "2026-01-01T00:00:00Z",
     "dependencies_lock": {
-      "cinoc": "0.1.1.dev308+g70f1b3c72",
+      "cinoc": "0.1.1.dev313+g6de64496c",
       "httpcore": "1.0.9",
       "httpx": "0.29.0",
       "lxml": "6.2.0",
@@ -3652,7 +3652,7 @@
               "imprime_001",
               "imprime_002"
             ],
-            "macro_documents": [],
+            "macro_documents": null,
             "micro": {
               "tesseract": null,
               "pero": 1.0
@@ -3671,7 +3671,7 @@
             "imprime_001",
             "imprime_002"
           ],
-          "macro_documents": [],
+          "macro_documents": null,
           "micro": {
             "tesseract": null,
             "pero": 1.0

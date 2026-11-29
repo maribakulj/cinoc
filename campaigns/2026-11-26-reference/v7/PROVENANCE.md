@@ -9,7 +9,7 @@ sa filiation et ne remplace jamais l'identité d'origine (`CONTRATS.md` § 2.3 d
 
 | fichier | version | code | archive relue | unités |
 |---|---|---|---|---|
-| `bnl-sans-cle.run_result.json` | `RunResult` v7 | commit `70f1b3c` (branche `claude/refonte-contrats`, code final de la quatrième revue de 1a + 1b) | archive S30 `archive-bnl` | 185/185 |
+| `bnl-sans-cle.run_result.json` | `RunResult` v7 | commit `6de6449` (branche `claude/refonte-contrats`, code de la clôture de 1a + 1b, cinquième passe) | archive S30 `archive-bnl` | 185/185 |
 | `dresden-sans-cle.run_result.json` | `RunResult` v7 | idem | archive S30 `archive-dresden` | 40/40 (6 « arrêtée (délai) », 1 tronquée) |
 
 ## Comment
@@ -26,8 +26,8 @@ les images, adressées par leur SHA-256, sont rétablies depuis les corpus
 (`archives-branch/images/{bnl,dresden}`) avant la relecture, comme pour la
 première production de ces fichiers. Les fichiers ne contiennent **aucun chemin local** (aucune occurrence de
 `/tmp`, `/home`, `/root` ni d'un nom de dossier de travail ; le dossier d'archive
-y est relatif). Le champ `manifest.code_version` vaut `0.1.1.dev308+g70f1b3c72` :
-le commit `70f1b3c`, arbre propre, qui produit ces fichiers.
+y est relatif). Le champ `manifest.code_version` vaut `0.1.1.dev313+g6de64496c` :
+le commit `6de6449`, arbre propre, qui produit ces fichiers.
 
 **Environnement.** Un venv jetable (Python 3.13, `pip install -e ".[saknussemm]"`)
 **sans** les paquets d'oracle (`jiwer`, `dinglehopper`, `roman`, `multimethod` et
@@ -36,6 +36,34 @@ leurs dépendances) : `dependencies_lock` ne porte que `cinoc`, `httpcore`, `htt
 porte plus `fastapi`, `jinja2`, `pillow`, `python-multipart` ni `uvicorn`, que la
 première production avait (venv de développement, extra web installé) : la
 relecture ne les utilise pas.
+
+## Régénération du 29/11 (clôture de 1a + 1b, cinquième passe)
+
+Les deux fichiers ont été régénérés par `6de6449` (même procédure, même venv
+jetable sans paquets d'oracle, réinstallé en éditable sur ce commit, arbre propre
+; hors ligne : mandataire sur `127.0.0.1:9`, `HF_HUB_OFFLINE=1` ; images
+rétablies depuis les corpus ; arbres d'archive inchangés, `9bf28e7d…` et
+`863419df…` avant et après). Par rapport au v7 précédent
+(`0.1.1.dev308+g70f1b3c72`), **aucune valeur ne bouge** : agrégats, observations,
+macros, micro, tris, tests et issues sont identiques (le diff de chaque fichier a
+été compté champ à champ). La **forme** change par un seul champ, hors
+manifeste : `macro_documents` d'un support apparié ou global vaut `null` pour une
+métrique **sans macro** (`CONTRATS.md` § 2.1 c) au lieu de l'ensemble que le
+premier pipeline de la spec définissait. Ici, cela ne touche qu'une analyse
+`comparison` par fichier, celle de `unanchored_trigrams` (vue `texte`) : son
+support global et chacune de ses paires — 11 champs pour BNL (1 + 10 paires), 7
+pour Dresden (1 + 6) —, qui valaient la liste des documents à référence non vide
+(37 pour BNL, 3 pour Dresden) et valent `null` : le support macro d'une métrique
+sans macro n'est pas défini, il ne dépendait que de l'ordre des pipelines.
+Les 10 autres analyses `comparison` de chaque fichier (métriques à macro) gardent
+leur D^M, et aucun payload `inference` ne change. Les quatre champs
+d'environnement changent comme à chaque régénération (`manifest.code_version`,
+`dependencies_lock.cinoc`, `started_at`, `completed_at`).
+`deploy/reports/demonstration.json` est régénéré avec eux (même script, même
+venv) : seuls changent la version (`code_version`, `dependencies_lock.cinoc`) et
+deux champs `macro_documents`, de `[]` à `null` (le support global et la paire de
+l'analyse `comparison` d'une métrique sans macro). Les v5 et v6 ne sont pas
+touchés.
 
 ## Régénération du 29/11 (code final de la quatrième revue)
 
