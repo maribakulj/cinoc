@@ -412,11 +412,11 @@
       }
     ],
     "failure_policy": "exclude",
-    "code_version": "0.1.1.dev302+g3e1625049",
-    "started_at": "2026-11-29T07:37:26.931993Z",
-    "completed_at": "2026-11-29T07:37:27.146509Z",
+    "code_version": "0.1.1.dev308+g70f1b3c72",
+    "started_at": "2026-11-29T08:28:20.937969Z",
+    "completed_at": "2026-11-29T08:28:21.122994Z",
     "dependencies_lock": {
-      "cinoc": "0.1.1.dev302+g3e1625049",
+      "cinoc": "0.1.1.dev308+g70f1b3c72",
       "httpcore": "1.0.9",
       "httpx": "0.29.0",
       "lxml": "6.2.0",
@@ -746,7 +746,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": null
     },
     {
       "pipeline": "E1 · segmentation → tesseract",
@@ -1041,7 +1042,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": null
     },
     {
       "pipeline": "E3 · segmentation → tesseract → saknussemm (règles)",
@@ -1336,7 +1338,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": "not_declared"
     },
     {
       "pipeline": "E4 · segmentation → tesseract → saknussemm sélectif (règles, QE heuristique)",
@@ -1631,7 +1634,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": "not_declared"
     },
     {
       "pipeline": "E5 · qwen2.5vl:3b (local)",
@@ -1926,7 +1930,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": null
     },
     {
       "pipeline": "E0 · tesseract",
@@ -1985,7 +1990,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": null
     },
     {
       "pipeline": "E1 · segmentation → tesseract",
@@ -2044,7 +2050,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": null
     },
     {
       "pipeline": "E3 · segmentation → tesseract → saknussemm (règles)",
@@ -2103,7 +2110,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": "not_declared"
     },
     {
       "pipeline": "E4 · segmentation → tesseract → saknussemm sélectif (règles, QE heuristique)",
@@ -2162,7 +2170,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": "not_declared"
     },
     {
       "pipeline": "E5 · qwen2.5vl:3b (local)",
@@ -2221,7 +2230,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": null
     },
     {
       "pipeline": "E0 · tesseract",
@@ -2376,7 +2386,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": null
     },
     {
       "pipeline": "E1 · segmentation → tesseract",
@@ -2531,7 +2542,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": null
     },
     {
       "pipeline": "E3 · segmentation → tesseract → saknussemm (règles)",
@@ -2686,7 +2698,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": "not_declared"
     },
     {
       "pipeline": "E4 · segmentation → tesseract → saknussemm sélectif (règles, QE heuristique)",
@@ -2841,7 +2854,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": "not_declared"
     },
     {
       "pipeline": "E5 · qwen2.5vl:3b (local)",
@@ -2996,7 +3010,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": null
     },
     {
       "pipeline": "E0 · tesseract",
@@ -3055,7 +3070,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": null
     },
     {
       "pipeline": "E1 · segmentation → tesseract",
@@ -3114,7 +3130,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": null
     },
     {
       "pipeline": "E3 · segmentation → tesseract → saknussemm (règles)",
@@ -3173,7 +3190,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": "not_declared"
     },
     {
       "pipeline": "E4 · segmentation → tesseract → saknussemm sélectif (règles, QE heuristique)",
@@ -3232,7 +3250,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": "not_declared"
     },
     {
       "pipeline": "E5 · qwen2.5vl:3b (local)",
@@ -3291,7 +3310,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": null
     }
   ],
   "documents": [
@@ -63833,6 +63853,13 @@
             "E4 · segmentation → tesseract → saknussemm sélectif (règles, QE heuristique)": 0.057690024861596176,
             "E5 · qwen2.5vl:3b (local)": 0.0320297070233909
           },
+          "document_macro": {
+            "E0 · tesseract": 0.05399281326954091,
+            "E1 · segmentation → tesseract": 0.057690024861596176,
+            "E3 · segmentation → tesseract → saknussemm (règles)": 0.057690024861596176,
+            "E4 · segmentation → tesseract → saknussemm sélectif (règles, QE heuristique)": 0.057690024861596176,
+            "E5 · qwen2.5vl:3b (local)": 0.0320297070233909
+          },
           "ranking": [
             "E5 · qwen2.5vl:3b (local)",
             "E0 · tesseract",
@@ -64846,6 +64873,13 @@
             "E4 · segmentation → tesseract → saknussemm sélectif (règles, QE heuristique)": 0.049934805039532154,
             "E5 · qwen2.5vl:3b (local)": 0.0320297070233909
           },
+          "document_macro": {
+            "E0 · tesseract": 0.0461141823651617,
+            "E1 · segmentation → tesseract": 0.049934805039532154,
+            "E3 · segmentation → tesseract → saknussemm (règles)": 0.049934805039532154,
+            "E4 · segmentation → tesseract → saknussemm sélectif (règles, QE heuristique)": 0.049934805039532154,
+            "E5 · qwen2.5vl:3b (local)": 0.0320297070233909
+          },
           "ranking": [
             "E5 · qwen2.5vl:3b (local)",
             "E0 · tesseract",
@@ -65853,6 +65887,13 @@
             "E5 · qwen2.5vl:3b (local)": 0.15589459084604715
           },
           "macro": {
+            "E0 · tesseract": 0.2087290050393299,
+            "E1 · segmentation → tesseract": 0.2202132114068467,
+            "E3 · segmentation → tesseract → saknussemm (règles)": 0.2202132114068467,
+            "E4 · segmentation → tesseract → saknussemm sélectif (règles, QE heuristique)": 0.2202132114068467,
+            "E5 · qwen2.5vl:3b (local)": 0.13668036955871793
+          },
+          "document_macro": {
             "E0 · tesseract": 0.2087290050393299,
             "E1 · segmentation → tesseract": 0.2202132114068467,
             "E3 · segmentation → tesseract → saknussemm (règles)": 0.2202132114068467,
@@ -66964,6 +67005,13 @@
             "E4 · segmentation → tesseract → saknussemm sélectif (règles, QE heuristique)": 0.058073162347888965,
             "E5 · qwen2.5vl:3b (local)": 0.039676588770287236
           },
+          "document_macro": {
+            "E0 · tesseract": 0.05556191373136628,
+            "E1 · segmentation → tesseract": 0.058073162347888965,
+            "E3 · segmentation → tesseract → saknussemm (règles)": 0.058073162347888965,
+            "E4 · segmentation → tesseract → saknussemm sélectif (règles, QE heuristique)": 0.058073162347888965,
+            "E5 · qwen2.5vl:3b (local)": 0.039676588770287236
+          },
           "ranking": [
             "E5 · qwen2.5vl:3b (local)",
             "E0 · tesseract",
@@ -68023,6 +68071,13 @@
             "E4 · segmentation → tesseract → saknussemm sélectif (règles, QE heuristique)": 0.057690024861596176,
             "E5 · qwen2.5vl:3b (local)": 0.0320297070233909
           },
+          "document_macro": {
+            "E0 · tesseract": 0.05399281326954091,
+            "E1 · segmentation → tesseract": 0.057690024861596176,
+            "E3 · segmentation → tesseract → saknussemm (règles)": 0.057690024861596176,
+            "E4 · segmentation → tesseract → saknussemm sélectif (règles, QE heuristique)": 0.057690024861596176,
+            "E5 · qwen2.5vl:3b (local)": 0.0320297070233909
+          },
           "ranking": [
             "E5 · qwen2.5vl:3b (local)",
             "E0 · tesseract",
@@ -69030,6 +69085,13 @@
             "E5 · qwen2.5vl:3b (local)": 0.03414942632577469
           },
           "macro": {
+            "E0 · tesseract": 0.0461141823651617,
+            "E1 · segmentation → tesseract": 0.049934805039532154,
+            "E3 · segmentation → tesseract → saknussemm (règles)": 0.049934805039532154,
+            "E4 · segmentation → tesseract → saknussemm sélectif (règles, QE heuristique)": 0.049934805039532154,
+            "E5 · qwen2.5vl:3b (local)": 0.0320297070233909
+          },
+          "document_macro": {
             "E0 · tesseract": 0.0461141823651617,
             "E1 · segmentation → tesseract": 0.049934805039532154,
             "E3 · segmentation → tesseract → saknussemm (règles)": 0.049934805039532154,
@@ -70049,6 +70111,13 @@
             "E4 · segmentation → tesseract → saknussemm sélectif (règles, QE heuristique)": 0.05638528711456066,
             "E5 · qwen2.5vl:3b (local)": 0.031758404619880935
           },
+          "document_macro": {
+            "E0 · tesseract": 0.053283761912318615,
+            "E1 · segmentation → tesseract": 0.05638528711456066,
+            "E3 · segmentation → tesseract → saknussemm (règles)": 0.05638528711456066,
+            "E4 · segmentation → tesseract → saknussemm sélectif (règles, QE heuristique)": 0.05638528711456066,
+            "E5 · qwen2.5vl:3b (local)": 0.031758404619880935
+          },
           "ranking": [
             "E5 · qwen2.5vl:3b (local)",
             "E0 · tesseract",
@@ -71056,6 +71125,13 @@
             "E5 · qwen2.5vl:3b (local)": 0.15456545654565457
           },
           "macro": {
+            "E0 · tesseract": 0.2030845154917052,
+            "E1 · segmentation → tesseract": 0.21299151870815167,
+            "E3 · segmentation → tesseract → saknussemm (règles)": 0.21299151870815167,
+            "E4 · segmentation → tesseract → saknussemm sélectif (règles, QE heuristique)": 0.21299151870815167,
+            "E5 · qwen2.5vl:3b (local)": 0.13502491134379427
+          },
+          "document_macro": {
             "E0 · tesseract": 0.2030845154917052,
             "E1 · segmentation → tesseract": 0.21299151870815167,
             "E3 · segmentation → tesseract → saknussemm (règles)": 0.21299151870815167,
@@ -72075,6 +72151,13 @@
             "E4 · segmentation → tesseract → saknussemm sélectif (règles, QE heuristique)": null,
             "E5 · qwen2.5vl:3b (local)": null
           },
+          "document_macro": {
+            "E0 · tesseract": null,
+            "E1 · segmentation → tesseract": null,
+            "E3 · segmentation → tesseract → saknussemm (règles)": null,
+            "E4 · segmentation → tesseract → saknussemm sélectif (règles, QE heuristique)": null,
+            "E5 · qwen2.5vl:3b (local)": null
+          },
           "ranking": [
             "E5 · qwen2.5vl:3b (local)",
             "E0 · tesseract",
@@ -73082,6 +73165,13 @@
             "E5 · qwen2.5vl:3b (local)": 0.15589459084604715
           },
           "macro": {
+            "E0 · tesseract": 0.2087290050393299,
+            "E1 · segmentation → tesseract": 0.2202132114068467,
+            "E3 · segmentation → tesseract → saknussemm (règles)": 0.2202132114068467,
+            "E4 · segmentation → tesseract → saknussemm sélectif (règles, QE heuristique)": 0.2202132114068467,
+            "E5 · qwen2.5vl:3b (local)": 0.13668036955871793
+          },
+          "document_macro": {
             "E0 · tesseract": 0.2087290050393299,
             "E1 · segmentation → tesseract": 0.2202132114068467,
             "E3 · segmentation → tesseract → saknussemm (règles)": 0.2202132114068467,
@@ -74279,6 +74369,13 @@
             "E5 · qwen2.5vl:3b (local)": 0.04851386755804499
           },
           "macro": {
+            "E0 · tesseract": 0.05558856479009232,
+            "E1 · segmentation → tesseract": 0.057830333200867945,
+            "E3 · segmentation → tesseract → saknussemm (règles)": 0.057830333200867945,
+            "E4 · segmentation → tesseract → saknussemm sélectif (règles, QE heuristique)": 0.057830333200867945,
+            "E5 · qwen2.5vl:3b (local)": 0.04600679245799428
+          },
+          "document_macro": {
             "E0 · tesseract": 0.05558856479009232,
             "E1 · segmentation → tesseract": 0.057830333200867945,
             "E3 · segmentation → tesseract → saknussemm (règles)": 0.057830333200867945,

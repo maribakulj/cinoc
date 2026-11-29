@@ -105,25 +105,20 @@
       }
     ],
     "failure_policy": "exclude",
-    "code_version": "0.1.1.dev271+g04a1c17b1",
+    "code_version": "0.1.1.dev308+g70f1b3c72",
     "started_at": "2026-01-01T00:00:00Z",
     "completed_at": "2026-01-01T00:00:00Z",
     "dependencies_lock": {
-      "cinoc": "0.1.1.dev271+g04a1c17b1",
-      "fastapi": "0.165.0",
+      "cinoc": "0.1.1.dev308+g70f1b3c72",
       "httpcore": "1.0.9",
       "httpx": "0.29.0",
-      "jinja2": "3.1.6",
       "lxml": "6.2.0",
       "numpy": "2.4.6",
-      "pillow": "13.0.0",
       "pydantic": "2.14.4",
-      "python-multipart": "0.0.34",
       "pyyaml": "6.0.4",
       "rapidfuzz": "3.14.6",
       "saknussemm": "0.9.0",
-      "scipy": "1.18.1",
-      "uvicorn": "0.54.0"
+      "scipy": "1.18.1"
     },
     "system_binaries_lock": {},
     "unicode_version": "15.1.0",
@@ -384,7 +379,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": null
     },
     {
       "pipeline": "pero",
@@ -631,7 +627,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": null
     },
     {
       "pipeline": "tesseract",
@@ -786,7 +783,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": null
     },
     {
       "pipeline": "pero",
@@ -941,7 +939,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": null
     }
   ],
   "documents": [
@@ -3408,6 +3407,10 @@
             "tesseract": 0.01764705882352941,
             "pero": 0.0
           },
+          "document_macro": {
+            "tesseract": 0.01764705882352941,
+            "pero": 0.0
+          },
           "ranking": [
             "pero",
             "tesseract"
@@ -3474,6 +3477,10 @@
             "tesseract": 0.09047619047619047,
             "pero": 0.0
           },
+          "document_macro": {
+            "tesseract": 0.09047619047619047,
+            "pero": 0.0
+          },
           "ranking": [
             "pero",
             "tesseract"
@@ -3537,6 +3544,10 @@
             "pero": 0.0
           },
           "macro": {
+            "tesseract": 0.09047619047619047,
+            "pero": 0.0
+          },
+          "document_macro": {
             "tesseract": 0.09047619047619047,
             "pero": 0.0
           },
@@ -3669,6 +3680,10 @@
             "tesseract": null,
             "pero": null
           },
+          "document_macro": {
+            "tesseract": null,
+            "pero": null
+          },
           "ranking": [
             "pero"
           ]
@@ -3731,6 +3746,10 @@
             "pero": 0.014492753623188406
           },
           "macro": {
+            "tesseract": 0.025980392156862746,
+            "pero": 0.017391304347826087
+          },
+          "document_macro": {
             "tesseract": 0.025980392156862746,
             "pero": 0.017391304347826087
           },
@@ -3800,6 +3819,10 @@
             "tesseract": 0.025980392156862746,
             "pero": 0.0
           },
+          "document_macro": {
+            "tesseract": 0.025980392156862746,
+            "pero": 0.0
+          },
           "ranking": [
             "pero",
             "tesseract"
@@ -3866,6 +3889,10 @@
             "tesseract": 0.14047619047619048,
             "pero": 0.06666666666666667
           },
+          "document_macro": {
+            "tesseract": 0.14047619047619048,
+            "pero": 0.06666666666666667
+          },
           "ranking": [
             "pero",
             "tesseract"
@@ -3929,6 +3956,10 @@
             "pero": 0.041666666666666664
           },
           "macro": {
+            "tesseract": 0.14047619047619048,
+            "pero": 0.06666666666666667
+          },
+          "document_macro": {
             "tesseract": 0.14047619047619048,
             "pero": 0.06666666666666667
           },

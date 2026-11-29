@@ -9,7 +9,7 @@ sa filiation et ne remplace jamais l'identité d'origine (`CONTRATS.md` § 2.3 d
 
 | fichier | version | code | archive relue | unités |
 |---|---|---|---|---|
-| `bnl-sans-cle.run_result.json` | `RunResult` v7 | commit `3e16250` (branche `claude/refonte-contrats`, code final de la troisième revue de 1a + 1b) | archive S30 `archive-bnl` | 185/185 |
+| `bnl-sans-cle.run_result.json` | `RunResult` v7 | commit `70f1b3c` (branche `claude/refonte-contrats`, code final de la quatrième revue de 1a + 1b) | archive S30 `archive-bnl` | 185/185 |
 | `dresden-sans-cle.run_result.json` | `RunResult` v7 | idem | archive S30 `archive-dresden` | 40/40 (6 « arrêtée (délai) », 1 tronquée) |
 
 ## Comment
@@ -26,8 +26,8 @@ les images, adressées par leur SHA-256, sont rétablies depuis les corpus
 (`archives-branch/images/{bnl,dresden}`) avant la relecture, comme pour la
 première production de ces fichiers. Les fichiers ne contiennent **aucun chemin local** (aucune occurrence de
 `/tmp`, `/home`, `/root` ni d'un nom de dossier de travail ; le dossier d'archive
-y est relatif). Le champ `manifest.code_version` vaut `0.1.1.dev302+g3e1625049` :
-le commit `3e16250`, arbre propre, qui produit ces fichiers.
+y est relatif). Le champ `manifest.code_version` vaut `0.1.1.dev308+g70f1b3c72` :
+le commit `70f1b3c`, arbre propre, qui produit ces fichiers.
 
 **Environnement.** Un venv jetable (Python 3.13, `pip install -e ".[saknussemm]"`)
 **sans** les paquets d'oracle (`jiwer`, `dinglehopper`, `roman`, `multimethod` et
@@ -36,6 +36,37 @@ leurs dépendances) : `dependencies_lock` ne porte que `cinoc`, `httpcore`, `htt
 porte plus `fastapi`, `jinja2`, `pillow`, `python-multipart` ni `uvicorn`, que la
 première production avait (venv de développement, extra web installé) : la
 relecture ne les utilise pas.
+
+## Régénération du 29/11 (code final de la quatrième revue)
+
+Les deux fichiers ont été régénérés par `70f1b3c` (même procédure, même venv
+jetable sans paquets d'oracle, réinstallé en éditable sur ce commit pour que
+`manifest.code_version` le nomme ; hors ligne : mandataire sur `127.0.0.1:9`,
+`HF_HUB_OFFLINE=1` ; images rétablies depuis les corpus ; arbres d'archive
+inchangés, `9bf28e7d…` et `863419df…` avant et après). Par rapport au v7 du 29/11
+(`0.1.1.dev302+g3e1625049`), **aucune valeur ne bouge** (le diff de chaque fichier
+a été compté champ à champ) ; la **forme** change, par deux champs que la quatrième
+revue ajoute :
+
+- `pipelines[].line_outcomes_status` : `not_declared` pour E3 et E4 (BNL : 4 entrées
+  chacun, une par vue ; Dresden : 4 pour E3), `null` pour tous les autres. C'est le
+  statut que la quatrième revue rend explicite : le cache de format 3 n'a déclaré
+  aucune issue de ligne, et le pipeline n'en publiait déjà aucun compte (`null`) ;
+  il le **dit** désormais, et le rapport écrit « classes non déclarées par
+  l'archive » même sous les analyses par défaut. Le sidecar des correcteurs
+  déclare toujours des replis (`all_attempts_exhausted`, § « Archives S30 » ci-dessus) :
+  la qualité conditionnelle de E3 et E4 reste **non conforme au § 2.1 f** et ne doit
+  pas être citée.
+- `analyses[].payload.global_support.document_macro` des analyses `comparison`
+  (11 par fichier) : le macro **par document** sur D^M ; il vaut `macro` ici (aucune
+  grappe déclarée par ces corpus).
+
+Les quatre champs d'environnement changent comme à chaque régénération
+(`manifest.code_version`, `dependencies_lock.cinoc`, `started_at`, `completed_at`).
+Le test de rangs prend D^M pour support, pour toute métrique : aucun payload
+`inference` de ces runs ne change (vérifié dans le diff). `deploy/reports/demonstration.json` est régénéré avec elles (même
+script, même venv : seuls changent la version, les deux champs ajoutés et la liste
+`dependencies_lock`, réduite à celle de ce venv).
 
 ## Régénération du 29/11 (code final de la troisième revue)
 

@@ -321,11 +321,11 @@
       }
     ],
     "failure_policy": "exclude",
-    "code_version": "0.1.1.dev302+g3e1625049",
-    "started_at": "2026-11-29T07:37:29.398710Z",
-    "completed_at": "2026-11-29T07:37:32.577746Z",
+    "code_version": "0.1.1.dev308+g70f1b3c72",
+    "started_at": "2026-11-29T08:28:23.437828Z",
+    "completed_at": "2026-11-29T08:28:26.724963Z",
     "dependencies_lock": {
-      "cinoc": "0.1.1.dev302+g3e1625049",
+      "cinoc": "0.1.1.dev308+g70f1b3c72",
       "httpcore": "1.0.9",
       "httpx": "0.29.0",
       "lxml": "6.2.0",
@@ -653,7 +653,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": null
     },
     {
       "pipeline": "E1 · segmentation → tesseract",
@@ -948,7 +949,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": null
     },
     {
       "pipeline": "E3 · segmentation → tesseract → saknussemm (règles)",
@@ -1243,7 +1245,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": "not_declared"
     },
     {
       "pipeline": "E5 · qwen2.5vl:3b (local)",
@@ -1574,7 +1577,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": null
     },
     {
       "pipeline": "E0 · tesseract",
@@ -1633,7 +1637,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": null
     },
     {
       "pipeline": "E1 · segmentation → tesseract",
@@ -1692,7 +1697,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": null
     },
     {
       "pipeline": "E3 · segmentation → tesseract → saknussemm (règles)",
@@ -1751,7 +1757,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": "not_declared"
     },
     {
       "pipeline": "E5 · qwen2.5vl:3b (local)",
@@ -1816,7 +1823,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": null
     },
     {
       "pipeline": "E0 · tesseract",
@@ -1971,7 +1979,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": null
     },
     {
       "pipeline": "E1 · segmentation → tesseract",
@@ -2126,7 +2135,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": null
     },
     {
       "pipeline": "E3 · segmentation → tesseract → saknussemm (règles)",
@@ -2281,7 +2291,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": "not_declared"
     },
     {
       "pipeline": "E5 · qwen2.5vl:3b (local)",
@@ -2454,7 +2465,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": null
     },
     {
       "pipeline": "E0 · tesseract",
@@ -2513,7 +2525,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": null
     },
     {
       "pipeline": "E1 · segmentation → tesseract",
@@ -2572,7 +2585,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": null
     },
     {
       "pipeline": "E3 · segmentation → tesseract → saknussemm (règles)",
@@ -2631,7 +2645,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": "not_declared"
     },
     {
       "pipeline": "E5 · qwen2.5vl:3b (local)",
@@ -2696,7 +2711,8 @@
       ],
       "target_population": null,
       "cluster_weighting": "document",
-      "line_outcomes": null
+      "line_outcomes": null,
+      "line_outcomes_status": null
     }
   ],
   "documents": [
@@ -15897,6 +15913,12 @@
             "E3 · segmentation → tesseract → saknussemm (règles)": 0.7510221064750767,
             "E5 · qwen2.5vl:3b (local)": 0.566513797428661
           },
+          "document_macro": {
+            "E0 · tesseract": 0.7750812574167327,
+            "E1 · segmentation → tesseract": 0.7510221064750767,
+            "E3 · segmentation → tesseract → saknussemm (règles)": 0.7510221064750767,
+            "E5 · qwen2.5vl:3b (local)": 0.566513797428661
+          },
           "ranking": [
             "E5 · qwen2.5vl:3b (local)",
             "E1 · segmentation → tesseract",
@@ -16113,6 +16135,12 @@
             "E3 · segmentation → tesseract → saknussemm (règles)": 0.7506748842528544,
             "E5 · qwen2.5vl:3b (local)": 0.5590611722895492
           },
+          "document_macro": {
+            "E0 · tesseract": 0.7740936598847755,
+            "E1 · segmentation → tesseract": 0.7506748842528544,
+            "E3 · segmentation → tesseract → saknussemm (règles)": 0.7506748842528544,
+            "E5 · qwen2.5vl:3b (local)": 0.5590611722895492
+          },
           "ranking": [
             "E5 · qwen2.5vl:3b (local)",
             "E1 · segmentation → tesseract",
@@ -16324,6 +16352,12 @@
             "E5 · qwen2.5vl:3b (local)": 0.8815489749430524
           },
           "macro": {
+            "E0 · tesseract": 1.0112236286919831,
+            "E1 · segmentation → tesseract": 1.0433192686357244,
+            "E3 · segmentation → tesseract → saknussemm (règles)": 1.0433192686357244,
+            "E5 · qwen2.5vl:3b (local)": 0.8842288573238424
+          },
+          "document_macro": {
             "E0 · tesseract": 1.0112236286919831,
             "E1 · segmentation → tesseract": 1.0433192686357244,
             "E3 · segmentation → tesseract → saknussemm (règles)": 1.0433192686357244,
@@ -16595,6 +16629,12 @@
             "E3 · segmentation → tesseract → saknussemm (règles)": 0.7647643270314723,
             "E5 · qwen2.5vl:3b (local)": 0.5730587164963378
           },
+          "document_macro": {
+            "E0 · tesseract": 0.7881960037392274,
+            "E1 · segmentation → tesseract": 0.7647643270314723,
+            "E3 · segmentation → tesseract → saknussemm (règles)": 0.7647643270314723,
+            "E5 · qwen2.5vl:3b (local)": 0.5730587164963378
+          },
           "ranking": [
             "E5 · qwen2.5vl:3b (local)",
             "E1 · segmentation → tesseract",
@@ -16836,6 +16876,12 @@
             "E3 · segmentation → tesseract → saknussemm (règles)": 0.7510221064750767,
             "E5 · qwen2.5vl:3b (local)": 0.566513797428661
           },
+          "document_macro": {
+            "E0 · tesseract": 0.7750812574167327,
+            "E1 · segmentation → tesseract": 0.7510221064750767,
+            "E3 · segmentation → tesseract → saknussemm (règles)": 0.7510221064750767,
+            "E5 · qwen2.5vl:3b (local)": 0.566513797428661
+          },
           "ranking": [
             "E5 · qwen2.5vl:3b (local)",
             "E1 · segmentation → tesseract",
@@ -17047,6 +17093,12 @@
             "E5 · qwen2.5vl:3b (local)": 0.553729871837003
           },
           "macro": {
+            "E0 · tesseract": 0.7740936598847755,
+            "E1 · segmentation → tesseract": 0.7506748842528544,
+            "E3 · segmentation → tesseract → saknussemm (règles)": 0.7506748842528544,
+            "E5 · qwen2.5vl:3b (local)": 0.5590611722895492
+          },
+          "document_macro": {
             "E0 · tesseract": 0.7740936598847755,
             "E1 · segmentation → tesseract": 0.7506748842528544,
             "E3 · segmentation → tesseract → saknussemm (règles)": 0.7506748842528544,
@@ -17268,6 +17320,12 @@
             "E3 · segmentation → tesseract → saknussemm (règles)": 0.7488388430837414,
             "E5 · qwen2.5vl:3b (local)": 0.5471576108898089
           },
+          "document_macro": {
+            "E0 · tesseract": 0.7745583084540021,
+            "E1 · segmentation → tesseract": 0.7488388430837414,
+            "E3 · segmentation → tesseract → saknussemm (règles)": 0.7488388430837414,
+            "E5 · qwen2.5vl:3b (local)": 0.5471576108898089
+          },
           "ranking": [
             "E5 · qwen2.5vl:3b (local)",
             "E1 · segmentation → tesseract",
@@ -17479,6 +17537,12 @@
             "E5 · qwen2.5vl:3b (local)": 0.8449781659388647
           },
           "macro": {
+            "E0 · tesseract": 0.995767153108119,
+            "E1 · segmentation → tesseract": 0.9958847736625515,
+            "E3 · segmentation → tesseract → saknussemm (règles)": 0.9958847736625515,
+            "E5 · qwen2.5vl:3b (local)": 0.8514011508185876
+          },
+          "document_macro": {
             "E0 · tesseract": 0.995767153108119,
             "E1 · segmentation → tesseract": 0.9958847736625515,
             "E3 · segmentation → tesseract → saknussemm (règles)": 0.9958847736625515,
@@ -17700,6 +17764,12 @@
             "E3 · segmentation → tesseract → saknussemm (règles)": null,
             "E5 · qwen2.5vl:3b (local)": null
           },
+          "document_macro": {
+            "E0 · tesseract": null,
+            "E1 · segmentation → tesseract": null,
+            "E3 · segmentation → tesseract → saknussemm (règles)": null,
+            "E5 · qwen2.5vl:3b (local)": null
+          },
           "ranking": [
             "E5 · qwen2.5vl:3b (local)",
             "E1 · segmentation → tesseract",
@@ -17911,6 +17981,12 @@
             "E5 · qwen2.5vl:3b (local)": 0.8815489749430524
           },
           "macro": {
+            "E0 · tesseract": 1.0112236286919831,
+            "E1 · segmentation → tesseract": 1.0433192686357244,
+            "E3 · segmentation → tesseract → saknussemm (règles)": 1.0433192686357244,
+            "E5 · qwen2.5vl:3b (local)": 0.8842288573238424
+          },
+          "document_macro": {
             "E0 · tesseract": 1.0112236286919831,
             "E1 · segmentation → tesseract": 1.0433192686357244,
             "E3 · segmentation → tesseract → saknussemm (règles)": 1.0433192686357244,
@@ -18227,6 +18303,12 @@
             "E5 · qwen2.5vl:3b (local)": 0.5672034176799211
           },
           "macro": {
+            "E0 · tesseract": 0.7886685389113313,
+            "E1 · segmentation → tesseract": 0.7649085551436002,
+            "E3 · segmentation → tesseract → saknussemm (règles)": 0.7649085551436002,
+            "E5 · qwen2.5vl:3b (local)": 0.5724850550913373
+          },
+          "document_macro": {
             "E0 · tesseract": 0.7886685389113313,
             "E1 · segmentation → tesseract": 0.7649085551436002,
             "E3 · segmentation → tesseract → saknussemm (règles)": 0.7649085551436002,
