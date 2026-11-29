@@ -41,8 +41,10 @@ class PairSupport(BaseModel):
     b: str = Field(min_length=1, max_length=128)
     #: D^μ_AB, dans l'ordre du corpus.
     micro_documents: tuple[str, ...] = ()
-    #: D^M_AB = D^M ∩ D^μ_AB.
-    macro_documents: tuple[str, ...] = ()
+    #: D^M_AB = D^M ∩ D^μ_AB ; ``None`` : métrique sans macro (§ 2.1 c), le
+    #: support macro n'est pas défini — à ne pas confondre avec ``()``, un D^M_AB
+    #: défini mais vide.
+    macro_documents: tuple[str, ...] | None = None
     #: ``{pipeline : valeur sur ce support}`` — le micro (finalisation de la
     #: somme) et le macro (``None`` : métrique sans macro, ou D^M_AB vide).
     micro: dict[str, float | None] = Field(default_factory=dict)
@@ -55,7 +57,11 @@ class GlobalSupport(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     micro_documents: tuple[str, ...] = ()
-    macro_documents: tuple[str, ...] = ()
+    #: D^M de la famille ; ``None`` : métrique sans macro (précisions,
+    #: ``unanchored_trigrams``, ``air``, τ), le support macro n'est pas défini —
+    #: jamais un ensemble calculé sur un pipeline particulier, donc jamais
+    #: dépendant de l'ordre des pipelines. ``()`` est un D^M défini mais vide.
+    macro_documents: tuple[str, ...] | None = None
     micro: dict[str, float | None] = Field(default_factory=dict)
     macro: dict[str, float | None] = Field(default_factory=dict)
     #: Le macro **par document** sur D^M (moyenne exacte des scalaires), quelle que

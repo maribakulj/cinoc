@@ -169,7 +169,10 @@ Series = Mapping[str, Sequence[Counts | None]]
 
 #: ``(D^μ, D^M, micro par pipeline, macro par pipeline)`` d'un support.
 _Support = tuple[
-    tuple[str, ...], tuple[str, ...], dict[str, float | None], dict[str, float | None]
+    tuple[str, ...],
+    tuple[str, ...] | None,
+    dict[str, float | None],
+    dict[str, float | None],
 ]
 
 
@@ -195,18 +198,27 @@ def _support(
     clusters: Sequence[ClusterKey],
     weighting: str,
 ) -> _Support:
-    """``(D^μ, D^M, micro, macro)`` de ``pipelines`` sur leur intersection."""
+    """``(D^μ, D^M, micro, macro)`` de ``pipelines`` sur leur intersection.
+
+    D^M vaut ``None`` pour une métrique sans macro (§ 2.1 c) : le support macro
+    n'y est pas défini, et n'est donc jamais calculé sur un pipeline
+    particulier (il ne peut pas dépendre de l'ordre des pipelines).
+    """
     common = [
         index
         for index in range(len(document_ids))
         if all(series[p][index] is not None for p in pipelines)
     ]
     first = pipelines[0]
-    macro_documents = [
-        index
-        for index in common
-        if reference_defines(series[first][index])  # type: ignore[arg-type]
-    ]
+    macro_documents = (
+        [
+            index
+            for index in common
+            if reference_defines(series[first][index])  # type: ignore[arg-type]
+        ]
+        if metric.macro
+        else None
+    )
     micro: dict[str, float | None] = {}
     macro: dict[str, float | None] = {}
     for pipeline in pipelines:
@@ -214,7 +226,7 @@ def _support(
         micro[pipeline] = _micro(metric, [s for s in stats if s is not None])
         items = [
             (i, series[pipeline][i])
-            for i in macro_documents
+            for i in macro_documents or ()
             if series[pipeline][i] is not None
         ]
         macro[pipeline] = _macro(
@@ -222,7 +234,9 @@ def _support(
         )
     return (
         tuple(document_ids[i] for i in common),
-        tuple(document_ids[i] for i in macro_documents),
+        None
+        if macro_documents is None
+        else tuple(document_ids[i] for i in macro_documents),
         micro,
         macro,
     )
@@ -302,7 +316,7 @@ def comparison_payload(
             macro=macro,
             document_macro=(
                 macro
-                if weighting == "document"
+                if weighting == "document" or macro_docs is None
                 else _document_macro(
                     metric, pipelines, series, document_ids, macro_docs, clusters
                 )

@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from cinoc.adapters.storage.history_store import HistoryRecord, HistoryStore
+from cinoc.domain.evaluation import principal_quality
 from cinoc.evaluation.longitudinal import (
     MIN_POINTS_FOR_TEST,
     PettittResult,
@@ -26,7 +27,7 @@ from cinoc.evaluation.longitudinal import (
     linear_trend,
     pettitt,
 )
-from cinoc.evaluation.result import RunResult, principal_quality
+from cinoc.evaluation.result import RunResult
 
 logger = logging.getLogger(__name__)
 

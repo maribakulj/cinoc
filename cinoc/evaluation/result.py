@@ -195,22 +195,10 @@ class RunDocumentResult(BaseModel):
     image_ref: str | None = Field(default=None, max_length=2048)
 
 
-#: Les deux qualités d'un agrégat (§ 2.1 c) : ``conditional`` (observations
-#: complètes) et ``operational`` (ce que l'utilisateur reçoit).
-PrincipalQuality = Literal["conditional", "operational"]
-
 #: Le statut de déclaration des classes de lignes d'un pipeline (§ 2.1 f) :
 #: ``declared`` (chaque unité qui a produit une sortie déclare ses classes) ou
 #: ``not_declared`` (une au moins ne déclare rien : aucun compte n'est publié).
 LineOutcomesStatus = Literal["declared", "not_declared"]
-
-
-def principal_quality(policy: FailurePolicy) -> PrincipalQuality:
-    """Le nom de la qualité que ``policy`` désigne comme **principale** :
-    ``exclude`` → ``conditional``, ``empty_page`` → ``operational``. La seule
-    table de cette correspondance : l'agrégat principal, l'historique et le CSV
-    la lisent ici."""
-    return "operational" if policy == "empty_page" else "conditional"
 
 
 class PipelineResult(BaseModel):
@@ -425,8 +413,6 @@ __all__ = [
     "MetricScore",
     "LineOutcomesStatus",
     "PipelineResult",
-    "PrincipalQuality",
     "RunDocumentResult",
     "RunResult",
-    "principal_quality",
 ]

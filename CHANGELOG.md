@@ -216,9 +216,20 @@ suivantes ne les répètent pas.
   de rangs de MER et de cMER change de support (D^M, la page à référence vide
   écartée) ; `HistoryRecord`, `SeriesKey`, `Regression` et `MetricSpread`
   (fourchette de variance) gagnent `failure_policy` et `principal_quality`.
+  Clôture de 1a + 1b (cinquième passe) : `macro_documents` d'un support apparié
+  ou global vaut `null` pour une métrique sans macro (précisions,
+  `unanchored_trigrams`, `air`, τ) — il n'est plus un ensemble calculé sur le
+  premier pipeline de la spec, donc ne dépend plus de leur ordre ; `()` reste un
+  D^M défini mais vide ; `principal_quality` et `PrincipalQuality` passent de
+  `evaluation.result` à `domain.evaluation` (l'historique, en couche 5, doit
+  les lire).
 
 **Ce qui est désormais refusé au lieu d'être ignoré**
 
+- Une ligne d'historique (`HistoryRecord`) dont la `principal_quality` est hors
+  domaine ou contraire à celle que désigne sa `failure_policy`
+  (`principal_quality(failure_policy)` fait foi) : `HistoryRecordError` (une
+  `CinocError`), à la construction ; la page `/history` ne plante plus sur elle.
 - Une base d'historique écrite avant `failure_policy` et `principal_quality` :
   `HistorySchemaError` (une `CinocError`), qui dit de la reconstruire (déplacer le
   fichier pour en commencer un nouveau) ; ses valeurs ne sont jamais relues sous
@@ -461,6 +472,16 @@ suivantes ne les répètent pas.
 
 ### Corrigé
 
+- **Le support macro d'une métrique sans macro dépendait de l'ordre des
+  pipelines** : `air`, `unanchored_trigrams` et les précisions publiaient un
+  D^M calculé sur le premier pipeline de la spec (`(d0,)` ou `()` selon qu'on
+  écrivait `A, B` ou `B, A`). Il vaut désormais `null` ; le rapport n'écrit plus
+  une taille de macro pour ces métriques.
+- **La console de `cinoc history` écrivait le nom d'enum anglais** (« qualité
+  operational ») : elle dit « qualité opérationnelle / conditionnelle », comme
+  celle de la variance ; l'aide de la commande décrit la clé de série à six
+  champs (corpus, profil, politique d'échec, qualité, pipeline, vue) et non plus
+  quatre.
 - **`cinoc correct` notait un ALTO contre lui-même** : sur un ALTO d'OCR, il
   affichait `F1 1,0 · CER 0,0` — la sortie comparée à sa propre entrée — et
   ignorait le `<nom>.gt.txt` posé à côté.

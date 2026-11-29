@@ -30,7 +30,8 @@ from __future__ import annotations
 import csv
 import io
 
-from cinoc.evaluation.result import MetricScore, RunResult, principal_quality
+from cinoc.domain.evaluation import principal_quality
+from cinoc.evaluation.result import MetricScore, RunResult
 
 _HEADER = (
     "scope",

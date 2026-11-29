@@ -31,6 +31,13 @@ def _value(value: float | None, lang: str) -> str:
     return "—" if value is None else localize_decimal(f"{value:.4f}", lang)
 
 
+def _macro_size(documents: tuple[str, ...] | None) -> str:
+    """Taille de D^M_AB ; rien pour ``None`` (métrique sans macro)."""
+    if documents is None:
+        return ""
+    return f'<span class="muted">({len(documents)})</span>'
+
+
 def _comparison_block(
     payload: ComparisonPayload, order: dict[str, int], lang: str
 ) -> str:
@@ -49,7 +56,7 @@ def _comparison_block(
             f"{_value(pair.micro.get(pair.b), lang)}</td>"
             f'<td class="disp">{_value(pair.macro.get(pair.a), lang)} · '
             f"{_value(pair.macro.get(pair.b), lang)} "
-            f'<span class="muted">({len(pair.macro_documents)})</span></td></tr>'
+            f'{_macro_size(pair.macro_documents)}</td></tr>'
         )
     glob = payload.global_support
     ranking = " &gt; ".join(
@@ -58,15 +65,19 @@ def _comparison_block(
     macro = " · ".join(
         f"{escape(p)} {_value(value, lang)}" for p, value in sorted(glob.macro.items())
     )
+    macro_fr = "pas de macro pour cette métrique"
+    macro_en = "no macro for this metric"
+    if glob.macro_documents is not None:
+        macro_fr = f"macro sur {len(glob.macro_documents)} documents : {macro or '—'}"
+        macro_en = f"macro over {len(glob.macro_documents)} documents: {macro or '—'}"
     legend = localized(
         lang,
         f"Support global : {len(glob.micro_documents)} documents communs à tous "
         f"les moteurs — tri sur le micro (meilleur en premier) : "
-        f"{ranking or '—'} ; macro sur {len(glob.macro_documents)} documents : "
-        f"{macro or '—'}.",
+        f"{ranking or '—'} ; {macro_fr}.",
         f"Global support: {len(glob.micro_documents)} documents common to all "
-        f"engines — ranking on the micro (best first): {ranking or '—'}; macro "
-        f"over {len(glob.macro_documents)} documents: {macro or '—'}.",
+        f"engines — ranking on the micro (best first): {ranking or '—'}; "
+        f"{macro_en}.",
     )
     return (
         f"<h4>{escape(payload.metric)}</h4>\n"

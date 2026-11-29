@@ -224,6 +224,19 @@ class EvaluationView(BaseModel):
 #: Ce que devient une unité en échec dans les agrégats (cf. ``EvaluationSpec``).
 FailurePolicy = Literal["exclude", "empty_page"]
 
+#: Les deux qualités d'un agrégat (§ 2.1 c) : ``conditional`` (observations
+#: complètes) et ``operational`` (ce que l'utilisateur reçoit).
+PrincipalQuality = Literal["conditional", "operational"]
+
+
+def principal_quality(policy: FailurePolicy) -> PrincipalQuality:
+    """Le nom de la qualité que ``policy`` désigne comme **principale** :
+    ``exclude`` → ``conditional``, ``empty_page`` → ``operational``. La seule
+    table de cette correspondance : l'agrégat principal, l'historique (qui la
+    lit pour refuser une ligne incohérente) et le CSV la lisent ici ; elle vit en
+    ``domain`` parce que l'historique (couche 5) ne peut pas lire ``evaluation``."""
+    return "operational" if policy == "empty_page" else "conditional"
+
 
 class EvaluationSpec(BaseModel):
     """Container de N ``EvaluationView`` qu'un benchmark applique.
@@ -284,4 +297,6 @@ __all__ = [
     "MetricCategory",
     "MetricSpec",
     "MetricUnit",
+    "PrincipalQuality",
+    "principal_quality",
 ]

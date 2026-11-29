@@ -7,7 +7,8 @@ régressions** (un moteur dont le CER se dégrade d'un run au suivant).
 Le store ne connaît **que des enregistrements primitifs** (``HistoryRecord``) : il
 n'importe pas ``RunResult`` (couche 3) — c'est la couche ``app`` qui aplatit un
 ``RunResult`` en enregistrements (``app/history.py``). Persistance pure, réutilisable
-et testable avec de la donnée simple.
+et testable avec de la donnée simple. La cohérence d'une ligne (sa qualité est celle
+que désigne sa politique) est jugée par ``domain.evaluation.principal_quality``.
 
 **Une série = (corpus, profil de normalisation, politique d'échec, qualité,
 pipeline, vue)** (D-288, D-313) : avant, une série n'était indexée que par
@@ -39,6 +40,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from cinoc.domain.errors import CinocError
+from cinoc.domain.evaluation import principal_quality
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS run_metrics (
@@ -77,6 +79,14 @@ class HistorySchemaError(CinocError):
     qualité)."""
 
 
+class HistoryRecordError(CinocError):
+    """Ligne d'historique incohérente : une ``principal_quality`` hors domaine
+    (ni ``conditional`` ni ``operational``) ou contraire à celle que désigne la
+    ``failure_policy`` (``principal_quality(failure_policy)`` fait foi). Refusée à
+    la construction, avant d'entrer dans une série ou d'en sortir (la page
+    ``/history`` ne sait nommer que les deux qualités)."""
+
+
 @dataclass(frozen=True)
 class SeriesKey:
     """Ce qui fait **une** série : deux runs ne se comparent que sous la même."""
@@ -109,6 +119,24 @@ class HistoryRecord:
     view: str
     metric: str
     value: float
+
+    def __post_init__(self) -> None:
+        if self.principal_quality not in ("conditional", "operational"):
+            raise HistoryRecordError(
+                f"principal_quality {self.principal_quality!r} hors domaine "
+                "(conditional ou operational) pour "
+                f"{self.run_id}/{self.pipeline}/{self.view}/{self.metric}"
+            )
+        # Une politique inconnue n'est pas refusée ici : ``principal_quality`` la
+        # lit comme son défaut, et c'est cette fonction qui fait foi.
+        expected = principal_quality(self.failure_policy)  # type: ignore[arg-type]
+        if self.principal_quality != expected:
+            raise HistoryRecordError(
+                f"principal_quality {self.principal_quality!r} contraire à la "
+                f"politique d'échec {self.failure_policy!r}, qui désigne "
+                f"{expected!r} ({self.run_id}/{self.pipeline}/{self.view}/"
+                f"{self.metric})"
+            )
 
     @property
     def series(self) -> SeriesKey:

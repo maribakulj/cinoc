@@ -23,8 +23,8 @@ from statistics import median
 from pydantic import BaseModel, ConfigDict, Field
 
 from cinoc.domain.errors import CinocError
-from cinoc.domain.evaluation import FailurePolicy
-from cinoc.evaluation.result import PrincipalQuality, RunResult, principal_quality
+from cinoc.domain.evaluation import FailurePolicy, PrincipalQuality, principal_quality
+from cinoc.evaluation.result import RunResult
 
 
 class MetricSpread(BaseModel):

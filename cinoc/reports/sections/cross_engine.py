@@ -116,7 +116,9 @@ def _inference_block(
     rows: list[str] = []
     intervals = {item.pipeline: item for item in payload.intervals}
     macros = {} if support is None else support.document_macro
-    n_macro = 0 if support is None else len(support.macro_documents)
+    # ``macro_documents is None`` : métrique sans macro, support non défini (≠ ``()``).
+    macro_documents = None if support is None else support.macro_documents
+    size = "" if macro_documents is None else f", n={len(macro_documents)}"
     for rank in payload.mean_ranks:
         interval = intervals.get(rank.pipeline)
         macro = macros.get(rank.pipeline)
@@ -170,10 +172,8 @@ def _inference_block(
     th_mean_rank = localized(lang, "rang moyen", "mean rank")
     th_macro = localized(
         lang,
-        f"{escape(payload.metric)} macro — moyenne par document (unité du test), "
-        f"n={n_macro}",
-        f"macro {escape(payload.metric)} — per-document mean (test unit), "
-        f"n={n_macro}",
+        f"{escape(payload.metric)} macro — moyenne par document (unité du test){size}",
+        f"macro {escape(payload.metric)} — per-document mean (test unit){size}",
     )
     th_ic = ""
     if intervals:

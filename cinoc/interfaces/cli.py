@@ -49,7 +49,11 @@ from cinoc.interfaces._corpus_command import (
     run_corpus_search,
     run_corpus_standardize,
 )
-from cinoc.interfaces._correction_command import run_correction, write_variance
+from cinoc.interfaces._correction_command import (
+    QUALITES_FR,
+    run_correction,
+    write_variance,
+)
 from cinoc.interfaces._list_command import (
     run_list_engines,
     run_list_models,
@@ -146,7 +150,8 @@ def _run_history(
         for key, records in series:
             print(
                 f"[{_series_label(key)}] "
-                f"[politique {key.failure_policy}, qualité {key.principal_quality}]"
+                f"[politique {key.failure_policy}, "
+                f"qualité {QUALITES_FR[key.principal_quality]}]"
             )
             for record in records:
                 print(
@@ -165,7 +170,8 @@ def _run_history(
             f"{reg.pipeline}: {reg.previous:.6f} -> {reg.latest:.6f} "
             f"(delta {reg.delta:+.6f}, run {reg.latest_run_id}) "
             f"[corpus {reg.corpus_name}, profil {reg.normalization_profile or 'brut'}] "
-            f"[politique {reg.failure_policy}, qualité {reg.principal_quality}]"
+            f"[politique {reg.failure_policy}, "
+            f"qualité {QUALITES_FR[reg.principal_quality]}]"
         )
     return 0
 

@@ -426,8 +426,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     history_cmd = subparsers.add_parser(
         "history",
-        help="Historique longitudinal : séries (corpus, profil, pipeline, vue) "
-        "d'un pipeline, ou régressions.",
+        help="Historique longitudinal : séries (corpus, profil, politique d'échec, "
+        "qualité, pipeline, vue) d'un pipeline, ou régressions.",
+        description="Historique longitudinal d'un pipeline ou régressions. Une série "
+        "est indexée par six champs : corpus, profil de normalisation, politique "
+        "d'échec, qualité, pipeline et vue. La qualité est celle que désigne la "
+        "politique (conditionnelle sous exclude, opérationnelle sous empty_page) : "
+        "deux politiques ne sont jamais dans la même série, et une régression ne "
+        "se lit qu'à politique égale.",
     )
     history_cmd.add_argument("db", help="Base SQLite de l'historique.")
     history_cmd.add_argument("--view", default="texte")

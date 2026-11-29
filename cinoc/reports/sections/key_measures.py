@@ -419,8 +419,10 @@ class KeyMeasuresSection:
         à référence vide). Lu du support global publié (``ComparisonPayload``),
         jamais recalculé ici."""
         support = global_support(result, view, _PRIMARY)
-        if support is None or not support.macro_documents:
-            return ""
+        if support is None or support.macro_documents is None:
+            return ""  # métrique sans macro : le support macro n'est pas défini
+        if not support.macro_documents:
+            return ""  # D^M défini mais vide
         values = support.document_macro
         names = (*support.ranking, *sorted(set(values) - set(support.ranking)))
         shown = " · ".join(
