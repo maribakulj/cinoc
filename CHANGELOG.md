@@ -339,7 +339,11 @@ suivantes ne les répètent pas.
     environnements, vérifie `pip check` dans chacun et qu'aucun fichier n'est écrit
     par deux distributions (`tests/oracles/check_isolation.py`) ; l'extra `oracle` de
     Cinoc ne porte plus que `roman` ;
-  - `cinoc archive` : une seule capacité, quatre verbes plus `seal` ; aucune route web.
+  - `cinoc archive` : une seule capacité, quatre verbes plus `seal` ; aucune route web ;
+  - surcoût mesuré (50 pages factices, deux étapes) : sans cache 50 → 78 ms ; avec cache
+    194 → 536 ms (l'environnement fait ~125 Ko par record : 140 Ko → 12,5 Mo) ; reprise
+    56 → 277 ms ; `cinoc demo` 1 265 → 1 283 ms. Suite : 4 452 passés, 214 ignorés
+    (Python 3.13) ; 4 438 passés, 216 ignorés (Python 3.11) ; oracles : 188 passés.
 - `RunResult` passe en version **7** (D-313) : `MetricScore` gagne `stat`
   (la statistique suffisante), `scalar_reason`, `untruncated_error_rate` et
   les axes de l'observation ; par document, `support` n'est plus un poids

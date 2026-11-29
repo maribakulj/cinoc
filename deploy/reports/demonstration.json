@@ -130,7 +130,396 @@
       "archaic_list": "archaic_core",
       "archaic_list_hash": "71ef04713304dc76220ea57d18167313115d7807166d51a1a2936ac5387cb005"
     },
-    "artifacts_dir": null
+    "artifacts_dir": null,
+    "corpus": {
+      "name": "demo",
+      "documents": [
+        {
+          "id": "folio_001",
+          "image_uri": null,
+          "image_sha256": null,
+          "ground_truths": [
+            {
+              "type": "raw_text",
+              "uri": "sha256:f93684cbf9304dd1e7e91fabeef50fcd6621cfd4414ebaf3290b55c340325943",
+              "status": "transcribed",
+              "content_sha256": "f93684cbf9304dd1e7e91fabeef50fcd6621cfd4414ebaf3290b55c340325943"
+            }
+          ],
+          "cluster": null,
+          "metadata": {
+            "stratum": "manuscrit médiéval"
+          }
+        },
+        {
+          "id": "folio_002",
+          "image_uri": null,
+          "image_sha256": null,
+          "ground_truths": [
+            {
+              "type": "raw_text",
+              "uri": "sha256:717832c96bf84935eb30ca24f8f2df8e02c85d0d97e58ca25e080272aeb5a71c",
+              "status": "transcribed",
+              "content_sha256": "717832c96bf84935eb30ca24f8f2df8e02c85d0d97e58ca25e080272aeb5a71c"
+            }
+          ],
+          "cluster": null,
+          "metadata": {
+            "stratum": "manuscrit médiéval"
+          }
+        },
+        {
+          "id": "folio_003",
+          "image_uri": null,
+          "image_sha256": null,
+          "ground_truths": [
+            {
+              "type": "raw_text",
+              "uri": "sha256:dc66b9de601af44b50708461f3d09a215346b9e5d338c27d5957c8c7397e0dfd",
+              "status": "transcribed",
+              "content_sha256": "dc66b9de601af44b50708461f3d09a215346b9e5d338c27d5957c8c7397e0dfd"
+            }
+          ],
+          "cluster": null,
+          "metadata": {
+            "stratum": "manuscrit médiéval"
+          }
+        },
+        {
+          "id": "imprime_001",
+          "image_uri": null,
+          "image_sha256": null,
+          "ground_truths": [
+            {
+              "type": "raw_text",
+              "uri": "sha256:ac147551f00c9b87687280d01d1599dbcdb94e3814a705fb8d07338fa4e9b61b",
+              "status": "transcribed",
+              "content_sha256": "ac147551f00c9b87687280d01d1599dbcdb94e3814a705fb8d07338fa4e9b61b"
+            }
+          ],
+          "cluster": null,
+          "metadata": {
+            "stratum": "imprimé ancien"
+          }
+        },
+        {
+          "id": "imprime_002",
+          "image_uri": null,
+          "image_sha256": null,
+          "ground_truths": [
+            {
+              "type": "raw_text",
+              "uri": "sha256:0b1491f820eceead9cd6c7408660946db3e095bc13dcb55d4d67fed5fea0db15",
+              "status": "transcribed",
+              "content_sha256": "0b1491f820eceead9cd6c7408660946db3e095bc13dcb55d4d67fed5fea0db15"
+            }
+          ],
+          "cluster": null,
+          "metadata": {
+            "stratum": "imprimé ancien"
+          }
+        }
+      ],
+      "metadata": {},
+      "target_population": null,
+      "cluster_weighting": "document"
+    },
+    "corpus_identity": "481d9cfdcb5ad7c26afdc09097f14ba32a5a608ca7413612e0017234363a2c13",
+    "protocol": {
+      "views": [
+        {
+          "name": "texte",
+          "description": "",
+          "candidate_types": [
+            "raw_text"
+          ],
+          "projection": null,
+          "projections_by_source_type": {},
+          "normalization_profile": "flat_text",
+          "char_exclude": null,
+          "metric_names": [
+            "cer",
+            "cer_diplo",
+            "wer",
+            "mer",
+            "air"
+          ],
+          "ignored_dimensions": [],
+          "warnings": []
+        },
+        {
+          "name": "francais_medieval",
+          "description": "",
+          "candidate_types": [
+            "raw_text"
+          ],
+          "projection": null,
+          "projections_by_source_type": {},
+          "normalization_profile": "medieval_french",
+          "char_exclude": null,
+          "metric_names": [
+            "cer",
+            "wer",
+            "mer"
+          ],
+          "ignored_dimensions": [],
+          "warnings": []
+        }
+      ],
+      "failure_policy": "exclude",
+      "metrics": {
+        "air": {
+          "name": "air",
+          "input_types": [
+            "raw_text",
+            "raw_text"
+          ],
+          "description": "Apport net d'archaïsmes : part des caractères archaïques de la sortie qui sont insérés (absents à leur place dans la GT) — sur-historicisation.",
+          "higher_is_better": false,
+          "tags": [
+            "alignment",
+            "archaic",
+            "philology",
+            "text"
+          ],
+          "category": "exploratory",
+          "unit": "character"
+        },
+        "cer": {
+          "name": "cer",
+          "input_types": [
+            "raw_text",
+            "raw_text"
+          ],
+          "description": "Character Error Rate : distance d'édition / longueur de référence.",
+          "higher_is_better": false,
+          "tags": [
+            "edit_distance",
+            "text"
+          ],
+          "category": "established",
+          "unit": "character"
+        },
+        "cer_diplo": {
+          "name": "cer_diplo",
+          "input_types": [
+            "raw_text",
+            "raw_text"
+          ],
+          "description": "CER diplomatique : CER après repli ſ long→s (NFC), des deux côtés.",
+          "higher_is_better": false,
+          "tags": [
+            "edit_distance",
+            "philology",
+            "text"
+          ],
+          "category": "adapted",
+          "unit": "character"
+        },
+        "mer": {
+          "name": "mer",
+          "input_types": [
+            "raw_text",
+            "raw_text"
+          ],
+          "description": "Match Error Rate : erreurs / (erreurs + correspondances), au mot.",
+          "higher_is_better": false,
+          "tags": [
+            "edit_distance",
+            "text",
+            "word"
+          ],
+          "category": "established",
+          "unit": "word"
+        },
+        "wer": {
+          "name": "wer",
+          "input_types": [
+            "raw_text",
+            "raw_text"
+          ],
+          "description": "Word Error Rate : distance d'édition au mot / nombre de mots de réf.",
+          "higher_is_better": false,
+          "tags": [
+            "edit_distance",
+            "text",
+            "word"
+          ],
+          "category": "established",
+          "unit": "word"
+        }
+      },
+      "profiles": {
+        "flat_text": {
+          "name": "flat_text",
+          "unicode_form": "NFC",
+          "caseless": false,
+          "case_mode": "casefold",
+          "strip_invisible": true,
+          "whitespace": "flat",
+          "strip_diacritics": false,
+          "diplomatic_table": {},
+          "exclude_chars": [],
+          "exclude_mode": "delete",
+          "non_word_to_space": false,
+          "description": "Défaut : NFC + invisibles retirés + tout blanc (sauts de ligne compris) réduit à une espace"
+        },
+        "medieval_french": {
+          "name": "medieval_french",
+          "unicode_form": "NFC",
+          "caseless": false,
+          "case_mode": "casefold",
+          "strip_invisible": true,
+          "whitespace": "none",
+          "strip_diacritics": false,
+          "diplomatic_table": {
+            "&": "et",
+            "i": "j",
+            "u": "v",
+            "y": "i",
+            "æ": "ae",
+            "œ": "oe",
+            "ſ": "s",
+            "ꝑ": "per",
+            "ꝓ": "pro"
+          },
+          "exclude_chars": [],
+          "exclude_mode": "delete",
+          "non_word_to_space": false,
+          "description": "Français médiéval : ſ=s, u=v, i=j, æ=ae, œ=oe…"
+        }
+      },
+      "archaic_list": "ðþſȝͤ⁊ꝑꝓꝗꝙꝛꝝꝫꝭꝯ",
+      "unicode_version": "15.1.0",
+      "sources": "7fc24dc9066073b7effb913baf9b679486da8663471293ac0bd7bd01500bab47",
+      "digest": "13cd69273143b384d501e069d4972c92a0fa35416428d02002b3bd228e5abd00"
+    },
+    "protocol_environment": {
+      "system": "Linux",
+      "machine": "x86_64",
+      "implementation": "cpython",
+      "python": "3.13.18",
+      "distributions": {
+        "PyYAML": "6.0.4",
+        "RapidFuzz": "3.14.6",
+        "lxml": "6.2.0",
+        "numpy": "2.4.6",
+        "pydantic_core": "2.50.5",
+        "scipy": "1.18.1"
+      },
+      "extensions": [
+        "_csparsetools",
+        "_cyutility",
+        "_moduleTNC",
+        "_ni_label",
+        "lxml._elementpath",
+        "lxml.etree",
+        "numpy._core._multiarray_umath",
+        "numpy.fft._pocketfft_umath",
+        "numpy.linalg._umath_linalg",
+        "numpy.random._bounded_integers",
+        "numpy.random._common",
+        "numpy.random._generator",
+        "numpy.random._mt19937",
+        "numpy.random._pcg64",
+        "numpy.random._philox",
+        "numpy.random._sfc64",
+        "numpy.random.bit_generator",
+        "numpy.random.mtrand",
+        "pydantic_core._pydantic_core",
+        "rapidfuzz._feature_detector_cpp",
+        "rapidfuzz.distance._initialize_cpp",
+        "rapidfuzz.distance.metrics_cpp_avx2",
+        "rapidfuzz.fuzz_cpp_avx2",
+        "rapidfuzz.process_cpp_impl",
+        "rapidfuzz.utils_cpp",
+        "scipy._cyutility",
+        "scipy._lib._ccallback_c",
+        "scipy._lib._uarray._uarray",
+        "scipy._lib.messagestream",
+        "scipy.fft._duccfft.pyduccfft",
+        "scipy.integrate._dop",
+        "scipy.integrate._odepack",
+        "scipy.integrate._quadpack",
+        "scipy.integrate._vode",
+        "scipy.interpolate._dierckx",
+        "scipy.interpolate._fitpack",
+        "scipy.interpolate._interpnd",
+        "scipy.interpolate._ppoly",
+        "scipy.interpolate._rbfinterp_pythran",
+        "scipy.interpolate._rgi_cython",
+        "scipy.linalg._batched_linalg",
+        "scipy.linalg._cythonized_array_utils",
+        "scipy.linalg._decomp_interpolative",
+        "scipy.linalg._decomp_update",
+        "scipy.linalg._fblas",
+        "scipy.linalg._flapack",
+        "scipy.linalg._internal_matfuncs",
+        "scipy.linalg._linalg_pythran",
+        "scipy.linalg._solve_toeplitz",
+        "scipy.linalg.cython_blas",
+        "scipy.linalg.cython_lapack",
+        "scipy.ndimage._nd_image",
+        "scipy.ndimage._ni_label",
+        "scipy.ndimage._rank_filter_1d",
+        "scipy.optimize._bglu_dense",
+        "scipy.optimize._direct",
+        "scipy.optimize._group_columns",
+        "scipy.optimize._highspy._core",
+        "scipy.optimize._highspy._core.cb",
+        "scipy.optimize._highspy._core.simplex_constants",
+        "scipy.optimize._highspy._highs_options",
+        "scipy.optimize._lbfgsb",
+        "scipy.optimize._lsap",
+        "scipy.optimize._lsq.givens_elimination",
+        "scipy.optimize._minpack",
+        "scipy.optimize._moduleTNC",
+        "scipy.optimize._pava_pybind",
+        "scipy.optimize._slsqplib",
+        "scipy.optimize._trlib._trlib",
+        "scipy.optimize._zeros",
+        "scipy.sparse._csparsetools",
+        "scipy.sparse._sparsetools",
+        "scipy.sparse.csgraph._flow",
+        "scipy.sparse.csgraph._matching",
+        "scipy.sparse.csgraph._min_spanning_tree",
+        "scipy.sparse.csgraph._reordering",
+        "scipy.sparse.csgraph._shortest_path",
+        "scipy.sparse.csgraph._tools",
+        "scipy.sparse.csgraph._traversal",
+        "scipy.sparse.linalg._dsolve._superlu",
+        "scipy.sparse.linalg._eigen.arpack._arpacklib",
+        "scipy.sparse.linalg._propack",
+        "scipy.spatial._ckdtree",
+        "scipy.spatial._distance_pybind",
+        "scipy.spatial._distance_wrap",
+        "scipy.spatial._hausdorff",
+        "scipy.spatial._qhull",
+        "scipy.spatial._voronoi",
+        "scipy.spatial.transform._rigid_transform_cy",
+        "scipy.spatial.transform._rotation_cy",
+        "scipy.special._comb",
+        "scipy.special._ellip_harm_2",
+        "scipy.special._gufuncs",
+        "scipy.special._specfun",
+        "scipy.special._special_ufuncs",
+        "scipy.special._ufuncs",
+        "scipy.special._ufuncs_cxx",
+        "scipy.special.cython_special",
+        "scipy.stats._ansari_swilk_statistics",
+        "scipy.stats._biasedurn",
+        "scipy.stats._levy_stable.levyst",
+        "scipy.stats._qmc_cy",
+        "scipy.stats._qmvnt_cy",
+        "scipy.stats._rcont.rcont",
+        "scipy.stats._sobol",
+        "scipy.stats._stats",
+        "scipy.stats._stats_pythran",
+        "yaml._yaml"
+      ]
+    },
+    "derived_from": null,
+    "modified_during_run": []
   },
   "pipelines": [
     {
@@ -152,6 +541,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": 0.025980392156862746,
           "macro_support": 5,
           "coverage": {},
@@ -176,6 +566,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": 0.025980392156862746,
           "macro_support": 5,
           "coverage": {},
@@ -200,6 +591,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": 0.14047619047619048,
           "macro_support": 5,
           "coverage": {},
@@ -224,6 +616,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": 0.14047619047619048,
           "macro_support": 5,
           "coverage": {},
@@ -246,6 +639,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": null,
           "macro_support": null,
           "coverage": {},
@@ -272,6 +666,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": 0.025980392156862746,
           "macro_support": 5,
           "coverage": {},
@@ -296,6 +691,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": 0.025980392156862746,
           "macro_support": 5,
           "coverage": {},
@@ -320,6 +716,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": 0.14047619047619048,
           "macro_support": 5,
           "coverage": {},
@@ -344,6 +741,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": 0.14047619047619048,
           "macro_support": 5,
           "coverage": {},
@@ -366,6 +764,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": null,
           "macro_support": null,
           "coverage": {},
@@ -400,6 +799,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": 0.017391304347826087,
           "macro_support": 5,
           "coverage": {},
@@ -424,6 +824,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": 0.0,
           "macro_support": 5,
           "coverage": {},
@@ -448,6 +849,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": 0.06666666666666667,
           "macro_support": 5,
           "coverage": {},
@@ -472,6 +874,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": 0.06666666666666667,
           "macro_support": 5,
           "coverage": {},
@@ -494,6 +897,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": null,
           "macro_support": null,
           "coverage": {},
@@ -520,6 +924,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": 0.017391304347826087,
           "macro_support": 5,
           "coverage": {},
@@ -544,6 +949,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": 0.0,
           "macro_support": 5,
           "coverage": {},
@@ -568,6 +974,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": 0.06666666666666667,
           "macro_support": 5,
           "coverage": {},
@@ -592,6 +999,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": 0.06666666666666667,
           "macro_support": 5,
           "coverage": {},
@@ -614,6 +1022,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": null,
           "macro_support": null,
           "coverage": {},
@@ -648,6 +1057,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": 0.01764705882352941,
           "macro_support": 5,
           "coverage": {},
@@ -672,6 +1082,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": 0.09047619047619047,
           "macro_support": 5,
           "coverage": {},
@@ -696,6 +1107,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": 0.09047619047619047,
           "macro_support": 5,
           "coverage": {},
@@ -722,6 +1134,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": 0.01764705882352941,
           "macro_support": 5,
           "coverage": {},
@@ -746,6 +1159,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": 0.09047619047619047,
           "macro_support": 5,
           "coverage": {},
@@ -770,6 +1184,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": 0.09047619047619047,
           "macro_support": 5,
           "coverage": {},
@@ -804,6 +1219,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": 0.0,
           "macro_support": 5,
           "coverage": {},
@@ -828,6 +1244,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": 0.0,
           "macro_support": 5,
           "coverage": {},
@@ -852,6 +1269,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": 0.0,
           "macro_support": 5,
           "coverage": {},
@@ -878,6 +1296,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": 0.0,
           "macro_support": 5,
           "coverage": {},
@@ -902,6 +1321,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": 0.0,
           "macro_support": 5,
           "coverage": {},
@@ -926,6 +1346,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": null,
           "macro": 0.0,
           "macro_support": 5,
           "coverage": {},
@@ -963,6 +1384,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "9f167ecf22e34d1a6d6aa437a13c819d620b190a51b7c949257502596b6cdfce",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -987,6 +1409,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "3a875ec6cc347cdfe911db9d5ede2c9d3f4a9ce7b61954ed65a6b98538c260bb",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1011,6 +1434,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "9fb18e250c25887a43cf7486f99d61fd921a01f2890acd6783e931e7d213c899",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1035,6 +1459,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "83e5b875d6cc36c42603c487730a9b2b7d26146ae3645ae189c2961c251173e0",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1057,6 +1482,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "27b13ae11774d41c56ad5c2576d2d21e5ad0edcf45dbbe3a4a2ac7faffcb7e1e",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1091,6 +1517,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "c901e847ea13999f40136283cb549c621d6ac0aba82dc797453e8e8721aafb8c",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1115,6 +1542,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "4ab4f9713608793405aba56e0d5cc3fdee362e6729a147636762f39d4127681a",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1139,6 +1567,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "17b9e04b927bce92f0ebbf6a7a896b6ca46bfc2454833b293394399d5c200d06",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1163,6 +1592,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "4b280ded8413fe48e9a973c252b1d0610b26aa3663f7212ead48f2284bb909b6",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1185,6 +1615,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "e7a696df737ee0444f34b0c9651d872bf2e585cad240058c9132a5272cbc5a23",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1219,6 +1650,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "86ef065b95cc53f766646458ebd300c0d02543ca8015b29e73c3809baa6384d6",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1243,6 +1675,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "e8916d516fae8879d6214f12ef643fb663fc51561bc4d4920a014175bef64fc8",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1267,6 +1700,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "837729f3b13adb0a0c8dd8198bfb98aa772b250791baa7c4b2136dcdbc70f03c",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1291,6 +1725,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "6f72d96cabaf916b2fc316c272b3a4b83465e2cc2440dcd3579ff3c8f1887270",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1313,6 +1748,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "102ef4afdde8556ba6b83642e7a83dfc169689f14e1afd498882a0bb982fc269",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1347,6 +1783,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "f2c0b378f35813b324e5603159bcb31bdd42f1901139b5d3794005b1e56ce7d4",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1371,6 +1808,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "b5b339745f4230fa7db2fd5c77e2769acdaecc3bb48778a2713d81077116d7bf",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1395,6 +1833,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "aab112b7c6f1dd6298123fa705ddfa8a3be3d8ed118532ad4a5523187010ce76",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1419,6 +1858,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "13f95a7915409315abb43367252e12a87e5bab524507493a913be5a2a97fc6f5",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1441,6 +1881,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "4e6fab70aa825fcaea337bd9de0187e99778dd0ea366326a2661c75f68565de8",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1475,6 +1916,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "e37f3f2d34804eb8fb57ade6be020a66b79ac819d8948c32e5ad4e0b9c482fbe",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1499,6 +1941,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "8c79b6cb0948853bc6ff51f33c09c94cb87b0d2646e99333c0ecb67b3f307560",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1523,6 +1966,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "048e000d8c1d8c1060d589f8c2bf262db432c9637e2008f6e1a541d1ca36390b",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1547,6 +1991,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "53e265ad90acbe1597568c5a4ec54b61c8597c71ad5809277ab0b5f234107bde",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1569,6 +2014,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "a151232a89956a8556c32807bbe6f7727901b16f0ddba68027e227a55bee76ca",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1603,6 +2049,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "29e81e933b9902e918c997b2764e65ea73b2dc5786a6dae7df1d21975c092451",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1627,6 +2074,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "489aa168464be402f0fb96935b149d9be3023e0ea7d99a25a1047b6502452d80",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1651,6 +2099,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "377aacbbd1cdd7244ab28dd0e6e8a9844e4851d836175ef828533f86c61b08ca",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1675,6 +2124,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "037dd5b1f4dd01efd5f630ba0a1658cca652ab25c9493102bce86ce2bbc72ff6",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1697,6 +2147,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "ef251b7f5c8bb411ae0e33875b76a1a14ad3cc110cabe542e898630f834105b3",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1731,6 +2182,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "0e067a2aea90d8c2f6025287ac606432af0bab4834811c46750a3f734f33ece6",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1755,6 +2207,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "556f86c741edcb902ac0e68ee77db9be8ed0f2a2e7155cc2da1b613ccb5d6e8b",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1779,6 +2232,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "f39a235e2411a89debedb98b52c46aa898866b309eb49a0be6bd0384b5d533d4",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1803,6 +2257,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "ba0e935d551473acda5699d78609d50dd3e7c7c5f3a6b47d09603495d2ff69c8",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1825,6 +2280,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "475e132a45b5f0d06067c492f81351097dbad232ffdf97a3bb73b4acc43f4b2b",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1859,6 +2315,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "86ef065b95cc53f766646458ebd300c0d02543ca8015b29e73c3809baa6384d6",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1883,6 +2340,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "e8916d516fae8879d6214f12ef643fb663fc51561bc4d4920a014175bef64fc8",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1907,6 +2365,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "837729f3b13adb0a0c8dd8198bfb98aa772b250791baa7c4b2136dcdbc70f03c",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1931,6 +2390,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "6f72d96cabaf916b2fc316c272b3a4b83465e2cc2440dcd3579ff3c8f1887270",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1953,6 +2413,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "102ef4afdde8556ba6b83642e7a83dfc169689f14e1afd498882a0bb982fc269",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1987,6 +2448,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "20ab4ee7d7a76c180f258c11866bfe6f9af9c2dd8f449e16a0b57b039a6adf71",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2011,6 +2473,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "833d23da79929a865e98dc38df722b406fb3d2911e583704b6260a84a798d912",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2035,6 +2498,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "e9cadd77f37ad232cf1518d8bda721f7d82ade5e289c3a564c61832c12588324",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2059,6 +2523,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "7aa343238d4b64cf5882fc2432a2ea5cb599db9d1530f1a052b74bec312b3c6f",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2081,6 +2546,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "9aaef87822e06c001ca10a780f2ae1929609913fc4fdc3bc5e106fd24defd619",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2115,6 +2581,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "9d0e6c193a958645a3c2fdc45fb7d9fdfe4b664e710e4f3bcae49857dc59ae2d",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2139,6 +2606,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "82cfbe0ac5c44e3124af812b51db49cf8059c0bd9fc5054b40ee31c8acf9b621",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2163,6 +2631,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "e38c9046b8da30701e3f8a8304f3bb66c6c5622922297c23702b203f1f0f9712",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2187,6 +2656,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "dc10bb3b6b2f5ceaa935262ed91770b38b49a9129795d59f3a99b377e4f7a150",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2209,6 +2679,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "afc803ffa97f15405df8ab41ed836cd094394ded0882cf665dde105fbebe9631",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2243,6 +2714,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "fcffec0a2e610874073e9e11cde431577e347dd9691459e69959a27ac600a715",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2267,6 +2739,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "e5d7f4c5cc6d28f092a894ecf6c3ce8941206502e599ca290a50cba6954ee9a2",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2291,6 +2764,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "6231e697936f319dca19af918ce1edf99d5d65140ed384561c209e32b74dc1a4",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2325,6 +2799,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "991f64edd30e8ff96e5b8a99dc95683b21a467215e4fb949fe534f3f6c9151c3",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2349,6 +2824,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "97445954a2ddfb022bc2dce9631e0add10177b38026f2adeaae553cf2482474d",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2373,6 +2849,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "f3a602ae03dcf134b1e9c2bb68222ae80038d3a0b2df72f6f2054eac1dfd1d92",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2407,6 +2884,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "75651133c4bf88ff0c0375b637e84c2732f581e6c2acf73eec030d22f3ade82a",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2431,6 +2909,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "ed34c31ba800e1279ab25793ab37c6c30000ee51a65feb2f6289bf67c2dbe063",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2455,6 +2934,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "0a804f62ae3d673eb678e84ceaf30ec2b5e5f4d8376a839bd98c35c527bc45d1",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2489,6 +2969,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "fd5c0aafa24d36ede7d16a2d893701b9ee1f19d0a1f187141d9390a9976fe42c",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2513,6 +2994,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "c31a91b68e3bbfc051f9b73ec9820a661be313afbfc0e527aca3684005e3aa7a",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2537,6 +3019,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "d1da5c98032c3d86ddd40a930c79e3e3d946a79c3faf76805ba8cb4dfaaea8ab",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2571,6 +3054,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "2fd47e706addc92ce3a2e30e512c0a017f2238cfd362c0b72ebb65d4be88dab5",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2595,6 +3079,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "c90774d60114f5284b45dadde99a40a7c6985463ccae8127c9523cc1e243f341",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2619,6 +3104,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "8ee623ce184ca193f8d95184a2664aa46c1da0b9075ff501d839da436a75b5e7",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2653,6 +3139,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "bac4ddb26a1a3bf63fdd1dc076adde242da17501a9313b146489201b1ea8bff9",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2677,6 +3164,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "433d07ac93a5d3c478a90e2fdf5affd649010679a8aad61bafe164d515afa07a",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2701,6 +3189,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "2a29ec9e58f5785d594c53207921a9aecfd50e3b2aead2f0e44048eb9d7f1366",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2735,6 +3224,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "d452b8ee9e27b1ed0b6177eab07f2ef75614695b209a0cea24c8760ed414943f",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2759,6 +3249,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "6d96bc04ab54fe938ac3fe05389585f3118717e28efab58e2177d214db5896d4",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2783,6 +3274,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "47e521a745c770a353ce369cab70cfbdd460a5daea7a8b34b8f27f3a8dca99c2",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2817,6 +3309,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "75651133c4bf88ff0c0375b637e84c2732f581e6c2acf73eec030d22f3ade82a",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2841,6 +3334,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "ed34c31ba800e1279ab25793ab37c6c30000ee51a65feb2f6289bf67c2dbe063",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2865,6 +3359,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "0a804f62ae3d673eb678e84ceaf30ec2b5e5f4d8376a839bd98c35c527bc45d1",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2899,6 +3394,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "f08a96c9fcdb7f295d0171615dcae49bd5311e07320e3d94569779b50aebd6c5",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2923,6 +3419,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "3bb97075b8b169186d5674ad186997083e5c5efff46fa704b1e8d9c777b6ac13",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2947,6 +3444,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "0e7536288aeaf7869f991e6aa7e4c6b659fab739d91694900b33413ed62d1e77",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2981,6 +3479,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "8917411a61b08773af7a146a28e38291d3d6ebef033b88307e1b94b4d1dbbd56",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -3005,6 +3504,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "abad19dfb349944efcc99732fcb05dca1dae6570e0308938c355da09046eb56a",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -3029,6 +3529,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
+          "observation_id": "380e80abaeca8c159e3ff847b862bf4b85d1a4f9ef4ad20494d380b9727a3345",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -3054,6 +3555,7 @@
       "stat_partielle": null,
       "stat_vide": null,
       "status": "exploratory",
+      "observation_id": null,
       "macro": null,
       "macro_support": null,
       "coverage": null,
@@ -3072,6 +3574,7 @@
       "stat_partielle": null,
       "stat_vide": null,
       "status": "exploratory",
+      "observation_id": null,
       "macro": null,
       "macro_support": null,
       "coverage": null,
@@ -3090,6 +3593,7 @@
       "stat_partielle": null,
       "stat_vide": null,
       "status": "exploratory",
+      "observation_id": null,
       "macro": null,
       "macro_support": null,
       "coverage": null,
@@ -3108,6 +3612,7 @@
       "stat_partielle": null,
       "stat_vide": null,
       "status": "exploratory",
+      "observation_id": null,
       "macro": null,
       "macro_support": null,
       "coverage": null,
@@ -3126,6 +3631,7 @@
       "stat_partielle": null,
       "stat_vide": null,
       "status": "exploratory",
+      "observation_id": null,
       "macro": null,
       "macro_support": null,
       "coverage": null,
@@ -3144,6 +3650,7 @@
       "stat_partielle": null,
       "stat_vide": null,
       "status": "exploratory",
+      "observation_id": null,
       "macro": null,
       "macro_support": null,
       "coverage": null,
@@ -3167,6 +3674,7 @@
         "tokens_reasoning": null,
         "billed_pages": null
       },
+      "historical_usage": [],
       "outcome": "ok",
       "reason": null,
       "message": null,
@@ -3193,7 +3701,8 @@
           "produced_in": [
             "demo",
             0
-          ]
+          ],
+          "lookup_key": "b9584919b245272fb5a4ec5d8c2944898c0ffef55da550ca508f299b518b0cca"
         }
       ]
     },
@@ -3209,6 +3718,7 @@
         "tokens_reasoning": null,
         "billed_pages": null
       },
+      "historical_usage": [],
       "outcome": "ok",
       "reason": null,
       "message": null,
@@ -3235,7 +3745,8 @@
           "produced_in": [
             "demo",
             0
-          ]
+          ],
+          "lookup_key": "94aa5c0d4a311e06cbea544463b22c3d03df7225f1a4a3e420c3bacbbf8848e1"
         }
       ]
     },
@@ -3251,6 +3762,7 @@
         "tokens_reasoning": null,
         "billed_pages": null
       },
+      "historical_usage": [],
       "outcome": "ok",
       "reason": null,
       "message": null,
@@ -3277,7 +3789,8 @@
           "produced_in": [
             "demo",
             0
-          ]
+          ],
+          "lookup_key": "4acc53d77d3c47b6efede24e3e8e6697d77c807b603c87ba6988bfc770e7be0d"
         }
       ]
     },
@@ -3293,6 +3806,7 @@
         "tokens_reasoning": null,
         "billed_pages": null
       },
+      "historical_usage": [],
       "outcome": "ok",
       "reason": null,
       "message": null,
@@ -3319,7 +3833,8 @@
           "produced_in": [
             "demo",
             0
-          ]
+          ],
+          "lookup_key": "f92c3accc2d32006446c498b0c4d76fb869c0e2e83dcaff08472ce8bc4dcc165"
         }
       ]
     },
@@ -3335,6 +3850,7 @@
         "tokens_reasoning": null,
         "billed_pages": null
       },
+      "historical_usage": [],
       "outcome": "ok",
       "reason": null,
       "message": null,
@@ -3361,7 +3877,8 @@
           "produced_in": [
             "demo",
             0
-          ]
+          ],
+          "lookup_key": "c3254da9a3512beeb8b5c60c04ecbb08cda8b2a9bdebfabfad74fc440a2f1726"
         }
       ]
     },
@@ -3377,6 +3894,7 @@
         "tokens_reasoning": null,
         "billed_pages": null
       },
+      "historical_usage": [],
       "outcome": "ok",
       "reason": null,
       "message": null,
@@ -3403,7 +3921,8 @@
           "produced_in": [
             "demo",
             0
-          ]
+          ],
+          "lookup_key": "dc6d5c43fa9fe5d3fa5fb005bee683758b4077ee00a6da76e54ad127abc3ce94"
         }
       ]
     },
@@ -3419,6 +3938,7 @@
         "tokens_reasoning": null,
         "billed_pages": null
       },
+      "historical_usage": [],
       "outcome": "ok",
       "reason": null,
       "message": null,
@@ -3445,7 +3965,8 @@
           "produced_in": [
             "demo",
             0
-          ]
+          ],
+          "lookup_key": "65f8224a1383d102dbee84c70f7649cf7940ac5e73254822101176997274918b"
         }
       ]
     },
@@ -3461,6 +3982,7 @@
         "tokens_reasoning": null,
         "billed_pages": null
       },
+      "historical_usage": [],
       "outcome": "ok",
       "reason": null,
       "message": null,
@@ -3487,7 +4009,8 @@
           "produced_in": [
             "demo",
             0
-          ]
+          ],
+          "lookup_key": "feff9cb7ac8ac230879df1c30e074b834ac242fdfba12e03acbd79e1af37a819"
         }
       ]
     },
@@ -3503,6 +4026,7 @@
         "tokens_reasoning": null,
         "billed_pages": null
       },
+      "historical_usage": [],
       "outcome": "ok",
       "reason": null,
       "message": null,
@@ -3529,7 +4053,8 @@
           "produced_in": [
             "demo",
             0
-          ]
+          ],
+          "lookup_key": "e5cc14bec8d20cc31ecf96b4b743677024a0dc953d95519f9c629f737c3ce441"
         }
       ]
     },
@@ -3545,6 +4070,7 @@
         "tokens_reasoning": null,
         "billed_pages": null
       },
+      "historical_usage": [],
       "outcome": "ok",
       "reason": null,
       "message": null,
@@ -3571,7 +4097,8 @@
           "produced_in": [
             "demo",
             0
-          ]
+          ],
+          "lookup_key": "8fbf022ae552f1b2126c8d1df23e5f8c6639cfc07c0f4d2b49b36a786657022e"
         }
       ]
     }

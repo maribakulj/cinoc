@@ -199,6 +199,9 @@ markers = [
     "tranche(id): tranche de la refonte des contrats qui rend ce test vert (tests/adversarial/CONTRATS.md, § 5)",
 ]
 filterwarnings = [
+    # `bagit` (dépendance, K4) passe `count` en positionnel à `re.sub` : dépréciation
+    # de sa propre source, une par fichier relu — du bruit que Cinoc ne peut pas lever.
+    "ignore:'count' is passed as positional argument:DeprecationWarning",
     # `starlette.testclient` (versions 2026) émet une dépréciation httpx→httpx2
     # à l'IMPORT — purement côté tests (la prod sert via uvicorn, sans TestClient).
     # Dette amont, hors de notre code ; filtrée pour garder la sortie propre.
