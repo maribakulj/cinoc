@@ -394,6 +394,11 @@ RunMode = Literal["fresh", "resume", "rescore"]
 - **Correcteur à entrée de mise en page.** Son « avant » est la mise en page déclarée en entrée, lue en texte par le projecteur de l'évaluation (`layout_to_text`) ; ce projecteur est celui que la tranche 4 (K5) unifie.
 - **`repetition_id`** est un entier strict ; `None` est refusé.
 
+**Après la CI de la tranche 2 (29/11).**
+- **Empreinte déclarée = octets écrits.** Le `content_hash` d'un artefact est celui des octets du fichier, sur toutes les plateformes : un module écrit ses fichiers en octets (pas de traduction de fin de ligne) ; `commit` refuse un artefact dont l'empreinte déclarée diffère des octets (erreur typée), au lieu de corriger en silence. La clé lit l'empreinte du blob consommé.
+- **Types de sortie fonction des réglages, jamais de la réponse.** Un module ne produit un type que si sa définition (réglages) le déclare (`OUTPUTS_BY_SETTING`, calculé par le planificateur). Un OCR distant qui renvoie des blocs ne produit une mise en page que si un réglage la demande ; sinon les blocs restent dans l'annexe `NATIVE_JSON`. Demandée et absente de la réponse : l'étape est `partial`, avec l'issue de ce type manquant.
+- **Durabilité sous Windows.** La séquence P14 s'applique partout ; seul le `fsync` d'un répertoire est omis là où l'OS ne le permet pas (Windows : NTFS journalise les renommages). Limite écrite, testée par le disque factice.
+
 ### 2.3 K4 : identité calculée ; cache et archive séparés (points 7 et 9 ; R9, R10, P11-P13, P15)
 
 #### a. Intégrité, pas authenticité
