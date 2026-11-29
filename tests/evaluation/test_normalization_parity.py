@@ -54,6 +54,7 @@ from cinoc.evaluation.context import DocContext
 from cinoc.evaluation.metrics.text import cer
 from cinoc.evaluation.representations import prepare_text
 from cinoc.formats.text import DEFAULT_PROFILE
+from tests.evaluation import _oracle_env
 
 _NFD = "cafe\u0301"
 
@@ -139,16 +140,11 @@ def test_jiwer_column(ref: str, hyp: str, expected: float) -> None:
 def test_dinglehopper_column(
     tmp_path: Path, name: str, ref: str, hyp: str, expected: float
 ) -> None:
-    """Recalcul vivant, seulement si dinglehopper est installé : job CI
-    ``oracle`` (D-290), sauté ailleurs."""
-    ocr_files = pytest.importorskip("dinglehopper.ocr_files")
-    rates = pytest.importorskip("dinglehopper.character_error_rate")
+    """Recalcul vivant dans le venv d'oracles (``CINOC_ORACLE_PYTHON``, job CI
+    ``oracle``, D-290), sauté ailleurs."""
     gt = tmp_path / f"{name}.gt.txt"
     ocr = tmp_path / f"{name}.ocr.txt"
     gt.write_text(ref, encoding="utf-8")
     ocr.write_text(hyp, encoding="utf-8")
-    value = rates.character_error_rate(
-        ocr_files.plain_extract(str(gt), encoding="utf-8"),
-        ocr_files.plain_extract(str(ocr), encoding="utf-8"),
-    )
+    value = _oracle_env.call("scores", gt=str(gt), ocr=str(ocr))["cer"]
     assert value == pytest.approx(expected)

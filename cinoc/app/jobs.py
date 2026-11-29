@@ -12,15 +12,16 @@ aussitôt dans la vitrine read-only existante (preuve de bout en bout).
 
 La progression fine est diffusée via le journal du ``JobStore`` (SSE côté web).
 
-**Archive** : avec un ``archive_dir`` (le web le place dans ``app/data_dir``),
+**Cache** : avec un ``archive_dir`` (le web le place dans ``app/data_dir``),
 chaque job écrit ses sorties dans ``<archive_dir>/<job_id>`` — le cache de
-reprise du run, donc son archive : sidecars natifs, issues, binaires
-(``RunManifest.artifacts_dir``). Un dossier **par job**, pas un cache partagé
-entre runs : un corpus re-déposé sous les mêmes images mais d'autres sorties
-pré-calculées se verrait resservir les anciennes (la clé hache l'image, pas les
-fichiers qu'un module ``precomputed`` lit à côté), et deux visiteurs d'une
-instance publique partageraient leurs sorties. L'archive d'un run web se
-re-note sur le serveur par ``cinoc run --resume-dir <archive> --offline``.
+reprise du run : sidecars natifs, issues, records d'étape. Un dossier **par
+job**, pas un cache partagé entre runs : un corpus re-déposé sous les mêmes
+images mais d'autres sorties pré-calculées se verrait resservir les anciennes
+(la clé hache l'image, pas les fichiers qu'un module ``precomputed`` lit à
+côté), et deux visiteurs d'une instance publique partageraient leurs sorties.
+Ce dossier est un cache, pas une archive (K4) : il se re-note sur le serveur par
+``cinoc run --resume-dir <dossier> --offline``, et se scelle en archive par
+``cinoc archive seal``.
 """
 
 from __future__ import annotations

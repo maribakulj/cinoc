@@ -48,7 +48,6 @@ def test_each_repetition_has_its_own_keys_in_the_same_folder(tmp_path: Path) -> 
     # Un seul dossier ; deux clés par (pipeline, document, étape), une par
     # répétition : 2 moteurs × 5 pages × 2 répétitions.
     assert sorted(p.name for p in archive.iterdir()) == [
-        "binaries.json",
         "blobs",
         "cache.json",
         "records",

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -322,19 +323,27 @@ def _tesseract_spec(corpus: CorpusSpec) -> RunSpec:
     )
 
 
+@pytest.mark.skipif(os.name != "posix", reason="binaire factice : script sh")
 def test_manifest_captures_tesseract_binary_version(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Déterminisme (§12) : la version du binaire tesseract atterrit dans le
-    # manifeste via le hook de provenance `system_binaries()` (duck-typing).
+    # manifeste. K4 : le hook `system_binaries()` ne donne que le **nom** ; Cinoc
+    # le résout par `shutil.which` et lance lui-même `--version`.
     monkeypatch.setattr(
         "cinoc.adapters.ocr.tesseract.run_tesseract",
         lambda **_: {"txt": b"abcd", "tsv": b""},
     )
     monkeypatch.setattr(
-        "cinoc.adapters.ocr.tesseract.tesseract_provenance",
-        lambda *_a, **_k: {"tesseract": "tesseract 5.3.0"},
+        "cinoc.adapters.ocr.tesseract.tesseract_weight_paths",
+        lambda *_a, **_k: (),
     )
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake = bin_dir / "tesseract"
+    fake.write_text("#!/bin/sh\necho tesseract 5.3.0\n", encoding="utf-8")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     (tmp_path / "doc1.gt.txt").write_text("abcd", encoding="utf-8")
     document = DocumentRef(
         id="doc1",

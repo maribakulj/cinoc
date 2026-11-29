@@ -52,13 +52,14 @@ Ce qui tourne où :
   se régénère (avec l'oracle) au lieu de dériver ; le golden est cohérent (son
   dernier maillon vaut sa colonne dinglehopper) et ses écarts sont ceux que ce
   docstring documente ;
-- **job CI ``oracle``** (marqueur ``oracle``, extra ``oracle`` +
-  dinglehopper ``--no-deps``) : dinglehopper est **exécuté**, et ses chiffres
-  comme les maillons qui l'utilisent doivent égaler le golden.
+- **job CI ``oracle``** (marqueur ``oracle``) : dinglehopper est **exécuté** — dans
+  son **venv d'oracles**, par sous-processus (``CINOC_ORACLE_PYTHON`` ; K4 : OCR-D
+  tire ``ocrd-fork-bagit``, qui fournit le module ``bagit`` de Cinoc) —, et ses
+  chiffres comme les maillons qui l'utilisent doivent égaler le golden.
 
-Régénérer (dans un environnement d'oracle, cf. ``README.md`` §Development) ::
+Régénérer (``CINOC_ORACLE_PYTHON`` posée, cf. ``docs/guide.md`` §Development) ::
 
-    python tests/evaluation/test_dinglehopper_golden.py
+    python -m tests.evaluation.test_dinglehopper_golden
 """
 
 from __future__ import annotations
@@ -66,7 +67,6 @@ from __future__ import annotations
 import json
 import unicodedata
 from collections.abc import Callable, Sequence
-from importlib import metadata
 from pathlib import Path
 from typing import Any
 
@@ -78,6 +78,7 @@ from cinoc.evaluation.context import DocContext
 from cinoc.evaluation.metrics.text import _edit_distance, cer, wer
 from cinoc.evaluation.representations import prepare_text
 from cinoc.formats.text.normalization import NormalizationProfile
+from tests.evaluation import _oracle_env
 
 _ROOT = Path(__file__).resolve().parents[2]
 _CORPUS = _ROOT / "tests" / "fixtures" / "reference_corpus" / "bnl_mini"
@@ -154,40 +155,52 @@ def cinoc_side(reference: str, hypothesis: str) -> dict[str, dict[str, float]]:
     }
 
 
-def oracle_side(reference: str, hypothesis: str) -> dict[str, dict[str, float]]:
-    """Maillons qui empruntent à dinglehopper (``normalize_sbb``, graphèmes, mots)."""
-    from dinglehopper.extracted_text import normalize_sbb
-    from dinglehopper.word_error_rate import words_normalized
-    from uniseg.graphemecluster import grapheme_clusters
+def _oracle_pairs() -> dict[tuple[str, str], dict[str, Any]]:
+    """dinglehopper, **exécuté** dans le venv d'oracles (un sous-processus pour les
+    150 couples) : ses chiffres, et les morceaux de texte qu'il fabrique (lignes
+    ``normalize_sbb``, graphèmes, mots UAX #29). Les distances sont celles de
+    Cinoc (``_ratio``), comme avant le pont."""
+    if _ORACLE_CACHE:
+        return _ORACLE_CACHE
+    answers = _oracle_env.call(
+        "pairs",
+        pairs=[
+            {
+                "gt": str(_CORPUS / f"{page}.gt.txt"),
+                "ocr": str(_CORPUS / f"{page}.{engine}.txt"),
+                "reference_lines": _lines(_texts(page, engine)[0]),
+                "hypothesis_lines": _lines(_texts(page, engine)[1]),
+            }
+            for page, engine in _COUPLES
+        ],
+    )
+    _ORACLE_CACHE.update(zip(_COUPLES, answers, strict=True))
+    return _ORACLE_CACHE
 
-    ref = "\n".join(normalize_sbb(line.strip()) for line in _lines(reference))
-    hyp = "\n".join(normalize_sbb(line.strip()) for line in _lines(hypothesis))
+
+_ORACLE_CACHE: dict[tuple[str, str], dict[str, Any]] = {}
+
+
+def oracle_side(page: str, engine: str) -> dict[str, dict[str, float]]:
+    """Maillons qui empruntent à dinglehopper (``normalize_sbb``, graphèmes, mots)."""
+    answer = _oracle_pairs()[(page, engine)]
+    ref, hyp = answer["reference"], answer["hypothesis"]
     return {
         "cer": {
-            "sbb": _ratio(ref, hyp),
-            "graphemes": _ratio(
-                list(grapheme_clusters(ref)), list(grapheme_clusters(hyp))
-            ),
+            "sbb": _ratio(ref["text"], hyp["text"]),
+            "graphemes": _ratio(ref["graphemes"], hyp["graphemes"]),
         },
         "wer": {
-            "sbb": _ratio(ref.split(), hyp.split()),
-            "uax29": _ratio(list(words_normalized(ref)), list(words_normalized(hyp))),
+            "sbb": _ratio(ref["text"].split(), hyp["text"].split()),
+            "uax29": _ratio(ref["words"], hyp["words"]),
         },
     }
 
 
-def dinglehopper_scores(gt: Path, ocr: Path) -> dict[str, float]:
+def dinglehopper_scores(page: str, engine: str) -> dict[str, float]:
     """CER et WER de dinglehopper, exécuté comme sa CLI le fait sur deux .txt."""
-    from dinglehopper.character_error_rate import character_error_rate
-    from dinglehopper.ocr_files import plain_extract
-    from dinglehopper.word_error_rate import word_error_rate
-
-    reference = plain_extract(str(gt), encoding="utf-8")
-    compared = plain_extract(str(ocr), encoding="utf-8")
-    return {
-        "cer": float(character_error_rate(reference, compared)),
-        "wer": float(word_error_rate(reference, compared)),
-    }
+    scores: dict[str, float] = _oracle_pairs()[(page, engine)]["scores"]
+    return scores
 
 
 def _couples() -> list[tuple[str, str]]:
@@ -257,22 +270,17 @@ def test_each_gap_moves_the_documented_number_of_pairs() -> None:
 
 @pytest.mark.oracle
 def test_the_golden_was_computed_by_the_installed_oracle() -> None:
-    pytest.importorskip("dinglehopper")
-    assert _golden()["oracle"] == {
-        "dinglehopper": metadata.version("dinglehopper"),
-        "uniseg": metadata.version("uniseg"),
-    }
+    assert _golden()["oracle"] == _oracle_env.call("versions")
 
 
 @pytest.mark.oracle
 @pytest.mark.parametrize(("page", "engine"), _COUPLES, ids=_IDS)
 def test_dinglehopper_executed_matches_the_golden(page: str, engine: str) -> None:
-    pytest.importorskip("dinglehopper")
     expected = _golden_pairs()[(page, engine)]
-    assert dinglehopper_scores(
-        _CORPUS / f"{page}.gt.txt", _CORPUS / f"{page}.{engine}.txt"
-    ) == pytest.approx(expected["dinglehopper"], rel=1e-12)
-    bridged = oracle_side(*_texts(page, engine))
+    assert dinglehopper_scores(page, engine) == pytest.approx(
+        expected["dinglehopper"], rel=1e-12
+    )
+    bridged = oracle_side(page, engine)
     for metric, stages in bridged.items():
         for stage, value in stages.items():
             assert value == pytest.approx(expected[metric][stage], rel=1e-12)
@@ -284,7 +292,7 @@ def _generate() -> dict[str, Any]:
         reference, hypothesis = _texts(page, engine)
         cinoc_values, oracle_values = (
             cinoc_side(reference, hypothesis),
-            oracle_side(reference, hypothesis),
+            oracle_side(page, engine),
         )
         pairs.append(
             {
@@ -298,16 +306,11 @@ def _generate() -> dict[str, Any]:
                     stage: {**cinoc_values["wer"], **oracle_values["wer"]}[stage]
                     for stage in WER_STAGES
                 },
-                "dinglehopper": dinglehopper_scores(
-                    _CORPUS / f"{page}.gt.txt", _CORPUS / f"{page}.{engine}.txt"
-                ),
+                "dinglehopper": dinglehopper_scores(page, engine),
             }
         )
     return {
-        "oracle": {
-            "dinglehopper": metadata.version("dinglehopper"),
-            "uniseg": metadata.version("uniseg"),
-        },
+        "oracle": _oracle_env.call("versions"),
         "corpus": "tests/fixtures/reference_corpus/bnl_mini",
         "view": "texte (lignes)",
         "cer_stages": list(CER_STAGES),

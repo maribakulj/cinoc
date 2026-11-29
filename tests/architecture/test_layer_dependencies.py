@@ -112,7 +112,9 @@ LAYERS: dict[str, Layer] = {
     "prompts": Layer(("domain",), ALLOWED_EXT),
     # app câble les couches internes ; il orchestre, ne calcule pas. Pas de lib
     # métier directe (métriques/moteurs) — il délègue. ``yaml`` : specs.
-    "app": Layer((*_INNER, "app", "prompts"), ALLOWED_EXT | {"yaml"}),
+    # ``bagit`` : l'archive scellée (K4, CONTRATS.md § 2.3 e) — seule ``app/
+    # archive.py`` l'importe (``test_ce_tranche_3_parite``).
+    "app": Layer((*_INNER, "app", "prompts"), ALLOWED_EXT | {"yaml", "bagit"}),
     # reports lit le RunResult : domain + evaluation seulement (jamais app/
     # pipeline/adapters). Pas de data-layer, pas de moteur. ``yaml`` : glossaire.
     "reports": Layer(("domain", "evaluation", "reports"), ALLOWED_EXT | {"yaml"}),

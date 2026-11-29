@@ -92,14 +92,14 @@ class SpacyNerExtractor:
     def output_types(self) -> frozenset[ArtifactType]:
         return frozenset({ArtifactType.ENTITIES})
 
-    def system_binaries(self) -> dict[str, str]:
+    def identity_facts(self) -> dict[str, str]:
         """Versions spaCy + modèle (reproductibilité), **sans rien charger**.
 
         Lues dans les métadonnées des distributions installées — spaCy et son
         modèle sont des paquets pip (``fr_core_news_sm``) —, donc connues avant
-        la première page : elles entrent dans l'empreinte de l'étape (clé de
-        reprise) autant qu'au manifeste. Un modèle déjà chargé fait foi
-        (``nlp.meta``, chargeur injecté compris). Rien d'installé → ``{}``.
+        la première page : elles entrent dans la définition de l'étape (partie
+        calculée, qui se valide) autant qu'au manifeste. Un modèle déjà chargé fait
+        foi (``nlp.meta``, chargeur injecté compris). Rien d'installé → ``{}``.
         """
         out: dict[str, str] = {}
         for distribution, key in (

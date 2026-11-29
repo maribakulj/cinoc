@@ -14,6 +14,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from cinoc.domain.artifacts import ArtifactType
 
+#: Une empreinte SHA-256 : 64 chiffres hexadécimaux minuscules.
+SHA256_PATTERN = r"^[0-9a-f]{64}$"
+
 # Identifiant de document : alphanum + ``_.-/`` (les ``/`` permettent les
 # hiérarchies type ``volA/folio_001``). Pas d'espaces, pas de caractères
 # de contrôle.
@@ -36,6 +39,11 @@ class GroundTruthRef(BaseModel):
     #: attendus. ``transcribed`` (défaut) : un fichier vide y est une page
     #: **blanche**, applicable, dont les insertions entrent au micro.
     status: Literal["transcribed", "not_transcribed"] = "transcribed"
+    #: SHA-256 des **octets** du fichier, quand elle est connue : posée par le run
+    #: au moment où il lit la vérité terrain, ou déclarée par une spec qui la
+    #: rejoue sans le corpus (``rescore``). Elle fait l'identité de la vérité
+    #: terrain (``CorpusIdentity``, ``ObservationId``).
+    content_sha256: str | None = Field(default=None, pattern=SHA256_PATTERN)
 
 
 class DocumentRef(BaseModel):
@@ -49,6 +57,8 @@ class DocumentRef(BaseModel):
     image_uri:
         Chemin vers l'image source. ``None`` pour les documents purement
         textuels.
+    image_sha256:
+        Empreinte des octets de l'image (voir le champ).
     ground_truths:
         Vérités terrain disponibles, une par niveau (type unique).
     cluster:
@@ -61,6 +71,10 @@ class DocumentRef(BaseModel):
 
     id: str = Field(min_length=1, max_length=256)
     image_uri: str | None = Field(default=None, max_length=2048)
+    #: SHA-256 des octets de l'image, quand il est connu : posé par le run, ou
+    #: déclaré par une spec qui retrouve ses records sans relire l'image du
+    #: corpus (la clé d'une étape en dérive, jamais du fichier).
+    image_sha256: str | None = Field(default=None, pattern=SHA256_PATTERN)
     ground_truths: tuple[GroundTruthRef, ...] = Field(default_factory=tuple)
     cluster: str | None = Field(default=None, min_length=1, max_length=256)
     #: Métadonnées libres par document (analogue documentaire de
@@ -122,4 +136,4 @@ class DocumentRef(BaseModel):
         return tuple(gt.type for gt in self.ground_truths)
 
 
-__all__ = ["DocumentRef", "GroundTruthRef"]
+__all__ = ["SHA256_PATTERN", "DocumentRef", "GroundTruthRef"]

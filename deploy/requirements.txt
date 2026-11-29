@@ -9,6 +9,8 @@ scipy>=1.11
 # incompatibles avec mypy ciblant 3.11) — cohérent avec pyproject.
 numpy<2.5
 rapidfuzz>=3,<4
+# bagit : l'archive scellée (K4) — `cinoc.app.archive` l'importe, et `cinoc.app` aussi.
+bagit>=1.8.1,<2
 fastapi>=0.115,<1
 uvicorn>=0.30,<1
 jinja2>=3.1,<4

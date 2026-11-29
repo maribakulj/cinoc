@@ -16,7 +16,6 @@ import pytest
 
 from cinoc.app.orchestrator import _redact
 from cinoc.app.portable_paths import (
-    portable_dir,
     portable_image_ref,
     relativize_message,
     resolve_image_ref,
@@ -39,10 +38,16 @@ def test_image_ref_is_written_relative_to_the_root(tmp_path: Path) -> None:
     assert portable_image_ref(None, tmp_path) is None
 
 
-def test_archive_dir_outside_the_root_keeps_only_its_name(tmp_path: Path) -> None:
-    assert portable_dir(str(tmp_path / "archive"), tmp_path) == "archive"
-    ailleurs = tmp_path.parent / "campagnes" / "archive-bnl"
-    assert portable_dir(str(ailleurs), tmp_path) == "archive-bnl"
+def test_without_a_root_an_absolute_reference_has_none(tmp_path: Path) -> None:
+    """K4 : un ``RunResult`` ne porte jamais un chemin absolu local, avec ou sans
+    racine — sans racine, un chemin relatif reste tel que la spec l'écrit, un
+    absolu n'est pas une référence. (Le dossier d'archive n'y est plus : le cache
+    n'est pas l'archive.)"""
+    assert portable_image_ref(str(tmp_path / "0003.png"), None) is None
+    assert portable_image_ref("corpus/0003.png", None) == "corpus/0003.png"
+    assert portable_image_ref("https://iiif.example/p1.jpg", None) == (
+        "https://iiif.example/p1.jpg"
+    )
 
 
 def test_message_paths_become_relative_on_both_platforms() -> None:
@@ -123,7 +128,7 @@ def test_cli_run_result_has_no_local_path_and_report_finds_images(
     texte = sortie.read_text(encoding="utf-8")
     assert str(tmp_path) not in texte
     data = json.loads(texte)
-    assert data["manifest"]["artifacts_dir"] == "archive"
+    assert data["manifest"]["artifacts_dir"] is None  # le cache n'est pas l'archive
     refs = {d["image_ref"] for d in data["documents"]}
     assert refs == {f"corpus/{d}.png" for d in (
         "folio_001", "folio_002", "folio_003", "imprime_001", "imprime_002"

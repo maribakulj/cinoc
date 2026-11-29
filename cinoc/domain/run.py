@@ -20,7 +20,9 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.evaluation import EvaluationView, FailurePolicy
+from cinoc.domain.identity import CorpusIdentity
 from cinoc.domain.pipeline import PipelineSpec
 
 
@@ -64,14 +66,41 @@ class RunManifest(BaseModel):
         (``unicodedata.unidata_version``) : la normalisation NFC/NFD, la
         casse et les catégories de caractères en dépendent, donc les métriques.
     artifacts_dir:
-        Dossier où les artefacts produits ont été **conservés** — le cache de
-        reprise, quand un a été demandé. ``None`` sinon : le workspace d'un run
-        est un dossier temporaire **effacé à la sortie**, et sans cette trace un
-        ``RunResult`` ne peut pas retrouver ce qu'il a lui-même produit.
-
-        Ce n'est pas qu'une commodité de reprise : c'est la seule façon de
-        relire ce qu'un moteur a écrit sur une page une fois le run fini, et le
-        préalable à toute analyse recalculée après coup.
+        **Plus renseigné** : le dossier du cache n'est plus l'archive du run
+        (K4) — le cache est mutable et jetable, l'archive est un sac scellé
+        (``cinoc archive seal``), deux objets que ce champ confondait. Il reste
+        ``None`` ; le champ attend le retrait que sa lecture par un test de la
+        tranche 3 (``test_supprime__le_cache_n_est_plus_l_archive_du_run``)
+        retarde.
+    corpus / corpus_identity:
+        Le corpus **tel qu'il a été lu** : une ``CorpusSpec`` dont chaque image et
+        chaque vérité terrain porte l'empreinte SHA-256 de ses octets
+        (``image_sha256``, ``content_sha256``), et ``CorpusIdentity`` qui les
+        résume. Les chemins locaux y sont portables (relatifs à la racine de la
+        spec) ou, hors racine, remplacés par l'adresse du contenu
+        (``sha256:<empreinte>``) : un ``RunResult`` ne porte jamais un chemin
+        absolu de la machine qui l'a produit.
+    protocol / protocol_environment:
+        ``ProtocolDefinition`` (portable : spec des vues, métriques, profils,
+        version Unicode, sources de ``domain``/``formats``/``evaluation``) et
+        ``ProtocolEnvironment`` (extensions compilées chargées, leurs versions,
+        plateforme) **sous la forme publiée** (``digest`` + contenu) : ces types
+        sont de la couche ``evaluation``, que la couche 1 ne peut pas nommer.
+        Deux runs de même ``protocol`` donnent mêmes statistiques et scalaires,
+        quel que soit l'environnement ; l'écart d'environnement est publié, pas
+        caché.
+    derived_from:
+        Empreinte racine de l'**archive** dont ce résultat dérive (réévaluation,
+        reproduction) ; ``None`` pour un run qui n'en dérive pas.
+    modified_during_run:
+        Les fichiers dont l'empreinte a été **mémoïsée** pendant ce run (sources de
+        la fermeture des briques, modules chargés) et qu'on a trouvés **modifiés** à
+        sa fin (taille, ``mtime_ns`` ou inode changés, puis contenu différent au
+        re-hachage). Les records écrits portent l'empreinte lue au début : la
+        prochaine validation les refuse, et le cache se répare de lui-même. Vide :
+        rien n'a bougé. Limite publiée : une écriture qui garde taille, date et
+        inode échappe à ce contrôle. Chemins **absolus** : le seul champ du résultat
+        qui en porte, parce qu'il désigne des fichiers de la machine qui a couru.
     module_versions:
         ``{adapter_name: module.version}`` — version déclarée de chaque
         module exécuté (R-2). La version *binaire* d'un moteur externe
@@ -102,6 +131,12 @@ class RunManifest(BaseModel):
     module_versions: dict[str, str] = Field(default_factory=dict)
     metadata: dict[str, str] = Field(default_factory=dict)
     artifacts_dir: str | None = Field(default=None, max_length=4096)
+    corpus: CorpusSpec | None = None
+    corpus_identity: CorpusIdentity | None = None
+    protocol: dict[str, Any] | None = None
+    protocol_environment: dict[str, Any] | None = None
+    derived_from: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    modified_during_run: tuple[str, ...] = ()
 
     @property
     def duration_seconds(self) -> float:

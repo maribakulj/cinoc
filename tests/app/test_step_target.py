@@ -220,7 +220,11 @@ def test_resume_cache_keeps_every_step(
 
     assert _cer(second, "etape1").value == _cer(first, "etape1").value
     assert _cer(second, "etape2").value == _cer(first, "etape2").value
-    assert [u.usage for u in second.usage] == [u.usage for u in first.usage]
+    # K4/A12 : la relecture n'engage rien ; le coût d'origine est publié à part.
+    assert [u.historical_usage[0].usage for u in second.usage] == [
+        u.usage for u in first.usage
+    ]
+    assert all(u.usage.tokens_in is None for u in second.usage)
 
 
 def test_resume_cache_of_the_previous_format_is_refused(tmp_path: Path) -> None:

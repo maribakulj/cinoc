@@ -264,6 +264,82 @@ suivantes ne les répètent pas.
     plus avec un temporaire de Cinoc (`.<nom>.<hôte>.<pid>.<32 hex>.tmp`, hôte
     non vide) ; plus aucune branche de repli « ligne sans étapes » à
     l'évaluation ;
+- **Identité calculée ; cache et archive séparés** (refonte des contrats,
+  tranche 3, K4, D-313) :
+  - la **définition** d'une étape se partage en une partie **déclarée** (brique,
+    version, réglages envoyés : elle seule entre dans la clé `lookup_key` et dans
+    `parameters_hash`) et une partie **calculée** lue sur le disque par le
+    processus courant : le SHA-256 des `.py` de la **fermeture statique des
+    imports** de la brique (graphe lu à l'AST, résolu **par nom sans rien
+    importer** — chercheurs de `sys.meta_path`, composant par composant —, limité
+    à sa distribution, chemins relatifs triés ; un paquet qui réécrit son
+    `__path__` est étiqueté `resolution_statique`), les fichiers de poids
+    (`weight_paths(settings)`, facultatif ; sans lui « poids non déclarés »), les
+    distributions tierces atteintes et la sortie **complète** de `--version` des
+    binaires (`system_binaries()` ne donne plus que des **noms**, résolus par
+    `shutil.which`). Les binaires **sortent de la clé** : changer un
+    `fra.traineddata` ou un binaire ne change plus la clé, il fait **refuser** le
+    record, réexécuter l'étape et le **remplacer** sous la même clé ;
+  - le `StepRecord` porte l'`environment` : l'instantané du processus à la fin de
+    l'étape (SHA-256 de chaque fichier de module hors stdlib de `sys.modules`, de
+    chaque bibliothèque mappée — `/proc/self/maps`, « partiel » hors Linux —, de
+    chaque binaire déclaré et de ses bibliothèques — `ld.so --list`, `otool -L` —,
+    plateforme, interpréteur). C'est une sur-approximation, indépendante de
+    l'ordre des étapes et des documents. En `resume`, un record n'est relu que si
+    sa définition calculée et son environnement, **résolus par nom** dans le
+    processus courant, égalent ceux d'aujourd'hui ; `rescore` ne valide rien et
+    ne sonde rien ;
+  - le **protocole** est identifié : `ProtocolDefinition` (portable : vues,
+    métriques, profils, version Unicode, SHA-256 des `.py` de `domain`, `formats`
+    et `evaluation`) et `ProtocolEnvironment` (extensions compilées chargées, leurs
+    versions, plateforme), publiés dans `RunManifest.protocol` et
+    `.protocol_environment` ; le **corpus** aussi (`DocumentRef.image_sha256`,
+    `GroundTruthRef.content_sha256`, `RunManifest.corpus`, `corpus_identity`) ; et
+    chaque `MetricScore` par document porte son `observation_id`. Un octet changé
+    d'une image ou d'une vérité terrain change l'identité du corpus ; corriger la
+    vérité terrain d'un document ne change pas l'identité d'un autre ;
+  - la **clé ne lit plus l'image du corpus** : elle dérive de l'empreinte
+    déclarée ; `rescore` retrouve ses records sans l'image, et ne télécharge plus
+    une image distante. Un `RunResult` ne porte plus jamais un chemin absolu local
+    (avec ou sans racine) ; `RunManifest.artifacts_dir` n'est plus renseigné ;
+  - **cache et archive** sont deux objets. `BlobStore` (blobs adressés par
+    SHA-256), `Cache` (= `BlobStore` + index mutable des records) et `ResumeStore`
+    (= `Cache` + la règle de réutilisation) ; `binaries.json` et le rôle d'archive
+    du cache disparaissent. L'**archive** (`cinoc.app.archive.Archive`) est un sac
+    BagIt scellé (`bagit` devient une dépendance) dont tout le contenu est sous
+    `data/` ; elle n'est jamais écrite et se vérifie à chaque lecture (re-hachage,
+    fichier hors des manifestes, liens symboliques et durs, `fetch.txt`) et se
+    valide **sémantiquement** (chaque scalaire et chaque agrégat se recalculent
+    exactement) ; mutualisation par reflink, sinon copie, lien dur sur option ;
+  - **intégrité ≠ authenticité** : l'empreinte racine (SHA-256 du `tagmanifest`)
+    n'est comparée que si l'utilisateur la fournit (`--anchor`, reçue par un canal
+    indépendant) ; `Archive.open` rend un verdict (`authenticity` : `confirmed` ou
+    `not_checked`), `cinoc archive verify` conclut « intégrité seulement » sans
+    ancre. `<archive>.anchor` n'est qu'une commodité (elle s'altère avec l'archive) :
+    passée en `--anchor`, elle est écartée, avec un message ;
+  - **quatre opérations, quatre noms**, `cinoc archive verify|reproduce|rescore|rerun` :
+    la *relecture* (octets du run), la *reproduction métrologique* (`reproduce` :
+    même protocole, égalité stricte des statistiques et agrégats, aucun moteur ; un
+    autre protocole ou un nombre différent est refusé), la *réévaluation* (`rescore` :
+    nouveau protocole, nouvelles identités, filiation `derived_from`) et la
+    *réexécution des moteurs* (`rerun` : nouvelles sorties, aucune identité promise
+    pour un moteur stochastique) ;
+  - **coûts** : `DocumentUsage.usage` est ce que **ce run** a engagé (un run qui ne
+    fait que relire n'engage rien), `historical_usage` publie à part, par run
+    d'origine, le coût des étapes relues ; jamais une somme (A12) ; chaque
+    `StepLine` porte sa `lookup_key` ;
+  - **mémoïsation** : l'empreinte d'un fichier est mémoïsée pour le run (une fois) et,
+    d'un run à l'autre, par clé de métadonnées (taille, `mtime_ns`, `ctime_ns`, inode) ;
+    à la fin du run chaque fichier haché est re-contrôlé et ceux qui ont changé sont
+    publiés (`RunManifest.modified_during_run`) ;
+  - **isolement de bagit** : dinglehopper et OCR-D (qui tirent `ocrd-fork-bagit`,
+    lequel fournit le même module `bagit`) vivent dans un **venv d'oracles**
+    (`tests/oracles/requirements.txt`), invoqués **par sous-processus**
+    (`CINOC_ORACLE_PYTHON`) ; le job CI `oracle` construit les deux
+    environnements, vérifie `pip check` dans chacun et qu'aucun fichier n'est écrit
+    par deux distributions (`tests/oracles/check_isolation.py`) ; l'extra `oracle` de
+    Cinoc ne porte plus que `roman` ;
+  - `cinoc archive` : une seule capacité, quatre verbes plus `seal` ; aucune route web.
 - `RunResult` passe en version **7** (D-313) : `MetricScore` gagne `stat`
   (la statistique suffisante), `scalar_reason`, `untruncated_error_rate` et
   les axes de l'observation ; par document, `support` n'est plus un poids

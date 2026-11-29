@@ -534,6 +534,15 @@ def _resolve_ground_truth(
     return None
 
 
+def ground_truth_of(
+    document: DocumentRef, view: EvaluationView, reference_type: ArtifactType
+) -> GroundTruthRef | None:
+    """La vérité terrain de ``document`` qui alimente ``reference_type`` sous
+    ``view`` (directe ou projetée), ``None`` si aucune."""
+    resolved = _resolve_ground_truth(document, view, reference_type)
+    return None if resolved is None else resolved[0]
+
+
 def _project_side(
     uri: str,
     native_type: ArtifactType,

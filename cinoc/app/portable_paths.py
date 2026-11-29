@@ -2,9 +2,10 @@
 
 Un ``RunResult`` se publie (Hub, campagne, archive envoyée à un tiers). Il
 portait les chemins absolus de la machine qui l'avait produit — l'image de
-chaque document, le dossier d'archive, le chemin cité par un message d'échec —
-donc l'arborescence et le nom d'utilisateur de qui l'avait lancé (pilote D-281,
-D5).
+chaque document, le chemin cité par un message d'échec — donc l'arborescence et
+le nom d'utilisateur de qui l'avait lancé (pilote D-281, D5). Un ``RunResult`` n'en
+porte **jamais**, avec ou sans racine : sans racine, une référence absolue n'est pas
+une référence (``None``), comme hors de la racine.
 
 **La racine** est celle contre laquelle la spec résout ses propres chemins : le
 dossier du fichier de run pour la CLI (``load_run_spec``), le dossier des corpus
@@ -26,6 +27,7 @@ import re
 from pathlib import Path, PurePath
 
 from cinoc.app.security import PathSecurityError, validated_path
+from cinoc.domain.corpus import CorpusSpec
 from cinoc.evaluation.result import RunResult
 
 _REMOTE = ("http://", "https://")
@@ -39,20 +41,16 @@ def _relative(path: str, root: Path) -> str | None:
         return None
 
 
-def portable_image_ref(ref: str | None, root: Path) -> str | None:
-    """Référence d'image à publier : URL inchangée, chemin local relatif."""
+def portable_image_ref(ref: str | None, root: Path | None) -> str | None:
+    """Référence d'image à publier : URL inchangée, chemin local relatif.
+
+    Sans ``root``, un chemin déjà relatif reste tel que la spec l'écrit, un absolu
+    n'a pas de référence."""
     if ref is None or ref.startswith(_REMOTE):
         return ref
+    if root is None:
+        return None if Path(ref).is_absolute() else ref
     return _relative(ref, root)
-
-
-def portable_dir(path: str, root: Path) -> str:
-    """Dossier (archive) à publier : relatif à ``root``, sinon son seul nom.
-
-    Personne ne le relit par programme — il dit où chercher l'archive ; son nom
-    suffit à la reconnaître, son chemin absolu n'apprendrait que la machine.
-    """
-    return _relative(path, root) or Path(path).name
 
 
 def relativize_message(message: str, root: PurePath) -> str:
@@ -69,13 +67,33 @@ def relativize_message(message: str, root: PurePath) -> str:
     return re.sub(pattern, lambda m: re.sub(r"[\\/]+", "/", m.group(1)), message)
 
 
-def portable_result(result: RunResult, root: Path) -> RunResult:
-    """``result`` sans chemin absolu local : images et archive sous ``root``."""
-    manifest = result.manifest
-    if manifest.artifacts_dir is not None:
-        manifest = manifest.model_copy(
-            update={"artifacts_dir": portable_dir(manifest.artifacts_dir, root)}
+def portable_corpus(corpus: CorpusSpec, root: Path | None) -> CorpusSpec:
+    """``corpus`` sans chemin absolu local : l'image comme ``portable_image_ref``, la
+    vérité terrain relative à ``root`` ou, hors d'elle, **adressée par son
+    contenu** (``sha256:<empreinte>``) — son URI ne peut pas être vide."""
+    documents = []
+    for document in corpus.documents:
+        truths = []
+        for truth in document.ground_truths:
+            ref = portable_image_ref(truth.uri, root)
+            if ref is None and truth.content_sha256 is not None:
+                ref = f"sha256:{truth.content_sha256}"
+            truths.append(truth.model_copy(update={"uri": ref or truth.uri}))
+        documents.append(
+            document.model_copy(
+                update={
+                    "image_uri": portable_image_ref(document.image_uri, root),
+                    "ground_truths": tuple(truths),
+                }
+            )
         )
+    return corpus.model_copy(update={"documents": tuple(documents)})
+
+
+def portable_result(result: RunResult, root: Path | None) -> RunResult:
+    """``result`` sans chemin absolu local : images sous ``root`` (ou référencées
+    telles que la spec les écrit, si elle n'est pas absolue)."""
+    manifest = result.manifest
     documents = tuple(
         document.model_copy(
             update={"image_ref": portable_image_ref(document.image_ref, root)}
@@ -134,7 +152,7 @@ def _confined(ref: str, root: Path) -> bool:
 
 __all__ = [
     "confine_image_refs",
-    "portable_dir",
+    "portable_corpus",
     "portable_image_ref",
     "portable_result",
     "relativize_message",

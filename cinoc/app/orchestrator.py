@@ -33,16 +33,25 @@ from urllib.parse import urlsplit
 
 from cinoc.adapters.corpus._http import CorpusHttpError, download
 from cinoc.adapters.layout.crop import crop_region
+from cinoc.app.archived_ledger import ArchivedLedger
+from cinoc.app.corpus_hashes import hashed_corpus
+from cinoc.app.metric_registry import metric_registry_for
 from cinoc.app.modules.registry import ModuleRegistry
-from cinoc.app.portable_paths import portable_result, relativize_message
+from cinoc.app.portable_paths import (
+    portable_corpus,
+    portable_result,
+    relativize_message,
+)
 from cinoc.app.resume import RecordMissing, ResumeStore, RunMode, UnitLedger
 from cinoc.app.run_manifest import (
     SECRET_PLACEHOLDER,
+    binaries_lock,
     build_manifest,
     module_identities,
     secret_values,
 )
 from cinoc.app.security import safe_stem
+from cinoc.app.usage_lines import MESSAGE_MAX, usage_line
 from cinoc.domain.artifacts import Artifact, ArtifactType, StepArtifacts
 from cinoc.domain.deadline import Deadline
 from cinoc.domain.documents import DocumentRef
@@ -50,15 +59,16 @@ from cinoc.domain.errors import CinocError
 from cinoc.domain.pipeline import INITIAL_STEP_ID, PipelineSpec
 from cinoc.domain.run import RunManifest, utcnow
 from cinoc.domain.run_spec import RunSpec
-from cinoc.evaluation.archaic import resolve_archaic_list
-from cinoc.evaluation.metrics.archaic import make_air_metric, make_hcpr_metric
-from cinoc.evaluation.registry import MetricRegistry, register_default_metrics
-from cinoc.evaluation.result import DocumentUsage, RunResult, StepLine
+from cinoc.evaluation.result import (
+    DocumentUsage,
+    RunResult,
+)
 from cinoc.evaluation.runner import evaluate_run
 from cinoc.evaluation.scoring import unusable_ground_truths
+from cinoc.pipeline.environment import IdentityProbe
 from cinoc.pipeline.executor import PipelineExecutor
 from cinoc.pipeline.run_control import RunControl
-from cinoc.pipeline.types import DocumentExecution
+from cinoc.pipeline.types import DocumentExecution, StepRecord
 
 logger = logging.getLogger(__name__)
 
@@ -165,6 +175,8 @@ def run(
     mode: RunMode = "fresh",
     repetition_id: int = 0,
     paths_root: Path | None = None,
+    archived: Mapping[tuple[str, str], tuple[StepRecord, ...]] | None = None,
+    derived_from: str | None = None,
 ) -> RunResult:
     """Exécute ``spec`` et renvoie le ``RunResult`` (manifeste + métriques).
 
@@ -188,15 +200,21 @@ def run(
       lu ;
     - ``resume`` : une étape dont le record est ``ok`` ou ``truncated`` est
       relue, les autres (absentes, ``partial``, ``failed``) sont exécutées ;
-    - ``rescore`` : tout est relu — échecs archivés compris, restitués comme
-      échecs — et rien ne s'exécute ni ne s'écrit ; un record absent lève
-      :class:`ArchiveIncompleteError`. Les binaires de l'identité sont ceux de
-      l'archive (rien ne tourne, rien n'est sondé).
+    - ``rescore`` : tout est relu — échecs compris, restitués comme échecs — et
+      rien ne s'exécute, ne s'écrit, ne se valide, ni ne se télécharge ; un record
+      absent lève :class:`ArchiveIncompleteError`. Rien n'est sondé non plus : la
+      machine qui relit n'a ni binaire ni poids à lire.
 
-    ``resume`` et ``rescore`` exigent un cache. L'évaluation, elle, est toujours
-    recalculée : c'est tout l'objet. ``repetition_id`` (un entier ≥ 0, strict)
-    entre dans la clé de chaque étape : une répétition ne relit jamais une autre,
-    même dans un seul dossier de cache.
+    ``archived`` (``rescore`` seulement) : les records de chaque unité
+    ``(pipeline, document)`` d'une **archive scellée** (``app.archive``), relus tels
+    quels — leur clé était celle de la machine d'origine, que rien ne sait recalculer
+    sans son corpus. ``derived_from`` : l'empreinte racine de cette archive,
+    publiée au manifeste.
+
+    ``resume`` et ``rescore`` exigent un cache (ou ``archived``). L'évaluation, elle,
+    est toujours recalculée : c'est tout l'objet. ``repetition_id`` (un entier ≥ 0,
+    strict) entre dans la clé de chaque étape : une répétition ne relit jamais une
+    autre, même dans un seul dossier de cache.
 
     ``max_workers`` (optionnel) : taille du pool de threads d'exécution. ``None``
     → ``CINOC_MAX_WORKERS`` puis ``os.cpu_count()``. ``1`` = séquentiel strict
@@ -214,7 +232,12 @@ def run(
         raise OrchestrationError(
             f"mode {mode!r} inconnu : fresh, resume ou rescore."
         )
-    if mode != "fresh" and resume_store is None:
+    if archived is not None and mode != "rescore":
+        raise OrchestrationError(
+            f"mode {mode!r} : les records d'une archive ne se relisent qu'en "
+            "« rescore »."
+        )
+    if mode != "fresh" and resume_store is None and archived is None:
         raise OrchestrationError(
             f"mode {mode!r} : une archive est requise (--resume-dir) — sans "
             "cache, il n'y a rien à relire, et un run neuf se demande en "
@@ -231,19 +254,14 @@ def run(
         for name in needed
     }
     # Une seule identité par module, lue une fois : la définition de chaque étape,
-    # sa clé de reprise et le manifeste en dérivent tous trois.
-    identities = module_identities(
-        spec,
-        modules,
-        recorded_binaries=(
-            resume_store.recorded_binaries()
-            if mode == "rescore" and resume_store is not None
-            else None
-        ),
-    )
-    metric_registry = MetricRegistry()
-    register_default_metrics(metric_registry)
-    _bind_archaic_metrics(metric_registry, spec)
+    # sa clé de reprise et le manifeste en dérivent tous trois. Sa partie calculée
+    # (sources, poids, binaires) se lit sur le disque — pas en ``rescore``, qui
+    # n'exécute ni ne valide rien.
+    probe = IdentityProbe() if mode != "rescore" else None
+    # Sources et environnement ne servent qu'à des records qu'on écrit ou valide.
+    stored = resume_store is not None
+    identities = module_identities(spec, modules, probe=probe, sources=stored)
+    metric_registry = metric_registry_for(spec)
     # F8, D9 : une vérité terrain référencée mais absente du disque, ou qui ne
     # se décode pas, est refusée **avant** le premier appel de moteur — jamais
     # payée pour rien.
@@ -255,13 +273,6 @@ def run(
             f"{len(unusable)} vérité(s) terrain référencée(s) mais absente(s) du "
             f"disque ou illisible(s) : {shown}{more}. Rien n'a été exécuté."
         )
-    if resume_store is not None and mode != "rescore":
-        # Inscrits **avant** la première étape : une archive interrompue se
-        # relit hors ligne, sous les binaires qui l'ont produite.
-        resume_store.record_binaries(
-            {name: identity.binaries for name, identity in identities.items()}
-        )
-
     documents = spec.corpus.documents
     total_units = len(spec.pipelines) * len(documents)
     progress = _ProgressCounter(total_units, on_progress)
@@ -275,9 +286,31 @@ def run(
         workspaces = _pipeline_workspaces(Path(workspace), spec.pipelines)
         # Images **référence** (corpus curé) : matérialisées en local une fois
         # par document — les moteurs lisent un fichier, jamais une URL ; la
-        # spec d'origine (→ RunResult/rapport) garde la référence épinglée.
-        documents, unreachable = _materialize_remote_images(
-            documents, Path(workspace) / _IMAGES_DIR
+        # spec d'origine (→ RunResult/rapport) garde la référence épinglée. Une
+        # relecture ne télécharge rien : l'empreinte déclarée suffit à retrouver
+        # ses records.
+        unreachable: dict[str, str]
+        if mode == "rescore":
+            local, unreachable = documents, {}
+        else:
+            local, unreachable = _materialize_remote_images(
+                documents, Path(workspace) / _IMAGES_DIR
+            )
+        # Chaque image et chaque vérité terrain est lue **une fois** : leur
+        # empreinte fait la clé des étapes et l'identité du corpus.
+        hashed = hashed_corpus(
+            spec.corpus,
+            {
+                d.id: d.image_uri
+                for d in local
+                if d.image_uri is not None
+                and not d.image_uri.startswith(_REMOTE_SCHEMES)
+            },
+            read_declared=mode != "rescore",
+        )
+        shas = {d.id: d.image_sha256 for d in hashed.documents}
+        documents = tuple(
+            d.model_copy(update={"image_sha256": shas[d.id]}) for d in local
         )
         executor = PipelineExecutor(
             code_version,
@@ -285,19 +318,30 @@ def run(
             run_id=run_id,
             repetition_id=repetition,
             redact=lambda message: _redact(message, secrets, workspace, root),
+            probe=probe if stored else None,
         )
-        digests: dict[Path, str] = {}  # fichiers d'entrée, hachés une fois
+        digests: dict[Path, str] = {}  # fichiers d'entrée déclarés, hachés une fois
+        computed = {name: identity.computed for name, identity in identities.items()}
         initial = {document.id: _initial_inputs(document) for document in documents}
-        ledgers = {
-            (pipeline.name, document.id): UnitLedger(
-                store=resume_store,
-                mode=mode,
-                unit=f"{pipeline.name} × {document.id}",
-                pipeline_name=pipeline.name,
-                document=document,
-                modules=modules,
-                repetition_id=repetition,
-                digests=digests,
+        ledgers: dict[tuple[str, str], UnitLedger | ArchivedLedger] = {
+            (pipeline.name, document.id): (
+                ArchivedLedger(
+                    f"{pipeline.name} × {document.id}",
+                    archived.get((pipeline.name, document.id), ()),
+                )
+                if archived is not None
+                else UnitLedger(
+                    store=resume_store,
+                    mode=mode,
+                    unit=f"{pipeline.name} × {document.id}",
+                    pipeline_name=pipeline.name,
+                    document=document,
+                    modules=modules,
+                    repetition_id=repetition,
+                    digests=digests,
+                    computed=computed,
+                    probe=probe,
+                )
             )
             for pipeline in spec.pipelines
             for document in documents
@@ -384,11 +428,19 @@ def run(
                     **execution.by_step,
                 }
                 usage_records.append(
-                    _usage_line(pipeline.name, document.id, execution, ledgers[unit])
+                    usage_line(pipeline.name, document.id, execution, ledgers[unit])
                 )
             pipeline_outputs[pipeline.name] = per_document
 
         completed_at = utcnow()
+        modified = tuple(str(p) for p in probe.modified()) if probe else ()
+        for path in modified:
+            logger.warning(
+                "[orchestrator] %s a changé pendant le run : les records écrits "
+                "portent l'empreinte lue au début, la prochaine validation les "
+                "refusera.",
+                path,
+            )
         manifest = build_manifest(
             spec,
             identities,
@@ -396,23 +448,26 @@ def run(
             started_at,
             completed_at,
             run_id=run_id,
-            artifacts_dir=(
-                str(resume_store.base_dir) if resume_store is not None else None
+            binaries=binaries_lock(
+                r.definition.computed for e in results.values() for r in e.steps
             ),
+            corpus=portable_corpus(hashed, root),
+            derived_from=derived_from,
+            modified_during_run=modified,
         )
         # Sink avant la sortie du ``with`` : les URI des artefacts (LAYOUT…)
         # pointent encore dans le workspace vivant. Best-effort côté appelant.
         if artifact_sink is not None:
             artifact_sink(pipeline_outputs, manifest)
         result = evaluate_run(
-            corpus=spec.corpus,
+            corpus=hashed,
             evaluation=spec.evaluation,
             pipeline_outputs=pipeline_outputs,
             registry=metric_registry,
             manifest=manifest,
             usage=tuple(usage_records),
         )
-        return portable_result(result, root) if root is not None else result
+        return portable_result(result, root)
 
 
 def _checked_repetition(repetition_id: int) -> int:
@@ -455,55 +510,6 @@ def _pipeline_workspaces(
         folder.mkdir()
         folders[pipeline.name] = folder
     return folders
-
-
-def _usage_line(
-    pipeline: str, document_id: str, execution: DocumentExecution, ledger: UnitLedger
-) -> DocumentUsage:
-    """La ligne d'exécution d'une unité : son issue et sa consommation, déduites
-    de ses records, et une ligne par étape enregistrée."""
-    message = execution.message
-    if message is not None and len(message) > _MESSAGE_MAX:
-        message = message[: _MESSAGE_MAX - 1] + "…"
-    return DocumentUsage(
-        document_id=document_id,
-        pipeline=pipeline,
-        usage=execution.usage,
-        outcome=execution.outcome,
-        reason=execution.reason,
-        message=message,
-        resumed=bool(ledger.reread),
-        steps=tuple(
-            StepLine(
-                step_id=record.step_id,
-                outcome=record.outcome,
-                reason=record.reason,
-                message=record.message,
-                usage=record.usage,
-                served_models=record.served_models,
-                step_issues=record.step_issues,
-                line_outcomes=record.line_outcomes,
-                reread=record.step_id in ledger.reread,
-                produced_in=record.produced_in,
-            )
-            for record in execution.steps
-        ),
-    )
-
-
-def _bind_archaic_metrics(registry: MetricRegistry, spec: RunSpec) -> None:
-    """Relie ``air``/``hcpr`` à la liste archaïque du run (``metadata``).
-
-    ``air`` est déjà au registre (liste par défaut) ; on le **relie** à la liste
-    effective (no-op si défaut), et on **enregistre ``hcpr``** seulement si une vue
-    le demande (liste configurée au plan — cf. ``evaluation_views``). Les deux côtés
-    lisent la **même** ``metadata["archaic_list"]`` → ils s'accordent.
-    """
-    resolved = resolve_archaic_list(spec.metadata.get("archaic_list"))
-    registry.register_document_metric(make_air_metric(resolved.chars))
-    wants_hcpr = any("hcpr" in view.metric_names for view in spec.evaluation.views)
-    if wants_hcpr:
-        registry.register_document_metric(make_hcpr_metric(resolved.chars))
 
 
 #: Schémas d'une image **référence** (corpus curé HF/IIIF) à matérialiser au run.
@@ -570,7 +576,7 @@ def _archive_incomplete(
     shown = ", ".join(units[:_MISSING_SHOWN])
     if len(units) > _MISSING_SHOWN:
         shown += f", … (+{len(units) - _MISSING_SHOWN})"
-    where = store.base_dir if store is not None else "?"
+    where = store.base_dir if store is not None else "l'archive"
     return ArchiveIncompleteError(
         f"relecture : {len(units)} unité(s) absente(s) de l'archive {where} — "
         f"{shown}. Une étape manque si elle n'a jamais été produite, si l'un de "
@@ -593,12 +599,9 @@ def _initial_inputs(document: DocumentRef) -> dict[ArtifactType, Artifact]:
             document_id=document.id,
             type=ArtifactType.IMAGE,
             uri=document.image_uri,
+            content_hash=document.image_sha256,
         )
     }
-
-
-#: Plafond d'un message d'échec : une explication, pas une trace complète.
-_MESSAGE_MAX = 1000
 
 
 def _redact(
@@ -629,8 +632,8 @@ def _redact(
         lambda m: m.group(0).replace("\\", "/"),
         message,
     )
-    if len(message) > _MESSAGE_MAX:
-        message = message[: _MESSAGE_MAX - 1] + "…"
+    if len(message) > MESSAGE_MAX:
+        message = message[: MESSAGE_MAX - 1] + "…"
     return message
 
 

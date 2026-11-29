@@ -216,53 +216,58 @@ def test_a_missing_binary_is_named(
         _execute(tmp_path)
 
 
-# --- D19 : les données de langue au manifeste et dans la clé ------------------
+# --- D19 : les données de langue sont des poids, dans la définition --------------
 
 
-def test_traineddata_enter_the_provenance(fake: Path) -> None:
+def test_traineddata_are_the_weights_of_the_step(fake: Path) -> None:
     """Seule la version du binaire était tracée : changer ``fra.traineddata``
-    changeait la sortie sans invalider l'archive (D19 du pilote)."""
+    changeait la sortie sans invalider l'archive (D19 du pilote). K4 : ce sont les
+    **poids** de l'étape (``weight_paths``), hachés dans sa définition calculée et
+    validés avant toute relecture — la **clé** ne les contient plus."""
     from cinoc.domain.pipeline import PipelineStep
+    from cinoc.pipeline.environment import IdentityProbe
     from cinoc.pipeline.fingerprint import ModuleIdentity, step_fingerprint
 
     module = TesseractAdapter(label="t", lang="fra+deu")
-    before = module.system_binaries()
-    tessdata = str(fake / "tessdata")
-    assert before["tesseract"] == "tesseract 5.9.9"
-    assert before["tesseract:tessdata"] == tessdata
-    assert set(before) == {
-        "tesseract", "tesseract:tessdata",
-        "tesseract:deu.traineddata", "tesseract:fra.traineddata",
-    }
-    assert before["tesseract:fra.traineddata"].startswith("sha256:")
-    (fake / "tessdata" / "fra.traineddata").write_bytes(b"fra v2")
-    after = module.system_binaries()
-    assert after["tesseract:fra.traineddata"] != before["tesseract:fra.traineddata"]
-    assert after["tesseract:deu.traineddata"] == before["tesseract:deu.traineddata"]
+    tessdata = fake / "tessdata"
+    assert module.system_binaries() == ("tesseract",)
+    assert module.weight_paths({}) == (
+        tessdata / "deu.traineddata",
+        tessdata / "fra.traineddata",
+    )
+    probe = IdentityProbe()
+    before = probe.computed_definition(module, {})
+    assert before.binaries == {"tesseract": "tesseract 5.9.9"}
+    assert set(before.weights) == {"deu.traineddata", "fra.traineddata"}
+    (tessdata / "fra.traineddata").write_bytes(b"fra v2")
+    after = IdentityProbe().computed_definition(module, {})
+    assert after.weights["fra.traineddata"] != before.weights["fra.traineddata"]
+    assert after.weights["deu.traineddata"] == before.weights["deu.traineddata"]
     step = PipelineStep(
         id="ocr", kind="ocr", adapter_name="tesseract:t",
         input_types=(ArtifactType.IMAGE,), output_types=(ArtifactType.RAW_TEXT,),
     )
-    assert step_fingerprint(step, ModuleIdentity("1.0", binaries=before)) != (
-        step_fingerprint(step, ModuleIdentity("1.0", binaries=after))
-    ), "un autre traineddata est une autre unité"
+    # Mêmes réglages déclarés : même clé ; la partie calculée, elle, a changé.
+    assert step_fingerprint(step, ModuleIdentity("1.0", computed=before)) == (
+        step_fingerprint(step, ModuleIdentity("1.0", computed=after))
+    ), "les poids sont dans la partie calculée, pas dans l'empreinte déclarée"
+    assert before != after, "un autre traineddata est une autre définition"
 
 
-def test_osd_is_traced_when_the_psm_reads_it(fake: Path) -> None:
+def test_osd_is_a_weight_when_the_psm_reads_it(fake: Path) -> None:
     (fake / "tessdata" / "osd.traineddata").write_bytes(b"osd")
-    default = TesseractAdapter(label="t").system_binaries()
-    assert "tesseract:osd.traineddata" not in default
-    found = TesseractAdapter(label="t", psm=1).system_binaries()
-    assert found["tesseract:osd.traineddata"].startswith("sha256:")
+    default = TesseractAdapter(label="t").weight_paths({})
+    assert fake / "tessdata" / "osd.traineddata" not in default
+    found = TesseractAdapter(label="t", psm=1).weight_paths({})
+    assert fake / "tessdata" / "osd.traineddata" in found
 
 
-def test_the_segmenter_traces_its_traineddata_too(fake: Path) -> None:
+def test_the_segmenter_declares_its_traineddata_too(fake: Path) -> None:
     from cinoc.adapters.layout.tesseract_layout import TesseractLayoutSegmenter
 
-    found = TesseractLayoutSegmenter(lang="deu").system_binaries()
-    assert found["tesseract:deu.traineddata"].startswith("sha256:")
-    assert "tesseract:osd.traineddata" not in found  # psm 3 : pas d'OSD
-    assert "tesseract:fra.traineddata" not in found
+    segmenter = TesseractLayoutSegmenter(lang="deu")
+    assert segmenter.system_binaries() == ("tesseract",)
+    assert segmenter.weight_paths({}) == (fake / "tessdata" / "deu.traineddata",)
 
 
 def test_list_langs_of_tesseract_4_falls_back_on_tessdata_prefix() -> None:

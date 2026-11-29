@@ -846,8 +846,10 @@ def test_d7_marqueur__cache_json_est_ecrit_selon_p14(
 
 
 #: Enfant du test D7 : ouvre, à des instants alignés sur l'horloge murale, des
-#: caches neufs (un par tour) avec ``record_binaries`` — ce que font deux
-#: ``cinoc run --resume-dir`` lancés ensemble — et rend les refus de format.
+#: caches neufs (un par tour) — ce que font deux ``cinoc run --resume-dir`` lancés
+#: ensemble — et rend les refus de format. (Il y écrivait aussi ``binaries.json``
+#: par ``record_binaries`` ; tranche 3 : plus de fichier de binaires, le cache
+#: n'est pas une archive.)
 _ENFANT_CONCURRENCE = textwrap.dedent(
     """
     import json, os, sys, time
@@ -867,8 +869,7 @@ _ENFANT_CONCURRENCE = textwrap.dedent(
         while time.time() < depart + tour * 0.03:
             pass
         try:
-            store = ResumeStore(racine / f"cache{tour}")
-            store.record_binaries({"tesseract:fra": {"tesseract": "5.3.4"}})
+            ResumeStore(racine / f"cache{tour}")
         except CinocError as erreur:
             refus.append(f"{type(erreur).__name__}: {str(erreur)[-120:]}")
     print(json.dumps(refus))

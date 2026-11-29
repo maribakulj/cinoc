@@ -119,7 +119,15 @@ def test_cache_and_reasoning_tokens_survive_the_archive(
         resume_store=store,
         mode="rescore",
     )
-    assert _usage(second) == usage
+    # K4/A12 : la relecture n'engage rien ; le coût d'origine est publié à part,
+    # par run d'origine — à l'identique des jetons du run qui les a payés.
+    assert {
+        u.pipeline: u.historical_usage[0].usage.model_copy(
+            update={"duration_seconds": None}
+        )
+        for u in second.usage
+    } == usage
+    assert all(u.usage.tokens_in is None for u in second.usage)
 
     series: dict[str, list[Any]] = {doc.pipeline: [] for doc in second.documents}
     for doc in second.documents:

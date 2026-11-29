@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 
 from cinoc.app.evaluation_views import METRIC_PROFILES
 from cinoc.app.recipes import roles
+from cinoc.interfaces._archive_command import add_archive_parser
 from cinoc.interfaces._corpus_command import add_standardize_parser
 from cinoc.interfaces._correction_command import add_correct_parser
 
@@ -526,6 +527,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     add_correct_parser(subparsers, _add_scoring)
+    add_archive_parser(subparsers)
     _add_corpus(subparsers)
     _add_list(subparsers)
     serve_cmd = subparsers.add_parser(
@@ -561,6 +563,7 @@ SUBCOMMANDS: tuple[str, ...] = (
     "compare",
     "corpus",
     "list",
+    "archive",
     "serve",
 )
 

@@ -1,0 +1,88 @@
+"""Les lignes d'exécution d'un run (couche 6) : coûts engagés et coûts historiques.
+
+Séparé de l'orchestrateur (budget). Une ligne par unité (pipeline × document) :
+l'issue, ce que **ce run** a **engagé** (``usage`` : les étapes qu'il a exécutées —
+un run qui ne fait que relire n'engage rien) et, **à part, par run d'origine**, le
+coût de production des étapes relues (``historical_usage``). Deux grandeurs, jamais
+une somme (A12) ; chaque étape garde le sien (``steps``, ``produced_in``).
+"""
+
+from __future__ import annotations
+
+from cinoc.app.archived_ledger import ArchivedLedger
+from cinoc.app.resume import UnitLedger
+from cinoc.domain.usage import ResourceUsage
+from cinoc.evaluation.result import DocumentUsage, HistoricalUsage, StepLine
+from cinoc.pipeline.types import DocumentExecution
+
+#: Plafond d'un message d'échec : une explication, pas une trace complète.
+MESSAGE_MAX = 1000
+
+
+def engaged(
+    execution: DocumentExecution, ledger: UnitLedger | ArchivedLedger
+) -> ResourceUsage:
+    """Ce que **ce run** a engagé : les étapes qu'il a exécutées (A12)."""
+    total = ResourceUsage()
+    for record in execution.steps:
+        if record.step_id not in ledger.reread:
+            total = total.merged_with(record.usage)
+    return total
+
+
+def historical(
+    execution: DocumentExecution, ledger: UnitLedger | ArchivedLedger
+) -> tuple[HistoricalUsage, ...]:
+    """Le coût de production des étapes relues, **par run d'origine** (triés)."""
+    origins: dict[tuple[str, int], ResourceUsage] = {}
+    for record in execution.steps:
+        if record.step_id in ledger.reread:
+            origins[record.produced_in] = origins.get(
+                record.produced_in, ResourceUsage()
+            ).merged_with(record.usage)
+    return tuple(
+        HistoricalUsage(produced_in=origin, usage=usage)
+        for origin, usage in sorted(origins.items())
+    )
+
+
+def usage_line(
+    pipeline: str,
+    document_id: str,
+    execution: DocumentExecution,
+    ledger: UnitLedger | ArchivedLedger,
+) -> DocumentUsage:
+    """La ligne d'exécution d'une unité : son issue et sa consommation, déduites
+    de ses records, et une ligne par étape enregistrée."""
+    message = execution.message
+    if message is not None and len(message) > MESSAGE_MAX:
+        message = message[: MESSAGE_MAX - 1] + "…"
+    return DocumentUsage(
+        document_id=document_id,
+        pipeline=pipeline,
+        usage=engaged(execution, ledger),
+        historical_usage=historical(execution, ledger),
+        outcome=execution.outcome,
+        reason=execution.reason,
+        message=message,
+        resumed=bool(ledger.reread),
+        steps=tuple(
+            StepLine(
+                step_id=record.step_id,
+                outcome=record.outcome,
+                reason=record.reason,
+                message=record.message,
+                usage=record.usage,
+                served_models=record.served_models,
+                step_issues=record.step_issues,
+                line_outcomes=record.line_outcomes,
+                reread=record.step_id in ledger.reread,
+                produced_in=record.produced_in,
+                lookup_key=record.lookup_key,
+            )
+            for record in execution.steps
+        ),
+    )
+
+
+__all__ = ["MESSAGE_MAX", "engaged", "historical", "usage_line"]

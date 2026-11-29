@@ -88,13 +88,13 @@ def test_produces_entities_artifact_with_text_and_mapped_labels(tmp_path: Path) 
     assert labels == {("PER", "Marie"), ("LOC", "Paris")}
 
 
-def test_system_binaries_reports_versions_after_run(tmp_path: Path) -> None:
+def test_identity_facts_report_versions_after_run(tmp_path: Path) -> None:
     extractor = SpacyNerExtractor(label="c0", loader=lambda _m: _FakeNlp())
-    assert extractor.system_binaries() == {}  # rien chargé encore
+    assert extractor.identity_facts() == {}  # rien chargé encore
     extractor.execute(
         _text_input(tmp_path, "Marie"), {}, _context(tmp_path), RunControl()
     )
-    assert extractor.system_binaries()["spacy_model:fr_core_news_sm"] == "3.7.0"
+    assert extractor.identity_facts()["spacy_model:fr_core_news_sm"] == "3.7.0"
 
 
 def test_fail_closed_when_spacy_absent(tmp_path: Path) -> None:

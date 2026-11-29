@@ -26,6 +26,7 @@ from typing import Any, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from cinoc.domain.evaluation import FailurePolicy
+from cinoc.domain.identity import ObservationId
 from cinoc.domain.run import RunManifest
 from cinoc.domain.usage import (
     FailureReason,
@@ -129,6 +130,13 @@ class MetricScore(BaseModel):
     #: inférence (``significance_p``) — jusqu'à la tranche I, aucun résultat de
     #: test n'est confirmatoire (§ 2.1 d, rév. 7). ``None`` ailleurs.
     status: Literal["exploratory"] | None = None
+    #: **Par document** : l'identité de l'observation (K4, § 2.3 d) — ce qui a été
+    #: noté (empreinte de la sortie), contre quoi (empreinte de la vérité terrain
+    #: **de ce document**), sous quel protocole (``ProtocolDefinition``), vue et
+    #: métrique. Corriger la vérité terrain d'un autre document ne la change pas ;
+    #: une réévaluation sous une autre définition en produit de nouvelles. ``None``
+    #: quand rien n'a été noté ni attendu, et sur un agrégat.
+    observation_id: ObservationId | None = None
     #: **Agrégat** : le macro (moyenne **exacte** des scalaires sur D^M_P, par
     #: document ou par grappe selon la pondération du corpus), ``None`` si la
     #: métrique n'en a pas (dénominateur d'hypothèse) ou si D^M_P est vide ;
@@ -282,7 +290,9 @@ class StepLine(BaseModel):
 
     ``produced_in`` : ``(run_id, repetition_id)`` du run qui a **produit** ce
     record ; ``reread`` : ce run-ci l'a **relu** de l'archive au lieu de
-    l'exécuter. Une relecture ne change pas ``produced_in``.
+    l'exécuter. Une relecture ne change pas ``produced_in``. ``lookup_key`` : la clé
+    du record de l'étape, qui permet de le retrouver dans un cache pour le sceller
+    (``cinoc archive seal``) ; ``None`` pour une ligne construite sans record.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -297,6 +307,7 @@ class StepLine(BaseModel):
     line_outcomes: LineOutcomes | None = None
     reread: bool
     produced_in: tuple[str, int]
+    lookup_key: str | None = None
 
     @model_validator(mode="after")
     def _coherent(self) -> Self:
@@ -307,6 +318,17 @@ class StepLine(BaseModel):
         if list(self.step_issues) != sorted(set(self.step_issues)):
             raise ValueError("les issues d'une étape forment un ensemble trié.")
         return self
+
+
+class HistoricalUsage(BaseModel):
+    """Le coût de production des étapes **relues** d'une unité, produites par **un**
+    run d'origine ``(run_id, repetition_id)`` : un coût historique, attribué à son
+    run, qui n'a pas été engagé par celui qui le relit."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    produced_in: tuple[str, int]
+    usage: ResourceUsage
 
 
 class DocumentUsage(BaseModel):
@@ -321,8 +343,11 @@ class DocumentUsage(BaseModel):
     **déduite des records** de l'unité par l'exécution (``DocumentExecution``) et
     transportée telle quelle : une unité en échec a sa ligne, avec son motif codé
     (``reason``) et son message — c'est ce qui distingue un échec d'une absence.
-    ``usage`` est la somme de ses étapes, celle de l'étape fautive comprise : ce
-    qu'une unité en échec a fait **facturer** avant d'échouer reste compté.
+    ``usage`` est ce que **ce run a engagé** : la somme de ses étapes **exécutées**,
+    celle de l'étape fautive comprise (ce qu'une unité en échec a fait **facturer**
+    avant d'échouer reste compté) ; un run qui ne fait que relire n'engage **rien**.
+    ``historical_usage`` publie à part, **par run d'origine** (``produced_in``), le
+    coût de production des étapes **relues** : deux grandeurs, jamais une somme (A12).
     ``partial`` : une étape a **déclaré** sa sortie incomplète (régions perdues,
     lignes de correction en repli) — l'évaluation lit cet état, ne le reconstruit
     jamais.
@@ -344,6 +369,7 @@ class DocumentUsage(BaseModel):
     document_id: str = Field(min_length=1, max_length=256)
     pipeline: str = Field(min_length=1, max_length=128)
     usage: ResourceUsage
+    historical_usage: tuple[HistoricalUsage, ...] = ()
     outcome: UnitOutcome = "ok"
     reason: FailureReason | None = None
     message: str | None = Field(default=None, max_length=2000)
@@ -466,6 +492,7 @@ __all__ = [
     "Availability",
     "Validity",
     "DocumentUsage",
+    "HistoricalUsage",
     "StepLine",
     "MetricScore",
     "LineOutcomesStatus",

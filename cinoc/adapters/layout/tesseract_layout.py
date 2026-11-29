@@ -26,11 +26,13 @@ redemander bloc par bloc paierait deux fois la même lecture.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from pathlib import Path
 from typing import ClassVar
 
 from cinoc.adapters._params import instance_label_param, instance_name, timeout_param
 from cinoc.adapters.layout._base import layout_step_output
-from cinoc.adapters.ocr._tesseract_cli import run_tesseract, tesseract_provenance
+from cinoc.adapters.ocr._tesseract_cli import run_tesseract, tesseract_weight_paths
 from cinoc.domain.artifacts import Artifact, ArtifactType
 from cinoc.domain.errors import AdapterStepError, FormatError
 from cinoc.domain.layout import CanonicalLayout
@@ -128,10 +130,14 @@ class TesseractLayoutSegmenter:
     def version(self) -> str:
         return _VERSION
 
-    def system_binaries(self) -> dict[str, str]:
-        """Binaire et données de langue lues (D19) — le hook de l'OCR Tesseract :
-        la segmentation dépend du ``*.traineddata`` autant que la lecture."""
-        return tesseract_provenance(self._lang, {self._psm})
+    def system_binaries(self) -> tuple[str, ...]:
+        """Le binaire lancé (voir ``TesseractAdapter.system_binaries``)."""
+        return ("tesseract",)
+
+    def weight_paths(self, settings: Mapping[str, object]) -> tuple[Path, ...]:
+        """Les données de langue lues (D19) — celles de l'OCR Tesseract : la
+        segmentation dépend du ``*.traineddata`` autant que la lecture."""
+        return tesseract_weight_paths(self._lang, {self._psm})
 
     @property
     def input_types(self) -> frozenset[ArtifactType]:

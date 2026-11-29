@@ -200,5 +200,12 @@ def test_a_failed_unit_keeps_what_it_got_billed_through_the_archive(
         )
         (unit,) = result.usage
         assert unit.outcome == "failed"
-        assert unit.usage.billed_pages == 1 and unit.usage.tokens_in == 10
-        assert unit.usage.duration_seconds is None
+        # K4/A12 : ce que ce run engage, et — à part, par run d'origine — le coût
+        # historique de ce qu'il relit. Une relecture seule n'engage rien.
+        billed = (
+            unit.historical_usage[0].usage if offline else unit.usage
+        )
+        assert billed.billed_pages == 1 and billed.tokens_in == 10
+        assert billed.duration_seconds is None
+        if offline:
+            assert unit.usage.billed_pages is None and unit.usage.tokens_in is None

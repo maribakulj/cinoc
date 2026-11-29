@@ -52,11 +52,19 @@ jobs:
         # ainsi les runs locaux restent rapides par défaut (cf. Makefile/pyproject).
         run: python -m pytest -q --cov=cinoc --cov-report=term-missing --cov-fail-under=85
 
-  # Oracles externes EXÉCUTÉS (P5e 10, D-290) : dinglehopper (golden CER/WER
-  # sur bnl_mini, parité de convention) et le paquet `roman` (numéraux). Les
-  # tests marqués `oracle` ne tournent qu'ici ; ailleurs, faute du paquet, ils
-  # sautent. Une seule version de Python : l'oracle juge le calcul, pas
-  # l'interpréteur (la matrice `test` s'en charge).
+  # Oracles externes EXÉCUTÉS (P5e 10, D-290) : dinglehopper (golden CER/WER sur
+  # bnl_mini, parité de convention) et le paquet `roman` (numéraux). Les tests
+  # marqués `oracle` ne tournent qu'ici ; ailleurs, faute du paquet, ils sautent.
+  # Une seule version de Python : l'oracle juge le calcul, pas l'interpréteur (la
+  # matrice `test` s'en charge).
+  #
+  # **Deux environnements** (K4, D-313). OCR-D (donc dinglehopper) tire
+  # `ocrd-fork-bagit`, qui fournit le module `bagit` que Cinoc (dépendance `bagit`)
+  # fournit aussi : deux distributions qui écrivent le même fichier ne cohabitent pas.
+  # Cinoc et `roman` vivent dans l'environnement du job ; dinglehopper et OCR-D dans
+  # un venv d'oracles à part, invoqués par sous-processus (`CINOC_ORACLE_PYTHON`).
+  # `pip check` doit être propre dans **chacun** : la stabilité de l'installation se
+  # vérifie, pas seulement la compatibilité des appels.
   oracle:
     runs-on: ubuntu-latest
     steps:
@@ -64,19 +72,23 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Install
+      - name: Install (Cinoc et roman)
         run: |
           pip install -e ".[dev,oracle]"
-          # dinglehopper déclare `ocrd>=3.3`, qui tire tout OCR-D : les deux en
-          # --no-deps ; ce que leurs imports exigent vraiment est dans l'extra
-          # `oracle` (pyproject.toml). Le golden écrit la version qui l'a
-          # produit : changer celle-ci sans le régénérer fait échouer ce job.
-          pip install --no-deps "dinglehopper==0.11.0" "ocrd==3.13.3"
+          pip check
+      - name: Install (venv d'oracles : dinglehopper et OCR-D, installation complète)
+        run: |
+          python -m venv "$RUNNER_TEMP/oracle-env"
+          "$RUNNER_TEMP/oracle-env/bin/pip" install -r tests/oracles/requirements.txt
+          "$RUNNER_TEMP/oracle-env/bin/pip" check
+      - name: Aucune distribution ne réécrit le module d'une autre
+        run: python tests/oracles/check_isolation.py "$RUNNER_TEMP/oracle-env/bin/python"
       - name: Test (oracles seuls)
         env:
           # Installation réussie -> oracles importables, sinon échec nommé (et
           # non des tests sautés en silence, job vert sur rien).
           CINOC_REQUIRE_ORACLES: "1"
+          CINOC_ORACLE_PYTHON: ${{ runner.temp }}/oracle-env/bin/python
         run: python -m pytest -q -m oracle
 
   # Les SDK fournisseurs INSTALLÉS (reste de S22, D-294 ; S29a) : ailleurs,

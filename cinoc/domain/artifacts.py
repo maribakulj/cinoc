@@ -75,8 +75,8 @@ class ArtifactType(StrEnum):
     #: pour un fan-out (ordre de lecture), ``{"responses": [...]}`` pour la
     #: correction structurée (ordre d'appel). **Jamais noté** : une vue qui le
     #: déclarerait candidat est refusée (``EvaluationView``). Ne voyage pas dans
-    #: le ``RunResult`` ; il vit dans le dossier d'artefacts du run
-    #: (``RunManifest.artifacts_dir``) quand il en a un.
+    #: le ``RunResult`` ; il vit dans le cache du run, puis dans son archive
+    #: scellée (``cinoc archive seal``), quand il en a un.
     NATIVE_JSON = "native_json"
 
     #: **Décisions ligne à ligne** d'une étape de post-correction : ce qu'elle a

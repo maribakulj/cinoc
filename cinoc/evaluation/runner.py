@@ -39,6 +39,8 @@ from cinoc.evaluation.economics import economics_analysis
 from cinoc.evaluation.errors import EvaluationError
 from cinoc.evaluation.inference import InferenceEntry, inference_analyses
 from cinoc.evaluation.metric import DocumentMetric
+from cinoc.evaluation.observation import ObservationIdentifier
+from cinoc.evaluation.protocol import ProtocolDefinition, ProtocolEnvironment
 from cinoc.evaluation.registry import MetricRegistry
 from cinoc.evaluation.result import (
     Analysis,
@@ -108,7 +110,6 @@ def _analyses_actives(evaluation: EvaluationSpec) -> frozenset[str] | None:
     return voulues
 
 
-
 def evaluate_run(
     *,
     corpus: CorpusSpec,
@@ -126,6 +127,8 @@ def evaluate_run(
     """
     pipeline_order = [spec.name for spec in manifest.pipeline_specs]
     pipeline_specs = {spec.name: spec for spec in manifest.pipeline_specs}
+    protocol = ProtocolDefinition.of(evaluation, registry, manifest.metadata)
+    identifier = ObservationIdentifier(protocol.digest, registry)
     pipelines: list[PipelineResult] = []
     documents: list[RunDocumentResult] = []
     cross_engine: list[MetricScore] = []
@@ -191,15 +194,18 @@ def evaluate_run(
                     registry,
                     empty_page,
                 )
+                identified = identifier.identify(
+                    scored.scores, view, document, candidate
+                )
                 collectors.observe(
                     pipeline_name,
                     document.id,
-                    scored.scores,
+                    identified,
                     scored.text_context,
                     scored.entity_context,
                 )
                 for name, score, stat in zip(
-                    view.metric_names, scored.scores, scored.operational, strict=True
+                    view.metric_names, identified, scored.operational, strict=True
                 ):
                     series[name][pipeline_name].append(score)
                     operational[name][pipeline_name].append(stat)
@@ -208,7 +214,7 @@ def evaluate_run(
                         document_id=document.id,
                         pipeline=pipeline_name,
                         view=view.name,
-                        scores=scored.scores,
+                        scores=identified,
                         stratum=document.metadata.get("stratum"),
                         cluster=document.cluster,
                         image_ref=document.image_uri,
@@ -329,8 +335,13 @@ def evaluate_run(
     if conformity is not None:
         analyses.append(conformity)
 
+    # Protocole, et environnement **à la fin** : ses extensions ont noté.
+    published = {
+        "protocol": protocol.model_dump(mode="json"),
+        "protocol_environment": ProtocolEnvironment.current().model_dump(mode="json"),
+    }
     return RunResult(
-        manifest=manifest,
+        manifest=manifest.model_copy(update=published),
         pipelines=tuple(pipelines),
         documents=tuple(documents),
         cross_engine=tuple(cross_engine),

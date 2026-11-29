@@ -282,20 +282,32 @@ def test_binary_version_none_when_not_on_path(monkeypatch: pytest.MonkeyPatch) -
     assert tesseract_binary_version(run=lambda *a, **k: _completed(b"x")) is None
 
 
-def test_system_binaries_hook_reports_version(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Le hook de provenance expose la version baquée → alimente system_binaries_lock.
-    monkeypatch.setattr(cli, "tesseract_binary_version", lambda **_: "tesseract 5.3.0")
-    monkeypatch.setattr(cli, "installed_languages", lambda **_: None)
-    assert TesseractAdapter(label="fra").system_binaries() == {
-        "tesseract": "tesseract 5.3.0"
-    }
+def test_system_binaries_hook_declares_the_name_only() -> None:
+    # K4 : le hook déclare le **nom** du binaire ; Cinoc le résout (`shutil.which`),
+    # lance lui-même `--version` et hache l'exécutable — la version n'est plus
+    # lue ici (elle alimente `system_binaries_lock` depuis la définition calculée).
+    assert TesseractAdapter(label="fra").system_binaries() == ("tesseract",)
 
 
-def test_system_binaries_hook_empty_when_binary_absent(
+def test_weight_paths_hook_names_the_traineddata_files(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from cinoc.adapters.ocr._tesseract_cli import Tessdata
+
+    monkeypatch.setattr(
+        cli,
+        "installed_languages",
+        lambda **_: Tessdata(directory=str(tmp_path), languages=("fra", "deu")),
+    )
+    paths = TesseractAdapter(label="fra", lang="fra+deu").weight_paths({})
+    assert paths == (tmp_path / "deu.traineddata", tmp_path / "fra.traineddata")
+
+
+def test_weight_paths_hook_empty_when_binary_absent(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(cli, "tesseract_binary_version", lambda **_: None)
-    assert TesseractAdapter(label="fra").system_binaries() == {}
+    monkeypatch.setattr(cli, "installed_languages", lambda **_: None)
+    assert TesseractAdapter(label="fra").weight_paths({}) == ()
 
 
 # --------------------------------------------------------------------------- #

@@ -136,7 +136,6 @@ def test_the_endpoint_enters_the_settings_and_the_fingerprint() -> None:
             ModuleIdentity(
                 version=adapter.version,
                 settings=dict(adapter.effective_settings()),
-                binaries={},
             ),
         )
 

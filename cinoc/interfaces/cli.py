@@ -43,6 +43,7 @@ from cinoc.domain.run_spec import RunSpec
 from cinoc.domain.usage import ResourceUsage
 from cinoc.evaluation.analysis import EconomicsPayload
 from cinoc.evaluation.result import RunResult
+from cinoc.interfaces._archive_command import run_archive
 from cinoc.interfaces._cli_parser import build_parser
 from cinoc.interfaces._corpus_command import (
     run_corpus_discover,
@@ -574,6 +575,8 @@ def main(argv: list[str] | None = None) -> int:
             return sujets[args.topic](args)
         if args.command == "compare":
             return _compare_command(args.run_a, args.run_b, args.output, args.lang)
+        if args.command == "archive":
+            return run_archive(args)
         if args.command == "serve":
             return serve_command(args.host, args.port, args.reports_dir)
     except (CinocError, OSError) as exc:

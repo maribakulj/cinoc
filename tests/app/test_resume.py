@@ -122,10 +122,12 @@ def test_second_run_executes_nothing_and_scores_identically(tmp_path: Path) -> N
         for s in second.principal_aggregate(p)
     }
     assert cer[("p", "cer")] == 0.0
-    # L'usage du run d'origine est restauré (pas un coût de cache mensonger).
-    assert second.usage[0].usage.duration_seconds == (
+    # Le coût d'origine est publié à part, attribué à son run (K4/A12) ; la
+    # relecture, elle, n'engage rien (pas un coût de cache mensonger).
+    assert second.usage[0].historical_usage[0].usage.duration_seconds == (
         first.usage[0].usage.duration_seconds
     )
+    assert second.usage[0].usage.duration_seconds is None
 
 
 def test_code_version_change_keeps_the_cache(tmp_path: Path) -> None:

@@ -5,31 +5,39 @@ Ce qui détermine la sortie d'une étape, et rien d'autre :
 
 - l'**étape** elle-même (``PipelineStep`` : brique, ``params``, types, câblage) ;
 - l'**identité du module** qui l'exécute (:class:`ModuleIdentity`) : sa version
-  déclarée, ses **réglages effectifs** — saisis, défauts compris, et toute
+  déclarée et ses **réglages effectifs** — saisis, défauts compris, et toute
   configuration lue dans l'environnement qui change la cible (un endpoint, le
-  modèle demandé) — et les **binaires système** qu'il enveloppe (tesseract) ;
-  **pas** ses réglages d'exploitation (un délai, le nom de la variable d'une
-  clé, « auto-hébergé »), que la brique déclare ``affects_output=False``
-  (``pipeline.params``) : ils vont au manifeste, et les changer ne fait
-  réexécuter aucune inférence ;
+  modèle demandé) ; **pas** ses réglages d'exploitation (un délai, le nom de la
+  variable d'une clé, « auto-hébergé »), que la brique déclare
+  ``affects_output=False`` (``pipeline.params``) : ils vont au manifeste, et les
+  changer ne fait réexécuter aucune inférence ;
 - :data:`EXECUTION_VERSION`, pour ce que l'exécuteur ajoute hors des modules
   (fan-out, découpe des régions).
 
-Cet ensemble est la **définition déclarée** de l'étape (:class:`StepDefinition`),
-celle que le ``StepRecord`` porte. La version **du paquet** n'y entre pas : une
-correction de métrique ne change aucune sortie d'inférence, et la mettre dans
-l'empreinte faisait re-payer toute une campagne à chaque montée de version. Ce
-qu'elle remplace, c'est l'engagement de chaque module à relever sa ``version``
-quand sa sortie peut changer. (Les sources sur disque de la brique et son
-environnement, eux, relèvent de la **validation** d'un record — tranche 3.)
+Cet ensemble est la **partie déclarée** de la définition de l'étape
+(:class:`StepDefinition`), celle que le ``StepRecord`` porte. La version **du
+paquet** n'y entre pas : une correction de métrique ne change aucune sortie
+d'inférence, et la mettre dans l'empreinte faisait re-payer toute une campagne à
+chaque montée de version. Ce qu'elle remplace, c'est l'engagement de chaque module
+à relever sa ``version`` quand sa sortie peut changer.
 
-``ProvenanceRecord.parameters_hash`` **est** l'empreinte de la définition
+La définition porte aussi une **partie calculée** (:class:`ComputedDefinition`,
+K4, ``CONTRATS.md`` § 2.3 c) : les sources sur disque de la brique et de sa
+fermeture statique d'imports, ses fichiers de poids, les distributions tierces
+qu'elle atteint, la sortie complète de ``--version`` de ses binaires. Elle **n'entre
+ni dans l'empreinte ni dans la clé** : elle se **valide** quand on veut réutiliser
+un record. La clé dit « c'est la même question » ; la validation dit « le même code
+la répondrait ». À côté, :class:`StepEnvironment` est l'instantané du processus à
+la fin de l'étape : il valide aussi, et ne fait jamais partie de l'identité.
+
+``ProvenanceRecord.parameters_hash`` **est** l'empreinte de la partie déclarée
 (estampillée par l'exécuteur). La clé de recherche d'un record
 (:func:`lookup_key`) la complète de ce que l'étape **consomme** : le document,
 le ``(type, content_hash)`` de chaque artefact lu, le contenu des fichiers que
-le module déclare lire (``unit_inputs``, dont l'image) et l'identifiant de
-répétition. Elle ne contient rien de ce qui n'est connu qu'**après**
-l'exécution, ni la version du paquet, ni l'identifiant du run.
+le module déclare lire (``unit_inputs``) et l'identifiant de répétition ; l'image
+du document y entre par son empreinte déclarée, jamais relue sur le disque. Elle
+ne contient rien de ce qui n'est connu qu'**après** l'exécution, ni la version du
+paquet, ni l'identifiant du run, ni un binaire.
 """
 
 from __future__ import annotations
@@ -38,7 +46,7 @@ import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -54,21 +62,87 @@ from cinoc.domain.pipeline import PipelineStep
 EXECUTION_VERSION = "1"
 
 
+class ComputedDefinition(BaseModel):
+    """La partie **calculée** d'une définition d'étape : ce que le processus
+    courant lit sur le disque (jamais ce qu'il a chargé).
+
+    ``sources`` : empreinte des ``.py`` de la fermeture statique de la brique
+    (``None`` : sources introuvables) ; ``files`` : le détail, un chemin relatif
+    et un SHA-256 par fichier ; ``weights`` : ``{nom : sha256}`` des fichiers de
+    poids ; ``distributions`` : ``{distribution tierce atteinte : version}`` ;
+    ``binaries`` : ``{nom : sortie complète de --version}`` (``absent`` si le
+    binaire n'est pas dans le ``PATH``) ; ``facts`` : ce que le module déclare
+    savoir avant l'appel (le digest d'un modèle servi par un serveur local, la
+    version d'un modèle de langue) ; ``labels`` : les limites écrites
+    (``resolution_statique``, ``poids_non_declares``).
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    sources: str | None = None
+    files: dict[str, str] = Field(default_factory=dict)
+    weights: dict[str, str] = Field(default_factory=dict)
+    distributions: dict[str, str] = Field(default_factory=dict)
+    binaries: dict[str, str] = Field(default_factory=dict)
+    facts: dict[str, str] = Field(default_factory=dict)
+    labels: tuple[str, ...] = ()
+
+
+class BinaryEnvironment(BaseModel):
+    """Un binaire **résolu par son nom** : son chemin d'aujourd'hui, l'empreinte
+    de l'exécutable et celle des bibliothèques qu'il charge (``ld.so --list``,
+    ``otool -L``). ``path`` vaut ``None`` quand le nom n'est pas dans le ``PATH``."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    path: str | None = None
+    sha256: str | None = None
+    libraries: dict[str, str] = Field(default_factory=dict)
+
+
+class StepEnvironment(BaseModel):
+    """L'instantané du **processus** à la fin d'une étape (R9, R10).
+
+    Une **sur-approximation** : il contient aussi ce que d'autres étapes ont
+    chargé, donc ne dépend ni de l'ordre des étapes ni de celui des documents.
+    ``modules`` : ``{nom : sha256}`` de chaque fichier de module hors bibliothèque
+    standard présent dans ``sys.modules`` (``.py``, ``.so``, ``.pyd``) ;
+    ``libraries`` : ``{chemin : sha256}`` de chaque bibliothèque partagée mappée ;
+    ``binaries`` : ceux que la brique déclare lancer ; plateforme, implémentation
+    et version de l'interpréteur. ``completeness`` dit ``partiel`` là où le système
+    ne permet pas de lister les bibliothèques mappées : la limite est écrite.
+    Il sert à **valider** un record, et à qualifier une reproduction — jamais à
+    l'identifier.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    system: str = ""
+    machine: str = ""
+    implementation: str = ""
+    python: str = ""
+    completeness: Literal["complet", "partiel"] = "complet"
+    modules: dict[str, str] = Field(default_factory=dict)
+    libraries: dict[str, str] = Field(default_factory=dict)
+    binaries: dict[str, BinaryEnvironment] = Field(default_factory=dict)
+
+
 @dataclass(frozen=True)
 class ModuleIdentity:
     """Ce qui, d'un module construit, détermine ses sorties.
 
     ``settings`` : réglages **effectifs**, sans valeur secrète (une clé tournée ne
     change aucune sortie, et l'empreinte voyage dans le nom d'un dossier
-    d'archive). ``binaries`` : versions des binaires externes enveloppés.
-    ``operational`` : réglages d'exploitation saisis — écrits au manifeste avec
-    ``settings``, **jamais** hachés.
+    d'archive). ``operational`` : réglages d'exploitation saisis — écrits au
+    manifeste avec ``settings``, **jamais** hachés. ``computed`` : la partie
+    calculée de la définition (sources, poids, binaires), lue sur le disque au
+    début du run ; elle ne se hache pas non plus, elle se valide.
     """
 
     version: str
     settings: Mapping[str, object] = field(default_factory=dict)
-    binaries: Mapping[str, str] = field(default_factory=dict)
     operational: Mapping[str, object] = field(default_factory=dict)
+    computed: ComputedDefinition = field(default_factory=ComputedDefinition)
 
 
 def canonical_json(payload: object) -> bytes:
@@ -79,17 +153,21 @@ def canonical_json(payload: object) -> bytes:
 
 
 class StepDefinition(BaseModel):
-    """La **définition déclarée** d'une étape : ce qui, avant d'exécuter, décide
-    de sa sortie — la brique et son câblage (``step``), la version déclarée du
-    module, ses réglages **envoyés** (modèle demandé compris) et les binaires
-    qu'il enveloppe. Immuable ; elle voyage dans le ``StepRecord``."""
+    """La **définition** d'une étape : sa partie déclarée — la brique et son
+    câblage (``step``), la version déclarée du module, ses réglages **envoyés**
+    (modèle demandé compris) — et sa partie calculée (``computed``).
+
+    Immuable ; elle voyage dans le ``StepRecord``. Seule la partie déclarée
+    s'empreinte (:attr:`fingerprint`) et entre dans la clé : la partie calculée se
+    **valide** (``CONTRATS.md`` § 2.2, deux temps).
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     step: PipelineStep
     version: str
     settings: dict[str, Any] = Field(default_factory=dict)
-    binaries: dict[str, str] = Field(default_factory=dict)
+    computed: ComputedDefinition = Field(default_factory=ComputedDefinition)
 
     @classmethod
     def of(cls, step: PipelineStep, identity: ModuleIdentity) -> StepDefinition:
@@ -97,12 +175,12 @@ class StepDefinition(BaseModel):
             step=step,
             version=identity.version,
             settings=dict(identity.settings),
-            binaries=dict(identity.binaries),
+            computed=identity.computed,
         )
 
     @property
     def fingerprint(self) -> str:
-        """Empreinte SHA-256 de la définition (= ``parameters_hash``)."""
+        """Empreinte SHA-256 de la partie **déclarée** (= ``parameters_hash``)."""
         return compute_content_hash(
             canonical_json(
                 {
@@ -111,7 +189,6 @@ class StepDefinition(BaseModel):
                     "module": {
                         "version": self.version,
                         "settings": self.settings,
-                        "binaries": self.binaries,
                     },
                 }
             )
@@ -183,8 +260,11 @@ def verify_integrity(outputs: Mapping[ArtifactType, Artifact]) -> None:
 
 __all__ = [
     "EXECUTION_VERSION",
+    "BinaryEnvironment",
+    "ComputedDefinition",
     "ModuleIdentity",
     "StepDefinition",
+    "StepEnvironment",
     "canonical_json",
     "lookup_key",
     "step_fingerprint",

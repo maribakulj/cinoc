@@ -33,7 +33,7 @@ from cinoc.domain.usage import (
     StepIssue,
     UnitOutcome,
 )
-from cinoc.pipeline.fingerprint import StepDefinition
+from cinoc.pipeline.fingerprint import StepDefinition, StepEnvironment
 
 
 class RunContext(BaseModel):
@@ -113,10 +113,13 @@ class StepRecord(BaseModel):
     de lignes d'une correction structurée (§ 2.1 f) : lus par l'évaluation, jamais
     reconstruits. ``served_models`` : voir :class:`StepOutput`.
 
-    ``definition`` est la définition **déclarée** (brique, version, réglages
-    envoyés), ``lookup_key`` la clé sous laquelle ce record se retrouve, et
-    ``produced_in`` le ``(run_id, repetition_id)`` du run qui l'a produit — qu'une
-    relecture ne change pas.
+    ``definition`` est la définition de l'étape (partie déclarée : brique,
+    version, réglages envoyés ; partie calculée : sources, poids, binaires),
+    ``environment`` l'instantané du processus à la fin de l'étape — l'une et
+    l'autre se **valident** avant qu'un record soit relu (``CONTRATS.md`` § 2.2) —,
+    ``lookup_key`` la clé sous laquelle ce record se retrouve, et ``produced_in``
+    le ``(run_id, repetition_id)`` du run qui l'a produit — qu'une relecture ne
+    change pas. Sans sonde (appel direct de l'exécuteur), l'environnement est vide.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -129,6 +132,7 @@ class StepRecord(BaseModel):
     usage: ResourceUsage = Field(default_factory=ResourceUsage)
     served_models: tuple[str, ...] | None = ()
     definition: StepDefinition
+    environment: StepEnvironment = Field(default_factory=StepEnvironment)
     lookup_key: str = Field(min_length=1)
     produced_in: tuple[str, int]
     step_issues: tuple[StepIssue, ...] = ()
@@ -220,8 +224,10 @@ class DocumentExecution:
 
     @property
     def usage(self) -> ResourceUsage:
-        """Consommation de l'unité : somme ``None``-tolérante de ses records
-        (ce que l'étape fautive a fait facturer comprise)."""
+        """Consommation **de tous les records** de l'unité : somme ``None``-tolérante
+        (ce que l'étape fautive a fait facturer comprise). Ce que **ce run** a engagé
+        — et ce qu'il a relu d'un run antérieur, qu'on n'additionne jamais — se
+        sépare dans la ligne d'exécution (``orchestrator``, A12)."""
         total = ResourceUsage()
         for record in self.steps:
             total = total.merged_with(record.usage)

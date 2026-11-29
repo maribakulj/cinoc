@@ -232,3 +232,5 @@ backlog inexistant. **Aucune logique ne change.**
   ici pour éviter une future tentation de rapatriement.
 
 > **Refonte des contrats, tranche 2 (D-313)** : `FailureReason` gagne `step_cancelled` et `undeclared_output_type` ; `RunCancelledError.billed` ; `PipelineSpec.source_step` (l'entrée déclarée d'une étape, lue sur la spec) ; `SIDECAR_TYPES` (annexes `NATIVE_JSON`, `CONFIDENCES`) ; `ProvenanceRecord.served_models` et `RunManifest.served_models` retirés (le modèle servi vit dans le record de l'étape).
+
+> **Refonte des contrats, tranche 3 (D-313, K4)** : empreintes en `domain` — `DocumentRef.image_sha256`, `GroundTruthRef.content_sha256`, `identity.py` (`CorpusIdentity`, `ObservationId`, SHA-256 de listes canoniques), `RunManifest.corpus`, `corpus_identity`, `protocol`, `protocol_environment` (forme publiée : ces types sont de la couche `evaluation`), `derived_from`, `modified_during_run`. `artifacts_dir` n'est plus renseigné (le cache n'est pas l'archive).

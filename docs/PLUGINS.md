@@ -272,7 +272,37 @@ not ignored.
 2. **In-process execution**: in public mode, discovery is **disabled** (the
    safety of an exposed server).
 3. **A declared version**: it goes to the manifest's `module_versions` and
-   into the archive key (reproducibility).
+   into the cache key (reproducibility).
+
+## What Cinoc reads of your brick — its identity
+
+A record of your step is read back instead of re-run only if it is **found**
+(the key: your version, the settings sent, what the step consumed) **and
+validated**. Validation compares what Cinoc reads on the disk **now** with what
+the record holds, and needs nothing from you except these optional hooks:
+
+- **Sources — automatic.** The `.py` files of your top-level package that your
+  brick's module reaches through its `import`s (read from the AST, resolved by
+  name **without importing** — an `import` inside a function counts) are hashed.
+  A third-party distribution those files import is recorded with its version. A
+  package that rewrites its `__path__` at run time is labelled
+  `resolution_statique`; a **dynamic** `importlib.import_module(name)` escapes the
+  AST (the loaded file is still caught by the environment snapshot below).
+- **`weight_paths(self, settings) -> tuple[Path, ...]`** — the weight files your
+  brick loads (static: derived from its effective settings). Their SHA‑256 is
+  part of the definition; without the hook, the definition says *weights not
+  declared*.
+- **`system_binaries(self) -> iterable of names`** — the **names** of the
+  binaries it runs. Cinoc resolves them with `shutil.which`, runs `--version`
+  itself, keeps the full output, and hashes the executable and the libraries it
+  loads (`ld.so --list`, `otool -L`).
+- **`identity_facts(self) -> dict[str, str]`** — what the module knows before the
+  call and that is not a file (the digest of a model a local server serves).
+
+Whatever your process had loaded when the step ended — every non‑stdlib module
+file, every mapped shared library — is recorded too (the **environment**); a
+file changed since forbids reusing the record, even one your brick loaded
+dynamically or that another step imported.
 
 ## In the package, or a plugin?
 

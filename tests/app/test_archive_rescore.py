@@ -18,6 +18,7 @@ module de même identité qui **lève** s'il est appelé : la relecture
 from __future__ import annotations
 
 import json
+import os
 import re
 import unicodedata
 from collections.abc import Callable, Iterator
@@ -79,8 +80,10 @@ class _LocalOCR:
     def version(self) -> str:
         return self._state.version
 
-    def system_binaries(self) -> dict[str, str]:
-        return {"localocr": self._state.binary}
+    def system_binaries(self) -> tuple[str, ...]:
+        # Le **nom** du binaire : Cinoc le résout par `shutil.which`, lance lui-même
+        # `--version` (K4) — c'est `_publish_binary` qui le pose sur le PATH.
+        return ("localocr",)
 
     def execute(self, inputs, params, context, control):  # noqa: ANN001, ANN201
         if self._state.explode:
@@ -106,6 +109,15 @@ class _LocalOCR:
 
 #: Le nom du pipeline VLM — la recette, sa brique, son modèle (D-298).
 _VLM = "vlm_seul · openai (gpt-4o-mini)"
+
+
+def _publish_binary(folder: Path, version: str) -> None:
+    """Un exécutable ``localocr`` (script ``sh``) dont ``--version`` dit ``version`` :
+    le binaire que l'OCR local factice enveloppe, résolu par son nom."""
+    folder.mkdir(parents=True, exist_ok=True)
+    script = folder / "localocr"
+    script.write_text(f"#!/bin/sh\necho {version}\n", encoding="utf-8")
+    script.chmod(0o755)
 
 
 def _corpus(folder: Path) -> CorpusSpec:
@@ -224,6 +236,10 @@ def archived(
     """Run 1 : cassettes, archive dans ``tmp_path / "archive"``."""
     _serve(monkeypatch)
     state = _Local()
+    if os.name == "posix":  # le binaire est un script sh
+        _publish_binary(tmp_path / "bin", state.binary)
+        path = os.environ["PATH"]
+        monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}{os.pathsep}{path}")
     spec = _spec(tmp_path)
     store = ResumeStore(tmp_path / "archive")
     first = run(
@@ -316,15 +332,19 @@ def test_a_pipeline_module_upgrade_invalidates_its_unit(
     assert state.calls == [*_DOCS, *_DOCS]
 
 
+@pytest.mark.skipif(os.name != "posix", reason="binaire factice : script sh")
 def test_a_system_binary_upgrade_invalidates_its_unit(
     archived: tuple[RunSpec, ResumeStore, RunResult, _Local],
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     """Une mise à jour de tesseract resservait les anciennes sorties sous un
-    manifeste qui annonçait la nouvelle version."""
+    manifeste qui annonçait la nouvelle version. K4 : le binaire n'est plus dans
+    la clé mais dans la **validation** — la clé ne change pas, le record est refusé
+    et remplacé (la sortie complète de ``--version`` est dans la définition)."""
     spec, store, _first, state = archived
     cut_network(monkeypatch)
-    state.binary = "5.4.1"
+    _publish_binary(tmp_path / "bin", "5.4.1")
     second = run(
         spec,
         registry=_registry(state),
@@ -337,14 +357,17 @@ def test_a_system_binary_upgrade_invalidates_its_unit(
     assert second.manifest.system_binaries_lock == {"localocr": "5.4.1"}
 
 
+@pytest.mark.skipif(os.name != "posix", reason="binaire factice : script sh")
 def test_offline_ignores_the_binaries_of_the_machine_that_rescores(
     archived: tuple[RunSpec, ResumeStore, RunResult, _Local],
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
-    """Un tiers qui re-note n'a pas à installer le même tesseract : rien ne tourne."""
+    """Un tiers qui re-note n'a pas à installer le même tesseract : rien ne tourne,
+    rien n'est sondé — le manifeste reprend les binaires des records."""
     spec, store, first, state = archived
     cut_network(monkeypatch)
-    state.binary = "9.9.9"
+    _publish_binary(tmp_path / "bin", "9.9.9")
     state.explode = True
     second = run(
         spec,
@@ -704,7 +727,8 @@ def test_a_web_job_keeps_its_archive_in_the_data_dir(tmp_path: Path) -> None:
     assert job is not None and job.state is JobState.DONE
     result = load_run_result(tmp_path / "reports" / "web-archive.json")
     archive = tmp_path / "archives" / job_id
-    assert result.manifest.artifacts_dir == str(archive)
+    # K4 : le dossier du job est un cache ; le manifeste ne le désigne plus.
+    assert result.manifest.artifacts_dir is None
     # 2 moteurs × 5 pages : un record par étape et par unité.
     assert len(list((archive / "records").glob("*.json"))) == 10
 
@@ -731,4 +755,4 @@ def test_a_moved_archive_is_still_rescored_offline(
         mode="rescore",
     )
     assert _scores(second) == _scores(first)
-    assert second.manifest.artifacts_dir == str(moved)
+    assert second.manifest.artifacts_dir is None  # K4 : un cache, pas une archive

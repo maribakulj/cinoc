@@ -17,14 +17,12 @@ sort de l'exécuteur : après avoir laissé son record ``failed`` de motif
 
 Une étape ``fanout=True`` (reconnaissance par région) exécute son module **une
 fois par région** du ``LAYOUT`` d'entrée et réassemble un ``LAYOUT`` rempli
-(délégué à ``execute_region_fanout``) ; l'estampillage de provenance reste
-identique. L'orchestration multi-documents (threads, timeout, backpressure) vit
-dans l'orchestrateur (couche 6) ; l'exécuteur reste **mono-document** — il est
-sans état mutable partagé, donc sûr à appeler depuis plusieurs threads.
-
-Chaque étape écrit dans son **propre** dossier, ``<workspace>/<étape>/`` (créé
-dans un workspace que possède l'appelant) : deux étapes d'un même adaptateur ne
-se partagent jamais un fichier de sortie.
+(délégué à ``execute_region_fanout``). L'orchestration multi-documents (threads,
+timeout) vit dans l'orchestrateur ; l'exécuteur reste **mono-document**, sans état
+mutable propre (la sonde d'identité mémoïse, sans effet sur les résultats), donc sûr
+à appeler depuis plusieurs threads. Chaque étape écrit dans son **propre** dossier,
+``<workspace>/<étape>/`` : deux étapes d'un même adaptateur ne se partagent jamais
+un fichier de sortie.
 """
 
 from __future__ import annotations
@@ -52,10 +50,12 @@ from cinoc.domain.errors import (
 from cinoc.domain.pipeline import INITIAL_STEP_ID, PipelineSpec, PipelineStep
 from cinoc.domain.provenance import ProvenanceRecord
 from cinoc.domain.usage import FailureReason, ResourceUsage, StepIssue, UnitOutcome
+from cinoc.pipeline.environment import IdentityProbe
 from cinoc.pipeline.fanout import RegionCropper, execute_region_fanout
 from cinoc.pipeline.fingerprint import (
     ModuleIdentity,
     StepDefinition,
+    StepEnvironment,
     verify_integrity,
 )
 from cinoc.pipeline.ledger import StepLedger, UnboundLedger
@@ -90,12 +90,11 @@ def failure_reason(exc: CinocError) -> FailureReason:
     """Motif codé d'un échec d'étape, lu sur la **classe** de l'erreur.
 
     ``DeadlineExceeded`` avant ``AdapterStepError`` (elle en hérite) : une étape
-    arrêtée à expiration — du run ou du délai propre de l'étape — n'est pas un
-    moteur en panne (pilote D-281, D3). ``UndeclaredOutputError`` avant
-    ``PipelineStepError`` : un type rendu sans être déclaré. ``PipelineStepError``
-    = l'exécuteur n'a pas pu câbler l'étape (entrée introuvable, sortie déclarée
-    non produite, brique inadaptée) : le pipeline ne s'applique pas tel que
-    déclaré à ce document. ``RunCancelledError`` : l'étape est interrompue.
+    arrêtée à expiration n'est pas un moteur en panne (pilote D-281, D3).
+    ``UndeclaredOutputError`` avant ``PipelineStepError`` : un type rendu sans être
+    déclaré. ``PipelineStepError`` : l'exécuteur n'a pas pu câbler l'étape (entrée
+    introuvable, sortie déclarée non produite, brique inadaptée).
+    ``RunCancelledError`` : l'étape est interrompue.
     """
     if isinstance(exc, RunCancelledError):
         return "step_cancelled"
@@ -116,15 +115,16 @@ class PipelineExecutor:
     """Exécute les pipelines déclaratives sur des artefacts initiaux.
 
     ``identities`` : l'identité de chaque module (``adapter_name`` →
-    :class:`ModuleIdentity`), calculée **une fois** par l'appelant — la même qui
-    sert la clé de reprise et le manifeste. Un module absent de la table (appel
-    direct, tests) n'est identifié que par sa ``version`` : l'exécuteur ne voit
-    pas les kwargs saisis.
+    :class:`ModuleIdentity`), calculée **une fois** par l'appelant, la même pour la
+    clé de reprise et le manifeste. Un module absent de la table (appel direct) n'est
+    identifié que par sa ``version``.
 
     ``run_id`` et ``repetition_id`` disent dans quel run, à quelle répétition, les
     records produits ici l'ont été (``produced_in``). ``redact`` caviarde un
     message (secrets, chemin du workspace) **avant** qu'il n'entre dans un record
     — donc avant qu'il ne soit écrit : l'exécuteur ignore ce qui est secret.
+    ``probe`` : l'instantané du processus (``StepEnvironment``) pris à la fin de
+    chaque étape ; sans elle (appel direct, test), l'environnement est vide.
     """
 
     def __init__(
@@ -135,6 +135,7 @@ class PipelineExecutor:
         run_id: str = "run",
         repetition_id: int = 0,
         redact: Callable[[str], str] = _identity_text,
+        probe: IdentityProbe | None = None,
     ) -> None:
         if not code_version:
             raise CinocError("PipelineExecutor : code_version vide.")
@@ -143,6 +144,7 @@ class PipelineExecutor:
         self._run_id = run_id
         self._repetition_id = repetition_id
         self._redact = redact
+        self._probe = probe
 
     def execute_document(
         self,
@@ -224,9 +226,7 @@ class PipelineExecutor:
     ) -> StepRecord:
         """Le record de ``step`` : relu du ledger, ou produit — et rendu durable."""
         module = modules.get(step.adapter_name)
-        definition = StepDefinition.of(
-            step, self._identity(step, module)
-        )
+        definition = StepDefinition.of(step, self._identity(step, module))
         failure: tuple[FailureReason, str] | None = unavailable
         inputs: dict[ArtifactType, Artifact] = {}
         sources: dict[str, Artifact] = {}
@@ -374,6 +374,7 @@ class PipelineExecutor:
             usage=measured.merged_with(output.usage),
             served_models=served,
             definition=definition,
+            environment=self._environment(definition),
             lookup_key=key,
             produced_in=(self._run_id, self._repetition_id),
             step_issues=tuple(sorted(issues)),  # type: ignore[arg-type]
@@ -390,11 +391,10 @@ class PipelineExecutor:
         billed: ResourceUsage | None,
         served: tuple[str, ...] | None | Undeclared = UNDECLARED,
     ) -> StepRecord:
-        """Le record d'une étape en échec : aucun artefact, et pour seule
-        consommation ce qu'elle a fait **facturer** avant d'échouer — sans
-        durée mesurée. Le modèle servi est ce que l'erreur du module déclare ;
-        à défaut, « inconnu » (``None``) si l'étape a facturé — un appel distant
-        a eu lieu —, ``()`` sinon (D8)."""
+        """Le record d'une étape en échec : aucun artefact, pour seule
+        consommation ce qu'elle a fait **facturer**, sans durée mesurée. Modèle
+        servi : ce que l'erreur du module déclare ; à défaut « inconnu » (``None``)
+        si l'étape a facturé — un appel distant a eu lieu —, ``()`` sinon (D8)."""
         reason, message = failure
         if isinstance(served, Undeclared):
             charged = billed is not None and billed != ResourceUsage()
@@ -407,9 +407,17 @@ class PipelineExecutor:
             usage=billed if billed is not None else ResourceUsage(),
             served_models=served,
             definition=definition,
+            environment=self._environment(definition),
             lookup_key=key,
             produced_in=(self._run_id, self._repetition_id),
         )
+
+    def _environment(self, definition: StepDefinition) -> StepEnvironment:
+        """L'instantané du processus à la fin de l'étape (ses binaires compris)."""
+        probe = self._probe
+        if probe is None:
+            return StepEnvironment()
+        return probe.snapshot(tuple(definition.computed.binaries))
 
     @staticmethod
     def _step_workspace(workspace_uri: str | None, step: PipelineStep) -> str | None:
