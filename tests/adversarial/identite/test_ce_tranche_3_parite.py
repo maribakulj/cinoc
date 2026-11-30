@@ -48,7 +48,7 @@ def _importeurs(nom_module: str) -> set[str]:
             ):
                 noms = [noeud.module]
             if any(n == nom_module or n.startswith(nom_module + ".") for n in noms):
-                trouves.add(str(chemin.relative_to(RACINE.parent)))
+                trouves.add(chemin.relative_to(RACINE.parent).as_posix())
     return trouves
 
 

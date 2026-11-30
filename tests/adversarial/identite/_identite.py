@@ -79,7 +79,7 @@ def _definitions() -> dict[str, list[str]]:
     de ``cinoc`` — lu à l'AST : trouver un nom n'importe rien."""
     trouvees: dict[str, list[str]] = {}
     for chemin in sorted(RACINE_CINOC.rglob("*.py")):
-        arbre = ast.parse(chemin.read_text("utf-8"), filename=str(chemin))
+        arbre = ast.parse(chemin.read_text(encoding="utf-8"), filename=str(chemin))
         relatif = chemin.relative_to(RACINE_CINOC.parent).with_suffix("")
         module = ".".join(relatif.parts).removesuffix(".__init__")
         for noeud in arbre.body:
@@ -199,7 +199,7 @@ def mappees() -> dict[str, str]:
     if not cartes.is_file():
         return {{}}
     trouvees: dict[str, str] = {{}}
-    for ligne in cartes.read_text().splitlines():
+    for ligne in cartes.read_text(encoding="utf-8").splitlines():
         morceaux = ligne.split(None, 5)
         if len(morceaux) < 6:
             continue
@@ -300,27 +300,29 @@ def ecrire_paquet(racine: Path, nom: str = "ce_pkg", *, valeur: str = "v1") -> P
     paquet = racine / nom
     (paquet / "sous").mkdir(parents=True)
     (paquet / "__init__.py").write_text(
-        "from ce_pkg.brique import build  # noqa: F401\n"
+        "from ce_pkg.brique import build  # noqa: F401\n", encoding="utf-8"
     )
     (paquet / "brique.py").write_text(
         _BRIQUE.format(
             imports_pkg="from ce_pkg import aide  # noqa: F401\n",
             corps_paresseux=_PARESSEUX,
-        )
+        ),
+        encoding="utf-8",
     )
     (paquet / "aide.py").write_text(
         "import yaml  # noqa: F401  (distribution tierce : PyYAML)\n"
         "from ce_pkg import profond\nfrom ce_pkg.sous import x\n"
-        "VALEUR = profond.VALEUR + x.X\n"
+        "VALEUR = profond.VALEUR + x.X\n",
+        encoding="utf-8",
     )
-    (paquet / "profond.py").write_text(f'VALEUR = "{valeur}"\n')
-    (paquet / "paresseux.py").write_text("Y = 1\n")
-    (paquet / "sous" / "__init__.py").write_text("")
-    (paquet / "sous" / "x.py").write_text('X = "x1"\n')
+    (paquet / "profond.py").write_text(f'VALEUR = "{valeur}"\n', encoding="utf-8")
+    (paquet / "paresseux.py").write_text("Y = 1\n", encoding="utf-8")
+    (paquet / "sous" / "__init__.py").write_text("", encoding="utf-8")
+    (paquet / "sous" / "x.py").write_text('X = "x1"\n', encoding="utf-8")
     autre = racine / "ce_autre"
     autre.mkdir()
-    (autre / "__init__.py").write_text("")
-    (autre / "z.py").write_text("Z = 1\n")
+    (autre / "__init__.py").write_text("", encoding="utf-8")
+    (autre / "z.py").write_text("Z = 1\n", encoding="utf-8")
     return racine
 
 
@@ -334,18 +336,21 @@ def ecrire_paquet_chemin(racine: Path) -> Path:
         "import os\n"
         "__path__.append(os.path.join(os.path.dirname(os.path.dirname(__file__)),"
         ' "ce_chemin_ext"))\n'
-        "from ce_chemin.brique import build  # noqa: E402, F401\n"
+        "from ce_chemin.brique import build  # noqa: E402, F401\n",
+        encoding="utf-8",
     )
     ext = racine / "ce_chemin_ext"
     ext.mkdir()
-    (ext / "brique.py").write_text(_BRIQUE.format(imports_pkg="", corps_paresseux=""))
+    (ext / "brique.py").write_text(
+        _BRIQUE.format(imports_pkg="", corps_paresseux=""), encoding="utf-8"
+    )
     return racine
 
 
 def ecrire_module_partage(racine: Path, valeur: str = "v1") -> Path:
     """``ce_commun.py`` : un module qu'une brique charge **dynamiquement**
     (``importlib.import_module``) — hors de toute fermeture statique."""
-    (racine / "ce_commun.py").write_text(f'VALEUR = "{valeur}"\n')
+    (racine / "ce_commun.py").write_text(f'VALEUR = "{valeur}"\n', encoding="utf-8")
     return racine / "ce_commun.py"
 
 
@@ -355,9 +360,9 @@ def ecrire_paquet_dormant(racine: Path, marqueur: Path) -> Path:
     paquet = racine / "ce_dormant"
     paquet.mkdir(parents=True)
     (paquet / "__init__.py").write_text(
-        f"open({str(marqueur)!r}, 'a').write('init\\n')\n"
+        f"open({str(marqueur)!r}, 'a').write('init\\n')\n", encoding="utf-8"
     )
-    (paquet / "sub.py").write_text("S = 1\n")
+    (paquet / "sub.py").write_text("S = 1\n", encoding="utf-8")
     return racine
 
 
@@ -376,7 +381,8 @@ def faux_binaire(dossier: Path, nom: str, version: str) -> Path:
     dossier.mkdir(parents=True, exist_ok=True)
     chemin = dossier / nom
     chemin.write_text(
-        f'#!/bin/sh\nif [ "$1" = "--version" ]; then echo "{nom} {version}"; fi\n'
+        f'#!/bin/sh\nif [ "$1" = "--version" ]; then echo "{nom} {version}"; fi\n',
+        encoding="utf-8",
     )
     chemin.chmod(0o755)
     return chemin
@@ -393,10 +399,13 @@ def faux_binaire_elf(dossier: Path, nom: str = "ce_elf") -> tuple[Path, Path]:
             "lié à une bibliothèque propre ne peut pas être construit"
         )
     dossier.mkdir(parents=True, exist_ok=True)
-    (dossier / "lib.c").write_text('const char *ce_version(void){return "1.0";}\n')
+    (dossier / "lib.c").write_text(
+        'const char *ce_version(void){return "1.0";}\n', encoding="utf-8"
+    )
     (dossier / "main.c").write_text(
         "#include <stdio.h>\nconst char *ce_version(void);\n"
-        f'int main(int c,char**v){{printf("{nom} %s\\n",ce_version());return 0;}}\n'
+        f'int main(int c,char**v){{printf("{nom} %s\\n",ce_version());return 0;}}\n',
+        encoding="utf-8",
     )
     bibliotheque = dossier / "libce.so"
     executable = dossier / nom
@@ -449,7 +458,8 @@ def faux_tesseract(dossier: Path, tessdata: Path, journal: Path | None = None) -
             printf 'line_num\\tword_num\\t' >> "$2.tsv"
             printf 'left\\ttop\\twidth\\theight\\tconf\\ttext\\n' >> "$2.tsv"
             """
-        )
+        ),
+        encoding="utf-8",
     )
     chemin.chmod(0o755)
     return chemin
@@ -651,7 +661,7 @@ class Scenario:
             brut=brut,
             journal=self._lignes_du_journal()[len(avant) :],
             marqueur=(
-                self.marqueur.read_text().splitlines()
+                self.marqueur.read_text(encoding="utf-8").splitlines()
                 if self.marqueur.is_file()
                 else []
             ),
@@ -661,7 +671,11 @@ class Scenario:
     def _lignes_du_journal(self) -> list[dict[str, Any]]:
         if not self.journal.is_file():
             return []
-        return [json.loads(x) for x in self.journal.read_text().splitlines() if x]
+        return [
+            json.loads(x)
+            for x in self.journal.read_text(encoding="utf-8").splitlines()
+            if x
+        ]
 
 
 def copie_de_cinoc(destination: Path) -> Path:
