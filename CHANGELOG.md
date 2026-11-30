@@ -406,6 +406,61 @@ suivantes ne les répètent pas.
     cache 140 → 297 Ko (l'environnement, ~125 Ko, n'est écrit qu'une fois : 12,5 Mo
     sans cette déduplication) ; reprise 56 → 242 ms ; `cinoc demo` 1 265 → 1 395 ms.
     Suite : `make check-fast` (Python 3.13) 4 466 passés, 214 ignorés, 0 échoué ; Python 3.11 : 4 452 passés, 216 ignorés, 0 échoué ; oracles (`-m oracle`, venv d'oracles) : 188 passés ; `tests/installed` : 7 passés, 1 ignoré.
+- **Correspondance : un seul appariement, régions et empans** (refonte des contrats,
+  tranche 4, K5, D-313) :
+  - **un appariement unique** (`evaluation/matching.py`, `evaluation/regions.py`) sert
+    la détection de régions, le CER par région, l'ordre de lecture, les fusions et
+    scissions, et les empans d'entités nommées (P20, R8). Page par page, sur les
+    régions **feuilles**, sans identifiant : le plus grand nombre de paires admissibles
+    (`|∩| > 0` et `2·|∩| ≥ |∪|`, **exact**, en entiers dans un repère commun — l'IoU
+    flottante `x / largeur` rendait tantôt 0,4999…, tantôt 0,5), puis Σ IoU, puis
+    − Σ distance d'édition des textes appariés, puis l'ordre géométrique canonique ;
+    exact **par composante connexe** du graphe d'admissibilité (poids entiers,
+    affectation hongroise en entiers Python) ; `linear_sum_assignment` et
+    l'énumération exhaustive sont les oracles des tests ;
+  - **paires héritées** : sous filiation vérifiée (la chaîne de l'étape notée a lu les
+    octets de la vérité terrain — `StepRecord.reads` — et chaque étape déclare
+    `preserves_region_ids`, ce que font `alto_source`, `saknussemm_correct` et
+    `reading_order`), les régions de même id, même page et même géométrie sont
+    appariées **avant** l'optimisation ; `region_detection` et les relations sont alors
+    `regions_inherited` (nouvelle valeur de l'axe 1) et `line_identity_*` ne
+    s'appliquent que dans ce cas — une ligne dont la géométrie a changé est perdue, la
+    ligne d'hypothèse insérée (lignes fantômes comptées). `StepLine.layout_inherited`,
+    `StepDefinition.preserves_region_ids` (hors empreinte), `DocContext.inherited` ;
+    `CACHE_FORMAT` passe à 6 ;
+  - `region_cer` compte les éditions des paires **plus** le texte d'hypothèse non apparié
+    **plus** le texte de référence non apparié (M4) ; trois métriques `proportion` hors
+    bijection, `region_ref_overlap`, `region_merge_rate`, `region_split_rate`, dans la
+    vue de structure ;
+  - **ordre partiel** : `LayoutPage.reading_order : tuple[str | OrderGroup, ...]`,
+    `OrderGroup(ordered, members)` en `domain` ; les `OrderedGroup`/`UnorderedGroup`
+    de PAGE ne sont plus aplatis ; le τ ne compte que les paires que la référence
+    ordonne ;
+  - **projection unique** : `cinoc.formats.layout_text.layout_text` (une ligne par ligne,
+    séparées par `\n`, aucune ligne vide entre blocs ; membres d'un groupe non ordonné
+    rangés par `(y0, x0)` puis id, N7) ; le projecteur de vue, l'étape `projection` et
+    la correction structurée l'appellent ; `MetricScore.qualifiers` (`order_by_id`) ;
+  - **fan-out** : un layout multipage à image unique est refusé avant le premier appel ;
+    une ligne de sous-layout à séparateurs est scindée en `<id>.<k>` (issue informative
+    `line_split`, l'étape reste `ok`, `FANOUT_VERSION = "3"`) ;
+  - **calibration** : un jeton est juste quand chacun de ses mots est aligné **en
+    égalité** par l'alignement canonique de M1 au mot (O3), non plus présent dans le
+    multi-ensemble de la VT ;
+  - **supprimés** : `_greedy_pairs`, `_true_positives`, la correspondance « id d'abord »
+    et `_ids_partages`, la branche id de `_ordres`, `_identified_boxes`, `_region_texts`
+    global, la seconde projection (`_page_text`, `_flatten`), `_judge`,
+    `align_entities` glouton, l'IoU relative flottante ;
+  - `RunResult` reste en version 7 : tous les ajouts sont additifs (`qualifiers`,
+    `layout_inherited`, `regions_inherited`, trois métriques) ;
+  - surcoût mesuré (médiane de 5, machine au repos) : les six métriques de structure
+    sur 37 pages BNL 2 → 8 ms, sur une page BnF de 62 régions 2 → 4 ms ; 100 régions
+    en 50 composantes 9 ms et page aléatoire de 100 régions 7 ms (borne du test : 20 s ;
+    le ppcm de toute la page, 63 334 bits à n = 100, n'est plus calculé) ; `cinoc demo`
+    n'a aucune vue de structure : 0,26 → 0,25 s en processus, 1,40-1,77 → 1,48-1,86 s
+    imports compris. `demonstration.json` régénéré (même script, même venv) : seuls
+    changent `qualifiers` (vide), `layout_inherited` (faux), les `observation_id`, le
+    `record_sha256` des étapes (la définition porte `preserves_region_ids`), la
+    définition du protocole et les durées d'étape.
 - `RunResult` passe en version **7** (D-313) : `MetricScore` gagne `stat`
   (la statistique suffisante), `scalar_reason`, `untruncated_error_rate` et
   les axes de l'observation ; par document, `support` n'est plus un poids
