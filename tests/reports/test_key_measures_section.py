@@ -1,5 +1,5 @@
-"""Section Mesures clés : scores standard triables + dot plot CER (IC) + test,
-**sans verdict** (aucun gagnant déclaré)."""
+"""Section Mesures clés : scores standard triables + l'hypothèse principale
+déclarée + l'analyse de rangs du CER, **sans verdict** (aucun gagnant déclaré)."""
 
 from __future__ import annotations
 
@@ -7,13 +7,19 @@ from datetime import UTC, datetime
 
 import pytest
 
+from cinoc.domain.evaluation import Hypothesis
 from cinoc.domain.run import RunManifest
 from cinoc.evaluation.analysis import (
     Analysis,
-    InferencePayload,
-    PairwiseDifference,
-    PipelineInterval,
-    PipelineRank,
+    PairedInferencePayload,
+    RankAnalysesPayload,
+)
+from cinoc.evaluation.inference_payloads import (
+    InferenceFamily,
+    NemenyiPair,
+    PairedInferenceRow,
+    PipelineMeanRank,
+    RankAnalysisRow,
 )
 from cinoc.evaluation.result import MetricScore, PipelineResult, RunResult
 from cinoc.reports.section import Section, SectionContext
@@ -36,38 +42,78 @@ def _pipe(name: str, cer: float) -> PipelineResult:
     )
 
 
-def _result(*, with_inference: bool = False, p: float | None = None) -> RunResult:
+def _wilcoxon(p: float, n: int = 20) -> RankAnalysisRow:
+    return RankAnalysisRow(
+        metric="cer",
+        test="wilcoxon",
+        pipelines=("tesseract", "pero"),
+        p=p,
+        n_documents=n,
+        n_nonzero=n,
+        mean_ranks=(
+            PipelineMeanRank(pipeline="pero", mean_rank=1.1),
+            PipelineMeanRank(pipeline="tesseract", mean_rank=1.9),
+        ),
+    )
+
+
+def _declared_row(**update: object) -> PairedInferenceRow:
+    base: dict[str, object] = {
+        "metric": "cer",
+        "estimand": "micro",
+        "pair": ("pero", "tesseract"),
+        "delta": -0.025,
+        "status": "confirmatory",
+        "p": 0.002,
+        "p_holm": 0.002,
+        "ci_low": -0.04,
+        "ci_high": -0.01,
+        "unit": "document",
+        "n_units": 20,
+        "n_informative": 20,
+        "n_eff_ref": 18.0,
+        "family": "primary",
+    }
+    return PairedInferenceRow(**(base | update))  # type: ignore[arg-type]
+
+
+def _result(
+    *,
+    rank: RankAnalysisRow | None = None,
+    declared: PairedInferenceRow | None = None,
+) -> RunResult:
     manifest = RunManifest(
         run_id="r", corpus_name="c", n_documents=20, code_version="1.0",
         started_at=FIXED, completed_at=FIXED,
     )
     pipes = (_pipe("tesseract", 0.07), _pipe("pero", 0.045))
-    cross = (
-        (MetricScore(metric="text:cer", value=p, support=20),)
-        if p is not None
-        else ()
-    )
-    analyses: tuple[Analysis, ...] = ()
-    if with_inference or p is not None:
-        analyses = (Analysis(scope="corpus", view="text", payload=InferencePayload(
-            metric="cer", alpha=0.05, n_documents=20, test="wilcoxon",
-            p_value=p if p is not None else 0.5,
-            p_holm=p if p is not None else 0.5,
-            family_size=1,
-            mean_ranks=(
-                PipelineRank(pipeline="pero", mean_rank=1.1),
-                PipelineRank(pipeline="tesseract", mean_rank=1.9),
-            ),
-            intervals=() if not with_inference else (
-                PipelineInterval(pipeline="pero", value=0.045, lower=0.03,
-                                 upper=0.06, n_documents=20),
-                PipelineInterval(pipeline="tesseract", value=0.07, lower=0.05,
-                                 upper=0.09, n_documents=20),
-            ),
-        )),)
-    return RunResult(
-        manifest=manifest, pipelines=pipes, cross_engine=cross, analyses=analyses
-    )
+    analyses: list[Analysis] = []
+    if rank is not None:
+        analyses.append(
+            Analysis(
+                scope="corpus", view="text", payload=RankAnalysesPayload(rows=(rank,))
+            )
+        )
+    if declared is not None:
+        member = Hypothesis(
+            view="text", metric="cer", estimand="micro", pair=declared.pair
+        )
+        analyses.append(
+            Analysis(
+                scope="corpus",
+                view="text",
+                payload=PairedInferencePayload(
+                    alpha=0.05,
+                    rows=(declared,),
+                    families=(
+                        InferenceFamily(
+                            role="primary", m=1, n0_required=6, members=(member,)
+                        ),
+                    ),
+                ),
+            )
+        )
+    return RunResult(manifest=manifest, pipelines=pipes, analyses=tuple(analyses))
 
 
 def test_satisfies_protocol_and_gated_on_cer() -> None:
@@ -92,33 +138,68 @@ def test_neutral_standard_scores_table_sortable_with_direction() -> None:
     assert ">MER " not in html and ">MER<" not in html
 
 
-def test_dot_plot_with_ci_when_inference_present() -> None:
-    html = KeyMeasuresSection().render(_result(with_inference=True), SectionContext())
-    assert html is not None
-    assert 'class="dot-svg"' in html  # dot plot rendu
-    assert html.count('class="dot-ci"') == 2  # une moustache d'IC par moteur
-    assert html.count('class="dot-pt"') == 2  # un point (l'agrégat) par moteur
-    assert "IC 95" in html  # légende honnête
-    # Le point est le CER du tableau (micro), et la légende le dit.
-    assert "point = CER du tableau (micro" in html and "moyenne" not in html
-    english = KeyMeasuresSection().render(
-        _result(with_inference=True), SectionContext(lang="en")
+def test_no_dot_plot_and_no_marginal_interval() -> None:
+    """Aucune procédure d'IC marginal n'est validée (§ 6.3, R4) : le dot plot à
+    moustaches d'IC par moteur est retiré, avec sa légende."""
+    html = KeyMeasuresSection().render(
+        _result(rank=_wilcoxon(0.002), declared=_declared_row()), SectionContext()
     )
-    assert english is not None
-    assert "dot = the table’s CER (micro" in english and "point =" not in english
+    assert html is not None
+    assert "dot-svg" not in html and "bootstrap" not in html.lower()
 
 
-@pytest.mark.tranche("1b")
-def test_significance_as_neutral_fact_wilcoxon() -> None:
-    # k=2 → Wilcoxon : le RÉSULTAT DU TEST est un fait, pas un gagnant.
-    html = KeyMeasuresSection().render(_result(p=0.002), SectionContext())
+@pytest.mark.tranche("I")
+def test_the_declared_main_hypothesis_is_written_as_published() -> None:
+    html = KeyMeasuresSection().render(
+        _result(declared=_declared_row()), SectionContext()
+    )
+    assert html is not None
+    assert "Hypothèse principale" in html
+    assert "Δ = -0,0250" in html and "p = 0,0020" in html
+    assert "corrigée de Holm (famille principale) : 0,0020" in html
+    assert "IC 95 % [-0,0400 ; -0,0100]" in html
+    assert "20 unités, 20 informatives, n₀ requis 6" in html
+    assert "confirmatoire (famille principale)" in html
+    assert not verdicts(html)
+    en = KeyMeasuresSection().render(
+        _result(declared=_declared_row()), SectionContext(lang="en")
+    )
+    assert en is not None
+    assert "Main hypothesis" in en and "Holm-corrected (primary family): 0.0020" in en
+    assert not verdicts(en)
+
+
+@pytest.mark.tranche("I")
+def test_without_a_declared_hypothesis_no_confirmatory_inference_is_claimed() -> None:
+    html = KeyMeasuresSection().render(_result(rank=_wilcoxon(0.5)), SectionContext())
+    assert html is not None
+    assert "aucune hypothèse principale déclarée sur cette vue" in html
+    assert "Holm" not in html
+
+
+@pytest.mark.tranche("I")
+def test_a_not_estimable_main_hypothesis_keeps_its_point_delta() -> None:
+    row = _declared_row(
+        metric="mer", status="not_estimable", reason="hypothesis_denominator",
+        p=None, p_holm=None, ci_low=None, ci_high=None,
+    )
+    html = KeyMeasuresSection().render(_result(declared=row), SectionContext())
+    assert html is not None
+    assert "Δ = -0,0250 — non estimable" in html
+    assert "aucune procédure validée" in html
+
+
+def test_rank_analysis_as_neutral_fact_wilcoxon() -> None:
+    # k=2 → Wilcoxon : le RÉSULTAT DE L'ANALYSE est un fait, pas un gagnant.
+    html = KeyMeasuresSection().render(_result(rank=_wilcoxon(0.002)), SectionContext())
     assert html is not None
     assert "Wilcoxon signé-rangs" in html and "p = 0,0020" in html
-    assert "corrigée de Holm sur 1 test(s) : 0,0020" in html
-    # Rév. 7 (inverse) : la phrase donne les p comme nombres, sans qualifier la
-    # différence de « significative » ; le test est étiqueté exploratoire.
+    # Rév. 7 : la phrase donne la p comme nombre, sans qualifier la différence de
+    # « significative » ; l'analyse est étiquetée exploratoire (non déclarée) et
+    # n'est pas corrigée (Holm ne porte que sur la famille déclarée).
     assert not verdicts(html)
     assert etiquette_exploratoire(html)
+    assert "non corrigée" in html and "Holm sur" not in html
     # Le support du test (observations complètes, apparié) est dit : ce n'est pas celui
     # d'un agrégat quand un moteur a perdu une unité.
     assert "(20 observations complètes)" in html
@@ -151,27 +232,6 @@ def test_incomplete_aggregate_shows_scored_over_expected() -> None:
     assert en is not None and "19 documents scored out of 20 expected" in en
 
 
-def test_dot_plot_says_when_engines_have_different_n() -> None:
-    """L'IC est marginal : un moteur qui a perdu une unité a un n plus petit."""
-    result = _result(with_inference=True)
-    (analysis,) = result.analyses
-    payload = analysis.payload
-    assert isinstance(payload, InferencePayload)
-    shrunk = payload.model_copy(
-        update={
-            "intervals": (
-                payload.intervals[0].model_copy(update={"n_documents": 19}),
-                payload.intervals[1],
-            )
-        }
-    )
-    result = result.model_copy(
-        update={"analyses": (analysis.model_copy(update={"payload": shrunk}),)}
-    )
-    html = KeyMeasuresSection().render(result, SectionContext())
-    assert html is not None and "n=19–20" in html
-
-
 def test_none_without_cer() -> None:
     manifest = RunManifest(
         run_id="r", corpus_name="c", n_documents=1, code_version="1.0",
@@ -189,20 +249,18 @@ def test_none_without_cer() -> None:
 
 
 def _friedman_result(**update: object) -> RunResult:
-    payload = InferencePayload(
-        metric="cer", alpha=0.05, n_documents=10, test="friedman",
-        p_value=0.0017, p_holm=0.0017, family_size=1,
-        critical_distance=1.0482, q_alpha=2.3437,
+    row = RankAnalysisRow(
+        metric="cer", test="friedman", pipelines=("a", "b", "c"), p=0.0017,
+        n_documents=10,
         mean_ranks=(
-            PipelineRank(pipeline="a", mean_rank=1.2),
-            PipelineRank(pipeline="b", mean_rank=2.0),
-            PipelineRank(pipeline="c", mean_rank=2.8),
+            PipelineMeanRank(pipeline="a", mean_rank=1.2),
+            PipelineMeanRank(pipeline="b", mean_rank=2.0),
+            PipelineMeanRank(pipeline="c", mean_rank=2.8),
         ),
-        cd_groups=(("a", "b"), ("b", "c")),
         pairwise=(
-            PairwiseDifference(a="a", b="b", rank_gap=0.8),
-            PairwiseDifference(a="a", b="c", rank_gap=1.6),
-            PairwiseDifference(a="b", b="c", rank_gap=0.8),
+            NemenyiPair(a="a", b="b", p=0.3),
+            NemenyiPair(a="a", b="c", p=0.004),
+            NemenyiPair(a="b", b="c", p=0.3),
         ),
     ).model_copy(update=update)
     return RunResult(
@@ -211,61 +269,53 @@ def _friedman_result(**update: object) -> RunResult:
             started_at=FIXED, completed_at=FIXED,
         ),
         pipelines=(_pipe("a", 0.05), _pipe("b", 0.06), _pipe("c", 0.07)),
-        analyses=(Analysis(scope="corpus", view="text", payload=payload),),
+        analyses=(
+            Analysis(
+                scope="corpus", view="text", payload=RankAnalysesPayload(rows=(row,))
+            ),
+        ),
     )
 
 
-@pytest.mark.tranche("1b")
-def test_three_engines_are_a_friedman_with_its_pairs() -> None:
-    """D7 : à 3 pipelines le test est un Friedman — jamais « Wilcoxon » — et
-    le post-hoc nomme la seule paire qui diffère."""
+def test_three_engines_are_a_friedman() -> None:
+    """D7 : à 3 pipelines l'analyse de rangs est un Friedman — jamais
+    « Wilcoxon »."""
     html = KeyMeasuresSection().render(_friedman_result(), SectionContext())
     assert html is not None
     assert "Friedman : p = 0,0017" in html and "Wilcoxon" not in html
     assert "entre les 3 moteurs" in html
-    assert "a – c" in html and "paires significatives" not in html
     assert not verdicts(html)
-    # La phrase qui tirait une significativité de groupes disjoints est retirée.
-    assert "hors d'un même groupe" not in html
     en = KeyMeasuresSection().render(_friedman_result(), SectionContext(lang="en"))
     assert en is not None
     assert "Friedman: p = 0.0017" in en
-    assert "a – c" in en and "significant pairs" not in en
     assert not verdicts(en)
 
 
-@pytest.mark.tranche("1b")
-def test_a_friedman_not_rejected_after_holm_says_so() -> None:
-    html = KeyMeasuresSection().render(
-        _friedman_result(
-            p_value=0.0572, p_holm=0.343, family_size=7, critical_distance=None,
-            q_alpha=None, cd_groups=(), pairwise=(),
-        ),
-        SectionContext(),
-    )
-    assert html is not None
-    assert "p = 0,0572, corrigée de Holm sur 7 test(s) : 0,3430" in html
-    assert not verdicts(html) and etiquette_exploratoire(html)
-    assert "Post-hoc de Nemenyi non effectué" in html
-
-
-def test_test_not_computed_says_why() -> None:
+def test_a_rank_analysis_not_computed_says_why() -> None:
     manifest = RunManifest(
         run_id="r", corpus_name="c", n_documents=3, code_version="1.0",
         started_at=FIXED, completed_at=FIXED,
     )
-    payload = InferencePayload(
-        metric="cer", alpha=0.05, n_documents=3, not_computed="insufficient_support"
+    row = RankAnalysisRow(
+        metric="cer", test="wilcoxon", pipelines=("a", "b"), reason="no_difference",
+        n_documents=3, n_nonzero=0,
     )
     result = RunResult(
         manifest=manifest,
         pipelines=(_pipe("a", 0.05), _pipe("b", 0.06)),
-        analyses=(Analysis(scope="corpus", view="text", payload=payload),),
+        analyses=(
+            Analysis(
+                scope="corpus", view="text", payload=RankAnalysesPayload(rows=(row,))
+            ),
+        ),
     )
     html = KeyMeasuresSection().render(result, SectionContext())
     assert html is not None
-    assert "test non calculé : 3 observations complètes, il en faut au moins 6." in html
-    # Sans payload (résultat antérieur au schéma 5) : le dire, pas se taire.
+    assert (
+        "test non calculé : aucune différence entre pipelines sur les 3 "
+        "observations complètes." in html
+    )
+    # Sans payload : le dire, pas se taire.
     bare = KeyMeasuresSection().render(
         result.model_copy(update={"analyses": ()}), SectionContext(lang="en")
     )
@@ -399,11 +449,11 @@ def test_no_duration_column_without_measured_durations() -> None:
 
 
 def test_each_test_names_the_view_it_judges() -> None:
-    """S34b, n° 14 : « différence significative » dans « texte (lignes) », CER
-    à 0 dans « texte » — deux tests, deux vues, et rien ne le disait à côté du
-    verdict. Plusieurs vues : chaque test nomme la sienne, et le chapeau dit
-    qu'un verdict ne vaut que pour sa vue."""
-    base = _result(p=0.03)
+    """S34b, n° 14 : une différence dans « texte (lignes) », un CER à 0 dans
+    « texte » — deux analyses, deux vues, et rien ne le disait. Plusieurs vues :
+    chaque analyse nomme la sienne, et le chapeau dit qu'une inférence ne vaut que
+    pour sa vue."""
+    base = _result(rank=_wilcoxon(0.03))
     lignes = tuple(
         p.model_copy(update={"view": "texte (lignes)"}) for p in base.pipelines
     )
@@ -411,8 +461,8 @@ def test_each_test_names_the_view_it_judges() -> None:
     fr = KeyMeasuresSection().render(deux, SectionContext())
     en = KeyMeasuresSection().render(deux, SectionContext(lang="en"))
     assert fr is not None and en is not None
-    assert "Test inter-moteurs (CER, vue « Texte (lignes) »)" in fr
+    assert "Analyse de rangs inter-moteurs (CER, vue « Texte (lignes) »)" in fr
     assert "ne vaut que pour sa vue" in fr
-    assert "Inter-engine test (CER, “Text (lines)” view)" in en
+    assert "Inter-engine rank analysis (CER, view “Text (lines)”)" in en
     seule = KeyMeasuresSection().render(base, SectionContext())
-    assert seule is not None and "Test inter-moteurs (CER)" in seule
+    assert seule is not None and "Analyse de rangs inter-moteurs (CER)" in seule

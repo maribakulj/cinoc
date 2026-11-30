@@ -180,6 +180,7 @@ def _global_score(ctx: DocContext, *, strict: bool) -> Proportion:
 @document_metric(
     name="numseq_strict",
     finalize=st.proportion,
+    terms=st.proportion_terms,
     input_types=(ArtifactType.RAW_TEXT, ArtifactType.RAW_TEXT),
     category=MetricCategory.EXPLORATORY,
     unit=MetricUnit.NUMERIC_SEQUENCE,
@@ -197,6 +198,7 @@ def numseq_strict(ctx: DocContext) -> Proportion:
 @document_metric(
     name="numseq_value",
     finalize=st.proportion,
+    terms=st.proportion_terms,
     input_types=(ArtifactType.RAW_TEXT, ArtifactType.RAW_TEXT),
     category=MetricCategory.EXPLORATORY,
     unit=MetricUnit.NUMERIC_SEQUENCE,

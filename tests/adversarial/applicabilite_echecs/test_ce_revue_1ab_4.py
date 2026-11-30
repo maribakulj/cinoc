@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import math
 import re
 import sqlite3
 from collections.abc import Callable, Mapping
@@ -440,13 +441,42 @@ def macro_attendu(politique: str, metrique: str) -> dict[str, float]:
 
 
 def _inference(data: Mapping[str, Any], metrique: str) -> dict[str, Any]:
-    (charge,) = [
-        a["payload"]
+    """La ligne Friedman du payload ``rank_analyses`` de ``metrique`` (tranche I :
+    elle remplace le payload ``inference``)."""
+    (ligne,) = [
+        ligne
         for a in data["analyses"]
-        if a["payload"]["kind"] == "inference" and a["payload"]["metric"] == metrique
+        if a["payload"]["kind"] == "rank_analyses"
+        for ligne in a["payload"]["rows"]
+        if ligne["metric"] == metrique and ligne["test"] == "friedman"
     ]
-    assert isinstance(charge, dict)
-    return charge
+    assert isinstance(ligne, dict)
+    return ligne
+
+
+def _p_friedman_par_permutation(colonnes: list[list[Fraction]]) -> float:
+    """p de Friedman par permutation des rangs dans chaque document, **sans** Cinoc :
+    énumérée si (k!)^n ≤ 2^16, sinon estimée par 200 000 tirages indépendants
+    (l'écart à la p publiée est borné par l'erreur Monte-Carlo)."""
+
+    import numpy as np  # noqa: PLC0415
+
+    from tests.adversarial.inference._inference import (  # noqa: PLC0415
+        friedman_exact,
+        rangs_moyens,
+    )
+
+    lignes = [list(ligne) for ligne in zip(*colonnes, strict=True)]
+    k = len(colonnes)
+    if math.factorial(k) ** len(lignes) <= 2**16:
+        return friedman_exact(lignes)
+    blocs = [[float(r) for r in rangs_moyens(ligne)] for ligne in lignes]
+    observe = sum(sum(b[j] for b in blocs) ** 2 for j in range(k))
+    rng = np.random.default_rng(123)
+    somme = np.zeros((200_000, k))
+    for bloc in blocs:
+        somme += rng.permuted(np.tile(bloc, (200_000, 1)), axis=1)
+    return float(np.mean((somme**2).sum(axis=1) >= observe - 1e-9))
 
 
 @pytest.mark.parametrize("metrique", METRIQUES_RANGS)
@@ -459,7 +489,8 @@ def test_3__le_test_de_rangs_de_mer_et_cmer_porte_sur_dm_la_page_vide_exclue(
     sortent ») : la page à référence vide, dont le scalaire MER (cMER) est défini
     pour chaque pipeline, est **hors** du test de rangs. ``n_documents`` vaut |D^M_F|
     (six documents sous ``exclude``, huit sous ``empty_page``), non |D^M_F| + 1 ; la
-    p du Friedman et les rangs moyens sont ceux de ``scipy`` sur les scalaires exacts
+    p du Friedman (permutation des rangs, tranche I : jamais le χ² de ``scipy``) et
+    les rangs moyens sont ceux d'un calcul indépendant sur les scalaires exacts
     de D^M_F, calculés à la main d'après les sorties. ``b1_variantes`` (MER) : le test
     portait sur 8 observations, la page vide dedans, alors que le macro écrit à côté en
     avait 7."""
@@ -479,20 +510,26 @@ def test_3__le_test_de_rangs_de_mer_et_cmer_porte_sur_dm_la_page_vide_exclue(
                 f"contrôle du banc : {entree['pipeline']}/{entree['document_id']}"
             )
     charge = _inference(data, metrique)
-    assert charge["test"] == "friedman", f"contrôle du banc : {charge['not_computed']}"
     assert charge["n_documents"] == len(documents), (
         f"le test de rangs porte sur {charge['n_documents']} observations, "
         f"D^M_F en a {len(documents)} : la page à référence vide est dedans"
     )
     colonnes = [
-        [float(valeur_attendue(metrique, nom, d, politique)) for d in documents]  # type: ignore[arg-type]
+        [valeur_attendue(metrique, nom, d, politique) for d in documents]
         for nom in PIPELINES_RANGS
     ]
-    attendu_p = float(stats.friedmanchisquare(*colonnes).pvalue)
-    assert charge["p_value"] == pytest.approx(attendu_p, rel=1e-9), (
-        f"p = {charge['p_value']!r}, scipy sur D^M_F : {attendu_p!r}"
+    attendu_p = _p_friedman_par_permutation(colonnes)  # type: ignore[arg-type]
+    # Tranche I : loi de permutation (jamais le χ² de ``friedmanchisquare``) ; énumérée
+    # à six documents, tirée à huit (erreur Monte-Carlo du B publié).
+    marge = 1e-12
+    if charge["n_draws"] is not None:
+        b = charge["n_draws"]
+        marge = 5 * (attendu_p * (1 - attendu_p) / b) ** 0.5 + 2 / (b + 1) + 0.003
+    assert charge["p"] == pytest.approx(attendu_p, abs=marge), (
+        f"p = {charge['p']!r}, permutation sur D^M_F : {attendu_p!r}"
     )
-    rangs = stats.rankdata(list(zip(*colonnes, strict=True)), axis=1).mean(axis=0)
+    flottants = [[float(x) for x in col] for col in colonnes]
+    rangs = stats.rankdata(list(zip(*flottants, strict=True)), axis=1).mean(axis=0)
     publies = {r["pipeline"]: r["mean_rank"] for r in charge["mean_ranks"]}
     for nom, rang in zip(PIPELINES_RANGS, rangs, strict=True):
         assert publies[nom] == pytest.approx(float(rang), rel=1e-9), (

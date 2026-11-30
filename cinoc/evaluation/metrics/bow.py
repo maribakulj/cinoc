@@ -64,6 +64,7 @@ def bow_precision(ctx: DocContext) -> MatchCounts:
 @document_metric(
     name="bow_recall",
     finalize=st.recall,
+    terms=st.recall_terms,
     input_types=(ArtifactType.RAW_TEXT, ArtifactType.RAW_TEXT),
     category=MetricCategory.ADAPTED,
     unit=MetricUnit.WORD,

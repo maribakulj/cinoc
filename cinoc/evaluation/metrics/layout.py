@@ -83,6 +83,7 @@ def _layout_pair(ctx: DocContext) -> tuple[CanonicalLayout, CanonicalLayout]:
 @document_metric(
     name="region_cer",
     finalize=st.error_ratio,
+    terms=st.error_terms,
     input_types=(ArtifactType.LAYOUT, ArtifactType.LAYOUT),
     category=MetricCategory.ADAPTED,
     unit=MetricUnit.CHARACTER,
@@ -309,6 +310,7 @@ def _lines_by_id(layout: CanonicalLayout) -> dict[str, str]:
 @document_metric(
     name="line_identity_cer",
     finalize=st.error_ratio,
+    terms=st.error_terms,
     input_types=(ArtifactType.LAYOUT, ArtifactType.LAYOUT),
     category=MetricCategory.ADAPTED,
     unit=MetricUnit.CHARACTER,
@@ -351,6 +353,7 @@ def line_identity_cer(ctx: DocContext) -> ErrorCounts | None:
 @document_metric(
     name="line_identity_coverage",
     finalize=st.proportion,
+    terms=st.proportion_terms,
     input_types=(ArtifactType.LAYOUT, ArtifactType.LAYOUT),
     category=MetricCategory.EXPLORATORY,
     unit=MetricUnit.LINE,
@@ -426,6 +429,7 @@ def reading_order_tau(ctx: DocContext) -> Proportion:
 @document_metric(
     name="reading_order_coverage",
     finalize=st.proportion,
+    terms=st.proportion_terms,
     input_types=(ArtifactType.LAYOUT, ArtifactType.LAYOUT),
     category=MetricCategory.EXPLORATORY,
     unit=MetricUnit.REGION,

@@ -33,6 +33,24 @@ suivantes ne les répètent pas.
 
 **Ce que mesurent les chiffres**
 
+- **Inférence conditionnelle (refonte des contrats, tranche I, D-313).** Une p ou
+  un IC n'est *confirmatoire* que pour une comparaison que la spec a **déclarée
+  avant l'expérience** (`evaluation.hypotheses` : familles `primary` et
+  `secondary` de `(view, metric, estimand, pair)`, plus une `seed`), par une
+  procédure validée — le **changement de signe exact** par unité (document, ou
+  grappe déclarée), Holm par famille, IC par inversion du même test — ; le payload
+  `paired_inference` publie le Δ, la p, la p corrigée, l'IC, les unités, le
+  diagnostic de levier et, par famille, `m` et le `n₀` requis. Le Δ micro à
+  dénominateur d'hypothèse (exactitudes, F1, MER, cMER, précisions…) est « non
+  estimable » : son Δ ponctuel est publié avec son motif. Sans déclaration, aucune
+  p corrigée : la famille exhaustive par défaut (720 tests sur `dresden.yaml`)
+  disparaît ; `--analyses toutes` ajoute les lignes exploratoires. Les analyses de
+  rangs (Wilcoxon par paire, Friedman, Nemenyi par permutation exacte, `rank_analyses`)
+  ont leur payload propre. **Supprimés** : l'ancien payload `inference`, les IC
+  bootstrap par pipeline (`micro_ratio_ci`, `PipelineInterval`), `MIN_SUPPORT`, la
+  famille de Holm « tests calculés », le dot plot du CER. Les campagnes déclarent
+  leur famille. `scipy>=1.15`. Un `RunResult` v7 qui porte l'ancien payload
+  `inference` ne se relit plus : on le re-note depuis son archive.
 - Le banc est **rapide par défaut** : seules les métriques déclarées sont
   calculées. Les analyses (inférence détaillée, bilans de correction, décisions
   du correcteur…) se réclament par `analyses: "toutes"` dans la spec,

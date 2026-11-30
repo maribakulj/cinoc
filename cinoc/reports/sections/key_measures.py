@@ -1,16 +1,14 @@
 """Section Mesures clés : **socle chiffré neutre** par vue (couche 7).
 
 Le **headline** du rapport : les scores des métriques **établies** de la vue
-(CER, WER, cMER… — D-289 : seules celles-là sont classées et testées ; les
-adaptées et les exploratoires sont au diagnostic) et la **durée par page**
-(D-281, D11 : un moteur 25 fois plus lent ne se lisait qu'au mode détaillé),
-par moteur, en table **triable** (colonnes annotées du sens de lecture ↓/↑), un
-**dot plot classé** du CER avec **IC 95 % bootstrap** du CER micro affiché
-(calculé en couche evaluation — montre l'écart *et* son incertitude), et le
-**résultat du test** inter-moteurs comme **fait** : Wilcoxon (2 moteurs) ou
-Friedman (≥ 3), p brute et p corrigée de Holm, puis les paires que Nemenyi
-sépare quand le Friedman est rejeté — ou le motif pour lequel le test n'a pas
-été calculé.
+(CER, WER, cMER… — D-289 : seules celles-là sont classées ; les adaptées et les
+exploratoires sont au diagnostic) et la **durée par page** (D-281, D11 : un moteur
+25 fois plus lent ne se lisait qu'au mode détaillé), par moteur, en table
+**triable** (colonnes annotées du sens de lecture ↓/↑), puis l'**hypothèse
+principale** de la vue **telle que la spec l'a déclarée** : Δ, p de changement de
+signe exact, p corrigée de Holm, IC par inversion — ou, sans déclaration, la
+phrase qui dit qu'aucune inférence confirmatoire n'est publiée. Aucun IC par
+moteur : aucune procédure marginale n'est validée (``CONTRATS.md`` § 6.3, R4).
 
 **Aucune décision** : pas de « meilleur » déclaré, pas de recommandation. On trie
 par une valeur mesurée, on affiche un fait statistique — l'utilisateur interprète
@@ -20,9 +18,10 @@ supprimé §6, anti-hallucination §12). Gatée sur ``cer``.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 
-from cinoc.evaluation.analysis import InferencePayload
+from cinoc.evaluation.inference_payloads import PairedInferenceRow, RankAnalysisRow
 from cinoc.evaluation.result import (
     DocumentUsage,
     MetricScore,
@@ -31,21 +30,23 @@ from cinoc.evaluation.result import (
 )
 from cinoc.reports._numbers import localize_decimal
 from cinoc.reports.composition_diff import homonym_hints
-from cinoc.reports.engine_badges import (
-    engine_accent,
-    engine_cell,
-    engine_letter,
-    engine_order,
-)
+from cinoc.reports.engine_badges import engine_cell, engine_order
 from cinoc.reports.html import escape, localized, view_label
 from cinoc.reports.metric_categories import higher_is_better, is_established
 from cinoc.reports.section import Html, SectionContext
 from cinoc.reports.sections._inference_text import (
+    delta_text,
     exploratory_label,
+    families,
+    global_rank_row,
+    interval_text,
     omnibus_label,
     p_text,
-    posthoc_text,
+    paired_rows,
+    rank_absence_text,
     reason_text,
+    role_label,
+    status_label,
     support_label,
 )
 from cinoc.reports.sections._profile_text import convention_html
@@ -59,7 +60,6 @@ from cinoc.reports.sections._tables import (
     other_quality,
     other_quality_legend,
 )
-from cinoc.reports.svg import dot_plot_ci
 
 _PRIMARY = "cer"
 #: Libellé d'en-tête d'une métrique établie (le nom en capitales sinon).
@@ -123,20 +123,8 @@ def _val(result: RunResult, pipeline: PipelineResult, metric: str) -> float | No
     return score.value if score is not None else None
 
 
-def _inference(result: RunResult, view: str) -> InferencePayload | None:
-    for analysis in result.analyses:
-        payload = analysis.payload
-        if (
-            analysis.view == view
-            and isinstance(payload, InferencePayload)
-            and payload.metric == _PRIMARY
-        ):
-            return payload
-    return None
-
-
 class KeyMeasuresSection:
-    """Scores standard par moteur (triables) + dot plot CER (IC 95 %) + test."""
+    """Scores standard par moteur (triables) + l'hypothèse principale déclarée."""
 
     name = "key_measures"
     requires: tuple[str, ...] = (_PRIMARY,)
@@ -178,8 +166,10 @@ class KeyMeasuresSection:
                     homonym_hints(result.manifest),
                 )
                 + f'<p class="muted">{other_quality_legend(result, lang)}</p>\n'
-                + self._dotplot(result, view, order, lang)
-                + self._significance(
+                + self._principal_hypotheses(
+                    result, view, order, lang, view_label(view, lang) if multi else None
+                )
+                + self._rank_test(
                     result, view, lang, view_label(view, lang) if multi else None
                 )
             )
@@ -189,9 +179,9 @@ class KeyMeasuresSection:
         par_vue = (
             localized(
                 lang,
-                " Chaque vue a son test : un résultat (exploratoire) ne vaut que "
-                "pour sa vue (sa normalisation, ses unités).",
-                " Each view has its own test: an (exploratory) result holds for its "
+                " Chaque vue a ses hypothèses : une inférence ne vaut que pour sa "
+                "vue (sa normalisation, ses unités).",
+                " Each view has its own hypotheses: an inference holds for its "
                 "view only (its normalisation, its units).",
             )
             if multi
@@ -202,17 +192,17 @@ class KeyMeasuresSection:
         caption = localized(
             lang,
             "Scores des métriques <strong>établies</strong> par moteur — les "
-            "seules classées et testées ; les métriques adaptées et "
+            "seules classées ; les métriques adaptées et "
             f"exploratoires sont au diagnostic (« Comparaison »){time_fr} "
             "(↓ = plus bas est meilleur · ↑ = plus haut est meilleur). "
             "<strong>Triez</strong> par n'importe quelle colonne. Aucun gagnant "
-            "n'est déclaré : les chiffres et le test sont fournis, "
+            "n'est déclaré : les chiffres et l'inférence déclarée sont fournis, "
             f"l'interprétation vous revient.{par_vue}",
             "Scores of the <strong>established</strong> metrics per engine — the "
-            "only ones ranked and tested; adapted and exploratory metrics are "
+            "only ones ranked; adapted and exploratory metrics are "
             f"diagnostic (“Engine comparison”){time_en} (↓ = lower is better · "
             "↑ = higher is better). <strong>Sort</strong> by any column. No "
-            "winner is declared: figures and the test are provided; "
+            "winner is declared: figures and the declared inference are provided; "
             f"interpretation is yours.{par_vue}",
         )
         return Html(
@@ -295,134 +285,112 @@ class KeyMeasuresSection:
         )
 
     @staticmethod
-    def _dotplot(
-        result: RunResult, view: str, order: dict[str, int], lang: str
+    def _principal_hypotheses(
+        result: RunResult,
+        view: str,
+        order: dict[str, int],
+        lang: str,
+        label: str | None = None,
     ) -> str:
-        payload = _inference(result, view)
-        if payload is None or not payload.intervals:
-            return ""
-        ranking = global_ranking(result, view, _PRIMARY)
-        items = sorted(
-            payload.intervals,
-            key=lambda it: (
-                ranking.index(it.pipeline) if it.pipeline in ranking else len(ranking),
-                it.pipeline,
-            ),
+        """Les hypothèses de la **famille principale** déclarées sur cette vue, telles
+        que le payload les publie : Δ = A − B, p, p corrigée de Holm, IC, unités
+        (informatives) et n₀ requis. Sans déclaration, la phrase qui le dit : aucune
+        inférence confirmatoire n'est publiée, le Δ ponctuel reste au tableau."""
+        scope = "" if label is None else f" ({escape(label)})"
+        head = localized(
+            lang,
+            f"<strong>Hypothèse principale{scope}</strong> — ",
+            f"<strong>Main hypothesis{scope}</strong> — ",
         )
         rows = [
-            (
-                engine_letter(order.get(it.pipeline, 0)),
-                engine_accent(order.get(it.pipeline, 0)),
-                it.value,
-                it.lower,
-                it.upper,
-            )
-            for it in items
+            row
+            for row_view, row in paired_rows(result)
+            if row_view == view and row.family == "primary"
         ]
-        scale_max = max(it.upper for it in items)
-        # IC **marginal** : chaque moteur sur ses propres documents notés — un
-        # moteur qui a perdu une unité a un n plus petit, et on le montre.
-        ns = sorted({it.n_documents for it in items})
-        n = f"{ns[0]}–{ns[-1]}" if len(ns) > 1 else str(ns[0])
-        cap = localized(
-            lang,
-            f'<span class="muted">CER par moteur — point = CER du tableau (micro : '
-            f"Σ erreurs / Σ caractères de référence), barre = son IC 95 % "
-            f"(bootstrap des documents, n={n}), trié selon le tri du support "
-            f"global, axe commun.</span>",
-            f'<span class="muted">CER per engine — dot = the table’s CER (micro: '
-            f"Σ errors / Σ reference characters), bar = its 95% CI "
-            f"(document bootstrap, n={n}), sorted by the global-support ranking, "
-            f"shared axis.</span>",
+        if not rows:
+            txt = localized(
+                lang,
+                "aucune hypothèse principale déclarée sur cette vue : aucune "
+                "inférence confirmatoire (voir la section d'inférence pour les "
+                "analyses de rangs).",
+                "no main hypothesis declared on this view: no confirmatory "
+                "inference (see the inference section for the rank analyses).",
+            )
+            return f'<p class="muted">{head}{txt}</p>\n'
+        n0: dict[str, int] = {f.role: f.n0_required for f in families(result)}
+        lines = "".join(
+            f"<li>{KeyMeasuresSection._line(row, n0, order, lang)}</li>" for row in rows
         )
-        return (
-            f'<div class="prof-chart"><div class="drill-caption">{cap}</div>'
-            f"{dot_plot_ci(rows, scale_max)}</div>\n"
-        )
+        return f'<p class="muted">{head}</p>\n<ul class="muted">{lines}</ul>\n'
 
     @staticmethod
-    def _significance(
+    def _rank_test(
         result: RunResult, view: str, lang: str, label: str | None = None
     ) -> str:
-        """Le test de la métrique principale, tel que le payload le dit.
-
-        Toujours une phrase : le test et ses p (brute, corrigée), le post-hoc
-        s'il a eu lieu — ou le motif pour lequel rien n'a été calculé.
-        ``label`` (plusieurs vues) : la vue que le test juge, nommée à côté du
-        résultat — un test peut donner une p basse dans une vue et haute dans
-        une autre (S34b).
-        """
+        """L'analyse de rangs **globale** du CER, telle que le payload la dit : le
+        test, sa p (non corrigée : ce n'est pas une hypothèse déclarée) et, à côté,
+        le CER macro **par document** de chaque moteur sur le support du test — ou
+        le motif pour lequel rien n'a été calculé."""
+        view_word = localized(lang, "vue", "view")
         if label is None:
-            head = localized(
-                lang,
-                "<strong>Test inter-moteurs (CER)</strong> — ",
-                "<strong>Inter-engine test (CER)</strong> — ",
-            )
+            scope = ""
+        elif lang == "fr":
+            scope = f", {view_word} « {escape(label)} »"
         else:
-            head = localized(
-                lang,
-                f"<strong>Test inter-moteurs (CER, vue « {escape(label)} »)"
-                "</strong> — ",
-                f"<strong>Inter-engine test (CER, “{escape(label)}” view)"
-                "</strong> — ",
-            )
-        payload = _inference(result, view)
-        if payload is None:
+            scope = f", {view_word} “{escape(label)}”"
+        head = localized(
+            lang,
+            f"<strong>Analyse de rangs inter-moteurs (CER{scope})</strong> — ",
+            f"<strong>Inter-engine rank analysis (CER{scope})</strong> — ",
+        )
+        row = global_rank_row(result, view, _PRIMARY)
+        if row is None:
             txt = localized(lang, "test non calculé.", "test not computed.")
             return f'<p class="muted">{head}{txt}</p>\n'
         policy = result.manifest.failure_policy
-        values = KeyMeasuresSection._macro_values(result, view, payload, lang)
-        if payload.test is None or payload.p_value is None or payload.p_holm is None:
-            reason = escape(reason_text(payload, lang, policy))
+        values = KeyMeasuresSection._macro_values(result, view, row, lang)
+        if row.p is None:
+            reason = escape(rank_absence_text(row, lang, policy))
             txt = localized(
-                lang,
-                f"test non calculé : {reason}.",
-                f"test not computed: {reason}.",
+                lang, f"test non calculé : {reason}.", f"test not computed: {reason}."
             )
             return f'<p class="muted">{head}{txt}{values}</p>\n'
-        status = exploratory_label(lang)
-        k = len(payload.mean_ranks)
+        k = len(row.pipelines)
         between = localized(
             lang,
             "entre les deux moteurs" if k == 2 else f"entre les {k} moteurs",
             "between the two engines" if k == 2 else f"between the {k} engines",
         )
-        raw, holm = p_text(payload.p_value, lang), p_text(payload.p_holm, lang)
-        m = payload.family_size
-        support = support_label(payload.n_documents, policy, lang)
+        support = support_label(row.n_documents, policy, lang)
+        status = exploratory_label(lang)
         txt = localized(
             lang,
-            f"{escape(omnibus_label(payload, lang))} : p = {raw}, corrigée de "
-            f"Holm sur {m} test(s) : {holm} → résultat ({status}) {between} "
+            f"{escape(omnibus_label(row, lang))} : p = {p_text(row.p, lang)} "
+            f"({status} : analyse de rangs par document, non corrigée) {between} "
             f"({support}).",
-            f"{escape(omnibus_label(payload, lang))}: p = {raw}, Holm-corrected "
-            f"over {m} test(s): {holm} → result ({status}) {between} "
+            f"{escape(omnibus_label(row, lang))}: p = {p_text(row.p, lang)} "
+            f"({status}: per-document rank analysis, uncorrected) {between} "
             f"({support}).",
         )
-        posthoc = posthoc_text(payload, lang) if payload.test == "friedman" else ""
-        tail = f" {posthoc}" if posthoc else ""
-        return f'<p class="muted">{head}{txt}{values}{tail}</p>\n'
+        return f'<p class="muted">{head}{txt}{values}</p>\n'
 
     @staticmethod
     def _macro_values(
-        result: RunResult, view: str, payload: InferencePayload, lang: str
+        result: RunResult, view: str, row: RankAnalysisRow, lang: str
     ) -> str:
         """Le CER **par document** de chaque moteur sur le support du test (N4, B1).
 
         Le tableau donne les valeurs de chaque pipeline sur son propre support, et
         son macro selon la pondération déclarée (grappes comprises) ; ce ne sont
         pas celles que le test a comparées. La valeur suit l'**estimande** du test :
-        Wilcoxon et Friedman comparent des rangs de taux **par document**, sur D^M
-        (les observations à référence non vide) — la valeur écrite est donc la
-        moyenne par document sur D^M, **quelle que soit** la pondération des
-        grappes, avec sa taille, et non le micro de D^μ (qui compte aussi les pages
-        à référence vide). Lu du support global publié (``ComparisonPayload``),
-        jamais recalculé ici."""
+        l'analyse de rangs compare des taux **par document**, sur D^M (les
+        observations à référence non vide) — la valeur écrite est donc la moyenne
+        par document sur D^M, **quelle que soit** la pondération des grappes, avec
+        sa taille, et non le micro de D^μ. Lu du support global publié
+        (``ComparisonPayload``), jamais recalculé ici."""
         support = global_support(result, view, _PRIMARY)
-        if support is None or support.macro_documents is None:
-            return ""  # métrique sans macro : le support macro n'est pas défini
-        if not support.macro_documents:
-            return ""  # D^M défini mais vide
+        if support is None or not support.macro_documents:
+            return ""  # sans macro (support non défini), ou D^M défini mais vide
         values = support.document_macro
         names = (*support.ranking, *sorted(set(values) - set(support.ranking)))
         shown = " · ".join(
@@ -434,16 +402,15 @@ class KeyMeasuresSection:
             )
             for name in names
         )
+        policy = result.manifest.failure_policy
         n = len(support.macro_documents)
         scope = (
             localized(lang, "sur ces observations", "over these observations")
-            if n == payload.n_documents
+            if n == row.n_documents
             else localized(
                 lang,
-                "sur le support commun "
-                f"({support_label(n, result.manifest.failure_policy, lang)})",
-                "over the common support "
-                f"({support_label(n, result.manifest.failure_policy, lang)})",
+                f"sur le support commun ({support_label(n, policy, lang)})",
+                f"over the common support ({support_label(n, policy, lang)})",
             )
         )
         unit = localized(
@@ -455,6 +422,43 @@ class KeyMeasuresSection:
             lang,
             f" CER macro — {unit} — de chaque moteur {scope} : {shown}.",
             f" Each engine's macro CER — {unit} — {scope}: {shown}.",
+        )
+
+    @staticmethod
+    def _line(
+        row: PairedInferenceRow, n0: Mapping[str, int], order: dict[str, int], lang: str
+    ) -> str:
+        a, b = row.pair
+        pair = f"{engine_cell(a, order.get(a, 0))} − {engine_cell(b, order.get(b, 0))}"
+        required = n0.get(row.family or "primary", 0)
+        family = role_label(row.family or "primary", lang)
+        if row.status == "not_estimable":
+            return localized(
+                lang,
+                f"{pair}, {escape(row.metric)} {row.estimand} : Δ = "
+                f"{delta_text(row.delta, lang)} — non estimable "
+                f"({escape(reason_text(row.reason, lang))}).",
+                f"{pair}, {escape(row.metric)} {row.estimand}: Δ = "
+                f"{delta_text(row.delta, lang)} — not estimable "
+                f"({escape(reason_text(row.reason, lang))}).",
+            )
+        units = localized(
+            lang,
+            f"{row.n_units} unités, {row.n_informative} informatives, n₀ requis "
+            f"{required}",
+            f"{row.n_units} units, {row.n_informative} informative, required n₀ "
+            f"{required}",
+        )
+        return localized(
+            lang,
+            f"{pair}, {escape(row.metric)} {row.estimand} : Δ = "
+            f"{delta_text(row.delta, lang)} ; p = {p_text(row.p, lang)}, corrigée de "
+            f"Holm (famille {family}) : {p_text(row.p_holm, lang)} ; IC 95 % "
+            f"{interval_text(row, lang)} ({units}) — {status_label(row, lang)}.",
+            f"{pair}, {escape(row.metric)} {row.estimand}: Δ = "
+            f"{delta_text(row.delta, lang)}; p = {p_text(row.p, lang)}, Holm-corrected "
+            f"({family} family): {p_text(row.p_holm, lang)}; 95% CI "
+            f"{interval_text(row, lang)} ({units}) — {status_label(row, lang)}.",
         )
 
 

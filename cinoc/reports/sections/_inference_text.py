@@ -1,48 +1,154 @@
-"""Lecture d'un payload ``inference`` en phrases courtes (couche 7).
+"""Lecture des payloads ``paired_inference`` et ``rank_analyses`` (couche 7).
 
-Partagé par les mesures clés (le test de la métrique principale) et la section
-de significativité (le tableau et le post-hoc) : un seul libellé par test, par
-motif d'absence et par statut, pour que les deux sections ne se contredisent
-pas. Tout est une **lecture** du payload — aucun recalcul, aucune prose
-générée : le nom du test, les p, la distance critique et les paires viennent
-tels quels de ``evaluation.inference``.
+Partagé par les mesures clés (l'hypothèse principale de la vue) et la section
+d'inférence (les tableaux) : un seul libellé par statut, par motif et par
+famille, pour que les deux sections ne se contredisent pas. Tout est une
+**lecture** des payloads — aucun recalcul, aucune prose générée : le Δ, les p,
+l'IC, n₀ requis et les paires de Nemenyi viennent tels quels de
+``evaluation.inference``.
 
-**Aucune décision.** Jusqu'à la tranche I (inférence conditionnelle), tout
-résultat de test de l'ancienne inférence est **exploratoire** (``status`` du
-payload) : les p sont des nombres, le test porte l'étiquette ``exploratoire``,
-et ni « significatif » ni son contraire ne qualifie un résultat
-(``CONTRATS.md`` § 2.1 d, révision n° 7). Le post-hoc de Nemenyi nomme les
-paires que la distance critique **sépare**, comme paires.
+**Aucun verdict.** Une ligne est ``confirmatoire`` (famille déclarée avant
+l'expérience), ``exploratoire`` (hors famille : p brute) ou ``non estimable`` ;
+ni « significatif » ni son contraire ne qualifie un résultat (``CONTRATS.md``
+§ 2.1 d). « Aucun rejet possible » est un fait de la famille (n informatives <
+n₀ requis), pas un verdict sur une ligne.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 from cinoc.domain.evaluation import FailurePolicy
-from cinoc.evaluation.analysis import InferencePayload
-from cinoc.evaluation.inference import MIN_SUPPORT
+from cinoc.evaluation.inference_payloads import (
+    InferenceFamily,
+    NotEstimableReason,
+    PairedInferencePayload,
+    PairedInferenceRow,
+    RankAnalysesPayload,
+    RankAnalysisRow,
+    RankNotComputed,
+)
+from cinoc.evaluation.result import RunResult
 from cinoc.reports._numbers import localize_decimal
-from cinoc.reports.html import escape, localized
+from cinoc.reports.html import localized
 
 
-def p_text(value: float, lang: str) -> str:
+def p_text(value: float | None, lang: str) -> str:
+    """Une p à quatre décimales ; « < 0,0001 » sous la résolution affichée."""
+    if value is None:
+        return "—"
+    if 0 < value < 0.00005:
+        return "&lt; " + localize_decimal("0.0001", lang)
     return localize_decimal(f"{value:.4f}", lang)
 
 
-def omnibus_label(payload: InferencePayload, lang: str) -> str:
-    """« Wilcoxon signé-rangs » / « Friedman » ; « non calculé » sinon."""
-    if payload.test == "wilcoxon":
+def delta_text(value: float | None, lang: str) -> str:
+    return "—" if value is None else localize_decimal(f"{value:+.4f}", lang)
+
+
+def interval_text(row: PairedInferenceRow, lang: str) -> str:
+    """« [bas ; haut] » ; un côté non borné s'écrit ∞ (jamais un nombre inventé)."""
+    if row.status == "not_estimable":
+        return "—"
+    low = "−∞" if row.ci_low is None else localize_decimal(f"{row.ci_low:.4f}", lang)
+    high = "+∞" if row.ci_high is None else localize_decimal(f"{row.ci_high:.4f}", lang)
+    return f"[{low} ; {high}]"
+
+
+_ROLES = {
+    "primary": ("principale", "primary"),
+    "secondary": ("secondaire", "secondary"),
+}
+
+
+def role_label(role: str, lang: str) -> str:
+    fr, en = _ROLES[role]
+    return localized(lang, fr, en)
+
+
+_REASONS: dict[str, tuple[str, str]] = {
+    "hypothesis_denominator": (
+        "dénominateur dépendant de la sortie : aucune procédure validée",
+        "denominator depends on the output: no validated procedure",
+    ),
+    "no_macro": (
+        "pas de macro (le scalaire dépend de la sortie)",
+        "no macro (the scalar depends on the output)",
+    ),
+    "empty_support": (
+        "aucune unité commune aux deux pipelines",
+        "no unit common to both pipelines",
+    ),
+    "zero_reference": (
+        "somme des références nulle : le Δ micro n'a pas de dénominateur",
+        "zero total reference: the micro Δ has no denominator",
+    ),
+    "not_in_view": (
+        "un pipeline de la paire n'est pas vu par la vue",
+        "a pipeline of the pair is not seen by the view",
+    ),
+}
+
+
+def reason_text(reason: NotEstimableReason | None, lang: str) -> str:
+    if reason is None:
+        return ""
+    fr, en = _REASONS[reason]
+    return localized(lang, fr, en)
+
+
+def status_label(row: PairedInferenceRow, lang: str) -> str:
+    """Le statut d'une ligne : « confirmatoire (famille principale) »,
+    « exploratoire (hors famille) » ou « non estimable » (le motif à côté)."""
+    if row.status == "confirmatory" and row.family is not None:
+        family = role_label(row.family, lang)
+        return localized(
+            lang, f"confirmatoire (famille {family})", f"confirmatory ({family} family)"
+        )
+    if row.status == "exploratory":
+        return localized(
+            lang, "exploratoire (hors famille)", "exploratory (outside the family)"
+        )
+    return localized(lang, "non estimable", "not estimable")
+
+
+_RANK_REASONS: dict[str, tuple[str, str]] = {
+    "no_difference": (
+        "aucune différence entre pipelines sur ces documents",
+        "no difference between pipelines over these documents",
+    ),
+    "empty_support": (
+        "aucun document commun à ces pipelines",
+        "no document common to these pipelines",
+    ),
+}
+
+
+def rank_reason_text(reason: RankNotComputed | None, lang: str) -> str:
+    if reason is None:
+        return ""
+    fr, en = _RANK_REASONS[reason]
+    return localized(lang, fr, en)
+
+
+def omnibus_label(row: RankAnalysisRow, lang: str) -> str:
+    """« Wilcoxon signé-rangs » / « Friedman » : le nom de l'analyse de rangs."""
+    if row.test == "wilcoxon":
         return localized(lang, "Wilcoxon signé-rangs", "Wilcoxon signed-rank")
-    if payload.test == "friedman":
-        return "Friedman"
-    return localized(lang, "non calculé", "not computed")
+    return "Friedman"
+
+
+def exploratory_label(lang: str) -> str:
+    """Une analyse de rangs n'est pas une hypothèse déclarée : exploratoire."""
+    return localized(lang, "exploratoire", "exploratory")
 
 
 def support_name(policy: FailurePolicy, lang: str, *, plural: bool = True) -> str:
-    """Les observations que compare un test : « observations complètes » sous
-    ``exclude`` ; « observations opérationnelles (échecs notés comme une sortie
-    vide) » sous ``empty_page``. C'est le support de l'agrégat principal du run :
-    jamais « complètes » quand des échecs y sont notés comme une sortie vide
-    (N4)."""
+    """Les observations que compare une analyse de rangs : « observations
+    complètes » sous ``exclude`` ; « observations opérationnelles (échecs notés
+    comme une sortie vide) » sous ``empty_page``. C'est le support de l'agrégat
+    principal du run : jamais « complètes » quand des échecs y sont notés comme une
+    sortie vide (N4)."""
     s = "s" if plural else ""
     if policy == "empty_page":
         return localized(
@@ -58,104 +164,104 @@ def support_label(n: int, policy: FailurePolicy, lang: str) -> str:
     return f"{n} {support_name(policy, lang, plural=n != 1)}"
 
 
-def reason_text(payload: InferencePayload, lang: str, policy: FailurePolicy) -> str:
-    """Pourquoi le test n'a pas été calculé (vide s'il l'a été)."""
-    n = payload.n_documents
-    if payload.not_computed == "single_pipeline":
-        return localized(lang, "un seul pipeline", "a single pipeline")
-    if payload.not_computed == "insufficient_support":
+def rank_absence_text(
+    row: RankAnalysisRow, lang: str, policy: FailurePolicy
+) -> str:
+    """Pourquoi l'analyse de rangs n'a pas été calculée, avec la taille du support
+    qu'elle aurait comparé (vide si elle l'a été)."""
+    support = support_label(row.n_documents, policy, lang)
+    if row.reason == "no_difference":
         return localized(
             lang,
-            f"{support_label(n, policy, lang)}, il en faut au moins {MIN_SUPPORT}",
-            f"{support_label(n, policy, lang)}, at least {MIN_SUPPORT} are needed",
+            f"aucune différence entre pipelines sur les {support}",
+            f"no difference between pipelines over the {support}",
         )
-    if payload.not_computed == "no_difference":
+    if row.reason == "empty_support":
         return localized(
             lang,
-            f"aucune différence entre pipelines sur les "
-            f"{support_label(n, policy, lang)}",
-            f"no difference between pipelines over the "
-            f"{support_label(n, policy, lang)}",
+            "aucun document commun à ces pipelines",
+            "no document common to these pipelines",
         )
     return ""
 
 
-def exploratory_label(lang: str) -> str:
-    """L'étiquette de statut de tout résultat de test (``status`` du payload)."""
-    return localized(lang, "exploratoire", "exploratory")
+def paired_rows(result: RunResult) -> Iterator[tuple[str, PairedInferenceRow]]:
+    """``(vue, ligne)`` de chaque ligne de chaque payload ``paired_inference``."""
+    for analysis in result.analyses:
+        payload = analysis.payload
+        if isinstance(payload, PairedInferencePayload):
+            for row in payload.rows:
+                yield analysis.view, row
 
 
-def separated_pairs(payload: InferencePayload) -> str:
-    """« a – b · c – d » des paires que la distance critique sépare (vide :
-    aucune) : celles qui ne partagent **aucune** barre CD — une lecture du
-    post-hoc de Nemenyi, sans seuil de plus."""
-    return " · ".join(
-        f"{escape(pair.a)} – {escape(pair.b)}"
-        for pair in payload.pairwise
-        if not any(
-            pair.a in group and pair.b in group for group in payload.cd_groups
-        )
+def global_rank_row(
+    result: RunResult, view: str, metric: str
+) -> RankAnalysisRow | None:
+    """L'analyse de rangs **globale** de (vue, métrique) : celle qui porte sur tous
+    les pipelines vus (le Friedman à trois et plus, le Wilcoxon de la paire à
+    deux) ; ``None`` sans analyse."""
+    best: RankAnalysisRow | None = None
+    for analysis in result.analyses:
+        payload = analysis.payload
+        if analysis.view != view or not isinstance(payload, RankAnalysesPayload):
+            continue
+        for row in payload.rows:
+            if row.metric == metric and (
+                best is None or len(row.pipelines) > len(best.pipelines)
+            ):
+                best = row
+    return best
+
+
+def families(result: RunResult) -> tuple[InferenceFamily, ...]:
+    """Les familles déclarées du run (les mêmes dans chaque payload)."""
+    for analysis in result.analyses:
+        if isinstance(analysis.payload, PairedInferencePayload):
+            return analysis.payload.families
+    return ()
+
+
+def family_sentence(result: RunResult, family: InferenceFamily, lang: str) -> str:
+    """La famille, sa taille m, le n₀ requis, et ce qu'elle laisse rejetable : un
+    fait de sa composition (D4), connu avant l'expérience."""
+    best = max(
+        (
+            row.n_informative
+            for _, row in paired_rows(result)
+            if row.family == family.role
+        ),
+        default=0,
     )
-
-
-def cd_bars(payload: InferencePayload) -> str:
-    """Barres CD (groupes qui se chevauchent) : « {a, b} · {b, c} »."""
-    return " · ".join(
-        "{" + ", ".join(escape(name) for name in group) + "}"
-        for group in payload.cd_groups
-    )
-
-
-def posthoc_text(payload: InferencePayload, lang: str) -> str:
-    """Ce que dit (ou pourquoi ne dit rien) le post-hoc, en une phrase."""
-    if payload.test == "wilcoxon":
-        return localized(
-            lang,
-            "2 pipelines : le Wilcoxon est la comparaison de la paire (pas de "
-            "post-hoc).",
-            "2 pipelines: the Wilcoxon test is the comparison of the pair (no "
-            "post-hoc).",
-        )
-    if payload.test != "friedman":
-        return ""
-    if payload.critical_distance is None or payload.q_alpha is None:
-        return localized(
-            lang,
-            "Post-hoc de Nemenyi non effectué : la p corrigée de Holm du "
-            "Friedman n'est pas sous α.",
-            "Nemenyi post-hoc not run: the Holm-corrected Friedman p is not "
-            "below α.",
-        )
-    alpha = localize_decimal(f"{payload.alpha:g}", lang)
-    cd = localize_decimal(f"{payload.critical_distance:.4f}", lang)
-    q = localize_decimal(f"{payload.q_alpha:.4f}", lang)
-    pairs = separated_pairs(payload)
-    found = localized(
-        lang,
-        f"paires séparées par la distance critique : {pairs}" if pairs else "aucune "
-        "paire ne dépasse la distance critique",
-        f"pairs separated by the critical distance: {pairs}" if pairs else "no "
-        "pair exceeds the critical distance",
-    )
+    possible = best >= family.n0_required
+    name = role_label(family.role, lang)
+    fr = "un rejet y est possible." if possible else "aucun rejet possible."
+    en = "a rejection is possible." if possible else "no rejection is possible."
     return localized(
         lang,
-        f"Post-hoc de Nemenyi (α = {alpha}, q = {q}, CD = {cd}) : {found}. "
-        f"Barres CD (elles se chevauchent ; deux pipelines ne diffèrent que "
-        f"s'ils n'en partagent aucune) : {cd_bars(payload)}.",
-        f"Nemenyi post-hoc (α = {alpha}, q = {q}, CD = {cd}): {found}. "
-        f"CD bars (they overlap; two pipelines differ only if they share "
-        f"none): {cd_bars(payload)}.",
+        f"Famille {name} : m = {family.m} hypothèse(s) déclarée(s), n₀ requis = "
+        f"{family.n0_required} unités informatives (⌈1 + log₂(m/α)⌉) ; le maximum "
+        f"observé est {best} : {fr}",
+        f"{name.capitalize()} family: m = {family.m} declared hypothesis(es), "
+        f"required n₀ = {family.n0_required} informative units (⌈1 + log₂(m/α)⌉); "
+        f"the maximum observed is {best}: {en}",
     )
 
 
 __all__ = [
-    "cd_bars",
+    "delta_text",
     "exploratory_label",
+    "families",
+    "family_sentence",
+    "global_rank_row",
+    "interval_text",
     "omnibus_label",
     "p_text",
-    "posthoc_text",
+    "paired_rows",
+    "rank_absence_text",
+    "rank_reason_text",
     "reason_text",
-    "separated_pairs",
+    "role_label",
+    "status_label",
     "support_label",
     "support_name",
 ]

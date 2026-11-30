@@ -36,8 +36,8 @@ from cinoc.adapters.storage.history_store import HistoryRecord
 from cinoc.app.history import series_insight
 from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.errors import CinocError
-from cinoc.evaluation.analysis import PairwiseDifference
 from cinoc.evaluation.calibration import calibration_from_pairs
+from cinoc.evaluation.inference_payloads import NemenyiPair, RankAnalysisRow
 from cinoc.evaluation.result import SCHEMA_VERSION, RunResult
 from tests.adversarial._contrat import (
     COMPTES_ENTIERS,
@@ -706,7 +706,8 @@ def test_d10__test_delta_et_tri_portent_sur_les_memes_observations(
             f"{etape} support global"
         )
         assert comparaison.global_support.ranking == tri, f"{etape} tri global"
-        (inference,) = _payloads(result, "inference")
+        (ranks,) = _payloads(result, "rank_analyses")
+        (inference,) = ranks.rows  # tranche I : ``rank_analyses``
         assert inference.n_documents == len(documents), (
             f"{etape} support du test exploratoire : {inference.n_documents} pages, "
             f"le Δ en porte {len(documents)}"
@@ -999,13 +1000,16 @@ def test_d11__significance_p_porte_le_statut_exploratoire_dans_le_json(
 
 def test_d11__une_paire_n_a_plus_de_verdict_booleen(tmp_path: Path) -> None:
     """D11 (« ``PairwiseDifference.significant`` (un verdict booléen) est
-    retiré ») : ni le modèle ni le JSON d'une paire du post-hoc ne portent de
-    champ ``significant``. ``c11`` : trois paires à ``significant=True``."""
-    assert "significant" not in PairwiseDifference.model_fields
-    (inference,) = [
-        p for p in _payloads(_trois_pipelines(tmp_path), "inference") if p.pairwise
+    retiré ») : ni le modèle ni le JSON d'une paire du Nemenyi ne portent de champ
+    ``significant`` ; tranche I : la paire porte une p (``NemenyiPair``), jamais un
+    booléen. ``c11`` : trois paires à ``significant=True``."""
+    assert "significant" not in NemenyiPair.model_fields
+    assert "significant" not in RankAnalysisRow.model_fields
+    (ranks,) = [
+        p for p in _payloads(_trois_pipelines(tmp_path), "rank_analyses")
     ]
-    assert inference.pairwise, "contrôle : le post-hoc publie ses paires"
+    (inference,) = [r for r in ranks.rows if r.pairwise]
+    assert inference.pairwise, "contrôle : le Nemenyi publie ses paires"
     for paire_ in inference.pairwise:
         assert "significant" not in paire_.model_dump(), paire_
 

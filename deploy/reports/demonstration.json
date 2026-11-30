@@ -390,8 +390,8 @@
       },
       "archaic_list": "ðþſȝͤ⁊ꝑꝓꝗꝙꝛꝝꝫꝭꝯ",
       "unicode_version": "15.1.0",
-      "sources": "2e67ea089208ec67204bf8b5656475613218ea30bfd5fbf604c98119e8dac0f5",
-      "digest": "54a87cf96736c839486120aa4c79b57d656110dfdca9844713eb1b68d6622551"
+      "sources": "b15088bf9dd2d84ef5e64035fafcd51783a228cde8a55f937b4778bf46694538",
+      "digest": "152ad319fa035268b3224a1122e49d977023ca4b95bb2775d627546a0ed93339"
     },
     "protocol_environment": {
       "system": "Linux",
@@ -1419,7 +1419,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "b1185c5215087fb5d9820b6c1f55e5048428810e40a89207b83d4b53e88360b3",
+          "observation_id": "98482fe2ff7c6a5d092cc885607a30cd4018e9c28acd4db791caca1bd8e904b2",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1444,7 +1444,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "621c0dc842ae629e7fd22610e06be5daa122b3350fd109f79088c578b224ad9c",
+          "observation_id": "0e5da84d33624fb5243b21f6fcdb062655b0e822180be51f634fb78a093ed3f2",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1469,7 +1469,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "aaa6767e3a2b5aa751ac53f2be6725383d8ab9e74427fd4a92fb058f86929bde",
+          "observation_id": "4e681010ced2da6112cb65ffcfb5e4fb00ec4bb868722ef2c63d96a70eafe132",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1494,7 +1494,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "43250ed1bce103e8fede5ade21dd6d95d7e9821aebfec7bd0bb81ec76df7d402",
+          "observation_id": "dbfa38a92e097d0ceb2406ee24a0e38cbf60fbb83f15e15c3f5aba40b7a5c01e",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1517,7 +1517,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "e1fe45870be7bb86fd331cee14d8ff65362e5f855d1c6d2b76a7d98ab0663d85",
+          "observation_id": "9dacb426287f0d675dc6783b59e9c60905c8f635a599fea2846ca280333c417d",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1552,7 +1552,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "7de0530ec52fd5346affb6c9f32ac0c1e826913e15261e9c3bed139fe1bfb077",
+          "observation_id": "deca1fdf9fd567b1f7e49508aed685879f34887e0ba2fbf53b1e5114a916044e",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1577,7 +1577,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "f1f843975732c3b9ed1541a6968f2645120549aab50952eda297a96b23160ec5",
+          "observation_id": "f43c1e2ba1f629bd1b685a1487d0477f73dcfb6b34747ffa3ad3b2c2d2bba74c",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1602,7 +1602,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "855e536771e0a1a41448660fecd3c07bba3413c35d7ddcf4c97d9a93d2dd9ac5",
+          "observation_id": "72da229cfc99372d908e24ad4e7b62fcd710d9a937354e2139aad1d540ba5f85",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1627,7 +1627,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "0ac367e1f110412ec1b8be1f2509cb4a57875146e8ad7d65e88cf5addb32494e",
+          "observation_id": "c335a4b02ad1e3b5219b9f193414575c0261561c5f9d9614e0f78454f2c2ef5a",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1650,7 +1650,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "eb2e817586633995303adab4906687c30e858c08a80c4be4045459f831d17f7e",
+          "observation_id": "4e9c9afa5876965b5f873b668e9f3fa7b9046d75c4bf6f046a6beccbd21f872b",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1685,7 +1685,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "7d2bde8ec5c459862b981720cac37acbdad239af9bb65bab57bd8511447e0e35",
+          "observation_id": "5b6328e3fd0558f4a7917f4df75737640f5c1294292c8a766aa4d5e05c2f64bc",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1710,7 +1710,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "00a9edcabd629dab769aab6c94f40636e1c489e0146c036f51600193183bb78e",
+          "observation_id": "9c8f03266d43a74ba52f08336f5cd6b0c38d52cf035dd9af59456dbf7e315065",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1735,7 +1735,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "b290782a0e59ac33547ad071e9d9d9f7010d34ce05cbc9afd88c9383e650e106",
+          "observation_id": "fd16d497df7c45d6021c92bc6cc24a3617eef111f16a71fced87508db60c21f0",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1760,7 +1760,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "c5ca64ef3f349b112d8521f84c333fffb404f84cb05bcc7e8f07c64d2556d038",
+          "observation_id": "2547cf83aacfcb7de38cace507af270510b1c4eaa1b25b4ecf784b438f67e256",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1783,7 +1783,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "8f9e51065390ee3bed23009f8d8383cf3846eaf84381974a2c98be7c1c7d64b8",
+          "observation_id": "4113f01167e60dcfb5381727e87b345cdc6dfe6d39c07fb88fbbffa5029cf9d4",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1818,7 +1818,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "a9ea42aa2295fbf5e0315d40f3974d5971e76f72a11dff18f521e99d1cfec0c2",
+          "observation_id": "86f3e2cb15ba333a0388a6c7db8e0abe02a8e70986fbe2eddc4d69560f58df80",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1843,7 +1843,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "764eefeda861e3b98308421b354d220f40d171b19eb6cc2408cae5fe9b482169",
+          "observation_id": "fba2a23217372f13aaa54d40e4cfaf5eebf34bf16e2dcea17d35171c1d6d1986",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1868,7 +1868,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "f1e12d635324a1329565a9964ac6dcb746feb4c836cfbc5d638aa5f39240a01b",
+          "observation_id": "ef4cc2410aedf3e058a2d6da825f8b9d2dddecc47134e722e1cade66166cfa68",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1893,7 +1893,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "e9157d31f87a2f4743f4609a24b3f00d252a2765edfef0a5d2dcfa28aec18856",
+          "observation_id": "a0e5cbc4c1b2b3cc854fa9036299516d861814e7a540e3583cc8c58a21a53c71",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1916,7 +1916,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "d92a9d0aecff957cbe3b0e3be91caa1e114d970f41499ce73f29eccba917d678",
+          "observation_id": "bceaf2f5cbd537b7648a48695b68b56e70ae1a9213f30c77c0a679a9c687942f",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1951,7 +1951,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "d01cbc2954ef61cf00e9a419fcf141af41b9ea75f829e21f6016f2c39f11abf8",
+          "observation_id": "5753328c5f7020cd4f7a4e870dde58162af6aaa85a26d83b3e0408737fe65649",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -1976,7 +1976,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "eed53ecfb2da602cefe9ff11522ae0be4273c937f9b6c1f2adfb723c827219e8",
+          "observation_id": "33a9888c5df396d0c29fa23624819af7d06c53ac17d52a9abaaff7f16432c71a",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2001,7 +2001,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "fd28e3305a0a34542632e23c318f7cf021721ff0f7850b2af898a1a576439d29",
+          "observation_id": "b4c4ff2d05f094c2cc79d931db5f67fa39657504637b7b1ceb75fc1decd6f5ba",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2026,7 +2026,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "ebdeb58b3be788e50e7a8a4363d99bc978887983a34efcf80ed633cc63b59e08",
+          "observation_id": "650088b93864a85c036147cdda2bc8fee258bd9972986669cd48a42e1785f401",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2049,7 +2049,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "09403ba2bd8eb5124cb602d57f7307bfdd41562bc3c320f5e5ac93882619e283",
+          "observation_id": "94b7607a8fc4223a63d7d14825094eb8e7a4488d8010bb87deb458ad4c1dc27a",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2084,7 +2084,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "1a74b329cea810a23e4610e7d6b19845ced77f04c8a67e64daacbc63f91f0142",
+          "observation_id": "cb6353e66a80fe44714ff621c8ae6cdab33c42504a0af9e47446eb3ac222eb85",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2109,7 +2109,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "d05acc77f1a946793be49aa3dc17cd3949ef0a9272533f4fe5a566df8de84831",
+          "observation_id": "f103aa09df31028321a9f0469190e789db5348f1069f2e435a15a42a43f62fb9",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2134,7 +2134,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "18bc04aeb67ff8b03e3545882cb185345f7b729193a8fd54467bb5178ca00373",
+          "observation_id": "71137d29023bae95e8f1e5c24a8f868f7df18db46377900d67dc92b2b12864e1",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2159,7 +2159,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "23a48dc6d5e242163f13a22ba7b2fa995396e47c114593bc92fb1175c6a3c8c7",
+          "observation_id": "f05627156e36e45a04e0a64e92951c5178eb3047ac8e0aa5a1f42d702cdc58a4",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2182,7 +2182,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "1f4d727c3b4f37efba672d8850f977dcc85e81620b689c5247b5ae63b988843b",
+          "observation_id": "5e89ac23e98668ae0999c41aad008f3a8450858d3bbbd6b2d4e41f6e36052f2f",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2217,7 +2217,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "d7a3121e6e72e5c6a3dc29d61bdac1713eb4a0ebbadf4dc613f93007db0e7f1d",
+          "observation_id": "28c8f343721dc77b3eca017c2c984b87f35474026693530c3cf8cd0b8ac94316",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2242,7 +2242,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "10ce1fc6bafe16f6030bc0d261098529d990fd5732d1d6fb786f69e27f0eda65",
+          "observation_id": "3ca847c3c3f856c5a0fcaf4419e4e9d535e4435c5f145b9cdfb2f6785c90a6c3",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2267,7 +2267,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "f6991cb9787358d4fbc315d63e55d4d517b3b561153e7f152c75b9376ccf8c0d",
+          "observation_id": "37a97d57a072ac59556bcf59526c3a06e54da6bb2c56bb57b3f468f70611c739",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2292,7 +2292,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "b3649836a654bba15d73283f1733557e959f9ce0e4de949ccc8db4dcb038f3e2",
+          "observation_id": "06af5dde2d98e16e802439f356d114537cab068645e61eb05988611db8a4f400",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2315,7 +2315,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "5e6401e91b6b55aea4d441e0c0522dfcea0bda24faee704dec5c5ee6b7da6f9f",
+          "observation_id": "3cfb3cbebfbb34d5df22af94bb990d5485ce3a646c7d87623e0a581ec97da344",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2350,7 +2350,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "7d2bde8ec5c459862b981720cac37acbdad239af9bb65bab57bd8511447e0e35",
+          "observation_id": "5b6328e3fd0558f4a7917f4df75737640f5c1294292c8a766aa4d5e05c2f64bc",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2375,7 +2375,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "00a9edcabd629dab769aab6c94f40636e1c489e0146c036f51600193183bb78e",
+          "observation_id": "9c8f03266d43a74ba52f08336f5cd6b0c38d52cf035dd9af59456dbf7e315065",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2400,7 +2400,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "b290782a0e59ac33547ad071e9d9d9f7010d34ce05cbc9afd88c9383e650e106",
+          "observation_id": "fd16d497df7c45d6021c92bc6cc24a3617eef111f16a71fced87508db60c21f0",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2425,7 +2425,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "c5ca64ef3f349b112d8521f84c333fffb404f84cb05bcc7e8f07c64d2556d038",
+          "observation_id": "2547cf83aacfcb7de38cace507af270510b1c4eaa1b25b4ecf784b438f67e256",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2448,7 +2448,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "8f9e51065390ee3bed23009f8d8383cf3846eaf84381974a2c98be7c1c7d64b8",
+          "observation_id": "4113f01167e60dcfb5381727e87b345cdc6dfe6d39c07fb88fbbffa5029cf9d4",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2483,7 +2483,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "43c04119ff81316822f0581776f64e77012a4c8c4b11129ce2bec83632ebc766",
+          "observation_id": "0183b4e792ddb903d4de86ac7944df3a48c9532c1f036085ca781c64ec4f009f",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2508,7 +2508,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "ccbda6907ea56c98f97ba3da5916b4c72edd3fd70903da11082c927c985979e4",
+          "observation_id": "08913967344de4bf23586a9bb92d3828e5b0c519134ee3352f03a2a1736d9788",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2533,7 +2533,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "b9ee38cdd3a6d6a1c153427884e813077a5f1f6064e4184a3dbb02c3f6988566",
+          "observation_id": "8aa9891f77d87af7d00181c4d80d4089f16643435f9c07e74fef826c49cc8700",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2558,7 +2558,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "b965d5b6be0045b9bb691c2c33529012031f43cd08b15cc452cfaaa98dde3688",
+          "observation_id": "efe275ecba6fbb5252b74573e5419b0d70d0ae297bae6fa85b01b31f63305c88",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2581,7 +2581,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "d4361f51179065e9a9f94562fd53263a558a220a6870c9ff21ce49578ec0a9fd",
+          "observation_id": "f59b91f25721649d92eedf6f4489a03f09e524ba43acd76715129ac17cc55644",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2616,7 +2616,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "c62e3d51ad53027ec93bfac7947eb5ff2d79276a05c35f6bebea64400a91b5f7",
+          "observation_id": "c6fb93496198cca24f77ca9779d0305cbbdc4ad35018ffb00b7fde70ad2f1f89",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2641,7 +2641,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "6d20c90136309a4ce607ca29d5c9c0e388beb5c83d8f08aba63127431325507c",
+          "observation_id": "b8711531dc65759cbb19db1061d5bfa7bbce12ac9b3cc699aa498f1ecfbe9f02",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2666,7 +2666,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "2f014b378283c40f27a2b4e1879c28b644c596b4e23105cff69b8e3c7df87c0f",
+          "observation_id": "49bdbc3befa434761024b66fe1dad40e6b83f170d593c479089f90c70fa6daa2",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2691,7 +2691,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "e4d261d3a09e2e3083b2be6105bf4d29c356fe6f6988f0bce444e488e0fc1adc",
+          "observation_id": "799c4f5452352e62b1d2ddfd9092bb0f42aaab456c25a63bae431930d7f3482b",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2714,7 +2714,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "2911104cf026b0b6485bb75f460c3a138fb6046171afa7cefaf4939eacd2c4bf",
+          "observation_id": "c1b3dee5ee4be33e9344c9c33a7830fa7117a54cb4e15321fb9e2751e79167d8",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2749,7 +2749,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "7272d0a3ce1d1ce75ef13d99d7f25b1cc5a788987b00295b08b5659546be6236",
+          "observation_id": "6b3a9e47cbcc06821f68ff86bbf63e6378be22031d495a5b2d4f6f4deaaaf395",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2774,7 +2774,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "fd932c9f48cdd54827c72bedd0d5b2b04e6ee471ed16381ba8ee402617818f2a",
+          "observation_id": "7af425f3e2d81a7f5779a33d0c5b8f4cd3bff07ff29e4b9b7820962e61fe6af3",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2799,7 +2799,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "d288f00a40e671f7f5e693759474f6ba2e6357521930c6053f3049c98c63e6c8",
+          "observation_id": "34cb0252470aaba3104f124843ad6771a21e018a9498dbf38ce2ebc5c90f6c6f",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2834,7 +2834,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "3e285b9400babcebedce78c6bb89302efab872e5d033becaf24a77e0fc15b858",
+          "observation_id": "ec090d561edebc91300cd6c4b983c0d8b7224f756712bcc237aa86803544958b",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2859,7 +2859,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "212cd76c7dec0488086d27b2876238c17736556a87dee2b18a0e041383e0021e",
+          "observation_id": "4c4b614f4080ba5761e2651f6bfa99fd0e2ef9796ce8767afd8ae8f23fd14f88",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2884,7 +2884,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "612594d761bf8e2e6cec260a0b3ec209c27378d87ce7a6c65de336080a82fd9e",
+          "observation_id": "7add4e755a199b784b891ada024f310b2707e68d08591ba42c13a47fdb91753d",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2919,7 +2919,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "25111faf5433f435a111bdb7fef1562a215fd10cf2e71bbd546093d544e9d4f8",
+          "observation_id": "d175b6031b7607daf02ec870c3277ab8b48aed8938c229783e3476d7284f3e67",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2944,7 +2944,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "dadd97b60cbd33ec52ffba34214ca58c25089721173fc143b1b15daa32e0b4f3",
+          "observation_id": "4ac4343c4b86ad87958aab33f785f4e4e1a7b80175d4b664a0fb3783ffe01b34",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -2969,7 +2969,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "49056aaed016aa8f7349a5a4623b210468f548f72b71fa98bcd0f13c02b74cf4",
+          "observation_id": "185b124b561f2d6499f3bec6a51f8a916f9bd201471a353ba278f4938237f26e",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -3004,7 +3004,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "f9d89a6a930aa9816dd2598a7c4630972d27f4f0e1172ebba1283b703e9d36aa",
+          "observation_id": "5d8b33542aeb2085eb26a0ce130fe052cbffa9324feb025a64ad6e66764ac3dc",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -3029,7 +3029,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "f68a80e7b6dbe4973b145d130e547d41ce1c9826f6f5d89ee5ef39e6e28a0e4c",
+          "observation_id": "10d2b176e0f7f446a0a7d1fae41e8fc3d5b2c7fec07e25201632942143c21b77",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -3054,7 +3054,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "a2431acf1efff9e70eb66f39180dcb8ea5eb78a009d863d13c9ca88a79a87423",
+          "observation_id": "0d67f5a36dbcc199616d3e4f90146b5194d2e3ac0130d37a9b0bae65eedeba34",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -3089,7 +3089,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "c3c75e1164b766821b0c037508c3125d00f6b88278c9dafb2f6b67abef5934f3",
+          "observation_id": "1840b08c0ff39b56bbb8f662f2854c6c40621a29d44487d00085f27e566b9035",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -3114,7 +3114,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "9a4efd43e967b21d6d5a1a4144cd343eb764df5cb942baa41053a54f99b1fdc4",
+          "observation_id": "fe9778adfd12756b73557a3049fe00ac175750700a6641691aae395b04fdb526",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -3139,7 +3139,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "bc7eae128a31fefaafa77da8116133d9107050ec7744e005be037fdfea3d9ada",
+          "observation_id": "eb442f03710696694613fa5fe0ae2bda161db6db12e4a2d5602537905bbef55e",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -3174,7 +3174,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "cad0bbb114ff0ffec1554164ce8726f50514bc3bc8e29130e832bbd1da0fd84e",
+          "observation_id": "c73ecca5ca7dc7cdc3556f87693cf49f9444b49de960af8388f20501fddc9648",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -3199,7 +3199,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "39aad33587c458e39272391159451d8e4673c2f0a7e3c1255074c4e31ee0a44f",
+          "observation_id": "e5377d04a014ff65725c3b94716cee1095c72696454f9d9e83db166d97888721",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -3224,7 +3224,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "11946dc20e4c070f479464b8b5df2cae7b3594313f61d489514609188fded914",
+          "observation_id": "4c0f85816c895b3dd1361af28394ca1a7908e8cdaaa81f8eaf7695a7c245ae52",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -3259,7 +3259,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "fd0f41a37f45c71a8661c8790fdbe6554b19b214e7a24b5b29d90835bf6afe6b",
+          "observation_id": "512431f5d16e08875983782c0ed28da35dada8cd0129899ab95410d475d7a595",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -3284,7 +3284,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "4480fe16a666b7747f927c05676f5ebf1ed46e23aa4082bc17edb951259dc77a",
+          "observation_id": "4cb2ee40fd8d6690039f3e2074a24ffeaa156b90857f429da1849052fc66c490",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -3309,7 +3309,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "b4a11db209078edb7ee35fc4d8ded30f268f0a59a11f45c594878a00131af5b3",
+          "observation_id": "36683927bab543e06462d3fb7768139a3fc6387523c0bc088a130adcb21d75c7",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -3344,7 +3344,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "25111faf5433f435a111bdb7fef1562a215fd10cf2e71bbd546093d544e9d4f8",
+          "observation_id": "d175b6031b7607daf02ec870c3277ab8b48aed8938c229783e3476d7284f3e67",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -3369,7 +3369,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "dadd97b60cbd33ec52ffba34214ca58c25089721173fc143b1b15daa32e0b4f3",
+          "observation_id": "4ac4343c4b86ad87958aab33f785f4e4e1a7b80175d4b664a0fb3783ffe01b34",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -3394,7 +3394,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "49056aaed016aa8f7349a5a4623b210468f548f72b71fa98bcd0f13c02b74cf4",
+          "observation_id": "185b124b561f2d6499f3bec6a51f8a916f9bd201471a353ba278f4938237f26e",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -3429,7 +3429,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "606266d6bbb0f11ba1d94136be38728ceec6ba423dbc546af19b904847d10034",
+          "observation_id": "ab817f48df59a7ccdbe8fd620891aca78e7e7a6e6fa8152f9b338c00b01242d0",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -3454,7 +3454,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "7e53322e68b79e5c604bad9fa97272e7ffcd9463b519cfd6c4264d493f101532",
+          "observation_id": "743cd8576ffb920a69ad6f778a1f38af595f8fc62e8a47c48947cd7d07479d60",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -3479,7 +3479,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "275ff78cffa0fe3ee37682758a981dd6df7a64afd44c1d916e538b82fdda0029",
+          "observation_id": "44edc063b5ddf8c7e56ad44f2244532e5de799889b64b8bfd6bda31291d27a86",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -3514,7 +3514,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "35f8502976c96c75294091d1a4bf889b64ba6770961352aa126f33dab3ceeeb1",
+          "observation_id": "1845d58f861b991dfa854f8906868c83abc3317e0cbe773bcde7a1d11bd81702",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -3539,7 +3539,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "a6c23e67a051ae4433554bd7c206a4e6dbc8b328806450d75a270961c9d11427",
+          "observation_id": "66043a72dac29aaafd1692e0a12324d517ab732e4e2d782189a8c127f3ed67bf",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -3564,7 +3564,7 @@
           "stat_partielle": null,
           "stat_vide": null,
           "status": null,
-          "observation_id": "39d9d0cff6b928e0612b69c4ee788d7a1ef385f066a9ecc75695a05724ae786f",
+          "observation_id": "e3c6c3f0d7663ae5bd133fd97d560a3f25a9e86cb2f247b6264fe4373e11e681",
           "macro": null,
           "macro_support": null,
           "coverage": null,
@@ -3583,7 +3583,7 @@
   "cross_engine": [
     {
       "metric": "texte:cer:significance_p",
-      "value": null,
+      "value": 0.875,
       "stat": null,
       "scalar_reason": null,
       "untruncated_error_rate": null,
@@ -3602,7 +3602,7 @@
     },
     {
       "metric": "texte:wer:significance_p",
-      "value": null,
+      "value": 0.875,
       "stat": null,
       "scalar_reason": null,
       "untruncated_error_rate": null,
@@ -3621,7 +3621,7 @@
     },
     {
       "metric": "texte:mer:significance_p",
-      "value": null,
+      "value": 0.875,
       "stat": null,
       "scalar_reason": null,
       "untruncated_error_rate": null,
@@ -3640,7 +3640,7 @@
     },
     {
       "metric": "francais_medieval:cer:significance_p",
-      "value": null,
+      "value": 0.5,
       "stat": null,
       "scalar_reason": null,
       "untruncated_error_rate": null,
@@ -3659,7 +3659,7 @@
     },
     {
       "metric": "francais_medieval:wer:significance_p",
-      "value": null,
+      "value": 0.5,
       "stat": null,
       "scalar_reason": null,
       "untruncated_error_rate": null,
@@ -3678,7 +3678,7 @@
     },
     {
       "metric": "francais_medieval:mer:significance_p",
-      "value": null,
+      "value": 0.5,
       "stat": null,
       "scalar_reason": null,
       "untruncated_error_rate": null,
@@ -3738,7 +3738,7 @@
             0
           ],
           "lookup_key": "b9584919b245272fb5a4ec5d8c2944898c0ffef55da550ca508f299b518b0cca",
-          "record_sha256": "b0b8a1cf7b005f57c03318975cd64487c34285e090be4c7990766d653e102bc3"
+          "record_sha256": "d01fb9bee38ac79b82aefbe9572c6d9888582379a07c3f35fb3f5b7df3d9e1e0"
         }
       ]
     },
@@ -3783,7 +3783,7 @@
             0
           ],
           "lookup_key": "94aa5c0d4a311e06cbea544463b22c3d03df7225f1a4a3e420c3bacbbf8848e1",
-          "record_sha256": "2102f3c4bd43983d397db383655f260f8ceeb2ea08575c1b6e50e4cec6cd7009"
+          "record_sha256": "c388d56b1f96d271c00d88c1f9a5488c35f009e611e057c18fe61b8876edd4e8"
         }
       ]
     },
@@ -3828,7 +3828,7 @@
             0
           ],
           "lookup_key": "4acc53d77d3c47b6efede24e3e8e6697d77c807b603c87ba6988bfc770e7be0d",
-          "record_sha256": "4d26caaea65a288f411f5ead54d565d8a4ee6c854265b50f98492cb327f0ccff"
+          "record_sha256": "61d0ed51afccfbd05c884e29765e77d2b2816e279cb87b4f39e9fa191d21111d"
         }
       ]
     },
@@ -3873,7 +3873,7 @@
             0
           ],
           "lookup_key": "f92c3accc2d32006446c498b0c4d76fb869c0e2e83dcaff08472ce8bc4dcc165",
-          "record_sha256": "18e8a69610f9bba65c2b22e84dea257576d0dba3bd8581923cda57327c392317"
+          "record_sha256": "812db041c1afd10d4d9f479e353bba3c604c9fd538d18e80406419c7fe5c3a69"
         }
       ]
     },
@@ -3918,7 +3918,7 @@
             0
           ],
           "lookup_key": "c3254da9a3512beeb8b5c60c04ecbb08cda8b2a9bdebfabfad74fc440a2f1726",
-          "record_sha256": "fd063a233ce52e8ef9e6001cc39a03561494ccfeab86a3cfc0e137a425cc867a"
+          "record_sha256": "9d977756532eda6c22b8fe0b49faa29c9d450e5ffab60fb9b8b50e16dbd3a5a2"
         }
       ]
     },
@@ -3963,7 +3963,7 @@
             0
           ],
           "lookup_key": "dc6d5c43fa9fe5d3fa5fb005bee683758b4077ee00a6da76e54ad127abc3ce94",
-          "record_sha256": "136d1f363e4830a7364d5095de89abed39163e00caeb1348c1bd857502aad272"
+          "record_sha256": "f31f1d9bc13b3c3574d26404a0a5618dc3a83810c3de178b77ee8217384b5f5c"
         }
       ]
     },
@@ -4008,7 +4008,7 @@
             0
           ],
           "lookup_key": "65f8224a1383d102dbee84c70f7649cf7940ac5e73254822101176997274918b",
-          "record_sha256": "68a60f8eba21166788e2d52afef2d3ed7c22e3863a822b7268168a4b5c55682f"
+          "record_sha256": "407bed50c4caccc829dd56d6f87a1de3d60294cc63df7635d563eea6efacf11f"
         }
       ]
     },
@@ -4053,7 +4053,7 @@
             0
           ],
           "lookup_key": "feff9cb7ac8ac230879df1c30e074b834ac242fdfba12e03acbd79e1af37a819",
-          "record_sha256": "73ea9417c1443e675439a69b6c0ced845d92c113976b58f6d2a4720386f7df24"
+          "record_sha256": "7a517d90888f87858c8b5fd9658df80506dd41b93bf5b05736c94ee2be655784"
         }
       ]
     },
@@ -4098,7 +4098,7 @@
             0
           ],
           "lookup_key": "e5cc14bec8d20cc31ecf96b4b743677024a0dc953d95519f9c629f737c3ce441",
-          "record_sha256": "a3553cb825adb15ead5789c601de6aa41527edd7cf416cfa0ad71c14a51cdd1d"
+          "record_sha256": "d5bd9605e1ad2a9ca07f12fcb763c2caf55b4a36cde34969eb6cb0c52cee6e58"
         }
       ]
     },
@@ -4143,7 +4143,7 @@
             0
           ],
           "lookup_key": "8fbf022ae552f1b2126c8d1df23e5f8c6639cfc07c0f4d2b49b36a786657022e",
-          "record_sha256": "16100af9c612f2d74557cedc604d5a0f6a7b0459a97dd1e5bd0b1e08aa3ce01b"
+          "record_sha256": "60057d3119a78c67c5e905d66c8505b3818371eb8677cc454e39272b89ae1283"
         }
       ]
     }
@@ -4365,73 +4365,84 @@
       "pipeline": null,
       "document_id": null,
       "payload": {
-        "kind": "inference",
-        "status": "exploratory",
-        "metric": "cer",
-        "alpha": 0.05,
-        "n_documents": 5,
-        "test": null,
-        "not_computed": "insufficient_support",
-        "p_value": null,
-        "p_holm": null,
-        "family_size": 0,
-        "critical_distance": null,
-        "q_alpha": null,
-        "mean_ranks": [],
-        "cd_groups": [],
-        "pairwise": [],
-        "micro_estimable": true,
-        "intervals": []
-      }
-    },
-    {
-      "scope": "corpus",
-      "view": "francais_medieval",
-      "pipeline": null,
-      "document_id": null,
-      "payload": {
-        "kind": "inference",
-        "status": "exploratory",
-        "metric": "mer",
-        "alpha": 0.05,
-        "n_documents": 5,
-        "test": null,
-        "not_computed": "insufficient_support",
-        "p_value": null,
-        "p_holm": null,
-        "family_size": 0,
-        "critical_distance": null,
-        "q_alpha": null,
-        "mean_ranks": [],
-        "cd_groups": [],
-        "pairwise": [],
-        "micro_estimable": false,
-        "intervals": []
-      }
-    },
-    {
-      "scope": "corpus",
-      "view": "francais_medieval",
-      "pipeline": null,
-      "document_id": null,
-      "payload": {
-        "kind": "inference",
-        "status": "exploratory",
-        "metric": "wer",
-        "alpha": 0.05,
-        "n_documents": 5,
-        "test": null,
-        "not_computed": "insufficient_support",
-        "p_value": null,
-        "p_holm": null,
-        "family_size": 0,
-        "critical_distance": null,
-        "q_alpha": null,
-        "mean_ranks": [],
-        "cd_groups": [],
-        "pairwise": [],
-        "micro_estimable": true,
-        "intervals": []
+        "kind": "rank_analyses",
+        "rows": [
+          {
+            "metric": "cer",
+            "test": "wilcoxon",
+            "pipelines": [
+              "tesseract",
+              "pero"
+            ],
+            "p": 0.5,
+            "reason": null,
+            "n_documents": 5,
+            "n_nonzero": 2,
+            "n_draws": null,
+            "seed": null,
+            "mean_ranks": [
+              {
+                "pipeline": "tesseract",
+                "mean_rank": 1.7
+              },
+              {
+                "pipeline": "pero",
+                "mean_rank": 1.3
+              }
+            ],
+            "pairwise": []
+          },
+          {
+            "metric": "wer",
+            "test": "wilcoxon",
+            "pipelines": [
+              "tesseract",
+              "pero"
+            ],
+            "p": 0.5,
+            "reason": null,
+            "n_documents": 5,
+            "n_nonzero": 2,
+            "n_draws": null,
+            "seed": null,
+            "mean_ranks": [
+              {
+                "pipeline": "tesseract",
+                "mean_rank": 1.7
+              },
+              {
+                "pipeline": "pero",
+                "mean_rank": 1.3
+              }
+            ],
+            "pairwise": []
+          },
+          {
+            "metric": "mer",
+            "test": "wilcoxon",
+            "pipelines": [
+              "tesseract",
+              "pero"
+            ],
+            "p": 0.5,
+            "reason": null,
+            "n_documents": 5,
+            "n_nonzero": 2,
+            "n_draws": null,
+            "seed": null,
+            "mean_ranks": [
+              {
+                "pipeline": "tesseract",
+                "mean_rank": 1.7
+              },
+              {
+                "pipeline": "pero",
+                "mean_rank": 1.3
+              }
+            ],
+            "pairwise": []
+          }
+        ]
       }
     },
     {
@@ -4777,73 +4788,84 @@
       "pipeline": null,
       "document_id": null,
       "payload": {
-        "kind": "inference",
-        "status": "exploratory",
-        "metric": "cer",
-        "alpha": 0.05,
-        "n_documents": 5,
-        "test": null,
-        "not_computed": "insufficient_support",
-        "p_value": null,
-        "p_holm": null,
-        "family_size": 0,
-        "critical_distance": null,
-        "q_alpha": null,
-        "mean_ranks": [],
-        "cd_groups": [],
-        "pairwise": [],
-        "micro_estimable": true,
-        "intervals": []
-      }
-    },
-    {
-      "scope": "corpus",
-      "view": "texte",
-      "pipeline": null,
-      "document_id": null,
-      "payload": {
-        "kind": "inference",
-        "status": "exploratory",
-        "metric": "mer",
-        "alpha": 0.05,
-        "n_documents": 5,
-        "test": null,
-        "not_computed": "insufficient_support",
-        "p_value": null,
-        "p_holm": null,
-        "family_size": 0,
-        "critical_distance": null,
-        "q_alpha": null,
-        "mean_ranks": [],
-        "cd_groups": [],
-        "pairwise": [],
-        "micro_estimable": false,
-        "intervals": []
-      }
-    },
-    {
-      "scope": "corpus",
-      "view": "texte",
-      "pipeline": null,
-      "document_id": null,
-      "payload": {
-        "kind": "inference",
-        "status": "exploratory",
-        "metric": "wer",
-        "alpha": 0.05,
-        "n_documents": 5,
-        "test": null,
-        "not_computed": "insufficient_support",
-        "p_value": null,
-        "p_holm": null,
-        "family_size": 0,
-        "critical_distance": null,
-        "q_alpha": null,
-        "mean_ranks": [],
-        "cd_groups": [],
-        "pairwise": [],
-        "micro_estimable": true,
-        "intervals": []
+        "kind": "rank_analyses",
+        "rows": [
+          {
+            "metric": "cer",
+            "test": "wilcoxon",
+            "pipelines": [
+              "tesseract",
+              "pero"
+            ],
+            "p": 0.875,
+            "reason": null,
+            "n_documents": 5,
+            "n_nonzero": 4,
+            "n_draws": null,
+            "seed": null,
+            "mean_ranks": [
+              {
+                "pipeline": "tesseract",
+                "mean_rank": 1.7
+              },
+              {
+                "pipeline": "pero",
+                "mean_rank": 1.3
+              }
+            ],
+            "pairwise": []
+          },
+          {
+            "metric": "wer",
+            "test": "wilcoxon",
+            "pipelines": [
+              "tesseract",
+              "pero"
+            ],
+            "p": 0.875,
+            "reason": null,
+            "n_documents": 5,
+            "n_nonzero": 4,
+            "n_draws": null,
+            "seed": null,
+            "mean_ranks": [
+              {
+                "pipeline": "tesseract",
+                "mean_rank": 1.7
+              },
+              {
+                "pipeline": "pero",
+                "mean_rank": 1.3
+              }
+            ],
+            "pairwise": []
+          },
+          {
+            "metric": "mer",
+            "test": "wilcoxon",
+            "pipelines": [
+              "tesseract",
+              "pero"
+            ],
+            "p": 0.875,
+            "reason": null,
+            "n_documents": 5,
+            "n_nonzero": 4,
+            "n_draws": null,
+            "seed": null,
+            "mean_ranks": [
+              {
+                "pipeline": "tesseract",
+                "mean_rank": 1.7
+              },
+              {
+                "pipeline": "pero",
+                "mean_rank": 1.3
+              }
+            ],
+            "pairwise": []
+          }
+        ]
       }
     }
   ]

@@ -77,7 +77,8 @@ et le statut ``exploratory`` ; le reste est la forme choisie par le test) :
     ``refused`` et ``fallback`` ({code : nombre}) — ``Mapping`` ou attributs
 
 Verdicts exploratoires et chemins d'alignement (révision n° 7) :
-    ``InferencePayload.status == "exploratory"`` ;
+    ``MetricScore.status == "exploratory"`` sur ``significance_p`` ; tranche I :
+    ``PairedInferenceRow.status`` ∈ {confirmatory, exploratory, not_estimable} ;
     ``DiagnosticsPayload.alignment_path`` et ``TaxonomyPayload.alignment_path``
     ``== "rapidfuzz"`` ; ``EditCounts.alignment_path == "canonical"`` ;
     ``matches_canonical_counts`` (booléen) sur les deux payloads : vrai si la
@@ -403,11 +404,6 @@ def etiquette_exploratoire(texte: str, lang: str = "fr") -> bool:
         else r"\bexploratory\b(?!\s+(?:metrics?|ones)\b)"
     )
     return re.search(motif, texte, re.IGNORECASE) is not None
-
-
-def statut_inference(payload: object) -> Any:
-    """Statut du payload d'inférence : ``"exploratory"`` (révision n° 7)."""
-    return exige(payload, "status", "rév. 7, verdicts de l'ancienne inférence")
 
 
 def chemin_alignement(objet: object) -> Any:

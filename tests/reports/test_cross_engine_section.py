@@ -1,30 +1,37 @@
-"""Section cross_engine : clé parsée en colonnes + verdict, ``None`` si absent.
+"""Section cross_engine : inférence appariée (familles déclarées, lignes
+exploratoires, motifs), analyses de rangs, ``None`` si rien à lire.
 
 Étendue 4e.1 : blocs ``inter_engine`` (complémentarité oracle + divergence JS),
 avec la borne bag-of-words **documentée dans la prose** (anti-surinterprétation).
+Tranche I : la section lit les payloads ``paired_inference`` et ``rank_analyses``
+(``CONTRATS.md`` § 2.1 d) — jamais de verdict, un statut par ligne.
 """
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
 
-import pytest
-
+from cinoc.domain.evaluation import Hypothesis
 from cinoc.domain.run import RunManifest
 from cinoc.evaluation.analysis import (
     Analysis,
     ComplementarityDocument,
     EngineTokenRecall,
-    InferencePayload,
     InterEngineComplementarity,
     InterEngineDivergence,
     InterEnginePayload,
-    PairwiseDifference,
-    PipelineInterval,
-    PipelineRank,
+    PairedInferencePayload,
+    RankAnalysesPayload,
     TaxonomyDivergencePair,
 )
-from cinoc.evaluation.result import MetricScore, RunResult
+from cinoc.evaluation.inference_payloads import (
+    InferenceFamily,
+    NemenyiPair,
+    PairedInferenceRow,
+    PipelineMeanRank,
+    RankAnalysisRow,
+)
+from cinoc.evaluation.result import RunResult
 from cinoc.reports.section import SectionContext
 from cinoc.reports.sections.cross_engine import CrossEngineSection
 from tests.adversarial._contrat import etiquette_exploratoire, verdicts
@@ -43,177 +50,165 @@ def _manifest() -> RunManifest:
     )
 
 
-def _result(
-    metric: str, value: float | None, payload: InferencePayload | None = None
-) -> RunResult:
-    analyses = (
-        (Analysis(scope="corpus", view="text", payload=payload),)
-        if payload is not None
-        else ()
+def _row(**update: object) -> PairedInferenceRow:
+    base: dict[str, object] = {
+        "metric": "cer",
+        "estimand": "micro",
+        "pair": ("alpha", "beta"),
+        "delta": -0.0123,
+        "status": "confirmatory",
+        "p": 0.0234,
+        "p_holm": 0.0468,
+        "ci_low": -0.02,
+        "ci_high": None,
+        "unit": "document",
+        "n_units": 10,
+        "n_informative": 10,
+        "n_eff_ref": 7.5,
+        "family": "primary",
+    }
+    return PairedInferenceRow(**(base | update))  # type: ignore[arg-type]
+
+
+def _paired(*rows: PairedInferenceRow, families: bool = True) -> RunResult:
+    members = (
+        Hypothesis(view="text", metric="cer", estimand="micro", pair=("alpha", "beta")),
+        Hypothesis(view="text", metric="cer", estimand="macro", pair=("alpha", "beta")),
     )
     return RunResult(
         manifest=_manifest(),
-        cross_engine=(MetricScore(metric=metric, value=value, support=10),),
-        analyses=analyses,
-    )
-
-
-def _wilcoxon(p: float, p_holm: float, family: int) -> InferencePayload:
-    return InferencePayload(
-        metric="cer", alpha=0.05, n_documents=10, test="wilcoxon",
-        p_value=p, p_holm=p_holm, family_size=family,
-        mean_ranks=(
-            PipelineRank(pipeline="alpha", mean_rank=1.2),
-            PipelineRank(pipeline="beta", mean_rank=1.8),
-        ),
-    )
-
-
-@pytest.mark.tranche("1b")
-def test_significant_verdict_and_parsed_columns() -> None:
-    html = CrossEngineSection().render(
-        _result("text:cer:significance_p", 0.03, _wilcoxon(0.03, 0.03, 1)),
-        SectionContext(),
-    )
-    assert html is not None
-    # Question 7 (seconde revue) : plus de « Significativité » en titre.
-    assert "Tests inter-moteurs (exploratoires)" in html
-    assert "Significativité" not in html
-    # clé éclatée en colonnes Vue / Métrique (vue affichée en libellé humain)
-    assert ">Texte<" in html and ">cer<" in html
-    assert "0,0300" in html
-    assert "Wilcoxon signé-rangs" in html  # le test nommé, pas « Wilcoxon / Friedman »
-    # Rév. 7 (inverse) : plus de verdict « significatif » ; la p reste un nombre
-    # (0,0300 ci-dessus) et le test est étiqueté exploratoire.
-    assert not verdicts(html)
-    assert etiquette_exploratoire(html)
-
-
-
-@pytest.mark.tranche("1b")
-def test_verdict_reads_the_holm_corrected_p() -> None:
-    """p brute 0,03 parmi 7 tests : corrigée 0,21 (D7). Rév. 7 : les deux p sont
-    publiées comme nombres, sans verdict « non significatif »."""
-    html = CrossEngineSection().render(
-        _result("text:cer:significance_p", 0.03, _wilcoxon(0.03, 0.21, 7)),
-        SectionContext(),
-    )
-    assert html is not None
-    assert "0,0300" in html and "0,2100" in html
-    assert not verdicts(html) and etiquette_exploratoire(html)
-    assert "Holm sur les 7 test(s)" in html
-
-
-def test_a_row_without_payload_says_uncorrected() -> None:
-    """Résultat antérieur au schéma 5 : la p brute reste, sans verdict."""
-    html = CrossEngineSection().render(
-        _result("text:cer:significance_p", 0.03), SectionContext()
-    )
-    assert html is not None
-    assert "0,0300" in html and "non corrigé" in html
-    assert ">significatif<" not in html
-
-
-def test_a_test_not_computed_gives_its_reason() -> None:
-    payload = InferencePayload(
-        metric="cer", alpha=0.05, n_documents=3, not_computed="insufficient_support"
-    )
-    html = CrossEngineSection().render(
-        _result("text:cer:significance_p", None, payload), SectionContext()
-    )
-    assert html is not None
-    assert "non calculé" in html
-    assert "3 observations complètes, il en faut au moins 6" in html
-
-
-def test_none_value_rendered_as_dash() -> None:
-    html = CrossEngineSection().render(_result("x", None), SectionContext())
-    assert html is not None
-    assert "—" in html
-
-
-def test_empty_cross_engine_returns_none() -> None:
-    section = CrossEngineSection()
-    assert section.render(RunResult(manifest=_manifest()), SectionContext()) is None
-
-
-def _friedman(**update: object) -> InferencePayload:
-    payload = InferencePayload(
-        metric="cer",
-        alpha=0.05,
-        n_documents=10,
-        test="friedman",
-        p_value=0.0017,
-        p_holm=0.0017,
-        family_size=1,
-        critical_distance=1.0482,
-        q_alpha=2.3437,
-        mean_ranks=(
-            PipelineRank(pipeline="alpha", mean_rank=1.2),
-            PipelineRank(pipeline="beta", mean_rank=2.0),
-            PipelineRank(pipeline="gamma", mean_rank=2.8),
-        ),
-        cd_groups=(("alpha", "beta"), ("beta", "gamma")),
-        pairwise=(
-            PairwiseDifference(a="alpha", b="beta", rank_gap=0.8),
-            PairwiseDifference(a="alpha", b="gamma", rank_gap=1.6),
-            PairwiseDifference(a="beta", b="gamma", rank_gap=0.8),
-        ),
-        intervals=(
-            PipelineInterval(
-                pipeline="alpha", value=0.1062, lower=0.095, upper=0.1162,
-                n_documents=10,
+        analyses=(
+            Analysis(
+                scope="corpus",
+                view="text",
+                payload=PairedInferencePayload(
+                    alpha=0.05,
+                    rows=rows,
+                    families=(
+                        (
+                            InferenceFamily(
+                                role="primary", m=2, n0_required=7, members=members
+                            ),
+                        )
+                        if families
+                        else ()
+                    ),
+                ),
             ),
         ),
     )
-    return payload.model_copy(update=update)
 
 
-@pytest.mark.tranche("1b")
-def test_inference_block_renders_ranks_posthoc_and_intervals() -> None:
-    result = _result("text:cer:significance_p", 0.0017, _friedman())
-    html = CrossEngineSection().render(result, SectionContext())
+def _friedman() -> RankAnalysisRow:
+    return RankAnalysisRow(
+        metric="cer",
+        test="friedman",
+        pipelines=("alpha", "beta", "gamma"),
+        p=0.0017,
+        n_documents=10,
+        mean_ranks=(
+            PipelineMeanRank(pipeline="alpha", mean_rank=1.2),
+            PipelineMeanRank(pipeline="beta", mean_rank=2.0),
+            PipelineMeanRank(pipeline="gamma", mean_rank=2.8),
+        ),
+        pairwise=(
+            NemenyiPair(a="alpha", b="beta", p=0.31),
+            NemenyiPair(a="alpha", b="gamma", p=0.0042),
+            NemenyiPair(a="beta", b="gamma", p=0.29),
+        ),
+    )
+
+
+def _ranks(*rows: RankAnalysisRow) -> RunResult:
+    return RunResult(
+        manifest=_manifest(),
+        analyses=(
+            Analysis(
+                scope="corpus", view="text", payload=RankAnalysesPayload(rows=rows)
+            ),
+        ),
+    )
+
+
+def test_declared_row_shows_delta_p_holm_interval_and_status() -> None:
+    html = CrossEngineSection().render(_paired(_row()), SectionContext())
     assert html is not None
-    assert ">Friedman<" in html
-    assert "CD = 1,0482" in html and "q = 2,3437" in html
-    assert "rang moyen" in html
-    assert "[0,0950 ; 0,1162]" in html
-    # L'IC est à côté du chiffre qu'il encadre : l'agrégat micro, pas une
-    # moyenne des documents.
-    assert "agrégat (micro)" in html and ">moyenne<" not in html
-    assert "0,1062" in html
-    # Les paires, pas des groupes disjoints : seule alpha – gamma diffère, et
-    # les barres qui se chevauchent le montrent.
-    # Rév. 7 : la paire que la distance critique sépare reste nommée (comme
-    # paire), sans la dire « significative ».
-    assert "alpha – gamma" in html and "paires significatives" not in html
+    assert "Inférence appariée et analyses de rangs" in html
+    # Δ = A − B, p, p corrigée de Holm, IC (côté haut non borné), unités.
+    assert "-0,0123" in html
+    assert "0,0234" in html and "0,0468" in html
+    assert "[-0,0200 ; +∞]" in html
+    assert "10 documents (10)" in html
+    assert "confirmatoire (famille principale)" in html
+    # La famille : m, n₀ requis, et ce qu'elle laisse rejetable.
+    assert "m = 2" in html and "n₀ requis = 7" in html
+    assert "un rejet y est possible" in html
     assert not verdicts(html)
-    assert "{alpha, beta} · {beta, gamma}" in html
-    assert "groupes indiscernables" not in html
-    # Déterminisme bit-à-bit du rendu.
-    assert html == CrossEngineSection().render(result, SectionContext())
 
 
-def test_a_friedman_not_rejected_has_no_posthoc() -> None:
-    payload = _friedman(
-        p_value=0.0572, p_holm=0.343, family_size=7, critical_distance=None,
-        q_alpha=None, cd_groups=(), pairwise=(), intervals=(),
-    )
+def test_a_family_without_enough_units_says_no_rejection_is_possible() -> None:
     html = CrossEngineSection().render(
-        _result("text:cer:significance_p", 0.0572, payload), SectionContext()
-    )
-    assert html is not None
-    assert "Post-hoc de Nemenyi non effectué" in html
-    assert "IC 95" not in html  # mode rapide : rangs seuls
-
-
-def test_two_pipeline_inference_block_points_to_wilcoxon() -> None:
-    html = CrossEngineSection().render(
-        _result("text:cer:significance_p", 0.02, _wilcoxon(0.02, 0.02, 1)),
+        _paired(_row(n_units=5, n_informative=5, p=0.0625, p_holm=0.125)),
         SectionContext(),
     )
     assert html is not None
-    assert "pas de post-hoc" in html
+    assert "aucun rejet possible" in html
+
+
+def test_no_declaration_says_so_and_exploratory_rows_are_folded() -> None:
+    row = _row(status="exploratory", p_holm=None, family=None)
+    html = CrossEngineSection().render(_paired(row, families=False), SectionContext())
+    assert html is not None
+    assert "Aucune hypothèse déclarée" in html
+    assert "<details>" in html and "exploratoire (hors famille)" in html
+    assert etiquette_exploratoire(html)
+    assert "0,0468" not in html  # aucune p corrigée sans famille déclarée
+
+
+def test_a_not_estimable_row_keeps_its_point_delta_and_gives_its_reason() -> None:
+    row = _row(
+        metric="mer",
+        status="not_estimable",
+        reason="hypothesis_denominator",
+        p=None,
+        p_holm=None,
+        ci_low=None,
+        ci_high=None,
+    )
+    for lang, text in (("fr", "non estimable"), ("en", "not estimable")):
+        html = CrossEngineSection().render(_paired(row), SectionContext(lang=lang))
+        assert html is not None and text in html
+        assert "-0,0123" in html or "-0.0123" in html
+        assert "IC 95" not in html.replace("IC 95 % (inversion)", "")
+        assert not verdicts(html)
+
+
+def test_rank_analyses_render_friedman_with_its_nemenyi_pairs() -> None:
+    html = CrossEngineSection().render(_ranks(_friedman()), SectionContext())
+    assert html is not None
+    assert "Friedman" in html and "0,0017" in html
+    assert "alpha − gamma : 0,0042" in html  # Nemenyi par permutation
+    assert "permutation" in html and "χ²" in html  # jamais le χ², et on le dit
+    assert not verdicts(html)
+
+
+def test_rank_row_not_computed_gives_its_reason() -> None:
+    row = RankAnalysisRow(
+        metric="cer",
+        test="wilcoxon",
+        pipelines=("alpha", "beta"),
+        reason="no_difference",
+        n_documents=6,
+        n_nonzero=0,
+    )
+    html = CrossEngineSection().render(_ranks(row), SectionContext())
+    assert html is not None
+    assert "aucune différence entre pipelines" in html
+
+
+def test_empty_result_returns_none() -> None:
+    empty = RunResult(manifest=_manifest())
+    assert CrossEngineSection().render(empty, SectionContext()) is None
 
 
 def _inter_engine_result() -> RunResult:
@@ -270,28 +265,19 @@ def test_inter_engine_blocks_render_with_documented_bound() -> None:
     assert html == CrossEngineSection().render(_inter_engine_result(), SectionContext())
 
 
-@pytest.mark.tranche("1b")
 def test_renders_english_labels() -> None:
-    # Mêmes fixtures, contexte EN : libellés anglais présents, FR absents.
-    result = _result("text:cer:significance_p", 0.03, _wilcoxon(0.03, 0.03, 1))
+    result = _paired(_row())
     html = CrossEngineSection().render(result, SectionContext(lang="en"))
     assert html is not None
-    assert "Inter-engine tests (exploratory)" in html
-    assert "Inter-engine significance" not in html
-    assert "Tests inter-moteurs" not in html
-    assert etiquette_exploratoire(html, "en") and not etiquette_exploratoire(html)
+    assert "Paired inference and rank analyses" in html
+    assert "Inférence appariée" not in html
+    assert "confirmatory (primary family)" in html and "95% CI (inversion)" in html
+    assert "required n₀ = 7" in html
     assert not verdicts(html) and "significatif" not in html
-    assert "Wilcoxon signed-rank" in html and "raw p" in html
-    posthoc = CrossEngineSection().render(
-        _result("text:cer:significance_p", 0.0017, _friedman()),
-        SectionContext(lang="en"),
-    )
-    assert posthoc is not None
-    assert "alpha – gamma" in posthoc and "significant pairs" not in posthoc
-    assert not verdicts(posthoc)
-    assert "CD bars" in posthoc and "Barres CD" not in posthoc
-    assert "aggregate (micro)" in posthoc and "agrégat" not in posthoc
-    assert ">View<" in html and ">Vue<" not in html
+    ranks = CrossEngineSection().render(_ranks(_friedman()), SectionContext(lang="en"))
+    assert ranks is not None
+    assert "alpha − gamma : 0.0042" in ranks and "never the χ² approximation" in ranks
+    assert ">View<" not in html and "Vue" not in html
     # Le bloc inter-moteurs (complémentarité + divergence) bascule aussi en EN.
     inter = CrossEngineSection().render(
         _inter_engine_result(), SectionContext(lang="en")
@@ -316,19 +302,3 @@ def test_divergence_without_max_pair_says_identical_profiles() -> None:
     assert html is not None
     assert "identiques" in html  # pas de « paire la plus divergente » inventée
     assert "0,0000" in html
-
-
-def test_a_hypothesis_denominator_micro_says_not_estimable() -> None:
-    """B9c (tranche 1a) : MER, cMER — le dénominateur du micro dépend de la
-    sortie ; aucune procédure validée, le bloc le dit (FR/EN), sans IC."""
-    payload = _friedman(metric="mer", intervals=(), micro_estimable=False)
-    for lang, text in (
-        ("fr", "<b>inférence non estimable</b>"),
-        ("en", "<b>inference not estimable</b>"),
-    ):
-        html = CrossEngineSection().render(
-            _result("text:mer:significance_p", 0.0017, payload),
-            SectionContext(lang=lang),
-        )
-        assert html is not None and text in html
-        assert "IC 95" not in html and "95% CI" not in html

@@ -18,7 +18,6 @@ from cinoc.domain.documents import DocumentRef, GroundTruthRef
 from cinoc.domain.evaluation import EvaluationSpec, EvaluationView
 from cinoc.domain.run import RunManifest
 from cinoc.evaluation._view_collectors import COLLECTEURS, ViewCollectors
-from cinoc.evaluation.analysis import InferencePayload
 from cinoc.evaluation.errors import EvaluationError
 from cinoc.evaluation.registry import MetricRegistry, register_default_metrics
 from cinoc.evaluation.result import RunResult
@@ -98,12 +97,12 @@ def test_le_defaut_est_le_mode_rapide(tmp_path: Path) -> None:
 
 
 def _seulement_les_tests(resultat: RunResult) -> None:
-    """Le mode rapide garde les **tests** inter-moteurs (coût négligeable :
-    « non calculé » vaut mieux qu'un silence, D-283), sans leur IC bootstrap."""
-    assert {a.payload.kind for a in resultat.analyses} == {"inference"}
-    for analysis in resultat.analyses:
-        assert isinstance(analysis.payload, InferencePayload)
-        assert analysis.payload.intervals == ()
+    """Le mode rapide ne garde que les **analyses de rangs** (coût négligeable) ;
+    aucune hypothèse n'étant déclarée, aucune inférence appariée, exploratoire
+    comprise (tranche I). Ce banc n'a qu'un pipeline : il n'a rien à comparer, donc
+    aucune analyse (l'ancien payload ``inference`` portait un « non calculé »)."""
+    assert {a.payload.kind for a in resultat.analyses} <= {"rank_analyses"}
+    assert not [a for a in resultat.analyses if a.payload.kind == "paired_inference"]
 
 
 def test_le_mode_detaille_se_reclame(tmp_path: Path) -> None:
@@ -120,7 +119,8 @@ def test_tuple_vide_ne_produit_aucune_analyse(tmp_path: Path) -> None:
 
 def test_selection_ne_garde_que_ce_qui_est_demande(tmp_path: Path) -> None:
     resultat = _run(tmp_path, ("diagnostics",))
-    assert {a.payload.kind for a in resultat.analyses} <= {"diagnostics", "inference"}
+    kinds = {a.payload.kind for a in resultat.analyses}
+    assert kinds <= {"diagnostics", "rank_analyses"}
 
 
 def test_analyse_inconnue_refusee_avec_la_liste(tmp_path: Path) -> None:

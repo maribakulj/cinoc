@@ -6,11 +6,11 @@ Unique et **instanciable** : il ne s'auto-peuple pas à l'import —
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from functools import cache
 
 from cinoc.domain.artifacts import ArtifactType
-from cinoc.domain.evaluation import MetricCategory, MetricSpec
+from cinoc.domain.evaluation import MetricSpec
 from cinoc.evaluation.metric import CrossEngineMetric, DocumentMetric
 
 
@@ -48,20 +48,6 @@ class MetricRegistry:
 
     def names(self) -> tuple[str, ...]:
         return tuple(sorted(self._document))
-
-    def established(self, names: Iterable[str]) -> tuple[str, ...]:
-        """Ceux de ``names`` dont la métrique est **établie**, dans leur ordre.
-
-        Seules celles-là entrent dans les tests de significativité et donc
-        dans la famille de Holm (D-289) : une métrique adaptée ou exploratoire
-        reste au diagnostic. Un nom inconnu du registre n'est pas établi.
-        """
-        return tuple(
-            name
-            for name in names
-            if (metric := self._document.get(name)) is not None
-            and metric.spec.category is MetricCategory.ESTABLISHED
-        )
 
 
 def register_default_metrics(registry: MetricRegistry) -> None:

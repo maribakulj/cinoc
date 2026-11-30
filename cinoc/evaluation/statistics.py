@@ -231,6 +231,42 @@ def edit_terms(stat: EditCounts) -> tuple[int, int]:
     return stat.edits, stat.reference_length
 
 
+def insertion_terms(stat: EditCounts) -> tuple[int, int]:
+    """(I, n_réf) : les termes du taux d'insertion."""
+    return stat.insertions, stat.reference_length
+
+
+def deletion_terms(stat: EditCounts) -> tuple[int, int]:
+    """(D, n_réf) : les termes du taux de suppression."""
+    return stat.deletions, stat.reference_length
+
+
+def error_terms(stat: ErrorCounts) -> tuple[int, int]:
+    """(erreurs, n_réf) : les termes du texte par région (ratio non borné)."""
+    return stat.errors, stat.reference_length
+
+
+def recall_terms(stat: MatchCounts) -> tuple[int, int]:
+    """(tp, tp + fn) : les termes d'un rappel, dénominateur fixé par la référence."""
+    return stat.tp, stat.tp + stat.fn
+
+
+def proportion_terms(stat: Proportion) -> tuple[int, int]:
+    """(k, n) : les termes d'une proportion à dénominateur de **référence**."""
+    return stat.count, stat.total
+
+
+def reference_size(stat: Counts) -> int:
+    """La quantité de **référence** de la statistique : n_réf, tp + fn, ou le total
+    d'une proportion. Le diagnostic de levier (n_eff_réf) la lit, jamais une
+    quantité de l'hypothèse (§ 2.1 d, B9a)."""
+    if isinstance(stat, EditCounts | ErrorCounts):
+        return stat.reference_length
+    if isinstance(stat, MatchCounts):
+        return stat.tp + stat.fn
+    return stat.total
+
+
 def accuracy(stat: ErrorCounts) -> Scalar:
     """max(0, 1 − e/n), plancher appliqué **à cette statistique** — celle du
     document ou celle du corpus, jamais une moyenne de planchers (B1) ; le
@@ -301,15 +337,21 @@ __all__ = [
     "canonical_edit_counts",
     "combine",
     "deletion_rate",
+    "deletion_terms",
     "edit_rate",
     "edit_terms",
     "error_ratio",
+    "error_terms",
     "f1",
     "insertion_rate",
+    "insertion_terms",
     "invented_units",
     "match_error_rate",
     "precision",
     "proportion",
+    "proportion_terms",
     "recall",
+    "recall_terms",
     "reference_defines",
+    "reference_size",
 ]

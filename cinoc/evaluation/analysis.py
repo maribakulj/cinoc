@@ -7,10 +7,11 @@ seulement **lu** par les rapports. Chaque famille ajoute son payload Pydantic
 figé ici, discriminé par ``kind``, dans le même commit que son calcul et son
 consommateur (garde-fou « pas de consommateur = supprimé »).
 
-Familles : ``inference`` (tests exploratoires, p corrigées multi-comparaisons),
-``economics`` (coûts, débit, Pareto), ``diagnostics`` (confusions, pires
-lignes, documents difficiles), ``calibration`` (ECE/MCE), ``taxonomy``
-(classes d'erreurs par règles pures — quelles erreurs, pas seulement combien).
+Familles : ``paired_inference`` et ``rank_analyses`` (inférence conditionnelle,
+``evaluation.inference_payloads``), ``economics`` (coûts, débit, Pareto),
+``diagnostics`` (confusions, pires lignes, documents difficiles), ``calibration``
+(ECE/MCE), ``taxonomy`` (classes d'erreurs par règles pures — quelles erreurs, pas
+seulement combien).
 """
 
 from __future__ import annotations
@@ -21,131 +22,10 @@ from typing import Annotated, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from cinoc.evaluation.comparison import ComparisonPayload, InventionPayload
-
-
-class PipelineRank(BaseModel):
-    """Rang moyen d'un pipeline sur les observations du test (petit = meilleur)."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    pipeline: str = Field(min_length=1, max_length=128)
-    mean_rank: float = Field(ge=1)
-
-
-class PipelineInterval(BaseModel):
-    """IC bootstrap (percentile, graine fixe) de l'agrégat **affiché**.
-
-    ``value`` est le ratio micro du pipeline — Σ numérateurs / Σ
-    dénominateurs des statistiques de ses documents, le chiffre du tableau,
-    même finalisation — et ``[lower, upper]`` l'intervalle de ce même ratio,
-    documents rééchantillonnés. Un intervalle
-    qui porte encore ``mean`` (moyenne macro, et l'IC de celle-ci) est
-    refusé, pas relu comme l'IC du chiffre affiché.
-    """
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    pipeline: str = Field(min_length=1, max_length=128)
-    value: float
-    lower: float
-    upper: float
-    #: Documents dotés d'une statistique (marginal, ≠ observations du test) — ceux qui
-    #: font l'agrégat, pages à référence vide comprises (leurs insertions).
-    n_documents: int = Field(ge=1)
-
-
-class PairwiseDifference(BaseModel):
-    """Écart de rangs moyens d'une paire (post-hoc de Nemenyi), à lire contre la
-    distance critique du payload. Aucun booléen « significatif » : l'écart est
-    un nombre, la lecture est exploratoire (D11)."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    a: str = Field(min_length=1, max_length=128)
-    b: str = Field(min_length=1, max_length=128)
-    rank_gap: float = Field(ge=0)
-
-
-#: Test omnibus apparié : Wilcoxon signé-rangs à 2 pipelines, Friedman au-delà.
-OmnibusTest = Literal["wilcoxon", "friedman"]
-
-#: Pourquoi un test n'a pas été calculé — le rapport le dit au lieu de se taire.
-NotComputedReason = Literal["single_pipeline", "insufficient_support", "no_difference"]
-
-
-class InferencePayload(BaseModel):
-    """Inférentiel d'une (vue × métrique) : test, correction, post-hoc, IC.
-
-    Toujours produit, mode rapide compris : soit un **test** (``test`` +
-    ``p_value`` brute + ``p_holm`` corrigée sur les ``family_size`` tests du
-    run), soit le **motif** pour lequel il n'a pas été calculé
-    (``not_computed``). Le post-hoc de Nemenyi (``critical_distance``,
-    ``cd_groups``, ``pairwise``) n'existe que si un **Friedman** est rejeté
-    **après** correction (``p_holm < alpha``) : à 2 pipelines, le Wilcoxon est
-    lui-même la comparaison de la paire. ``intervals`` (bootstrap du ratio
-    micro affiché) n'est rempli qu'en mode détaillé — son coût, lui, n'est
-    pas négligeable.
-
-    ``status`` : **exploratoire**, toujours — y compris quand le test n'est pas
-    calculé. Jusqu'à la tranche I (inférence conditionnelle), aucun résultat de
-    l'ancienne inférence n'est confirmatoire : les p restent publiées comme
-    **nombres**, sans décision (``CONTRATS.md`` § 2.1 d, révision
-    n° 7). Le post-hoc de Nemenyi publie des écarts de rangs, sans booléen :
-    la lecture se fait contre la distance critique et les barres CD.
-    """
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    kind: Literal["inference"] = "inference"
-    status: Literal["exploratory"] = "exploratory"
-    metric: str = Field(min_length=1, max_length=128)
-    alpha: float = Field(gt=0, lt=1)
-    #: Observations du test (documents où tous les pipelines ont une valeur).
-    n_documents: int = Field(ge=0)
-    test: OmnibusTest | None = None
-    not_computed: NotComputedReason | None = None
-    p_value: float | None = Field(default=None, ge=0, le=1)
-    #: p corrigée par Holm sur la famille des tests calculés du run.
-    p_holm: float | None = Field(default=None, ge=0, le=1)
-    family_size: int = Field(default=0, ge=0)
-    critical_distance: float | None = Field(default=None, ge=0)
-    q_alpha: float | None = Field(default=None, ge=0)
-    #: Triés par (rang, pipeline) croissants — ordre déterministe.
-    mean_ranks: tuple[PipelineRank, ...] = ()
-    #: Barres de la distance critique (Demšar) : groupes **maximaux** de
-    #: pipelines consécutifs en rang dont l'étendue ≤ CD. Ils se
-    #: **chevauchent** : deux pipelines ne diffèrent significativement que
-    #: s'ils ne partagent aucun groupe.
-    cd_groups: tuple[tuple[str, ...], ...] = ()
-    #: Paires triées (a < b par nom).
-    pairwise: tuple[PairwiseDifference, ...] = ()
-    #: ``False`` : le dénominateur du micro dépend de l'hypothèse (MER, cMER) —
-    #: aucune procédure validée, l'inférence du micro est **non estimable**
-    #: (``CONTRATS.md`` B9c) et ``intervals`` reste vide ; le point est publié.
-    micro_estimable: bool = True
-    #: Triés par pipeline — ordre déterministe.
-    intervals: tuple[PipelineInterval, ...] = ()
-
-    @model_validator(mode="after")
-    def _coherent(self) -> Self:
-        if self.intervals and not self.micro_estimable:
-            raise ValueError("pas d'intervalle pour un micro non estimable")
-        if (self.test is None) == (self.not_computed is None):
-            raise ValueError("un test calculé, ou le motif de son absence")
-        if (self.p_value is None) != (self.test is None) or (
-            (self.p_holm is None) != (self.p_value is None)
-        ):
-            raise ValueError("p brute et p corrigée vont avec un test calculé")
-        posthoc = self.critical_distance is not None
-        if posthoc and not (
-            self.test == "friedman"
-            and self.p_holm is not None
-            and self.p_holm < self.alpha
-        ):
-            raise ValueError("post-hoc sans Friedman rejeté après correction")
-        if not posthoc and (self.cd_groups or self.pairwise):
-            raise ValueError("groupes et paires sont ceux d'un post-hoc")
-        return self
+from cinoc.evaluation.inference_payloads import (
+    PairedInferencePayload,
+    RankAnalysesPayload,
+)
 
 
 class HistoricalEconomics(BaseModel):
@@ -1276,7 +1156,8 @@ class DecisionsPayload(BaseModel):
 
 
 AnalysisPayload = Annotated[
-    InferencePayload
+    PairedInferencePayload
+    | RankAnalysesPayload
     | EconomicsPayload
     | DiagnosticsPayload
     | CalibrationPayload
@@ -1336,7 +1217,6 @@ __all__ = [
     "EntityCategoryScore",
     "EntityMention",
     "HardDocument",
-    "InferencePayload",
     "InterEngineComplementarity",
     "InterEngineDivergence",
     "InterEnginePayload",
@@ -1348,10 +1228,8 @@ __all__ = [
     "ModernizedToken",
     "ModernizedVariant",
     "NerPayload",
-    "NotComputedReason",
-    "OmnibusTest",
     "OverNormalizedWord",
-    "PairwiseDifference",
+    "PairedInferencePayload",
     "PhilologyPayload",
     "PipelineDecisions",
     "PipelineCalibration",
@@ -1359,15 +1237,14 @@ __all__ = [
     "PipelineConfusions",
     "PipelineCorrection",
     "PipelineEconomics",
-    "PipelineInterval",
     "PipelineLines",
     "PipelineNer",
     "PipelinePhilology",
-    "PipelineRank",
     "PipelineRomanNumerals",
     "PipelineStructuredData",
     "PipelineTaxonomy",
     "PipelineTextualFidelity",
+    "RankAnalysesPayload",
     "RegressionSample",
     "RomanNumeralsPayload",
     "StructuredDataPayload",

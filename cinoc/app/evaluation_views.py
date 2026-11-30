@@ -190,8 +190,7 @@ def _text_views(
     if not ground_truth_has_lines(corpus):
         return (main,)
     # Le CER seul : c'est le chiffre que le saut de ligne change (le WER
-    # découpe sur tout blanc), et chaque métrique ajoutée grossit la famille
-    # de Holm du run.
+    # découpe sur tout blanc).
     lines = EvaluationView(
         name=LINES_VIEW,
         candidate_types=_TEXT,

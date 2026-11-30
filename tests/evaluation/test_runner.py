@@ -12,7 +12,7 @@ from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.documents import DocumentRef, GroundTruthRef
 from cinoc.domain.evaluation import EvaluationSpec, EvaluationView
 from cinoc.domain.run import RunManifest
-from cinoc.evaluation.analysis import DiagnosticsPayload, InferencePayload
+from cinoc.evaluation.analysis import DiagnosticsPayload, RankAnalysesPayload
 from cinoc.evaluation.errors import EvaluationError
 from cinoc.evaluation.registry import MetricRegistry, register_default_metrics
 from cinoc.evaluation.result import RunResult
@@ -345,7 +345,9 @@ def test_cross_engine_significance_written(tmp_path: Path) -> None:
 
 
 def test_inference_analyses_through_evaluate_run(tmp_path: Path) -> None:
-    """≥6 docs × 3 pipelines → le runner produit le payload ``inference``."""
+    """6 docs × 3 pipelines → le runner produit le payload ``rank_analyses`` ;
+    sans hypothèse déclarée, aucune ligne appariée n'est publiée (``analyses`` =
+    ``toutes`` demande des lignes exploratoires : elles, oui)."""
     gt_texts = ["abcdefgh", "ijklmnop", "qrstuvwx", "yzabcdef", "ghijklmn", "opqrstuv"]
     # alpha = parfait ; beta = 2 erreurs/doc ; gamma = 1 erreur/doc.
     documents = []
@@ -406,7 +408,8 @@ def test_inference_analyses_through_evaluate_run(tmp_path: Path) -> None:
     assert flat_diagnostics.worst_lines == ()
     assert set(by_kind) == {
         "comparison",
-        "inference",
+        "paired_inference",
+        "rank_analyses",
         "diagnostics",
         "taxonomy",
         "document_texts",
@@ -416,10 +419,14 @@ def test_inference_analyses_through_evaluate_run(tmp_path: Path) -> None:
         "lines",
         "word_errors",
     }
-    analysis = by_kind["inference"]
+    analysis = by_kind["rank_analyses"]
     assert analysis.view == "text" and analysis.scope == "corpus"
     payload = analysis.payload
-    assert payload.kind == "inference" and payload.metric == "cer"
+    assert isinstance(payload, RankAnalysesPayload)
+    friedman = next(
+        r for r in payload.rows if r.test == "friedman" and r.metric == "cer"
+    )
+    assert friedman.n_documents == 6
     # Le diagnostic voit les mêmes textes : beta (2 erreurs/doc) produit des
     # confusions X→i/j/q/y..., et les documents sont classés par CER moyen.
     diagnostics = by_kind["diagnostics"].payload
@@ -453,9 +460,11 @@ def test_inference_analyses_through_evaluate_run(tmp_path: Path) -> None:
     assert by_pipeline["beta"].mean_cer == 0.25
     assert by_pipeline["gamma"].mean_cer == 0.125
     assert by_pipeline["beta"].gini == 0.0  # erreurs uniformes (0.25 partout)
-    assert payload.n_documents == 6
-    assert payload.critical_distance is not None  # 3 pipelines → post-hoc
-    assert [r.pipeline for r in payload.mean_ranks] == ["alpha", "gamma", "beta"]
+    assert [r.pipeline for r in friedman.mean_ranks] == ["alpha", "beta", "gamma"]
+    assert friedman.pairwise and friedman.p is not None
+    paired = by_kind["paired_inference"].payload
+    assert {r.status for r in paired.rows} == {"exploratory"}  # rien n'est déclaré
+    assert paired.families == ()
     # Carte des mots : alpha parfait → 0 raté ; beta et gamma ratent l'unique mot
     # de chaque doc → 6 mots, chacun « partial » (2 moteurs sur 3, total 2).
     word_errors = by_kind["word_errors"].payload
@@ -473,10 +482,10 @@ def test_inference_analyses_through_evaluate_run(tmp_path: Path) -> None:
 
 
 def test_only_established_metrics_are_tested(tmp_path: Path) -> None:
-    """D-289 (réduit D-283) : la famille de Holm ne compte que les métriques
-    établies. ``cer_diplo`` (adaptée), ``unanchored_trigrams`` (exploratoire) et
-    ``char_accuracy`` (1 − CER borné, adaptée) sont notées, sans test : avant,
-    elles triplaient la famille et noyaient le CER dans la correction."""
+    """D-289 : les analyses de rangs ne portent que sur les métriques établies.
+    ``cer_diplo`` (adaptée), ``unanchored_trigrams`` (exploratoire) et
+    ``char_accuracy`` (1 − CER borné, adaptée) sont notées, sans analyse de rangs
+    (une hypothèse déclarée peut, elle, porter sur n'importe laquelle)."""
     gt_texts = ["abcdefgh", "ijklmnop", "qrstuvwx", "yzabcdef", "ghijklmn", "opqrstuv"]
     documents = []
     outputs: dict[str, dict[str, dict[str, dict[ArtifactType, Artifact]]]] = {
@@ -508,13 +517,10 @@ def test_only_established_metrics_are_tested(tmp_path: Path) -> None:
             code_version="1.0", started_at=FIXED, completed_at=FIXED,
         ),
     )
-    tested = {
-        a.payload.metric: a.payload
-        for a in result.analyses
-        if isinstance(a.payload, InferencePayload)
-    }
-    assert set(tested) == {"cer", "wer"}
-    assert {p.family_size for p in tested.values()} == {2}
+    (ranks,) = (
+        a.payload for a in result.analyses if isinstance(a.payload, RankAnalysesPayload)
+    )
+    assert {row.metric for row in ranks.rows} == {"cer", "wer"}
     assert {s.metric for s in result.cross_engine} == {
         "text:cer:significance_p", "text:wer:significance_p",
     }
