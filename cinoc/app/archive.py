@@ -93,7 +93,11 @@ import bagit
 from pydantic import BaseModel, ConfigDict
 
 from cinoc.app.archive_check import ArchiveError, parse_manifest, verify
-from cinoc.app.archive_observations import check_observations
+from cinoc.app.archive_observations import (
+    check_complete,
+    check_observations,
+    check_record,
+)
 from cinoc.app.corpus_hashes import file_sha256
 from cinoc.app.metric_registry import metric_registry_for
 from cinoc.app.modules.registry import ModuleRegistry
@@ -223,6 +227,7 @@ class Archive:
         try:
             data.mkdir(parents=True)
             sealed_spec = _seal_corpus(spec, result, partial, sharing)
+            check_complete(result, spec)
             units, outputs = _seal_records(store, result, partial, sharing)
             check_observations(result, spec, outputs)
             (partial / _SPEC).write_bytes(_json(sealed_spec.model_dump(mode="json")))
@@ -527,6 +532,12 @@ def _seal_records(
                     "record introuvable dans le cache — le cache n'est pas celui de "
                     "ce run, ou une étape n'a pas été conservée."
                 )
+            check_record(
+                f"{line.pipeline} × {line.document_id}",
+                step.step_id,
+                step.record_sha256,
+                record,
+            )
             outputs[(line.pipeline, line.document_id)][step.step_id] = record.artifacts
             artifacts = {}
             for kind, artifact in record.artifacts.items():

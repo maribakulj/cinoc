@@ -288,7 +288,13 @@ the record holds, and needs nothing from you except these optional hooks:
   **local** module — neither standard library nor an installed distribution — enters
   by its sources too. "Standard library" is decided **by location** (the resolved
   file is under the interpreter's `stdlib`/`platstdlib`): a `colorsys.py` next to
-  your code that shadows the real one is local, and forbids reusing a record. A
+  your code that shadows the real one is local, and forbids reusing a record.
+  Two written limits. A **dynamic** import of a standard-library name that the brick
+  has not declared (an undeclared `importlib.import_module`) escapes detection: a
+  homonym that appears after the record was written, shadowing the standard library,
+  is missed — the brick must declare its dynamic imports. And an interpreter installed
+  under a path containing `site-packages` has its standard library treated as local:
+  its sources enter the definition (caution, at a cost). A
   package that rewrites its `__path__` at run time is labelled
   `resolution_statique`; a **dynamic** `importlib.import_module(name)` escapes the
   AST (the loaded file is still caught by the environment snapshot below) — declare

@@ -241,7 +241,9 @@ def _replay_offline(run1: _Run1, folder: Path) -> RunSpec:
                 for e in run1.archived_steps(pipeline, doc)
                 if e["step_id"] == last.id
             }
-            (folder / f"{doc.id}.{label}.txt").write_text(texte, encoding="utf-8")
+            (folder / f"{doc.id}.{label}.txt").write_text(
+                texte, encoding="utf-8", newline="\n"
+            )
         name = f"precomputed:{label}"
         kwargs[name] = {"source_label": label}
         pipelines.append(

@@ -35,6 +35,7 @@ import hashlib
 import logging
 import sys
 import sysconfig
+import time
 from dataclasses import dataclass, field
 from importlib.machinery import (
     BYTECODE_SUFFIXES,
@@ -121,10 +122,25 @@ def loaded_file(module: object) -> str | None:
 
 #: **Portée : le processus.** ``(chemin, mtime, ctime, taille, inode) → sha256`` : un
 #: fichier que ni son contenu ni ses métadonnées n'ont touché depuis le dernier calcul
-#: n'est pas relu, d'un run à l'autre (``ctime`` change à toute écriture et ne se
-#: falsifie pas par ``utime``). **Portée : le run** (:class:`SourceProbe`) : chaque
-#: fichier est haché une fois, puis re-contrôlé à la fin (:meth:`SourceProbe.modified`).
+#: n'est pas relu, d'un run à l'autre (sous POSIX ``ctime`` change à toute écriture et
+#: ne se falsifie pas par ``utime`` ; sous Windows c'est la date de **création** et la
+#: clé repose sur ``mtime``, la taille et l'inode — l'index de fichier NTFS, non nul
+#: dès Python 3.5 —, d'où la garde « racy » ci-dessous). **Portée : le run**
+#: (:class:`SourceProbe`) : chaque fichier est haché une fois, puis re-contrôlé à la
+#: fin (:meth:`SourceProbe.modified`).
 _SHA_BY_STAT: dict[tuple[str, int, int, int, int], str] = {}
+
+#: Un fichier modifié depuis **moins** de ce délai (ns) à l'instant où on le hache est
+#: « racy » : les horodatages d'un système de fichiers ont une granularité (jusqu'à
+#: ~15 ms sous NTFS, 2 s sur FAT) et, sous Windows, ``st_ctime`` est la date de
+#: **création** — une réécriture de même taille dans le même tick garde la clé
+#: ``(mtime, taille, inode)``. Un tel fichier n'entre pas dans le cache de processus,
+#: et la fin de run le re-hache toujours (comme git pour ses entrées « racy »).
+_RACY_NS = 2_000_000_000
+
+
+def _is_racy(mtime_ns: int) -> bool:
+    return time.time_ns() - mtime_ns < _RACY_NS
 
 
 def _signature(path: Path) -> tuple[int, int, int] | None:
@@ -153,8 +169,10 @@ def file_sha256(path: Path) -> str | None:
                 digest.update(chunk)
     except OSError:
         return None
-    _SHA_BY_STAT[key] = digest.hexdigest()
-    return _SHA_BY_STAT[key]
+    hexdigest = digest.hexdigest()
+    if not _is_racy(stat.st_mtime_ns):
+        _SHA_BY_STAT[key] = hexdigest
+    return hexdigest
 
 
 class NameResolver:
@@ -304,6 +322,8 @@ class SourceProbe:
         self._sha: dict[Path, str | None] = {}
         #: ``{fichier : (sha256, (taille, mtime_ns, inode))}`` au moment du hachage.
         self._seen: dict[Path, tuple[str, tuple[int, int, int]]] = {}
+        #: Fichiers hachés alors qu'ils venaient d'être écrits (voir ``_RACY_NS``).
+        self._racy: set[Path] = set()
         #: ``{fichier : (nature, nom)}`` : sous quel nom un fichier est publié s'il
         #: change (le premier nom donné fait foi) — jamais son chemin.
         self._names: dict[Path, tuple[Kind, str]] = {}
@@ -319,6 +339,8 @@ class SourceProbe:
             stat = _signature(path)
             if self._sha[path] is not None and stat is not None:
                 self._seen[path] = (str(self._sha[path]), stat)
+                if _is_racy(stat[1]):
+                    self._racy.add(path)
         return self._sha[path]
 
     def modified(self) -> list[ModifiedFile]:
@@ -326,12 +348,12 @@ class SourceProbe:
         la fin du run, chacun est re-contrôlé (taille, ``mtime_ns``, inode) et
         re-haché si l'un d'eux a bougé. Chaque entrée porte le nom publié du fichier
         (module, bibliothèque, binaire, poids) et les deux empreintes, jamais son
-        chemin. Limite publiée : une écriture qui garde la taille, la date et
-        l'inode échappe à ce contrôle (``ctime`` la trahit côté cache de processus,
-        pas ici)."""
+        chemin. Un fichier écrit dans les deux secondes qui précèdent son hachage
+        est toujours re-haché. Limite publiée : une écriture qui garde la taille, la
+        date et l'inode d'un fichier plus ancien échappe à ce contrôle."""
         changed = []
         for path, (digest, stat) in self._seen.items():
-            if _signature(path) == stat:
+            if _signature(path) == stat and path not in self._racy:
                 continue
             after = file_sha256(path)
             if after != digest:

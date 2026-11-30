@@ -285,7 +285,9 @@ def test_an_archive_is_rescored_after_a_metric_upgrade_without_running_anything(
     assert second.manifest.code_version == "1.0.1"
     assert _served(second) == _served(first)
     # Hors ligne, rien n'est sondé : les binaires sont ceux de l'archive.
-    assert second.manifest.system_binaries_lock == {"localocr": "5.3.0"}
+    # Le binaire factice est un script ``sh`` : sous Windows il n'est pas publié.
+    published = state.binary if os.name == "posix" else "absent"
+    assert second.manifest.system_binaries_lock == {"localocr": published}
 
 
 def test_a_code_upgrade_reuses_the_archive_in_a_normal_resume(

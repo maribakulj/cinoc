@@ -31,11 +31,12 @@ def test_a_modified_file_is_published_by_name_with_both_hashes(
     tmp_path: Path,
 ) -> None:
     source = tmp_path / "ce_pkg_profond.py"
-    source.write_text("A = 1\n", encoding="utf-8")
+    # newline="\n" : les octets que le test hache sont ceux qu'il écrit (Windows).
+    source.write_text("A = 1\n", encoding="utf-8", newline="\n")
     probe = SourceProbe()
     assert probe.sha(source, "module", "ce_pkg.profond") == _sha("A = 1\n")
     assert probe.modified() == []
-    source.write_text("A = 2  # modifié\n", encoding="utf-8")
+    source.write_text("A = 2  # modifié\n", encoding="utf-8", newline="\n")
     (changed,) = probe.modified()
     assert changed == ModifiedFile(
         kind="module",

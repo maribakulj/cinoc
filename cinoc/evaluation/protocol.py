@@ -30,6 +30,7 @@ import hashlib
 import logging
 import platform
 import sys
+import time
 import unicodedata
 from collections.abc import Mapping
 from pathlib import Path
@@ -145,6 +146,41 @@ class ProtocolDefinition(BaseModel):
         return cls(**body, digest=digest)
 
 
+#: **Portée : le processus.** ``chemin → ((taille, mtime_ns, inode), paquets tiers
+#: importés)`` : l'analyse AST de ~100 fichiers coûte ~120 ms, et un fichier que ni sa
+#: taille, ni sa date, ni son inode ne trahissent n'est pas relu. Un fichier écrit
+#: depuis moins de deux secondes n'y entre pas (granularité des horodatages).
+_IMPORTS: dict[Path, tuple[tuple[int, int, int], frozenset[str]]] = {}
+_RACY_NS = 2_000_000_000
+
+
+def _file_imports(path: Path) -> frozenset[str]:
+    """Les paquets de premier niveau importés par le fichier ``path`` (AST)."""
+    try:
+        stat = path.stat()
+    except OSError:
+        return frozenset()
+    signature = (stat.st_size, stat.st_mtime_ns, stat.st_ino)
+    known = _IMPORTS.get(path)
+    if known is not None and known[0] == signature:
+        return known[1]
+    tops: set[str] = set()
+    try:
+        tree = ast.parse(path.read_bytes())
+    except (OSError, SyntaxError, ValueError) as exc:
+        logger.warning("[protocole] %s non lu : %s", path, exc)
+        return frozenset()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            tops.update(alias.name.split(".", 1)[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            tops.add(node.module.split(".", 1)[0])
+    found = frozenset(tops)
+    if time.time_ns() - stat.st_mtime_ns > _RACY_NS:
+        _IMPORTS[path] = (signature, found)
+    return found
+
+
 def protocol_imports(root: Path = _CINOC) -> tuple[str, ...]:
     """Les paquets de premier niveau **tiers** que les sources du protocole
     importent (lus de l'AST, ``import`` dans une fonction compris, rien n'est
@@ -154,20 +190,7 @@ def protocol_imports(root: Path = _CINOC) -> tuple[str, ...]:
         for path in sorted((root / package).rglob("*.py")):
             if "__pycache__" in path.parts:
                 continue
-            try:
-                tree = ast.parse(path.read_bytes())
-            except (OSError, SyntaxError, ValueError) as exc:
-                logger.warning("[protocole] %s non lu : %s", path, exc)
-                continue
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Import):
-                    tops.update(alias.name.split(".", 1)[0] for alias in node.names)
-                elif (
-                    isinstance(node, ast.ImportFrom)
-                    and node.level == 0
-                    and node.module
-                ):
-                    tops.add(node.module.split(".", 1)[0])
+            tops.update(_file_imports(path))
     return tuple(
         sorted(t for t in tops if t != "cinoc" and t not in sys.stdlib_module_names)
     )

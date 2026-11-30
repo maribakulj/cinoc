@@ -13,6 +13,7 @@ from cinoc.app.archived_ledger import ArchivedLedger
 from cinoc.app.unit_ledger import UnitLedger
 from cinoc.domain.usage import ResourceUsage
 from cinoc.evaluation.result import DocumentUsage, HistoricalUsage, StepLine
+from cinoc.pipeline.record_digest import record_digest
 from cinoc.pipeline.types import DocumentExecution
 
 #: Plafond d'un message d'échec : une explication, pas une trace complète.
@@ -79,6 +80,7 @@ def usage_line(
                 reread=record.step_id in ledger.reread,
                 produced_in=record.produced_in,
                 lookup_key=record.lookup_key,
+                record_sha256=record_digest(record),
             )
             for record in execution.steps
         ),

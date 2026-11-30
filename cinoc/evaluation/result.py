@@ -308,6 +308,9 @@ class StepLine(BaseModel):
     reread: bool
     produced_in: tuple[str, int]
     lookup_key: str | None = None
+    #: L'empreinte canonique du record que le run a produit ou relu (D2-bis) : ce que
+    #: ``seal`` compare à celui du cache ; ``None`` pour une ligne sans record.
+    record_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
     @model_validator(mode="after")
     def _coherent(self) -> Self:

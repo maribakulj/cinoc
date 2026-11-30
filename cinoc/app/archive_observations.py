@@ -1,10 +1,16 @@
-"""Ce que scelle une archive est ce que le run a noté (couche 6, K4, D2).
+"""Ce que scelle une archive est ce que le run a produit et noté (couche 6, K4, D2).
 
 ``seal`` tire les records du **cache** par leur clé ; un cache réécrit depuis (un
 second run qui a changé d'avis sous les mêmes clés) ne contient plus ce que le
-``RunResult`` a noté. Avant de sceller, chaque ``ObservationId`` du résultat est
-**recalculé** depuis l'artefact du record qu'on s'apprête à archiver et la vérité
-terrain du corpus : un écart est refusé — une archive contient ce qui a été noté.
+``RunResult`` décrit. Trois contrôles, tous **refusés**, jamais sautés :
+
+- :func:`check_complete` : le résultat porte de quoi vérifier — protocole publié, une
+  ligne par étape qu'a atteinte chaque unité (dans l'ordre du pipeline, jusqu'à un
+  échec), et la vue, le pipeline et le document de chaque ligne et de chaque score ;
+- :func:`check_record` (D2-bis) : le record de **chaque** étape, notée ou non, a
+  l'empreinte canonique (``StepLine.record_sha256``) que le run a publiée ;
+- :func:`check_observations` (D2) : chaque ``ObservationId`` se **recalcule** depuis
+  l'artefact du record archivé et la vérité terrain du corpus.
 """
 
 from __future__ import annotations
@@ -18,6 +24,64 @@ from cinoc.domain.run_spec import RunSpec
 from cinoc.evaluation.observation import ObservationIdentifier
 from cinoc.evaluation.result import RunResult
 from cinoc.evaluation.step_reading import scored_artifact, scored_step_id
+from cinoc.pipeline.record_digest import record_digest
+from cinoc.pipeline.types import StepRecord
+
+
+def check_complete(result: RunResult, spec: RunSpec) -> None:
+    """Refuse ``result`` s'il manque de quoi vérifier la cohérence de l'archive."""
+    manifest = result.manifest
+    if not isinstance((manifest.protocol or {}).get("digest"), str):
+        raise ArchiveError(
+            "le résultat ne publie pas son protocole : rien ne dit ce qu'il a noté, "
+            "l'archive n'est pas scellée."
+        )
+    pipelines = {p.name: p for p in manifest.pipeline_specs}
+    views = {v.name for v in manifest.view_specs}
+    documents = {d.id for d in spec.corpus.documents}
+    for line in result.usage:
+        where = f"{line.pipeline} × {line.document_id}"
+        pipeline = pipelines.get(line.pipeline)
+        if pipeline is None or line.document_id not in documents:
+            raise ArchiveError(
+                f"{where} : pipeline ou document absent du manifeste ou de la spec."
+            )
+        expected = [s.id for s in pipeline.steps][: len(line.steps)]
+        if [s.step_id for s in line.steps] != expected:
+            raise ArchiveError(
+                f"{where} : les lignes d'étape ne suivent pas le pipeline "
+                f"({[s.step_id for s in line.steps]} au lieu de {expected})."
+            )
+        if len(line.steps) < len(pipeline.steps) and (
+            not line.steps or line.steps[-1].outcome != "failed"
+        ):
+            raise ArchiveError(f"{where} : une ligne d'étape manque (aucun échec).")
+    for entry in result.documents:
+        if (
+            entry.view not in views
+            or entry.pipeline not in pipelines
+            or entry.document_id not in documents
+        ):
+            raise ArchiveError(
+                f"{entry.pipeline} × {entry.document_id} · vue {entry.view!r} : vue, "
+                "pipeline ou document absent du manifeste ou de la spec."
+            )
+
+
+def check_record(
+    where: str, step_id: str, published: str | None, record: StepRecord
+) -> None:
+    """Refuse un record du cache dont l'empreinte n'est pas celle que le run a
+    publiée pour cette étape (D2-bis)."""
+    if published is None:
+        raise ArchiveError(f"{where} · étape {step_id!r} : record_sha256 non publié.")
+    if record_digest(record) != published:
+        raise ArchiveError(
+            f"{where} · étape {step_id!r} : le record du cache n'est pas celui que le "
+            "run a produit ou relu (même clé, autre contenu) — le cache a été réécrit "
+            "depuis ce run."
+        )
+
 
 #: ``{(pipeline, document) : {étape : artefacts de son record}}``.
 Outputs = Mapping[tuple[str, str], Mapping[str, Mapping[ArtifactType, Artifact]]]
@@ -26,18 +90,14 @@ Outputs = Mapping[tuple[str, str], Mapping[str, Mapping[ArtifactType, Artifact]]
 def check_observations(result: RunResult, spec: RunSpec, outputs: Outputs) -> None:
     """Refuse ``result`` si un ``ObservationId`` n'est pas celui que donnent les
     octets des artefacts de ``outputs`` et ceux des vérités terrain de ``spec``."""
-    protocol = (result.manifest.protocol or {}).get("digest")
-    if not isinstance(protocol, str):
-        return  # un résultat sans protocole publié n'a pas d'identité à confronter
+    protocol = str((result.manifest.protocol or {}).get("digest"))
     identifier = ObservationIdentifier(protocol, metric_registry_for(spec))
     views = {view.name: view for view in result.manifest.view_specs}
     pipelines = {p.name: p for p in result.manifest.pipeline_specs}
     documents = {d.id: d for d in spec.corpus.documents}
     for entry in result.documents:
-        view, pipeline = views.get(entry.view), pipelines.get(entry.pipeline)
-        document = documents.get(entry.document_id)
-        if view is None or pipeline is None or document is None:
-            continue
+        view, pipeline = views[entry.view], pipelines[entry.pipeline]
+        document = documents[entry.document_id]
         if len(entry.scores) != len(view.metric_names):
             raise ArchiveError(
                 f"{entry.pipeline} × {entry.document_id} · vue {entry.view!r} : "
@@ -62,4 +122,4 @@ def check_observations(result: RunResult, spec: RunSpec, outputs: Outputs) -> No
                 )
 
 
-__all__ = ["check_observations"]
+__all__ = ["check_complete", "check_observations", "check_record"]

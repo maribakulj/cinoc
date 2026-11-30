@@ -32,6 +32,7 @@ class DistributionIndex:
         self._normalized: dict[str, str] = {}
         self._silent: list[metadata.Distribution] = []
         self._dists: dict[str, metadata.Distribution] = {}
+        self._extensions: dict[str, tuple[str, ...]] = {}
         self._from_record: dict[str, str] | None = None
         for dist in metadata.distributions():
             fields = dist.metadata
@@ -73,6 +74,8 @@ class DistributionIndex:
         """Les modules compilés (``.so``, ``.pyd``) que ``distribution`` installe,
         nommés comme on les importe, lus de son ``RECORD`` : rien n'est chargé, et le
         résultat ne dépend pas de ce que le processus a importé."""
+        if distribution in self._extensions:
+            return self._extensions[distribution]
         dist = self._dists.get(distribution)
         names: set[str] = set()
         for entry in () if dist is None else dist.files or ():
@@ -80,7 +83,8 @@ class DistributionIndex:
             if not parts[-1].endswith(_COMPILED) or any("." in p for p in parts[:-1]):
                 continue  # ``numpy.libs/…`` : une bibliothèque, pas un module
             names.add(".".join((*parts[:-1], parts[-1].split(".", 1)[0])))
-        return tuple(sorted(names))
+        self._extensions[distribution] = tuple(sorted(names))
+        return self._extensions[distribution]
 
 
 def _normalize(name: str) -> str:

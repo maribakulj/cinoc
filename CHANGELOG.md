@@ -361,6 +361,17 @@ suivantes ne les répètent pas.
     protocole, corpus, `derived_from`, verdict et fichiers modifiés (empreintes
     abrégées à 12 hexadécimaux, FR/EN) ; `DistributionIndex` n'existe qu'une fois
     (`evaluation/distributions.py`) ;
+  - **archive cohérente sur toute la chaîne (D2-bis)** : chaque `StepLine` publie
+    `record_sha256` (empreinte canonique du record produit ou relu : contenu sans
+    durées, horodatages, référence d'environnement, `produced_in` ni message ;
+    artefacts en paires triées `[type, content_hash]`) ; `seal` la vérifie pour
+    **chaque** étape, notée ou non, et refuse un `RunResult` auquel il manque le
+    protocole, une ligne d'étape, une vue, un pipeline ou un document ; l'analyse AST
+    de la fermeture du protocole est mémoïsée par processus (3 ms au lieu de ~160 ms
+    à chaque run) ; un fichier écrit depuis moins de deux secondes n'entre pas dans
+    le cache d'empreintes et est re-haché en fin de run (granularité des
+    horodatages, `st_ctime` de création sous Windows) ; trois limites d'identité
+    écrites dans `docs/PLUGINS.md` ;
   - une brique qui importe dynamiquement déclare ses modules par l'attribut
     facultatif `dynamic_modules: tuple[str, ...]`, racines supplémentaires de sa
     fermeture de sources (`docs/PLUGINS.md`) ;
