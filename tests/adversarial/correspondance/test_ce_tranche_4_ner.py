@@ -151,3 +151,34 @@ def test_p20__un_seul_appariement_boites_et_empans_donnent_les_memes_comptes(
         ),
     )
     assert comptes_ner == comptes_boites, f"ref={ref}, hyp={hyp}"
+
+
+def test_ner__le_troisieme_critere_lit_la_forme_aux_offsets() -> None:
+    """§ 2.4 d (NER, critère 3) : le texte d'un empan est sa **forme lue aux
+    offsets dans son texte** (``Entity.text`` reste informatif) ; l'IoU se calcule
+    après reprojection R14 des empans d'hypothèse en coordonnées de la référence.
+
+    Cas trouvé par énumération (``ner_search``) : texte de référence
+    ``aaabaaaa``, texte de sortie ``aaaababa``. R1 = [2, 5) « aba » et
+    R2 = [0, 2) « aa » ; la sortie propose H1 = [2, 5) « aab » et
+    H2 = [3, 6) « aba ». Après R14, H1 → [2, 4) et H2 → [3, 5) : **même IoU 2/3
+    avec R1** (critères 1 et 2 ex æquo). Le critère 3 départage : « aba » contre
+    « aba » (distance 0) bat « aab » (distance 2) : H2 est apparié, sa forme est
+    exacte. ``ner_f1_exact`` : tp = 1, fp = 1 (H1, sans vis-à-vis), fn = 1 (R2, jamais
+    retrouvée) — le glouton, qui prend le plus petit indice, apparie H1 : tp = 0."""
+    from cinoc.evaluation.ner import Entity, EntitySet
+
+    ref = EntitySet(
+        text="aaabaaaa",
+        entities=(Entity("PER", 2, 5), Entity("PER", 0, 2)),
+    )
+    hyp = EntitySet(
+        text="aaaababa",
+        entities=(Entity("PER", 2, 5), Entity("PER", 3, 6)),
+    )
+    exact = observer("ner_f1_exact", ref, hyp)
+    assert exact is not None
+    assert (exact.stat.tp, exact.stat.fp, exact.stat.fn) == (1, 1, 1)  # type: ignore[union-attr]
+    permissif = observer("ner_f1", ref, hyp)
+    assert permissif is not None
+    assert (permissif.stat.tp, permissif.stat.fp, permissif.stat.fn) == (1, 1, 1)  # type: ignore[union-attr]

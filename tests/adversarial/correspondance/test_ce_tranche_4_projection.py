@@ -13,9 +13,10 @@ dans l'ordre géométrique canonique — (y0, x0) de leur boîte, puis id — **
 dans l'ordre de déclaration. Un membre sans géométrie est rangé après les autres,
 par id, et l'observation porte l'étiquette ``order_by_id``.
 
-Le séparateur de blocs (O12, ouvert ; recommandation ``\\n``) n'est **pas** fixé
-ici : les tests comparent des projections entre elles, ou lisent l'ordre des
-mots (une chaîne sans blanc par région).
+Séparateur de blocs (O12, rendu en § 2.4 d) : ``\\n``, une ligne par ligne,
+aucune ligne vide entre blocs ; nom et signature :
+``cinoc.formats.layout_text.layout_text(layout) -> str``. Le CER s'obtient sur
+la projection elle-même (oracle : ``levenshtein`` écrit à la main).
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from cinoc.domain.artifacts import Artifact, ArtifactType
-from cinoc.domain.layout import CanonicalLayout
+from cinoc.domain.layout import CanonicalLayout, Line
 from cinoc.formats.text import NORMALIZATION_PROFILES
 from tests.adversarial._hypothese import DETERMINISTE
 from tests.adversarial.applicabilite_echecs._kit import T
@@ -38,10 +39,10 @@ from tests.adversarial.correspondance._correspondance import (
     levenshtein,
     mise_en_page,
     mise_en_page_json,
+    monter_candidat_layout_projete,
     monter_projection,
     page,
     projection_unique,
-    publie,
     region,
 )
 from tests.adversarial.etape._etape import Brique, etape, pipeline
@@ -374,24 +375,53 @@ def _cer_du_groupe(tmp_path: Path, boite_m2: Boite | None):  # type: ignore[no-u
     return entree.scores[0]
 
 
-def test_m7__un_membre_sans_geometrie_porte_l_etiquette_order_by_id(
+def _qualificateurs(score) -> tuple[str, ...]:  # type: ignore[no-untyped-def]
+    """``MetricScore.qualifiers`` (§ 2.4 d), ou ``ContratNonImplemente``."""
+    from tests.adversarial._contrat import exige
+
+    return tuple(exige(score, "qualifiers", "§ 2.4 d, `order_by_id`"))
+
+
+def test_m7__un_membre_sans_geometrie_porte_le_qualificatif_order_by_id(
     tmp_path: Path,
 ) -> None:
-    """N7 : « un membre sans géométrie est rangé après les autres, par id, et
-    **l'observation porte l'étiquette ``order_by_id``** » — la valeur du CER dépend
-    alors d'un ordre qui n'est pas géométrique, et le dit."""
+    """N7, § 2.4 d : « un membre sans géométrie est rangé après les autres, par id »
+    et le ``MetricScore`` **du document** porte
+    ``qualifiers == ("order_by_id",)`` — la valeur du CER dépend alors d'un ordre
+    qui n'est pas géométrique, et le dit."""
     score = _cer_du_groupe(tmp_path, boite_m2=None)
-    assert publie("order_by_id", score), (
-        f"l'observation du CER ne porte pas `order_by_id` : {score.model_dump_json()}"
-    )
+    assert _qualificateurs(score) == ("order_by_id",), score.model_dump_json()
 
 
-def test_m7__sans_membre_sans_geometrie_pas_d_etiquette(tmp_path: Path) -> None:
+def test_m7__sans_membre_sans_geometrie_pas_de_qualificatif(tmp_path: Path) -> None:
     """Contrôle : tous les membres ont une géométrie, l'ordre est géométrique,
-    l'observation ne porte aucune étiquette ``order_by_id``."""
+    ``qualifiers`` est vide (c'est son défaut) et la CER est notée."""
     score = _cer_du_groupe(tmp_path, boite_m2=(0, 20, 40, 30))
-    assert not publie("order_by_id", score)
+    assert _qualificateurs(score) == ()
     assert score.stat is not None
+
+
+def test_m7__le_qualificatif_vaut_aussi_pour_la_projection_de_l_hypothese(
+    tmp_path: Path,
+) -> None:
+    """§ 2.4 d : « la projection, de la référence **ou de l'hypothèse**, a rangé un
+    membre sans géométrie par id ». Ici la vérité terrain est un texte ; c'est le
+    candidat (une mise en page à groupe non ordonné dont m2 n'a pas de
+    géométrie) que la vue projette."""
+    OrderGroup = exiger_order_group()
+    candidat = mise_en_page(
+        page(
+            [region("m1", (0, 0, 40, 10), "alpha"), region("m2", None, "beta")],
+            100,
+            100,
+            (OrderGroup(ordered=False, members=("m1", "m2")),),
+        )
+    )
+    resultat = monter_candidat_layout_projete(
+        tmp_path, verite_texte="alpha\nbeta", candidat=candidat
+    )
+    (entree,) = resultat.documents
+    assert _qualificateurs(entree.scores[0]) == ("order_by_id",)
 
 
 def test_oracle__attendu_n7_est_coherent() -> None:
@@ -405,3 +435,170 @@ def test_oracle__attendu_n7_est_coherent() -> None:
         "y": None,
     }
     assert _attendu(boites) == ["tb", "tc", "ta", "ty", "tz"]
+
+
+# --------------------------------------------------------------------------
+# § 2.4 d : séparateur `\n`, signature, membres qui sont eux-mêmes des groupes
+# --------------------------------------------------------------------------
+
+
+def test_m7__une_ligne_par_ligne_aucune_ligne_vide_entre_blocs() -> None:
+    """§ 2.4 d (O12) : séparateur de blocs ``\\n`` — « une ligne par ligne, aucune
+    ligne vide entre blocs ». Textes exacts de la projection unique
+    ``layout_text(layout) -> str`` : à plat, imbriquée avec ordre à plat, deux
+    pages, cinq blocs, et deux blocs de plusieurs lignes."""
+    projection = projection_unique()
+    gabarits = _gabarits()
+    assert projection(gabarits["plat"]) == "A\nB"
+    assert projection(gabarits["imbrique"]) == "beta\nalpha"
+    assert projection(gabarits["deux_pages"]) == "un\ndeux"
+    assert projection(gabarits["cinq"]) == "mot0\nmot1\nmot2\nmot3\nmot4"
+    deux_lignes = region("a", (0, 0, 40, 40), "l1").model_copy(
+        update={
+            "lines": (
+                Line(id="a.l1", text="l1"),
+                Line(id="a.l2", text="l2"),
+            )
+        }
+    )
+    layout = mise_en_page(
+        page([deux_lignes, region("b", (50, 0, 90, 40), "l3")], 100, 100)
+    )
+    assert projection(layout) == "l1\nl2\nl3"
+
+
+def test_m7_n7__un_membre_groupe_se_range_par_l_union_de_ses_boites() -> None:
+    """§ 2.4 d : un membre de groupe non ordonné qui est lui-même un groupe se
+    range par le (y0, x0) de l'**union** des boîtes de ses régions, puis par le
+    plus petit id de région qu'il contient. Ici, le groupe ordonné (a, b) a pour
+    union y0 = 0 (b est en haut) : il passe avant m (y0 = 10), et se lit dans
+    **son** ordre — a puis b."""
+    OrderGroup = exiger_order_group()
+    layout = mise_en_page(
+        page(
+            [
+                region("a", (0, 30, 8, 38), "ta"),
+                region("b", (0, 0, 8, 8), "tb"),
+                region("m", (0, 10, 8, 18), "tm"),
+            ],
+            100,
+            100,
+            (
+                OrderGroup(
+                    ordered=False,
+                    members=("m", OrderGroup(ordered=True, members=("a", "b"))),
+                ),
+            ),
+        )
+    )
+    assert projection_unique()(layout).split() == ["ta", "tb", "tm"]
+
+
+def test_m7_n7__ex_aequo_d_union_le_plus_petit_id_de_region_departage() -> None:
+    """§ 2.4 d : à union ex æquo en (y0, x0), le plus petit id de région contenu
+    départage. Le groupe (c, d) et la région b commencent tous deux en (0, 0) ;
+    b < c : b d'abord. Déclarer le groupe en premier n'y change rien."""
+    OrderGroup = exiger_order_group()
+    regions = [
+        region("b", (0, 0, 8, 8), "tb"),
+        region("c", (0, 0, 8, 8), "tc"),
+        region("d", (10, 0, 18, 8), "td"),
+    ]
+    for membres in (
+        ("b", OrderGroup(ordered=True, members=("c", "d"))),
+        (OrderGroup(ordered=True, members=("c", "d")), "b"),
+    ):
+        layout = mise_en_page(
+            page(regions, 100, 100, (OrderGroup(ordered=False, members=membres),))
+        )
+        assert projection_unique()(layout).split() == ["tb", "tc", "td"]
+
+
+def _lineariser(element, boites):  # type: ignore[no-untyped-def]
+    """Oracle N7 (§ 2.4 d) sur des structures ``str | (ordonné, [membres])`` :
+    liste des jetons, dans l'ordre de projection."""
+
+    def feuilles_de(e):  # type: ignore[no-untyped-def]
+        return [e] if isinstance(e, str) else [f for m in e[1] for f in feuilles_de(m)]
+
+    def cle(e):  # type: ignore[no-untyped-def]
+        fs = feuilles_de(e)
+        avec = [boites[f] for f in fs if boites[f] is not None]
+        plus_petit = min(fs)
+        if not avec:
+            return (1, 0, 0, plus_petit)
+        return (0, min(b[1] for b in avec), min(b[0] for b in avec), plus_petit)
+
+    if isinstance(element, str):
+        return [_jeton(element)]
+    ordonne, membres = element
+    suite = membres if ordonne else sorted(membres, key=cle)
+    return [j for m in suite for j in _lineariser(m, boites)]
+
+
+@st.composite
+def groupes_imbriques(draw: st.DrawFn):  # type: ignore[no-untyped-def]
+    """Un groupe non ordonné dont les membres sont des régions ou des groupes (de
+    2 à 3 régions, ordonnés ou non), boîtes sur une petite grille (ex æquo),
+    certaines régions sans géométrie."""
+    ids = draw(
+        st.lists(st.sampled_from("abcdefgh"), min_size=3, max_size=7, unique=True)
+    )
+    boites: dict[str, Boite | None] = {}
+    for rid in ids:
+        if draw(st.integers(0, 5)) == 0:
+            boites[rid] = None
+        else:
+            x0, y0 = draw(st.integers(0, 2)) * 10, draw(st.integers(0, 2)) * 10
+            boites[rid] = (x0, y0, x0 + 8, y0 + 8)
+    membres = []
+    restant = list(ids)
+    while restant:
+        taille = draw(st.integers(1, min(3, len(restant))))
+        pris, restant = restant[:taille], restant[taille:]
+        if taille == 1:
+            membres.append(pris[0])
+        else:
+            membres.append((draw(st.booleans()), pris))
+    return membres, boites
+
+
+@DETERMINISTE
+@given(donnees=groupes_imbriques(), melange=st.randoms())
+def test_m7_n7__linearisation_d_un_groupe_non_ordonne_de_groupes(
+    donnees, melange
+) -> None:  # type: ignore[no-untyped-def]
+    """§ 2.4 d, propriété : la projection d'un groupe non ordonné dont des membres
+    sont des groupes suit l'oracle N7 (clé (y0, x0) de l'union puis plus petit id ;
+    sans géométrie après), et déclarer les membres dans un autre ordre ne change
+    rien."""
+    OrderGroup = exiger_order_group()
+    membres, boites = donnees
+
+    def vers_domaine(m):  # type: ignore[no-untyped-def]
+        if isinstance(m, str):
+            return m
+        return OrderGroup(ordered=m[0], members=tuple(m[1]))
+
+    def projeter(liste) -> str:  # type: ignore[no-untyped-def]
+        regions = [region(r, b, _jeton(r)) for r, b in boites.items()]
+        return projection_unique()(
+            mise_en_page(
+                page(
+                    regions,
+                    100,
+                    100,
+                    (
+                        OrderGroup(
+                            ordered=False, members=tuple(vers_domaine(m) for m in liste)
+                        ),
+                    ),
+                )
+            )
+        )
+
+    attendu = _lineariser((False, membres), boites)
+    melanges = list(membres)
+    melange.shuffle(melanges)
+    assert projeter(membres).split() == attendu, (membres, boites)
+    assert projeter(melanges) == projeter(membres)

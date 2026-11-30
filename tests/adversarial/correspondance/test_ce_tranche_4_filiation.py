@@ -34,11 +34,15 @@ import pytest
 from cinoc.domain.layout import CanonicalLayout, LayoutPage
 from tests.adversarial.applicabilite_echecs._kit import T
 from tests.adversarial.correspondance._correspondance import (
+    RELATIONS,
+    ajoute_ligne,
     alto,
     brique_layout,
     chaine_filiale,
     chaine_independante,
+    decale_ligne,
     decale_regions,
+    exiger_metrique,
     mise_en_page_json,
     monter,
     publie,
@@ -88,6 +92,17 @@ def _echange_les_ids(layout: CanonicalLayout) -> CanonicalLayout:
     )
 
 
+def _non_applicable_herite(campagne, nom: str) -> None:  # type: ignore[no-untyped-def]
+    """§ 2.4 d : ``regions_inherited`` est une valeur de l'axe 1 au niveau de la
+    **chaîne** (conditions 1 et 2), y compris quand aucune paire ne satisfait les
+    conditions 3 et 4."""
+    score = campagne.score(nom)
+    assert score.stat is None and score.value is None, (
+        f"{nom} est notée sous héritage : {score.model_dump_json()}"
+    )
+    assert score.applicability == "regions_inherited", score.model_dump_json()
+
+
 # --------------------------------------------------------------------------
 # Sous filiation vérifiée
 # --------------------------------------------------------------------------
@@ -120,10 +135,10 @@ def test_m8_filiation__la_paire_heritee_est_fixee_avant_l_optimisation(
     assert detection.stat is None and detection.value is None, (
         f"region_detection est notée sous héritage : {detection.model_dump_json()}"
     )
-    assert publie("regions_inherited", detection, campagne.resultat), (
-        "le motif `regions_inherited` n'est publié nulle part : "
-        f"{detection.model_dump_json()}"
+    assert detection.applicability == "regions_inherited", (
+        f"axe 1 attendu `regions_inherited` (§ 2.4 d) : {detection.model_dump_json()}"
     )
+    assert publie("regions_inherited", detection, campagne.resultat)
 
 
 def test_m8_filiation__ids_echanges_aucune_paire_heritee(tmp_path: Path) -> None:
@@ -140,6 +155,7 @@ def test_m8_filiation__ids_echanges_aucune_paire_heritee(tmp_path: Path) -> None
         tmp_path, verite=VT, pipeline_=chaine_filiale(brique), briques=[brique]
     )
     assert campagne.comptes_region_cer() == (0, 25)
+    _non_applicable_herite(campagne, "region_detection")
 
 
 def test_m8_filiation__une_declaration_ne_prouve_pas_la_geometrie(
@@ -170,6 +186,97 @@ def test_m8_filiation__une_declaration_ne_prouve_pas_la_geometrie(
         tmp_path, verite=vt, pipeline_=chaine_filiale(brique), briques=[brique]
     )
     assert campagne.comptes_region_cer() == (18, 9)
+    _non_applicable_herite(campagne, "region_detection")
+
+
+def test_m8_filiation__alto_source_declare_preserves_region_ids() -> None:
+    """§ 2.4 d : « ``alto_source`` lit la VT sans en changer la géométrie : il
+    déclare ``preserves_region_ids`` » — sans quoi aucune chaîne qui commence par
+    lui ne pourrait être vérifiée."""
+    from cinoc.app.modules.registry import ModuleRegistry, register_default_modules
+
+    registre = ModuleRegistry()
+    register_default_modules(registre)
+    module = registre.build("alto_source", {})
+    assert getattr(module, "preserves_region_ids", None) is True
+
+
+def test_m8_filiation__les_trois_relations_sont_non_applicables_sous_filiation(
+    tmp_path: Path,
+) -> None:
+    """§ 2.4 d : sous filiation (conditions 1 et 2), ``region_merge_rate``,
+    ``region_split_rate`` et ``region_ref_overlap`` sont, comme
+    ``region_detection``, ``regions_inherited`` : les régions de l'hypothèse
+    viennent de la VT, les mesurer contre elle ne mesure aucune segmentation."""
+    exiger_metrique(*RELATIONS)
+    brique = brique_layout(
+        "ce_filiale_rel",
+        transformation(_remplace_r2_par_h2),
+        entree=T.LAYOUT,
+        declare=True,
+    )
+    campagne = monter(
+        tmp_path,
+        verite=VT,
+        pipeline_=chaine_filiale(brique),
+        briques=[brique],
+        metriques=("region_cer", "region_detection", *RELATIONS),
+    )
+    for nom in RELATIONS:
+        _non_applicable_herite(campagne, nom)
+
+
+def test_m8_filiation__la_condition_1_porte_sur_les_octets_de_la_vt(
+    tmp_path: Path,
+) -> None:
+    """§ 2.4 d, condition 1 : fait foi l'empreinte des **octets** du fichier de VT
+    (``GroundTruthRef.content_sha256``). La VT est ici un fichier distinct
+    (``d1.gt.xml``) aux **mêmes octets** que l'ALTO que lit ``alto_source``
+    (``d1.xml``) : la chaîne a consommé ces octets, la filiation tient (0,76 et
+    détection non applicable)."""
+    brique = brique_layout(
+        "ce_memes_octets",
+        transformation(_remplace_r2_par_h2),
+        entree=T.LAYOUT,
+        declare=True,
+    )
+    campagne = monter(
+        tmp_path,
+        verite=VT,
+        nom_vt="d1.gt.xml",
+        alto_voisin=VT,
+        pipeline_=chaine_filiale(brique),
+        briques=[brique],
+    )
+    assert campagne.comptes_region_cer() == (19, 25)
+    _non_applicable_herite(campagne, "region_detection")
+
+
+def test_m8_filiation__d_autres_octets_que_ceux_de_la_vt_ne_prouvent_rien(
+    tmp_path: Path,
+) -> None:
+    """Condition 1, négatif : ``alto_source`` lit un ALTO **voisin** qui n'a pas
+    les octets de la VT (un commentaire XML de plus : même mise en page, autre
+    empreinte). La chaîne n'a pas consommé la VT : pas de filiation, l'optimum
+    s'applique (21/25) et ``region_detection`` est notée (tp = 2)."""
+    brique = brique_layout(
+        "ce_autres_octets",
+        transformation(_remplace_r2_par_h2),
+        entree=T.LAYOUT,
+        declare=True,
+    )
+    voisin = VT.replace(b"<Layout>", b"<!-- relu par un autre outil --><Layout>")
+    assert voisin != VT
+    campagne = monter(
+        tmp_path,
+        verite=VT,
+        nom_vt="d1.gt.xml",
+        alto_voisin=voisin,
+        pipeline_=chaine_filiale(brique),
+        briques=[brique],
+    )
+    assert campagne.comptes_region_cer() == (21, 25)
+    assert campagne.comptes_detection() == (2, 0, 0)
 
 
 # --------------------------------------------------------------------------
@@ -335,3 +442,58 @@ def test_m4_line_identity_sous_filiation_compare_les_lignes_par_identite(
     score = campagne.score("line_identity_cer")
     assert score.stat is not None, score.model_dump_json()
     assert (score.stat.errors, score.stat.reference_length) == (1, 25)  # type: ignore[union-attr]
+
+
+def _lignes(
+    tmp_path: Path,
+    transforme,
+    metriques=("line_identity_cer", "line_identity_coverage"),
+):  # type: ignore[no-untyped-def]
+    brique = brique_layout(
+        "ce_lignes_filiales", transformation(transforme), entree=T.LAYOUT, declare=True
+    )
+    return monter(
+        tmp_path,
+        verite=VT,
+        pipeline_=chaine_filiale(brique),
+        briques=[brique],
+        metriques=metriques,
+    )
+
+
+def test_p19_line_identity__une_geometrie_de_ligne_differente_perd_la_ligne(
+    tmp_path: Path,
+) -> None:
+    """§ 2.4 d (P19, O1) : sous filiation, une ligne de VT et une ligne
+    d'hypothèse de même id ne sont homologues que si leurs géométries sont
+    **identiques en entiers**. La brique garde le texte et l'id de ``r1.l1`` mais
+    en change la géométrie : la ligne de VT est **perdue** (ses 20 caractères au
+    numérateur) et la ligne d'hypothèse **insérée** (20 de plus) ; ``r2.l1`` est
+    inchangée. ``line_identity_cer`` = 40 / 25 ; ``line_identity_coverage`` le dit :
+    1 ligne retrouvée sur 2."""
+    campagne = _lignes(
+        tmp_path, lambda layout: decale_ligne(layout, "r1", (0, 0, 100, 50))
+    )
+    cer = campagne.score("line_identity_cer")
+    assert cer.stat is not None, cer.model_dump_json()
+    assert (cer.stat.errors, cer.stat.reference_length) == (40, 25)  # type: ignore[union-attr]
+    couverture = campagne.score("line_identity_coverage")
+    assert couverture.stat is not None, couverture.model_dump_json()
+    assert (couverture.stat.count, couverture.stat.total) == (1, 2)  # type: ignore[union-attr]
+
+
+def test_p19_line_identity__une_ligne_fantome_compte_ses_insertions(
+    tmp_path: Path,
+) -> None:
+    """O1 : « les lignes fantômes comptent leurs insertions ». La brique ajoute à
+    ``r2`` une ligne ``r2.l2`` (« extra », 5 caractères) que la VT n'a pas : 5
+    insertions sur 25 caractères de référence (aujourd'hui, ignorée) ; la
+    couverture reste 2 sur 2."""
+    campagne = _lignes(
+        tmp_path, lambda layout: ajoute_ligne(layout, "r2", "r2.l2", "extra")
+    )
+    cer = campagne.score("line_identity_cer")
+    assert cer.stat is not None, cer.model_dump_json()
+    assert (cer.stat.errors, cer.stat.reference_length) == (5, 25)  # type: ignore[union-attr]
+    couverture = campagne.score("line_identity_coverage")
+    assert (couverture.stat.count, couverture.stat.total) == (2, 2)  # type: ignore[union-attr]

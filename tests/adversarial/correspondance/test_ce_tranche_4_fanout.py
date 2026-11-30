@@ -6,12 +6,8 @@ n'a pas deux images. Reconnaître les régions de la page 2 dans l'image de la
 page 1 produit un texte juste de forme et faux de fond, sans aucun signal
 (``test_la_reassembly``, ``fanout_multipage__une_page_n_est_pas_lue…``).
 
-**Question remontée** (voir le rapport) : « ``_greffer`` ne filtre pas les
-séparateurs d'une ``LAYOUT`` rendue par un reconnaisseur par région — vu en
-tranche 4 » (§ 5, intégration des commits gelés). Le contrat constate le défaut
-mais ne dit ni ce que doit devenir une ligne qui contient un séparateur (la
-scinder en lignes, la refuser, la laisser) ni où cela se publie : aucun attendu
-n'est fixé, donc aucun test n'est écrit.
+``_greffer`` (§ 2.4 d) : une ligne de sous-layout à séparateur est scindée, l'étape
+porte l'issue ``line_split`` (dernier test).
 """
 
 from __future__ import annotations
@@ -120,3 +116,116 @@ def test_fanout__un_layout_d_une_page_reste_accepte(tmp_path: Path) -> None:
     )
     assert [r for r, _ in reconnaisseur.images] == ["a", "b"]
     assert [r.lines[0].text for r in rempli.pages[0].regions] == ["T_a", "T_b"]
+
+
+# --------------------------------------------------------------------------
+# § 2.4 d : une ligne à séparateur, rendue par un reconnaisseur à LAYOUT
+# --------------------------------------------------------------------------
+
+
+def test_fanout__une_ligne_a_separateur_est_scindee_et_l_etape_le_dit(
+    tmp_path: Path,
+) -> None:
+    """§ 2.4 d (``_greffer``) : une ligne d'un sous-layout dont le texte contient un
+    séparateur (``str.splitlines``) est **scindée** en une ligne par partie non
+    blanche, ids ``<id de ligne>.<k>``, **sans géométrie ni mots** (la géométrie
+    par ligne est inconnue), et l'étape porte l'issue ``line_split``. La vue texte
+    est inchangée (``region_cer`` 0 contre la VT) : la ligne reste une ligne pour
+    les consommateurs dont le contrat est la ligne.
+
+    Run complet : segmenteur (une région) → reconnaisseur par région qui rend un
+    ``LAYOUT`` dont la ligne ``l0`` vaut « ab\\ncd\\nef » ; l'état est relu **du
+    disque** (cache). Le rang ``k`` n'est pas fixé par le contrat : le test exige
+    des suffixes numériques distincts, dans l'ordre du texte."""
+    from cinoc.domain.layout import Line
+    from cinoc.domain.pipeline import PipelineSpec, PipelineStep
+    from tests.adversarial.applicabilite_echecs._kit import T
+    from tests.adversarial.correspondance._correspondance import (
+        brique_layout,
+        mise_en_page_json,
+        monter,
+        page,
+    )
+    from tests.adversarial.etape._etape import empreintes, enregistrements
+
+    texte = "ab\ncd\nef"
+    segmentation = CanonicalLayout(
+        pages=(page([region("r1", (0, 0, 100, 100))], 100, 100),)
+    )
+    sous_layout = CanonicalLayout(
+        pages=(
+            page(
+                [
+                    region("b", None).model_copy(
+                        update={"lines": (Line(id="l0", text=texte),)}
+                    )
+                ],
+                100,
+                100,
+            ),
+        )
+    )
+    verite = CanonicalLayout(
+        pages=(page([region("r1", (0, 0, 100, 100), texte)], 100, 100),)
+    )
+    segmenteur = brique_layout(
+        "ce_segmenteur", lambda _a: mise_en_page_json(segmentation), entree=T.IMAGE
+    )
+    reconnaisseur = brique_layout(
+        "ce_reconnaisseur", lambda _a: mise_en_page_json(sous_layout), entree=T.IMAGE
+    )
+    chaine = PipelineSpec(
+        name="p",
+        initial_inputs=(T.IMAGE,),
+        steps=(
+            PipelineStep(
+                id="segment",
+                kind="segmentation",
+                adapter_name=segmenteur.name,
+                input_types=(T.IMAGE,),
+                output_types=(T.LAYOUT,),
+            ),
+            PipelineStep(
+                id="recognize",
+                kind="recognition",
+                adapter_name=reconnaisseur.name,
+                input_types=(T.LAYOUT, T.IMAGE),
+                output_types=(T.LAYOUT,),
+                inputs_from={T.LAYOUT: "segment"},
+                fanout=True,
+            ),
+        ),
+    )
+    cache = tmp_path / "cache"
+    campagne = monter(
+        tmp_path / "run",
+        verite=mise_en_page_json(verite),
+        pipeline_=chaine,
+        briques=[segmenteur, reconnaisseur],
+        metriques=("region_cer",),
+        nom_vt="d1.gt.json",
+        cache=cache,
+    )
+    # la vue texte est inchangée
+    assert campagne.comptes_region_cer() == (0, len(texte))
+
+    (record,) = [
+        r for r in enregistrements(cache) if r.step_id == "recognize" and r.artefacts
+    ]
+    assert "line_split" in (record.brut.get("step_issues") or []), record.brut.get(
+        "step_issues"
+    )
+    (layout_brut,) = [a for a in record.artefacts if a.get("type") == "layout"]
+    (fichier,) = empreintes(cache)[layout_brut["content_hash"]][:1]
+    rempli = CanonicalLayout.model_validate_json(fichier.read_bytes())
+    (region_r1,) = rempli.pages[0].regions
+    lignes = region_r1.lines
+    assert [ligne.text for ligne in lignes] == ["ab", "cd", "ef"]
+    assert all(ligne.geometry is None and ligne.words == () for ligne in lignes)
+    prefixe = "r1.l0."
+    suffixes = [ligne.id[len(prefixe) :] for ligne in lignes if ligne.id]
+    assert len(suffixes) == 3 and all(
+        ligne.id and ligne.id.startswith(prefixe) for ligne in lignes
+    )
+    assert all(x.isdigit() for x in suffixes) and len(set(suffixes)) == 3
+    assert suffixes == sorted(suffixes, key=int)

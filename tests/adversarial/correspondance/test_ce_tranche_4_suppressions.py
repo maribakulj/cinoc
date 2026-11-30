@@ -14,7 +14,8 @@ y sont gardés par les tests d'``optimum``, d'``ordre_partiel`` et de
 comportement redit ici est celui qu'aucun autre ne nomme : des ids partagés dont
 la géométrie ne se recouvre pas ne font **aucune** paire.
 
-Non écrit, et remonté : « IoU relative flottante » en AST. Le contrat ne dit pas
+Non écrit en AST (§ 2.4 d : « gardée par le comportement ») : « IoU relative
+flottante ». Le contrat ne dit pas
 comment l'implémentation écrira l'exacte (``Fraction(x0, width)``,
 ``Fraction(x0) / width``, entiers dans un repère commun) ; une garde par AST
 d'une division par la largeur interdirait des écritures exactes. La conduite — le

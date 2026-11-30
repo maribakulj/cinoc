@@ -24,28 +24,29 @@ tests lisent par son nom :
 - l'objectif lexicographique (nb de paires admissibles, Σ IoU, Σ distance
   d'édition, ordre géométrique canonique).
 
-**Ce qu'il ne fixe pas**, centralisé ici (« forme attendue », renommable en un
-seul endroit sans toucher aux attendus) :
+**Ce que § 2.4 d fixe en plus** (30/11, précisions de la tranche 4) :
+``regions_inherited`` (valeur d'``Applicability``, niveau chaîne),
+``region_ref_overlap`` / ``region_merge_rate`` / ``region_split_rate`` (famille
+``proportion``), ``MetricScore.qualifiers`` (``order_by_id``), le séparateur
+``\\n``, ``cinoc.formats.layout_text.layout_text(layout) -> str``, l'issue
+``line_split``, la condition 1 sur les octets de la VT.
+
+**Ce qu'il ne fixe toujours pas**, centralisé ici (renommable en un seul
+endroit) :
 
 - où vit la fonction d'appariement : les tests passent par les métriques, qui
-  sont l'API publique, jamais par la fonction elle-même ;
-- le canal par lequel l'évaluation apprend qu'une filiation est vérifiée : les
-  tests de filiation montent un vrai run (``alto_source`` puis une brique
-  déclarée ``preserves_region_ids``), seule façon de ne rien supposer ;
-- où le ``RunResult`` publie le motif ``regions_inherited``, ``ref_overlap`` et
-  l'étiquette ``order_by_id`` : ``publie`` cherche la chaîne dans la sérialisation
-  du résultat ou de l'observation (par la structure, pas par un nom de champ) ;
-- le nom et la signature de la projection unique : ``projection_unique`` prend
-  ``cinoc.formats.layout_text`` (module, ou fonction du même nom) ;
-- la forme que prend le groupe d'ordre à la racine d'un PAGE (``(OrderGroup,)``
-  ou la suite à plat) : les tests comparent la **relation d'ordre** qu'il
-  représente (``paires_ordonnees``), jamais le tuple.
+  sont l'API publique ;
+- le canal de la filiation côté évaluation : les tests montent un vrai run
+  (``alto_source`` puis une brique déclarée ``preserves_region_ids``) ;
+- ``publie`` : cherche une chaîne dans la sérialisation d'un résultat ;
+- la forme du tuple à la racine d'un PAGE à groupes : les tests comparent la
+  **relation d'ordre** (``paires_ordonnees``) ou, pour les trois formes que § 2.4 d
+  fixe, le tuple exact.
 """
 
 from __future__ import annotations
 
 import importlib
-import inspect
 import json
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
@@ -428,54 +429,35 @@ def exiger_order_group() -> type:
 
 
 def projection_unique() -> Callable[[CanonicalLayout], str]:
-    """``cinoc.formats.layout_text`` (§ 2.4 « Autres » : l'unique projection).
-
-    Le contrat nomme ``formats.layout_text`` sans dire si c'est un module ou
-    une fonction : on accepte les deux, et dans un module la fonction du même
-    nom, sinon sa seule fonction publique (par la structure).
-    """
+    """``cinoc.formats.layout_text.layout_text(layout) -> str`` (§ 2.4 d :
+    nom et signature fixés ; l'unique projection)."""
     try:
-        objet: Any = importlib.import_module("cinoc.formats.layout_text")
+        module = importlib.import_module("cinoc.formats.layout_text")
     except ModuleNotFoundError:
-        formats = importlib.import_module("cinoc.formats")
-        objet = getattr(formats, "layout_text", None)
-        if objet is None:
-            raise ContratNonImplemente(
-                "cinoc.formats.layout_text absent (CONTRATS.md § 2.4 « Autres » : "
-                "`formats.layout_text` est l'unique projection)"
-            ) from None
-    if inspect.ismodule(objet):
-        candidate = getattr(objet, "layout_text", None)
-        if not callable(candidate):
-            publiques = [
-                f
-                for nom, f in vars(objet).items()
-                if inspect.isfunction(f)
-                and not nom.startswith("_")
-                and f.__module__ == objet.__name__
-            ]
-            if len(publiques) != 1:
-                raise ContratNonImplemente(
-                    "cinoc.formats.layout_text : fonction de projection introuvable "
-                    f"(publiques : {[f.__name__ for f in publiques]})"
-                )
-            candidate = publiques[0]
-        objet = candidate
-    obligatoires = [
-        p
-        for p in inspect.signature(objet).parameters.values()
-        if p.default is inspect.Parameter.empty
-        and p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)
-    ]
+        raise ContratNonImplemente(
+            "cinoc.formats.layout_text absent (CONTRATS.md § 2.4 d : "
+            "`layout_text(layout: CanonicalLayout) -> str`)"
+        ) from None
+    fonction = getattr(module, "layout_text", None)
+    if not callable(fonction):
+        raise ContratNonImplemente(
+            "cinoc.formats.layout_text.layout_text absent (CONTRATS.md § 2.4 d)"
+        )
 
     def appeler(layout: CanonicalLayout) -> str:
-        texte = objet(layout) if len(obligatoires) <= 1 else objet(layout, {})
+        texte = fonction(layout)
         assert isinstance(texte, str), (
             f"la projection rend {type(texte).__name__}, pas un texte"
         )
         return texte
 
     return appeler
+
+
+def exiger_metrique(*noms: str) -> None:
+    """Les métriques que § 2.4 d introduit doivent exister au registre."""
+    for nom in noms:
+        metrique(nom)
 
 
 # --------------------------------------------------------------------------
@@ -562,6 +544,7 @@ class Campagne:
     pipeline: str = "p"
     document: str = "d1"
     vue: str = "structure"
+    cache: Path | None = None
 
     def score(self, metrique_: str) -> MetricScore:
         for entree in self.resultat.documents:
@@ -609,9 +592,13 @@ def monter(
     metriques: Sequence[str] = ("region_cer", "region_detection"),
     vue: str = "structure",
     nom_vt: str = "d1.xml",
+    alto_voisin: bytes | None = None,
+    cache: Path | None = None,
 ) -> Campagne:
     """Un document ``d1`` dont la vérité terrain (LAYOUT) est l'ALTO ``verite``,
-    rangé ``<stem>.xml`` près de l'image : l'endroit où ``alto_source`` le lit."""
+    rangé ``<stem>.xml`` près de l'image : l'endroit où ``alto_source`` le lit.
+    ``alto_voisin`` : si ``nom_vt`` est un autre fichier, l'ALTO que lit
+    ``alto_source`` (``<stem>.xml``) — des octets que la VT peut ne pas avoir."""
     from cinoc.domain.corpus import CorpusSpec
     from cinoc.domain.evaluation import EvaluationSpec, EvaluationView
     from cinoc.domain.run_spec import RunSpec
@@ -621,6 +608,8 @@ def monter(
     image.write_bytes(b"\x89PNG stub d1")
     gt = tmp_path / nom_vt
     gt.write_bytes(verite)
+    if alto_voisin is not None:
+        (tmp_path / "d1.xml").write_bytes(alto_voisin)
     document = DocumentRef(
         id="d1",
         image_uri=str(image),
@@ -641,7 +630,10 @@ def monter(
         ),
     )
     return Campagne(
-        resultat=lancer(spec, list(briques)), pipeline=pipeline_.name, vue=vue
+        resultat=lancer(spec, list(briques), cache=cache),
+        pipeline=pipeline_.name,
+        vue=vue,
+        cache=cache,
     )
 
 
@@ -771,3 +763,149 @@ def monter_projection(
         adapter_kwargs=adapter_kwargs or {},
     )
     return lancer(spec, list(briques))
+
+
+# --------------------------------------------------------------------------
+# Relations hors bijection (§ 2.4 c et d) : l'oracle énumératif
+# --------------------------------------------------------------------------
+
+RELATIONS = ("region_ref_overlap", "region_merge_rate", "region_split_rate")
+
+
+def relations_attendues(
+    refs: Sequence[BoiteRelative], hyps: Sequence[BoiteRelative]
+) -> dict[str, tuple[int, int]]:
+    """Les trois métriques de relations, **par définition** (§ 2.4 d), pour **une**
+    page : ``(k, n)`` de ``region_ref_overlap``, ``region_merge_rate`` et
+    ``region_split_rate``.
+
+    - ``ref_overlap`` : k = régions de VT dont l'intersection avec une autre
+      région de VT est d'aire > 0 ; n = régions de VT.
+    - fusion : parmi les régions de VT **sans** ``ref_overlap`` (l'ensemble S),
+      k = celles couvertes (2·|g ∩ d| ≥ |g|) par une région d'hypothèse d qui en
+      couvre au moins deux ; n = |S|.
+    - scission : k = régions de S couvertes (2·|g ∩ d| ≥ |d|) par au moins deux
+      régions d'hypothèse ; n = |S|.
+    """
+    chevauche = {
+        i
+        for i, a in enumerate(refs)
+        if any(j != i and _inter(a, b) > 0 for j, b in enumerate(refs))
+    }
+    sains = [i for i in range(len(refs)) if i not in chevauche]
+    fusionnees: set[int] = set()
+    for d in hyps:
+        couvertes = {i for i in sains if 2 * _inter(refs[i], d) >= _aire(refs[i])}
+        if len(couvertes) >= 2:
+            fusionnees |= couvertes
+    scindees = [
+        i
+        for i in sains
+        if sum(1 for d in hyps if 2 * _inter(refs[i], d) >= _aire(d)) >= 2
+    ]
+    return {
+        "region_ref_overlap": (len(chevauche), len(refs)),
+        "region_merge_rate": (len(fusionnees), len(sains)),
+        "region_split_rate": (len(scindees), len(sains)),
+    }
+
+
+def relations_observees(
+    ref: CanonicalLayout, hyp: CanonicalLayout
+) -> dict[str, tuple[int, int] | None]:
+    """``(count, total)`` publiés par les trois métriques (``None`` : non
+    applicable)."""
+    exiger_metrique(*RELATIONS)
+    sortie: dict[str, tuple[int, int] | None] = {}
+    for nom in RELATIONS:
+        obs = observer(nom, ref, hyp)
+        sortie[nom] = None if obs is None else (obs.stat.count, obs.stat.total)  # type: ignore[union-attr]
+    return sortie
+
+
+def decale_ligne(
+    layout: CanonicalLayout, region_id: str, boite: Boite
+) -> CanonicalLayout:
+    """``layout`` dont la **première ligne** de ``region_id`` prend une autre
+    géométrie (texte et identifiant inchangés)."""
+    geometrie = Geometry(
+        bbox=BBox(
+            x=boite[0],
+            y=boite[1],
+            width=boite[2] - boite[0],
+            height=boite[3] - boite[1],
+        )
+    )
+    pages = []
+    for p in layout.pages:
+        regions = []
+        for r in p.regions:
+            if r.id == region_id:
+                ligne = r.lines[0].model_copy(update={"geometry": geometrie})
+                r = r.model_copy(update={"lines": (ligne, *r.lines[1:])})
+            regions.append(r)
+        pages.append(p.model_copy(update={"regions": tuple(regions)}))
+    return layout.model_copy(update={"pages": tuple(pages)})
+
+
+def ajoute_ligne(
+    layout: CanonicalLayout, region_id: str, ligne_id: str, texte: str
+) -> CanonicalLayout:
+    """``layout`` avec une ligne de plus (sans géométrie) dans ``region_id``."""
+    pages = []
+    for p in layout.pages:
+        regions = []
+        for r in p.regions:
+            if r.id == region_id:
+                r = r.model_copy(
+                    update={"lines": (*r.lines, Line(id=ligne_id, text=texte))}
+                )
+            regions.append(r)
+        pages.append(p.model_copy(update={"regions": tuple(regions)}))
+    return layout.model_copy(update={"pages": tuple(pages)})
+
+
+def monter_candidat_layout_projete(
+    tmp_path: Path, *, verite_texte: str, candidat: CanonicalLayout
+) -> RunResult:
+    """Un run dont la vérité terrain est un **texte** et le candidat une mise en
+    page, projetée en texte par la vue (``layout_to_text``) : la projection de
+    l'**hypothèse**, pas de la référence."""
+    from cinoc.domain.corpus import CorpusSpec
+    from cinoc.domain.evaluation import EvaluationSpec, EvaluationView
+    from cinoc.domain.projection import ProjectionSpec
+    from cinoc.domain.run_spec import RunSpec
+
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    image = tmp_path / "d1.png"
+    image.write_bytes(b"\x89PNG stub d1")
+    gt = tmp_path / "d1.gt.txt"
+    gt.write_text(verite_texte, encoding="utf-8")
+    document = DocumentRef(
+        id="d1",
+        image_uri=str(image),
+        ground_truths=(GroundTruthRef(type=T.RAW_TEXT, uri=str(gt)),),
+    )
+    brique = brique_layout(
+        "ce_candidat",
+        lambda _appel: mise_en_page_json(candidat),
+        entree=T.IMAGE,
+    )
+    vue = EvaluationView(
+        name="texte",
+        candidate_types=frozenset({T.LAYOUT}),
+        projection=ProjectionSpec(
+            source_type=T.LAYOUT,
+            target_type=T.RAW_TEXT,
+            projector_name="layout_to_text",
+        ),
+        normalization_profile="keep_line_breaks",
+        metric_names=("cer",),
+    )
+    spec = RunSpec(
+        run_id="ce-candidat-layout",
+        corpus=CorpusSpec(name="ce", documents=(document,)),
+        pipelines=(chaine_independante(brique),),
+        evaluation=EvaluationSpec(views=(vue,)),
+    )
+    return lancer(spec, [brique])

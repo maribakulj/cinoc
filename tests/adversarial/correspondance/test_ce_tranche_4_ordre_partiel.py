@@ -382,3 +382,87 @@ def test_m5__les_ids_partages_ne_decident_pas_de_l_ordre() -> None:
         [("r1", bas, "beta"), ("r2", haut, "alpha")], 128, 128, ordre=("r2", "r1")
     )
     assert tau(ref, hyp) == (0, 1)
+
+
+# --------------------------------------------------------------------------
+# § 2.4 d : forme exacte du mapping PAGE, et τ avec groupes côté hypothèse
+# --------------------------------------------------------------------------
+
+
+def _ordre_exact(xml: bytes) -> tuple:  # type: ignore[type-arg]
+    return parse_layout_xml(xml).pages[0].reading_order
+
+
+def test_ordre_partiel__page_racine_ordered_group_se_mappe_a_plat() -> None:
+    """§ 2.4 d : « un PAGE dont la racine est un ``OrderedGroup`` se mappe à
+    plat » : ``reading_order == ("a", "b")``, sans groupe racine (garde : vert
+    avant et après)."""
+    xml = _page_xml(
+        '<OrderedGroup id="g"><RegionRefIndexed index="0" regionRef="a"/>'
+        '<RegionRefIndexed index="1" regionRef="b"/></OrderedGroup>',
+        ("a", "b"),
+    )
+    assert _ordre_exact(xml) == ("a", "b")
+
+
+def test_ordre_partiel__page_racine_unordered_group_un_seul_order_group() -> None:
+    """§ 2.4 d : un ``UnorderedGroup`` racine se mappe en **un seul**
+    ``OrderGroup(ordered=False)`` : ``(OrderGroup(False, ("m1", "m2")),)``."""
+    OrderGroup = exiger_order_group()
+    xml = _page_xml(
+        '<UnorderedGroup id="g"><RegionRef regionRef="m1"/>'
+        '<RegionRef regionRef="m2"/></UnorderedGroup>',
+        ("m1", "m2"),
+    )
+    assert _ordre_exact(xml) == (OrderGroup(ordered=False, members=("m1", "m2")),)
+
+
+def test_ordre_partiel__page_ordered_racine_groupe_membre_reste_un_groupe() -> None:
+    """Racine ``OrderedGroup`` à plat, dont un membre est un groupe non ordonné :
+    ``("a", OrderGroup(False, ("b", "c")), "d")`` — seule la racine est mise à
+    plat."""
+    OrderGroup = exiger_order_group()
+    xml = _page_xml(
+        '<OrderedGroup id="o">'
+        '<RegionRefIndexed index="0" regionRef="a"/>'
+        '<UnorderedGroupIndexed index="1" id="u">'
+        '<RegionRef regionRef="b"/><RegionRef regionRef="c"/>'
+        "</UnorderedGroupIndexed>"
+        '<RegionRefIndexed index="2" regionRef="d"/></OrderedGroup>',
+        ("a", "b", "c", "d"),
+    )
+    assert _ordre_exact(xml) == (
+        "a",
+        OrderGroup(ordered=False, members=("b", "c")),
+        "d",
+    )
+
+
+@pytest.mark.parametrize(
+    "declaration", [("h_b", "h_c"), ("h_c", "h_b")], ids=["b_puis_c", "c_puis_b"]
+)
+def test_m5__le_reading_order_de_l_hypothese_peut_porter_des_groupes(
+    declaration: tuple[str, str],
+) -> None:
+    """§ 2.4 d : le τ ne compte que les paires que la **référence** ordonne, et lit
+    la position des régions d'hypothèse dans la linéarisation N7 **de
+    l'hypothèse**. Référence : a, b, c ordonnées (b est en bas, c au milieu) ;
+    hypothèse : h_a, puis un groupe non ordonné {h_b, h_c}, aux mêmes boîtes. La
+    linéarisation canonique de l'hypothèse range h_c (y0 = 20) avant h_b
+    (y0 = 40), quelle que soit la déclaration : sur les trois paires de la
+    référence, (b, c) est discordante : (1, 3)."""
+    OrderGroup = exiger_order_group()
+    boites = {"a": (0, 0, 8, 8), "b": (0, 40, 8, 48), "c": (0, 20, 8, 28)}
+    ref = une_page(
+        [(f"r_{n}", b, "x") for n, b in boites.items()],
+        100,
+        100,
+        ordre=("r_a", "r_b", "r_c"),
+    )
+    hyp = une_page(
+        [(f"h_{n}", b, "x") for n, b in boites.items()],
+        100,
+        100,
+        ordre=("h_a", OrderGroup(ordered=False, members=declaration)),
+    )
+    assert tau(ref, hyp) == (1, 3)
