@@ -167,26 +167,29 @@ def clusters_declared(result: RunResult) -> bool:
 
 
 def test_unit_label(result: RunResult, lang: str) -> str:
-    """Le nom de la valeur écrite à côté d'une analyse de rangs : la moyenne **par
-    document** (unité : le document) ; quand le corpus déclare des grappes (unité : la
-    grappe), la **moyenne** par grappe sous la pondération ``cluster``, la **somme**
-    des différences de ses documents sous la pondération ``document`` (M1 : la valeur
-    de l'unité est ce que le test classe, et elle se nomme ainsi)."""
+    """Ce que décrit le libellé écrit à côté d'une analyse de rangs : le **nombre**
+    affiché et l'**unité du test**, dits séparément quand ils diffèrent. Sans grappe,
+    la moyenne par document, unité du test. Avec des grappes sous la pondération
+    ``cluster``, le macro par grappe (moyenne des grappes) est la valeur de l'unité.
+    Sous la pondération ``document``, le nombre est le macro global (moyenne par
+    document) alors que le test classe la **somme** des documents de chaque grappe."""
     if not clusters_declared(result):
         return localized(
             lang,
             "moyenne par document (unité du test)",
             "per-document mean (test unit)",
         )
-    by_cluster = any(p.cluster_weighting == "cluster" for p in result.pipelines)
-    if by_cluster:
+    if any(p.cluster_weighting == "cluster" for p in result.pipelines):
         return localized(
             lang,
             "macro par grappe (unité du test)",
             "per-cluster macro (test unit)",
         )
     return localized(
-        lang, "somme par grappe (unité du test)", "per-cluster sum (test unit)"
+        lang,
+        "moyenne par document ; test sur la grappe, somme de ses documents "
+        "(unité du test)",
+        "per-document mean; test on the cluster, sum over its documents (test unit)",
     )
 
 
