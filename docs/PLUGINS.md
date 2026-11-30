@@ -314,6 +314,12 @@ the record holds, and needs nothing from you except these optional hooks:
   `region_detection` and the merge/split metrics are *not applicable*
   (`regions_inherited`) and `line_identity_*` apply. Absent or `False`: an
   identifier your brick shares with the ground truth is a coincidence, not a proof.
+- **`files_read(self, document) -> tuple[Path, ...]`** (optional hook, next to
+  `unit_inputs`) — the files your brick **actually reads** for a document, when
+  `unit_inputs` also lists locations it merely probes (`alto_source`: `<stem>.xml`
+  then `<stem>.alto.xml`). Probed files enter the resume key; only the files read
+  count as consumed by the filiation proof (`StepRecord.reads`). Without the hook,
+  everything `unit_inputs` lists is read.
 - **`weight_paths(self, settings) -> tuple[Path, ...]`** — the weight files your
   brick loads (static: derived from its effective settings). Their SHA‑256 is
   part of the definition; without the hook, the definition says *weights not

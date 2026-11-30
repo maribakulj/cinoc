@@ -339,7 +339,9 @@ region_cer:
     structural layer. Exceeds 1 when the output invents more text than the
     reference holds. Under verified filiation (the layout descends from the
     ground truth), regions that carry the same identifier and the same
-    geometry are matched beforehand.
+    geometry are matched beforehand. A region with no geometry, of zero area or on a
+    page with no frame is outside the measure (the document says so:
+    unlocalized_reference, unlocalized_hypothesis).
   oracle: >-
     Reference: the CER, per matched region. Variant: one optimal matching
     (exhaustive enumeration in the tests), unmatched regions counted as

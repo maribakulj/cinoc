@@ -30,8 +30,10 @@ from pathlib import Path
 from cinoc.adapters.corpus.huggingface import CURATED_DATASET_TAG
 from cinoc.adapters.images import iiif_derivative
 from cinoc.domain.errors import CinocError
+from cinoc.formats.layout_text import layout_text
 from cinoc.formats.pagexml import parse_pagexml
-from cinoc.formats.pagexml.types import PagePage, PageRegion
+from cinoc.formats.pagexml.layout_map import page_to_layout
+from cinoc.formats.pagexml.types import PageDocument
 
 logger = logging.getLogger(__name__)
 
@@ -73,24 +75,6 @@ def _doc_id(stem: str) -> str:
             f"nom de page non convertible en id de document : {stem!r}"
         )
     return candidate
-
-
-def _region_lines(region: PageRegion) -> list[str]:
-    """Lignes de texte d'une région (récursif sur sous-régions ; texte seul)."""
-    lines: list[str] = []
-    if region.kind == "text":
-        lines.extend(line.text for line in region.text_lines)
-        for sub in region.regions:
-            lines.extend(_region_lines(sub))
-    return lines
-
-
-def _page_text(page: PagePage) -> str:
-    """Vérité-terrain texte d'une page : lignes jointes par ``\\n`` (ordre du XML)."""
-    lines: list[str] = []
-    for region in page.regions:
-        lines.extend(_region_lines(region))
-    return "\n".join(lines).strip()
 
 
 def _write_json(path: Path, payload: object) -> None:
@@ -135,7 +119,10 @@ def _standardize_page(
 
     gt_dir = out_dir / "ground_truth"
     gt_dir.mkdir(parents=True, exist_ok=True)
-    (gt_dir / f"{doc_id}.gt.txt").write_text(_page_text(page), encoding="utf-8")
+    # La vérité terrain texte est la projection de la page par ``formats.layout_text``,
+    # l'unique : celle d'un candidat ``LAYOUT`` identique (ordre de lecture compris).
+    text = layout_text(page_to_layout(PageDocument(pages=(page,))))
+    (gt_dir / f"{doc_id}.gt.txt").write_text(text, encoding="utf-8")
     shutil.copyfile(xml_path, gt_dir / f"{doc_id}.page.xml")
 
     svc = out_dir / "iiif" / doc_id

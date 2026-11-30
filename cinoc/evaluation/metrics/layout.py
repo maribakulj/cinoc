@@ -40,12 +40,13 @@ from cinoc.evaluation.metric import DocumentMetric, document_metric
 from cinoc.evaluation.metrics.text import _edit_distance
 from cinoc.evaluation.regions import (
     PageMatch,
+    localization,
     match_pages,
     region_text,
     relation_counts,
 )
 from cinoc.evaluation.statistics import ErrorCounts, MatchCounts, Proportion
-from cinoc.formats.layout_text import ordered_pairs, reading_sequence
+from cinoc.formats.layout_text import ordered_pairs, reading_sequence, region_units
 
 _LAYOUTS = (ArtifactType.LAYOUT, ArtifactType.LAYOUT)
 
@@ -66,15 +67,26 @@ def _pages(ctx: DocContext) -> list[PageMatch]:
     return match_pages(reference, hypothesis, inherited=ctx.inherited)
 
 
+def _measurable(ctx: DocContext) -> bool:
+    """La référence a de quoi être mesurée : aucune unité, ou une localisée au moins
+    (sinon, niveau absent : « non applicable »)."""
+    reference, hypothesis = _layout_pair(ctx)
+    return localization(reference, hypothesis).measurable
+
+
 def _has_text_level(layout: CanonicalLayout) -> bool:
     """Vrai si au moins une région feuille porte une ligne (≠ segmentation-seule)."""
     return any(
-        region.lines for page in layout.pages for region in page.leaf_regions()
+        region.lines
+        for page in layout.pages
+        for top in page.regions
+        for region in region_units(top)
     )
 
 
 @document_metric(
     name="region_cer",
+    structure=True,
     finalize=st.error_ratio,
     input_types=_LAYOUTS,
     category=MetricCategory.ADAPTED,
@@ -94,6 +106,8 @@ def region_cer(ctx: DocContext) -> ErrorCounts | None:
         reference
     ):
         return None
+    if not _measurable(ctx):
+        return None
     errors = length = 0
     for page in _pages(ctx):
         ref_texts = [region_text(r) or "" for r in page.refs]
@@ -111,6 +125,7 @@ def region_cer(ctx: DocContext) -> ErrorCounts | None:
 
 @document_metric(
     name="region_detection",
+    structure=True,
     segmentation=True,
     finalize=st.f1,
     input_types=_LAYOUTS,
@@ -124,13 +139,9 @@ def region_cer(ctx: DocContext) -> ErrorCounts | None:
     tags=frozenset({"structure", "layout", "geometry", "detection", "segmentation"}),
 )
 def region_detection(ctx: DocContext) -> MatchCounts | None:
-    pages = _pages(ctx)
-    refs = sum(len(page.refs) for page in pages)
-    located = sum(box is not None for page in pages for box in page.ref_boxes)
-    if refs and not located:
-        # Des régions de référence, aucune géolocalisable (sans géométrie, ou sur
-        # une page sans dimensions) : le niveau géométrique est absent.
+    if not _measurable(ctx):
         return None
+    pages = _pages(ctx)
     tp = sum(len(page.pairs) for page in pages)
     return MatchCounts(
         tp=tp,
@@ -143,6 +154,7 @@ def _relation(name: str) -> DocumentMetric:
     @document_metric(
         name=name,
         segmentation=True,
+        structure=True,
         finalize=st.proportion,
         input_types=_LAYOUTS,
         category=MetricCategory.EXPLORATORY,
@@ -167,7 +179,9 @@ def _relation(name: str) -> DocumentMetric:
         higher_is_better=False,
         tags=frozenset({"structure", "layout", "geometry", "segmentation"}),
     )
-    def relation(ctx: DocContext) -> Proportion:
+    def relation(ctx: DocContext) -> Proportion | None:
+        if not _measurable(ctx):
+            return None
         count, total = relation_counts(_pages(ctx))[name]
         return Proportion(count=count, total=total)
 
@@ -185,7 +199,8 @@ def _lines(layout: CanonicalLayout) -> dict[tuple[int, str], Line]:
     return {
         (rank, line.id): line
         for rank, page in enumerate(layout.pages)
-        for region in page.leaf_regions()
+        for top in page.regions
+        for region in region_units(top)
         for line in region.lines
         if line.id
     }
@@ -307,6 +322,7 @@ def _order(ctx: DocContext) -> tuple[int, int, int]:
 
 @document_metric(
     name="reading_order_tau",
+    structure=True,
     macro=False,
     finalize=st.proportion,
     input_types=_LAYOUTS,
@@ -319,7 +335,7 @@ def _order(ctx: DocContext) -> tuple[int, int, int]:
     higher_is_better=False,
     tags=frozenset({"structure", "layout", "reading_order"}),
 )
-def reading_order_tau(ctx: DocContext) -> Proportion:
+def reading_order_tau(ctx: DocContext) -> Proportion | None:
     """Attribue à l'**ordonnancement** ce que le CER attribuerait à la lecture.
 
     Un texte projeté dans le mauvais ordre a un CER catastrophique, mais ce CER
@@ -329,12 +345,15 @@ def reading_order_tau(ctx: DocContext) -> Proportion:
     position d'une région d'hypothèse est lue dans la linéarisation canonique de
     **l'hypothèse** (groupes non ordonnés rangés géométriquement).
     """
+    if not _measurable(ctx):
+        return None
     discordant, total, _ = _order(ctx)
     return Proportion(count=discordant, total=total)
 
 
 @document_metric(
     name="reading_order_coverage",
+    structure=True,
     finalize=st.proportion,
     input_types=_LAYOUTS,
     category=MetricCategory.EXPLORATORY,
@@ -343,10 +362,12 @@ def reading_order_tau(ctx: DocContext) -> Proportion:
     higher_is_better=True,
     tags=frozenset({"structure", "layout", "reading_order"}),
 )
-def reading_order_coverage(ctx: DocContext) -> Proportion:
+def reading_order_coverage(ctx: DocContext) -> Proportion | None:
     """Le compagnon obligatoire du désaccord : un ordre parfait sur deux blocs
     trouvés sur trente n'est pas un bon résultat, et la distance seule le dirait
     excellent."""
+    if not _measurable(ctx):
+        return None
     _, _, matched = _order(ctx)
     return Proportion(
         count=matched, total=sum(len(page.refs) for page in _pages(ctx))

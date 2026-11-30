@@ -162,6 +162,19 @@ class AltoLayoutSource:
         sidecar = (Path(self._sidecar),) if self._sidecar else ()
         return (*self._candidates(Path(document.image_uri), document.id), *sidecar)
 
+    def files_read(self, document: DocumentRef) -> tuple[Path, ...]:
+        """Les fichiers **effectivement lus** pour ``document`` : l'ALTO retenu parmi
+        ceux que ``unit_inputs`` sonde, et le sidecar. Un emplacement seulement
+        sondé entre dans la clé de reprise, jamais dans les lectures qui fondent
+        la filiation (§ 2.4 d)."""
+        if document.image_uri is None:
+            return ()
+        sidecar = (Path(self._sidecar),) if self._sidecar else ()
+        for candidate in self._candidates(Path(document.image_uri), document.id):
+            if candidate.is_file():
+                return (candidate, *sidecar)
+        return sidecar
+
     def _candidates(self, image_path: Path, document_id: str) -> tuple[Path, ...]:
         """Les ALTO cherchés pour un document, dans l'ordre où ils sont tentés."""
         if self._pipeline:

@@ -80,6 +80,10 @@ class DocumentMetric:
     #: filiation vérifiée de la mise en page, l'hypothèse a hérité ses régions de la
     #: vérité terrain et la mesure ne mesurerait rien (``regions_inherited``).
     segmentation: bool = False
+    #: La métrique lit les régions **localisées** d'une mise en page : le document
+    #: porte alors ``unlocalized_reference`` / ``unlocalized_hypothesis`` quand des
+    #: régions en sont écartées (§ 2.4 d).
+    structure: bool = False
 
     @property
     def name(self) -> str:
@@ -114,6 +118,7 @@ def document_metric(
     terms: Callable[[Any], tuple[int, int]] | None = None,
     macro: bool = True,
     segmentation: bool = False,
+    structure: bool = False,
     description: str = "",
     higher_is_better: bool = False,
     tags: frozenset[str] = frozenset(),
@@ -142,6 +147,7 @@ def document_metric(
             terms=terms,
             macro=macro,
             segmentation=segmentation,
+            structure=structure,
         )
 
     return decorate

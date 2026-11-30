@@ -348,7 +348,9 @@ region_cer:
     couche structurelle. Dépasse 1 quand la sortie invente plus de texte
     que la référence n'en porte. Sous filiation vérifiée (la mise en page
     descend de la vérité terrain), les régions qui portent le même
-    identifiant et la même géométrie sont appariées d'avance.
+    identifiant et la même géométrie sont appariées d'avance. Une région sans
+    géométrie, d'aire nulle ou sur une page sans repère est hors de la mesure
+    (le document le dit : unlocalized_reference, unlocalized_hypothesis).
   oracle: >-
     Référence : le CER, par région appariée. Variante : appariement unique
     optimal (énumération exhaustive en test), régions non appariées comptées

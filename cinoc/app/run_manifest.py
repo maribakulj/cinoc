@@ -131,8 +131,6 @@ def module_identities(
                 if probe is not None
                 else ComputedDefinition()
             ),
-            preserves_region_ids=getattr(module, "preserves_region_ids", False)
-            is True,
         )
     return identities
 
@@ -161,7 +159,6 @@ def archived_identities(
                     k: v for k, v in saisis.items() if k not in definition.settings
                 },
                 computed=definition.computed,
-                preserves_region_ids=definition.preserves_region_ids,
             )
     return dict(sorted(identities.items()))
 

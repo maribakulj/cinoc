@@ -70,8 +70,11 @@ Applicability = Literal[
 #: Étiquette d'une observation : ``order_by_id`` — la projection texte (de la
 #: référence ou de l'hypothèse) a rangé par identifiant un membre sans géométrie
 #: d'un groupe non ordonné (N7) ; la valeur dépend alors d'un ordre qui n'est
-#: pas géométrique, et le dit.
-Qualifier = Literal["order_by_id"]
+#: pas géométrique, et le dit. ``unlocalized_reference`` /
+#: ``unlocalized_hypothesis`` : des régions de la vérité terrain (resp. de la sortie)
+#: sans géométrie, d'aire nulle ou sur une page sans repère sont hors de la mesure de
+#: structure (§ 2.4 d) ; la valeur ne les a pas vues, et le dit.
+Qualifier = Literal["order_by_id", "unlocalized_hypothesis", "unlocalized_reference"]
 
 #: Axe 2 — la sortie à noter existe-t-elle ? ``output_unreadable`` : une sortie
 #: existe, mais ne se lit pas dans le type de la métrique (aucune projection) ;
@@ -138,8 +141,8 @@ class MetricScore(BaseModel):
     #: place de la sortie (§ 2.1 c, D3) : l'archive porte tout ce qui permet de
     #: recalculer chaque agrégat. ``None`` pour une sortie lisible.
     stat_vide: Statistic | None = None
-    #: **Par document** : les étiquettes de l'observation (trié, sans doublon,
-    #: vide par défaut) ; rien sur un agrégat.
+    #: **Par document** : les étiquettes de l'observation (triées, sans doublon,
+    #: vides par défaut) ; rien sur un agrégat.
     qualifiers: tuple[Qualifier, ...] = ()
     #: **Inter-moteurs** : ``exploratory`` pour tout scalaire issu de l'ancienne
     #: inférence (``significance_p``) — jusqu'à la tranche I, aucun résultat de

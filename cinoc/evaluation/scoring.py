@@ -54,6 +54,7 @@ from cinoc.evaluation.errors import EvaluationError
 from cinoc.evaluation.metric import DocumentMetric, Observation, observe
 from cinoc.evaluation.ner import EntitySet
 from cinoc.evaluation.projectors import get_projector, projection_qualifiers
+from cinoc.evaluation.regions import localization_qualifiers
 from cinoc.evaluation.registry import MetricRegistry
 from cinoc.evaluation.representations import load_representation, prepare_text
 from cinoc.evaluation.result import (
@@ -336,6 +337,8 @@ def score_unit(
                     inherited=inherited,
                 )
             context, availability, qualifiers = contexts[signature]
+            if context is not None and metric.structure:
+                qualifiers = _with_localization(qualifiers, context)
             observation = None if context is None else metric.fn(context)
             if context is not None and observation is None:
                 # Niveau absent (``CLAUDE.md`` §3) : la métrique n'a rien à lire.
@@ -385,6 +388,19 @@ def score_unit(
             entity_context[0] if analyse and entity_context is not None else None
         ),
     )
+
+
+def _with_localization(
+    qualifiers: tuple[Qualifier, ...], context: DocContext
+) -> tuple[Qualifier, ...]:
+    """Les étiquettes d'une métrique de structure : celles de la projection, et ce que
+    la localisation a écarté (``unlocalized_*``), triées."""
+    if not isinstance(context.reference, CanonicalLayout) or not isinstance(
+        context.hypothesis, CanonicalLayout
+    ):
+        return qualifiers
+    lost = localization_qualifiers(context.reference, context.hypothesis)
+    return tuple(sorted({*qualifiers, *lost}))
 
 
 def _context_for(

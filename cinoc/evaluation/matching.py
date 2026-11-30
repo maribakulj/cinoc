@@ -15,12 +15,13 @@ la largeur de la page décidait du seuil. Une boîte sans géométrie, ou d'aire
 nulle, n'est admissible à aucune paire.
 
 **L'optimum** maximise, dans l'ordre lexicographique : (1) le nombre de paires
-admissibles ; (2) Σ IoU ; (3) − Σ distance d'édition des textes appariés (quand
-les deux côtés en ont) ; (4) l'ordre géométrique canonique — les paires, rangées
-par ``(y0, x0, y1, x1)`` de leur référence puis de leur hypothèse, sont
-lexicographiquement les premières possibles. **Aucun identifiant n'intervient** :
-déclarer les objets dans un autre ordre ne change pas l'appariement (hors boîtes
-strictement confondues d'un même côté, que le critère 4 ne sépare pas).
+admissibles ; (2) Σ IoU ; (3) − Σ distance d'édition des textes appariés (un texte
+absent vaut ``""``) ; (4) l'ordre canonique — clé = ``(y0, x0, y1, x1, texte, rang
+de lecture)`` ; les paires admissibles, rangées par clé de la référence puis de
+l'hypothèse, sont lexicographiquement les premières possibles (le vecteur
+indicateur de l'appariement est maximal). **Aucun identifiant ni indice de
+déclaration n'intervient** : les poids de départage se calculent sur les rangs
+canoniques des clés, et le rang de lecture rend chaque clé unique d'un côté.
 
 **Calcul exact, par composante connexe** du graphe d'admissibilité. Les critères
 sont additifs, donc l'optimum d'une page est la réunion des optima de ses
@@ -58,6 +59,10 @@ class Candidate:
     box: Box | None
     text: str | None = None
     group: str | None = None
+    #: Rang de l'objet dans la linéarisation de lecture (N7) de son côté : il rend la
+    #: clé du critère 4 unique, donc l'appariement invariant par permutation des
+    #: déclarations (§ 2.4 d). ``0`` quand l'objet n'a pas d'ordre (un empan).
+    rank: int = 0
 
 
 def _area(box: Box) -> int:
@@ -121,12 +126,9 @@ def _edges(
             inter = intersection(r.box, h.box)
             union = _area(r.box) + _area(h.box) - inter
             if inter > 0 and 2 * inter >= union:
-                both = r.text is not None and h.text is not None
-                distance = (
-                    int(Levenshtein.distance(r.text, h.text))  # type: ignore[arg-type]
-                    if both
-                    else 0
-                )
+                # Un texte absent vaut ``""`` (§ 2.4 d) : il n'a pas « distance 0 »
+                # avec tous les textes.
+                distance = int(Levenshtein.distance(r.text or "", h.text or ""))
                 edges.append(_Edge(i, j, inter, union, distance))
     return edges
 
@@ -152,13 +154,18 @@ def _components(edges: list[_Edge]) -> list[list[_Edge]]:
     return list(groups.values())
 
 
-def _dense_ranks(keys: Sequence[tuple[int, ...]]) -> list[int]:
+def _dense_ranks(keys: Sequence[tuple[int | str, ...]]) -> list[int]:
     order = {key: rank for rank, key in enumerate(sorted(set(keys)))}
     return [order[key] for key in keys]
 
 
-def _geometric_key(box: Box | None) -> tuple[int, ...]:
-    return () if box is None else (box[1], box[0], box[3], box[2])
+def _canonical_key(item: Candidate) -> tuple[int | str, ...]:
+    """clé(r) = (y0, x0, y1, x1, texte, rang de lecture) : le critère 4 (§ 2.4 d).
+    Les rangs denses de ces clés — jamais l'indice de déclaration — départagent."""
+    box = item.box
+    if box is None:
+        return ()
+    return (box[1], box[0], box[3], box[2], item.text or "", item.rank)
 
 
 def _weights(
@@ -168,17 +175,24 @@ def _weights(
     common = lcm(*{e.union for e in edges})
     iou = {(e.ref, e.hyp): e.inter * (common // e.union) for e in edges}
     farthest = max(e.distance for e in edges)
-    # Critère 4 : une puissance de deux par arête, rangée dans l'ordre canonique ;
-    # maximiser la somme choisit lexicographiquement les premières arêtes.
-    order = sorted(
-        edges, key=lambda e: (ref_keys[e.ref], hyp_keys[e.hyp], e.ref, e.hyp)
-    )
-    last = len(order) - 1
-    canonical = {(e.ref, e.hyp): 1 << (last - rank) for rank, e in enumerate(order)}
-    rows = len({e.ref for e in edges})
-    cols = len({e.hyp for e in edges})
+    # Critère 4 : le vecteur indicateur des paires, rangées par (clé de la référence,
+    # clé de l'hypothèse), est lexicographiquement maximal. Les références, dans
+    # l'ordre canonique, sont les « chiffres » d'un nombre en base ``B`` ; le chiffre
+    # d'une référence est d'autant plus grand que le rang canonique de son
+    # hypothèse est petit (0 : non appariée). Comparer ces nombres est comparer les
+    # vecteurs indicateurs — avec ``len(refs)`` chiffres, non une puissance de deux
+    # par arête.
+    refs = sorted({e.ref for e in edges}, key=lambda i: (ref_keys[i], i))
+    hyps = sorted({e.hyp for e in edges}, key=lambda j: (hyp_keys[j], j))
+    place = {i: len(refs) - 1 - k for k, i in enumerate(refs)}
+    digit = {j: len(hyps) - k for k, j in enumerate(hyps)}
+    base = len(hyps) + 1
+    canonical = {
+        (e.ref, e.hyp): digit[e.hyp] * base ** place[e.ref] for e in edges
+    }
+    rows, cols = len(refs), len(hyps)
     pairs = min(rows, cols)
-    top4 = (1 << (last + 1)) - 1
+    top4 = base**rows - 1
     top3, top2 = farthest, max(iou.values())
     unit4 = 1
     unit3 = pairs * top4 + 1
@@ -277,8 +291,8 @@ def match(
     skip_ref = {i for i, _ in fixed}
     skip_hyp = {j for _, j in fixed}
     edges = _edges(refs, hyps, skip_ref, skip_hyp)
-    ref_keys = _dense_ranks([_geometric_key(r.box) for r in refs])
-    hyp_keys = _dense_ranks([_geometric_key(h.box) for h in hyps])
+    ref_keys = _dense_ranks([_canonical_key(r) for r in refs])
+    hyp_keys = _dense_ranks([_canonical_key(h) for h in hyps])
     pairs = list(fixed)
     for component in _components(edges):
         pairs.extend(_solve(component, ref_keys, hyp_keys))

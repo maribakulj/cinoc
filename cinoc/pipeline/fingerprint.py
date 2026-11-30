@@ -96,6 +96,11 @@ class ComputedDefinition(BaseModel):
     binaries: dict[str, str] = Field(default_factory=dict)
     facts: dict[str, str] = Field(default_factory=dict)
     labels: tuple[str, ...] = ()
+    #: ``preserves_region_ids`` que le module **déclare** (§ 2.4 a) : une propriété de
+    #: son code lue à chaque run, **validée** avec le reste — un record produit sous
+    #: une autre déclaration ne se relit pas — et que le record porte (aucun module
+    #: n'est construit pour relire une archive). Hors de l'empreinte et de la clé.
+    preserves_region_ids: bool = False
 
 
 class BinaryEnvironment(BaseModel):
@@ -153,11 +158,6 @@ class ModuleIdentity:
     settings: Mapping[str, object] = field(default_factory=dict)
     operational: Mapping[str, object] = field(default_factory=dict)
     computed: ComputedDefinition = field(default_factory=ComputedDefinition)
-    #: Le module déclare conserver les identifiants de région et leur géométrie
-    #: (``preserves_region_ids``) : c'est une propriété de son code, qu'il déclare,
-    #: pas un réglage — elle ne change aucune clé, et un module qui la change
-    #: relève sa version.
-    preserves_region_ids: bool = False
 
 
 def canonical_json(payload: object) -> bytes:
@@ -183,9 +183,11 @@ class StepDefinition(BaseModel):
     version: str
     settings: dict[str, Any] = Field(default_factory=dict)
     computed: ComputedDefinition = Field(default_factory=ComputedDefinition)
-    #: Voir :class:`ModuleIdentity` : lu par la vérification de filiation d'une
-    #: mise en page (§ 2.4 a), hors de l'empreinte.
-    preserves_region_ids: bool = False
+    @property
+    def preserves_region_ids(self) -> bool:
+        """Le module déclare conserver les identifiants de région et leur géométrie
+        (lu par la vérification de filiation d'une mise en page, § 2.4 a)."""
+        return self.computed.preserves_region_ids
 
     @classmethod
     def of(cls, step: PipelineStep, identity: ModuleIdentity) -> StepDefinition:
@@ -194,7 +196,6 @@ class StepDefinition(BaseModel):
             version=identity.version,
             settings=dict(identity.settings),
             computed=identity.computed,
-            preserves_region_ids=identity.preserves_region_ids,
         )
 
     @property

@@ -440,6 +440,29 @@ suivantes ne les répètent pas.
     séparées par `\n`, aucune ligne vide entre blocs ; membres d'un groupe non ordonné
     rangés par `(y0, x0)` puis id, N7) ; le projecteur de vue, l'étape `projection` et
     la correction structurée l'appellent ; `MetricScore.qualifiers` (`order_by_id`) ;
+  - **revue de la tranche 4** (quatrième complément, § 2.4 d) : le critère 4 a une clé
+    — `(y0, x0, y1, x1, texte, rang de lecture)` — et ses poids de départage sont les
+    **rangs canoniques** de cette clé, jamais l'indice de déclaration (le résultat de
+    toutes les métriques est invariant par permutation) ; un texte absent vaut `""` ;
+    les régions **non localisées** (sans géométrie, d'aire nulle, ou sur une page sans
+    repère) sont hors de **toutes** les métriques de structure et le document porte
+    `unlocalized_reference` / `unlocalized_hypothesis` ; une page sans région de VT
+    localisée est écartée, et si ce sont toutes, les métriques sont `not_applicable` ;
+    une paire héritée exige une géométrie localisée ; seuls les octets **lus** fondent
+    la filiation (`files_read`) et `preserves_region_ids` entre dans la définition
+    **calculée** (un record sous une autre déclaration est refusé à la reprise) ; une
+    région que l'ordre ne nomme pas n'est ordonnée avec aucune autre (hors du τ) et se
+    lit après les autres en ordre `(y0, x0, id)` ; un id cité deux fois dans
+    `reading_order` est refusé par le domaine ; un bloc composé à texte propre est une
+    unité d'appariement ; la standardisation de dataset passe par `layout_text` ; la
+    calibration suit la DP lexicographique de M1 retracée depuis la fin ;
+    surcoût remesuré (médiane de 5) : les six métriques de structure sur 37 pages BNL
+    3 ms, sur une page BnF de 62 régions 7 ms ; 100 régions en 50 composantes 9 ms et
+    page aléatoire de 100 régions 10 ms ; `cinoc demo` 0,23 s en processus (1,5 s imports
+    compris), sans vue de structure. Limite écrite : une composante dense de 100 × 100
+    boîtes presque confondues coûte 0,7 s, 200 × 200 10,8 s et 300 × 300 52 s (les
+    poids du critère 4 n'ont plus qu'un chiffre par référence, non un bit par arête :
+    200 × 200 coûtait 56 s) ; 300 régions disjointes 0,04 s ;
   - **fan-out** : un layout multipage à image unique est refusé avant le premier appel ;
     une ligne de sous-layout à séparateurs est scindée en `<id>.<k>` (issue informative
     `line_split`, l'étape reste `ok`, `FANOUT_VERSION = "3"`) ;

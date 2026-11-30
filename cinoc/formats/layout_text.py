@@ -16,7 +16,9 @@ Un membre sans aucune géométrie est rangé **après** les autres, par identifi
 la vue impose alors un ordre que ni la géométrie ni la vérité terrain ne donnent,
 et l'observation le dit (``order_by_id``, :func:`layout_order_by_id`). Un
 identifiant qui nomme un bloc composé se lit comme ses feuilles, dans l'ordre
-déclaré ; une région que l'ordre ne nomme pas se lit après, dans l'ordre déclaré.
+déclaré ; une région que l'ordre **ne nomme pas** se lit après les régions nommées,
+dans le même ordre canonique ``(y0, x0, id)`` — jamais dans l'ordre de déclaration —
+et la référence ne l'ordonne avec aucune autre (:func:`ordered_pairs`).
 La vue texte impose ainsi un ordre là où la vérité terrain n'en impose pas ; la
 métrique insensible à l'ordre des lignes est ``fca``.
 """
@@ -90,11 +92,19 @@ def reading_sequence(page: LayoutPage) -> tuple[tuple[Region, ...], bool]:
             if id(region) not in seen:
                 seen.add(id(region))
                 ordered.append(region)
-    for top in page.regions:
-        for region in region_units(top):
-            if id(region) not in seen:
-                seen.add(id(region))
-                ordered.append(region)
+    unnamed = [
+        region
+        for top in page.regions
+        for region in region_units(top)
+        if id(region) not in seen
+    ]
+    keys = [_sort_key([region]) for region in unnamed]
+    if len(unnamed) > 1 and any(key[0] == 1 for key in keys):
+        walker.by_id_used = True
+    ordered.extend(
+        region
+        for _, region in sorted(zip(keys, unnamed, strict=True), key=lambda kr: kr[0])
+    )
     return tuple(ordered), walker.by_id_used
 
 
@@ -105,8 +115,8 @@ def ordered_pairs(
     ``page`` dans l'ordre de lecture — que la page **ordonne** : a avant b, à
     travers un groupe ordonné (la suite racine l'est). Un groupe non ordonné
     n'ordonne aucun de ses membres entre eux. Un bloc composé nommé par l'ordre
-    ordonne ses feuilles dans l'ordre déclaré ; ce que l'ordre ne nomme pas
-    vient après tout ce qu'il nomme, dans l'ordre déclaré."""
+    ordonne ses feuilles dans l'ordre déclaré. Une région que l'ordre **ne nomme
+    pas** n'est ordonnée avec aucune autre : aucune paire ne la contient."""
     by_id: dict[str, Region] = {}
     for region in _all_regions(page.regions):
         by_id.setdefault(region.id, region)
@@ -136,12 +146,7 @@ def ordered_pairs(
                     found |= {(a, b) for a in span for b in later}
         return found
 
-    found = relation(page.reading_order, True)
-    named = {k for e in page.reading_order for k in leaves(e)}
-    rest = [k for k in range(len(sequence)) if k not in named]
-    found |= {(a, b) for a in named for b in rest}
-    found |= {(a, b) for i, a in enumerate(rest) for b in rest[i + 1 :]}
-    return found
+    return relation(page.reading_order, True)
 
 
 def layout_text(layout: CanonicalLayout) -> str:

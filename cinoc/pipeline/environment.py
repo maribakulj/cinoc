@@ -162,6 +162,8 @@ class IdentityProbe:
             if callable(facts)
             else {},
             labels=tuple(sorted(labels)),
+            preserves_region_ids=getattr(module, "preserves_region_ids", False)
+            is True,
         )
 
     # -- l'instantané ---------------------------------------------------------

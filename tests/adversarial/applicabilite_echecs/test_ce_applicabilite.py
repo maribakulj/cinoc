@@ -33,7 +33,7 @@ from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.documents import DocumentRef, GroundTruthRef
 from cinoc.domain.errors import CinocError
 from cinoc.domain.evaluation import EvaluationView
-from cinoc.domain.layout import LayoutPage, Line, Region
+from cinoc.domain.layout import BBox, Geometry, LayoutPage, Line, Region
 from cinoc.domain.pipeline import PipelineSpec, PipelineStep
 from cinoc.evaluation.analysis import InferencePayload
 from cinoc.evaluation.result import RunResult
@@ -217,6 +217,13 @@ def test_applicabilite__gt_referencee_mais_absente_refusee_avant_de_payer(
 # --------------------------------------------------------------------------
 
 
+def _boite(rang: int) -> Geometry:
+    """Une boîte par région : depuis la tranche 4, l'appariement lit la géométrie,
+    jamais l'identifiant ; une vérité terrain sans aucune géométrie n'est pas
+    mesurable (niveau absent)."""
+    return Geometry(bbox=BBox(x=0, y=60 * rang, width=100, height=40))
+
+
 class _Segmenter:
     """Segmenteur tiers : deux régions sans texte (``IMAGE → LAYOUT``)."""
 
@@ -235,7 +242,12 @@ class _Segmenter:
         layout = CanonicalLayout(
             pages=(
                 LayoutPage(
-                    regions=(Region(id="r1"), Region(id="r2")),
+                    width=100,
+                    height=120,
+                    regions=(
+                        Region(id="r1", geometry=_boite(0)),
+                        Region(id="r2", geometry=_boite(1)),
+                    ),
                     reading_order=("r1", "r2"),
                 ),
             )
@@ -250,9 +262,15 @@ def _fanout_run(tmp_path: Path, **evaluation: Any) -> RunResult:
     gt_layout = CanonicalLayout(
         pages=(
             LayoutPage(
+                width=100,
+                height=120,
                 regions=(
-                    Region(id="r1", lines=(Line(text="hello world"),)),
-                    Region(id="r2", lines=(Line(text="second block"),)),
+                    Region(
+                        id="r1", geometry=_boite(0), lines=(Line(text="hello world"),)
+                    ),
+                    Region(
+                        id="r2", geometry=_boite(1), lines=(Line(text="second block"),)
+                    ),
                 ),
             ),
         )

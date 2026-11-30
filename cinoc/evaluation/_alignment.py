@@ -301,55 +301,76 @@ def canonical_counts(
     return _canonical(tuple(ref), tuple(hyp))
 
 
-def _lexicographic_equal(
-    reference: Sequence[Hashable], hypothesis: Sequence[Hashable]
-) -> frozenset[int]:
-    """Les rangs de ``hypothesis`` alignés en égalité par la DP **lexicographique**
-    de P1 : coût minimal, puis S maximal — poids (suppression, insertion) = K,
-    substitution = K − 1, K = |r| + |h| + 1. Au retour, la diagonale (égalité ou
-    substitution) l'emporte sur la suppression, qui l'emporte sur l'insertion."""
-    n, m = len(reference), len(hypothesis)
-    k = n + m + 1
-    table = [[j * k for j in range(m + 1)]]
-    for i in range(1, n + 1):
-        above, row = table[-1], [i * k]
-        for j in range(1, m + 1):
-            same_item = reference[i - 1] == hypothesis[j - 1]
-            diagonal = above[j - 1] + (0 if same_item else k - 1)
-            row.append(min(diagonal, above[j] + k, row[j - 1] + k))
-        table.append(row)
-    i, j, equal = n, m, set()
-    while i > 0 and j > 0:
-        here, same = table[i][j], reference[i - 1] == hypothesis[j - 1]
-        if same and here == table[i - 1][j - 1]:
-            equal.add(j - 1)
-            i, j = i - 1, j - 1
-        elif not same and here == table[i - 1][j - 1] + k - 1:
-            i, j = i - 1, j - 1
-        elif here == table[i - 1][j] + k:
-            i -= 1
-        else:
-            j -= 1
-    return frozenset(equal)
-
-
 def canonical_equal(
     reference: Sequence[Hashable], hypothesis: Sequence[Hashable]
 ) -> frozenset[int]:
-    """Les rangs de ``hypothesis`` **alignés en égalité** par l'alignement
-    canonique de M1 (O3). Quand l'alignement de :func:`opcodes` a déjà les comptes
-    canoniques (le cas ordinaire), c'est le sien ; sinon, la DP lexicographique de
-    P1 (:func:`_lexicographic_equal`). Des alignements canoniques d'égal coût
-    peuvent aligner des éléments répétés différemment : celui-ci est le seul
-    déterministe, pas le seul possible."""
-    if not matches_canonical(reference, hypothesis):
-        return _lexicographic_equal(reference, hypothesis)
-    return frozenset(
-        op.dest_start + offset
-        for op in opcodes(reference, hypothesis)
-        if op.tag == "equal"
-        for offset in range(op.dest_end - op.dest_start)
-    )
+    """Les rangs de ``hypothesis`` **alignés en égalité** par l'alignement canonique
+    de M1 (O3) : la DP **lexicographique** de P1 — coût minimal, puis S maximal
+    (poids : suppression et insertion K, substitution K − 1, K = |r| + |h| + 1) —,
+    dont le chemin est **retracé depuis la fin** avec la préférence diagonale
+    (égalité ou substitution), puis suppression (élément de la référence sauté),
+    puis insertion. Jamais le chemin d'une bibliothèque : de mêmes comptes, deux
+    chemins ne jugent pas les mêmes éléments justes sur des éléments répétés.
+
+    Le suffixe commun s'aligne en égalité (le retour le prend : sa diagonale est
+    toujours optimale) ; le reste se calcule dans la bande ``|i − j| ≤ d`` (d, la
+    distance d'édition : un chemin de coût minimal n'en sort pas, ni aucune de ses
+    variantes d'égal coût), en ``O(n·d)``."""
+    n, m = len(reference), len(hypothesis)
+    tail = 0
+    while tail < min(n, m) and reference[n - 1 - tail] == hypothesis[m - 1 - tail]:
+        tail += 1
+    equal = set(range(m - tail, m))
+    ref, hyp = list(reference[: n - tail]), list(hypothesis[: m - tail])
+    n, m = len(ref), len(hyp)
+    if n and m:
+        equal |= _traced_equal(ref, hyp)
+    return frozenset(equal)
+
+
+def _traced_equal(ref: list[Hashable], hyp: list[Hashable]) -> set[int]:
+    n, m = len(ref), len(hyp)
+    band = max(int(Levenshtein.distance(*_codes(ref, hyp))), abs(n - m))
+    k = n + m + 1
+    inf = 10**18
+    lows = [max(0, i - band) for i in range(n + 1)]
+    rows: list[list[int]] = []
+    for i in range(n + 1):
+        low, high = lows[i], min(m, i + band)
+        row: list[int] = []
+        for j in range(low, high + 1):
+            if i == 0 or j == 0:
+                row.append(max(i, j) * k)
+                continue
+            best = inf
+            above, above_low = rows[i - 1], lows[i - 1]
+            if 0 <= j - 1 - above_low < len(above):
+                step = 0 if ref[i - 1] == hyp[j - 1] else k - 1
+                best = above[j - 1 - above_low] + step
+            if 0 <= j - above_low < len(above):
+                best = min(best, above[j - above_low] + k)
+            if j > low:
+                best = min(best, row[-1] + k)
+            row.append(best)
+        rows.append(row)
+
+    def at(i: int, j: int) -> int:
+        index = j - lows[i]
+        return rows[i][index] if 0 <= index < len(rows[i]) else inf
+
+    i, j, equal = n, m, set()
+    while i > 0 and j > 0:
+        here, same = at(i, j), ref[i - 1] == hyp[j - 1]
+        if same and here == at(i - 1, j - 1):
+            equal.add(j - 1)
+            i, j = i - 1, j - 1
+        elif not same and here == at(i - 1, j - 1) + k - 1:
+            i, j = i - 1, j - 1
+        elif here == at(i - 1, j) + k:
+            i -= 1
+        else:
+            j -= 1
+    return equal
 
 
 def char_mer(reference: str, hypothesis: str) -> tuple[float, int, int]:
