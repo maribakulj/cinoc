@@ -287,13 +287,12 @@ def _cle(
     refs: Sequence[Item], hyps: Sequence[Item], paires: Sequence[tuple[int, int]]
 ) -> tuple[int, Fraction, int]:
     """La clé lexicographique de § 2.4 a (étape 2), à **maximiser** :
-    nombre de paires admissibles, Σ IoU, − Σ distance d'édition (quand il y a du
-    texte des deux côtés)."""
+    nombre de paires admissibles, Σ IoU, − Σ distance d'édition. Un texte absent
+    vaut ``""`` (§ 2.4 d, quatrième complément) : une région sans ligne n'a pas
+    « distance 0 » avec tout le monde."""
     somme_iou = sum((iou(refs[i].boite, hyps[j].boite) for i, j in paires), Fraction(0))
     distance = sum(
-        levenshtein(refs[i].texte, hyps[j].texte)  # type: ignore[arg-type]
-        for i, j in paires
-        if refs[i].texte is not None and hyps[j].texte is not None
+        levenshtein(refs[i].texte or "", hyps[j].texte or "") for i, j in paires
     )
     return len(paires), somme_iou, -distance
 
@@ -352,6 +351,38 @@ def items(
     return [Item(relative(b, largeur, hauteur), t) for _, b, t in regions]
 
 
+def _cle_canonique(item: Item) -> tuple[Fraction, Fraction, Fraction, Fraction, str]:
+    """clé(r) = (y0, x0, y1, x1, texte) d'une région d'une page (§ 2.4 d,
+    critère 4) ; texte absent = ``""``. ``Item.boite`` est ``(x0, y0, x1, y1)``."""
+    x0, y0, x1, y1 = item.boite
+    return (y0, x0, y1, x1, item.texte or "")
+
+
+def optimum_canonique(
+    refs: Sequence[Item],
+    hyps: Sequence[Item],
+    compatible: Callable[[int, int], bool] | None = None,
+) -> tuple[tuple[int, int], ...]:
+    """L'appariement **unique** (à régions de même clé près, interchangeables) de
+    § 2.4 a et d : parmi les optima des critères 1 à 3, celui dont le vecteur
+    indicateur, sur les paires admissibles rangées par (clé(g), clé(d))
+    croissantes, est lexicographiquement maximal — la première paire possible est
+    prise. Aucun indice de déclaration n'y intervient."""
+    admis = sorted(
+        (
+            (i, j)
+            for i, r in enumerate(refs)
+            for j, h in enumerate(hyps)
+            if admissible(r.boite, h.boite) and (compatible is None or compatible(i, j))
+        ),
+        key=lambda p: (_cle_canonique(refs[p[0]]), _cle_canonique(hyps[p[1]])),
+    )
+    meilleurs = optima(refs, hyps, compatible)
+    return max(
+        meilleurs, key=lambda m: tuple(1 if paire in set(m) else 0 for paire in admis)
+    )
+
+
 def attendu_page(
     ref: Sequence[tuple[str, Boite, str | None]],
     hyp: Sequence[tuple[str, Boite, str | None]],
@@ -360,18 +391,19 @@ def attendu_page(
 ) -> tuple[tuple[int, int, int], set[int], int]:
     """Ce que l'énumération exhaustive impose pour **une** page.
 
-    Renvoie ``((tp, fp, fn), {valeurs possibles de errors}, reference_length)`` :
-    ``tp`` est le même pour tous les optima ; ``errors`` peut différer entre
-    optima ex æquo, que l'ordre géométrique canonique départage — on exige
-    seulement que la valeur publiée soit l'une d'elles.
+    Renvoie ``((tp, fp, fn), {errors}, reference_length)``. Resserré après la
+    contre-expertise de ``dca07e9`` : ``errors`` n'est plus « l'un des optima »
+    (ensemble de plusieurs valeurs) mais la valeur de **l'unique** appariement du
+    critère 4 défini (``optimum_canonique``) — un singleton ; et un texte absent
+    vaut ``""`` au critère 3 (``_cle``).
     """
     refs = items(ref, largeur, hauteur)
     hyps = items(hyp, largeur, hauteur)
-    meilleurs = optima(refs, hyps)
-    n = len(meilleurs[0])
+    choisi = optimum_canonique(refs, hyps)
+    n = len(choisi)
     return (
         (n, len(hyps) - n, len(refs) - n),
-        {erreurs_possibles(refs, hyps, p) for p in meilleurs},
+        {erreurs_possibles(refs, hyps, choisi)},
         sum(len(r.texte or "") for r in refs),
     )
 
