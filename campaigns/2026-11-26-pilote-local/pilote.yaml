@@ -124,6 +124,21 @@ pipelines:
     output_types:
     - corrected_text
 evaluation:
+  hypotheses:
+    primary:
+    - view: texte
+      metric: cer
+      estimand: micro
+      pair:
+      - qwen25vl_3b_zero_shot
+      - tesseract_fraktur_fra
+    secondary:
+    - view: texte
+      metric: cer
+      estimand: micro
+      pair:
+      - tesseract_fraktur_fra_qwen_corr
+      - tesseract_fraktur_fra
   views:
   - name: texte
     candidate_types:

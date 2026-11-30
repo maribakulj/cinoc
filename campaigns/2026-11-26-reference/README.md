@@ -164,6 +164,29 @@ notée de la vue `texte (lignes)`, rapproché par la chaîne d'écarts du golden
 `invisibles` → `sbb` → `graphemes`), dans le venv d'oracle (extra `oracle` +
 dinglehopper/ocrd `--no-deps`).
 
+## Hypothèses déclarées (tranche I, D-313)
+
+Chaque spec déclare, **avant** toute exécution, sa famille (`evaluation.hypotheses`,
+`CONTRATS.md` § 2.1 d) : sans elle, aucune p corrigée n'est publiable. Les quatre
+specs BNL et les trois specs Dresden portent **le même bloc** (la partie sans clé
+est une partie de la spec complète, `tests/app/test_campaign_specs.py`), donc il ne
+nomme que des pipelines de la partie sans clé :
+
+| famille | vue · métrique · estimande | paire (A − B) | question du protocole |
+|---|---|---|---|
+| principale (m = 1) | `texte` · `cer` · micro | `E5 · qwen2.5vl:3b (local)` − `E0 · tesseract` | le VLM direct bat-il l'OCR ? (la comparaison de tête) |
+| secondaire (m = 1) | `texte` · `cer` · micro | `E1 · segmentation → tesseract` − `E0 · tesseract` | la segmentation explicite aide-t-elle l'OCR ? |
+
+Le n₀ requis d'une famille d'une hypothèse est 6 : BNL (37 pages) le dépasse, Dresden
+(10 pages, E5 notée sur 4) ne laisse **aucun rejet possible** à E5 — le rapport le
+dit. Ne sont **pas** déclarées : les comparaisons avec les chaînes qui n'existent que
+dans la spec complète ou locale (E2, E1 VLM, E3/E4 à producteur réel, Mistral) — leur
+contraste avec E0 ou E5 est dans les analyses de rangs et, sur demande
+(`--analyses toutes`), les lignes exploratoires — ni E3/E4 « règles », qui valident la
+chaîne sans mesurer une correction, ni la vue `lecture` (une ablation de **cible
+d'étape**, deux vues d'un même pipeline, pas une paire de pipelines). Déclarer l'une
+d'elles est un changement de spec avant l'exécution, au mainteneur (S31).
+
 ## Fait en S30 — la partie sans clé
 
 Versions : `tesseract 5.3.4`, `Fraktur.traineddata` `sha256:ac985c30…`,

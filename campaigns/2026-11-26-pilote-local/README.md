@@ -30,6 +30,14 @@ les journaux sont dans le scratchpad de la session,
 `/tmp/claude-0/-home-user-cinoc/ba51ebd3-028f-5e81-8193-80881c86be9f/scratchpad/s10/`
 (`corpus/`, `archive/`, `pilote_c.html`, `pilote_vues.html`, `*.log`) — éphémère.
 
+## Hypothèses déclarées (tranche I)
+
+`pilote.yaml` déclare désormais sa famille (aucun chiffre ci-dessous n'en dépend) :
+principale `texte` · `cer` · micro · `qwen25vl_3b_zero_shot` − `tesseract_fraktur_fra` ;
+secondaire `texte` · `cer` · micro · `tesseract_fraktur_fra_qwen_corr` −
+`tesseract_fraktur_fra` (la correction aide-t-elle ?). Dix pages : le n₀ requis (6)
+est atteint, un rejet est possible.
+
 ## Versions (manifeste)
 
 | | |
