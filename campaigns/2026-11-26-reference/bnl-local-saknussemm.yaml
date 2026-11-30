@@ -1,8 +1,11 @@
 run_id: reference-bnl-local-saknussemm
 corpus:
   name: 37-GT-BNL
+  target_population: les pages de la collection (chaque page est une unité ; grappe = page ALTO source)
+  cluster_weighting: document
   documents:
   - id: '0000'
+    cluster: ALTO00003
     image_uri: 0000.png
     ground_truths:
     - type: raw_text
@@ -10,6 +13,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: 0009
+    cluster: ALTO00001
     image_uri: 0009.png
     ground_truths:
     - type: raw_text
@@ -17,6 +21,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0017'
+    cluster: ALTO00002
     image_uri: 0017.png
     ground_truths:
     - type: raw_text
@@ -24,6 +29,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0025'
+    cluster: ALTO00002
     image_uri: 0025.png
     ground_truths:
     - type: raw_text
@@ -31,6 +37,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0033'
+    cluster: ALTO00003
     image_uri: 0033.png
     ground_truths:
     - type: raw_text

@@ -166,25 +166,43 @@ dinglehopper/ocrd `--no-deps`).
 
 ## Hypothèses déclarées (tranche I, D-313)
 
-Chaque spec déclare, **avant** toute exécution, sa famille (`evaluation.hypotheses`,
-`CONTRATS.md` § 2.1 d) : sans elle, aucune p corrigée n'est publiable. Les quatre
-specs BNL et les trois specs Dresden portent **le même bloc** (la partie sans clé
-est une partie de la spec complète, `tests/app/test_campaign_specs.py`), donc il ne
-nomme que des pipelines de la partie sans clé :
+**Antériorité.** Cette famille est déclarée **après** que les résultats de S30 sur
+les mêmes corpus ont été vus (E5 devant E0, les 37 pages, le CER micro ; `v6`, `v7`) :
+la relance v8 sous le code final est une **reproduction**, pas une expérience
+indépendante, et aucune ligne qu'elle publie ne se lit comme une confirmation
+indépendante. Numériquement, aucune n'est rejetable : les 5 grappes de BNL donnent
+p ≥ 1/16, et, à Dresden, E5 notée sur 3 pages seulement.
+
+Chaque spec déclare sa famille (`evaluation.hypotheses`, `CONTRATS.md` § 2.1 d) :
+sans elle, aucune p corrigée n'est publiable. Les quatre specs BNL et les trois
+specs Dresden portent **le même bloc** (la partie sans clé est une partie de la spec
+complète, `tests/app/test_campaign_specs.py`), donc il ne nomme que des pipelines de
+la partie sans clé :
 
 | famille | vue · métrique · estimande | paire (A − B) | question du protocole |
 |---|---|---|---|
 | principale (m = 1) | `texte` · `cer` · micro | `E5 · qwen2.5vl:3b (local)` − `E0 · tesseract` | le VLM direct bat-il l'OCR ? (la comparaison de tête) |
 
-Le n₀ requis d'une famille d'une hypothèse est 6 : BNL (37 pages) le dépasse, Dresden
-(10 pages, E5 notée sur 4) ne laisse **aucun rejet possible** à E5 — le rapport le
-dit. **Aucune hypothèse secondaire déclarée** : le protocole ne justifie que la comparaison de tête. Ne sont **pas** déclarées : les comparaisons avec les chaînes qui n'existent que
-dans la spec complète ou locale (E2, E1 VLM, E3/E4 à producteur réel, Mistral) — leur
-contraste avec E0 ou E5 est dans les analyses de rangs et, sur demande
-(`--analyses toutes`), les lignes exploratoires — ni E3/E4 « règles », qui valident la
-chaîne sans mesurer une correction, ni E1 − E0 (la segmentation pour l'OCR), ni la vue `lecture` (une ablation de **cible
-d'étape**, deux vues d'un même pipeline, pas une paire de pipelines). Déclarer l'une
-d'elles est un changement de spec avant l'exécution, au mainteneur (S31).
+**Unités.** Les quatre specs BNL déclarent la **grappe** de chacune des 37 pages : la
+page ALTO source de l'article (préfixe `ALTO0000k` du `<fileName>` de l'ALTO de la
+page : 5 grappes de 11, 11, 8, 6 et 1 pages), pondération `document`, population
+cible : les pages. SF échange A et B par grappe : **cinq unités, aucun rejet
+possible** (p ≥ 1/16, IC non borné). La spec locale de la correction structurée
+(5 pages) n'en porte que trois. Dresden ne déclare pas de grappe : l'unité est la
+page.
+
+Pour la famille d'une hypothèse, n₀ requis = 6 ; « aucun rejet possible » se dit
+dès que 2^(1 − n) > α/m, n étant le nombre d'unités à différence **non nulle**
+(`n_nonzero`) : BNL par grappe n'a que 5 unités, Dresden (E5 notée sur 3 pages) — le
+rapport le dit. **Aucune hypothèse secondaire déclarée** : le protocole ne justifie
+que la comparaison de tête. Ne sont **pas** déclarées : les comparaisons avec les
+chaînes qui n'existent que dans la spec complète ou locale (E2, E1 VLM, E3/E4 à
+producteur réel, Mistral) — leur contraste avec E0 ou E5 est dans les analyses de
+rangs et, sur demande (`--analyses toutes`), les lignes exploratoires — ni E3/E4
+« règles », qui valident la chaîne sans mesurer une correction, ni E1 − E0 (la
+segmentation pour l'OCR), ni la vue `lecture` (une ablation de **cible d'étape**, deux
+vues d'un même pipeline, pas une paire de pipelines). Déclarer l'une d'elles est un
+changement de spec avant l'exécution, au mainteneur (S31).
 
 ## Fait en S30 — la partie sans clé
 
