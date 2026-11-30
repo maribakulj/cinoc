@@ -760,7 +760,7 @@ def brique_layout(
     *,
     entree: Any = None,
     declare: bool | None = None,
-    segmentation_only: bool = False,
+    layout_text_level: str | None = None,
     fichiers_declares: Callable[[DocumentRef], Sequence[Path]] | None = None,
     fichiers_lus: Callable[[DocumentRef], Sequence[Path]] | None = None,
 ) -> Brique:
@@ -768,15 +768,16 @@ def brique_layout(
 
     ``declare`` : ``True`` → ``preserves_region_ids = True`` ; ``False`` → le
     même attribut à ``False`` ; ``None`` → attribut **absent** (un module écrit
-    avant la déclaration). ``segmentation_only`` : le module déclare que sa mise
-    en page n'a pas de texte (§ 2.4 d, niveau texte déclaré). ``fichiers_declares``
+    avant la déclaration). ``layout_text_level`` : le niveau texte déclaré de sa
+    mise en page (``absent`` / ``present`` / ``inherited``, § 2.4 d) ; ``None`` →
+    attribut absent (défaut ``present``). ``fichiers_declares``
     : le hook ``unit_inputs`` (ce que le module **sonde**) ; ``fichiers_lus`` : le
     hook ``files_read`` (ce qu'il **lit**)."""
     attributs: dict[str, Any] = {}
     if declare is not None:
         attributs["preserves_region_ids"] = declare
-    if segmentation_only:
-        attributs["segmentation_only"] = True
+    if layout_text_level is not None:
+        attributs["layout_text_level"] = layout_text_level
     if fichiers_lus is not None:
         attributs["files_read"] = lambda self, document: tuple(fichiers_lus(document))
     classe = type("BriqueDeclaree", (Brique,), attributs)

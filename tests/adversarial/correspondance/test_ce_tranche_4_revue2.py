@@ -1,7 +1,7 @@
 """Tranche 4 · seconde contre-expertise (à ``5284a00``), § 2.4 d de ``a7fda5a``.
 
 - **Niveau texte déclaré** : le niveau texte d'une sortie ``LAYOUT`` est un fait
-  déclaré (``segmentation_only = True`` sur le module), jamais lu dans son contenu ;
+  déclaré (``layout_text_level`` sur le module), jamais lu dans son contenu ;
   sans déclaration (appel direct), le niveau texte existe : une page vide perd toutes
   ses régions, du texte seulement non localisé n'est jamais mieux noté que rien ;
 - NER : comptes par catégorie indexés par le label ``casefold`` ;
@@ -106,14 +106,14 @@ def _niveau_texte(
     tmp_path: Path,
     rendu: CanonicalLayout,
     *,
-    segmentation_only: bool,
+    niveau: str | None,
     metriques: tuple[str, ...] = ("region_cer", "region_detection"),
 ):  # type: ignore[no-untyped-def]
     brique = brique_layout(
         "ce_niveau",
         lambda _a: mise_en_page_json(rendu),
         entree=T.IMAGE,
-        segmentation_only=segmentation_only,
+        layout_text_level=niveau,
     )
     return monter(
         tmp_path,
@@ -128,13 +128,11 @@ def _niveau_texte(
 def test_niveau_texte__une_page_vide_d_un_reconnaisseur_perd_toutes_ses_regions(
     tmp_path: Path,
 ) -> None:
-    """Run complet : un module **sans** déclaration ``segmentation_only`` rend une
+    """Run complet : un module **sans** déclaration ``layout_text_level`` rend une
     page vide. Son niveau texte existe (déclaré par défaut) : ``region_cer`` est
     applicable, toutes les régions de la VT sont perdues — 3 sur 3 (aujourd'hui
     non notée : une page vide sortirait du classement)."""
-    campagne = _niveau_texte(
-        tmp_path, _hyp(), segmentation_only=False, metriques=("region_cer",)
-    )
+    campagne = _niveau_texte(tmp_path, _hyp(), niveau=None, metriques=("region_cer",))
     assert campagne.comptes_region_cer() == (3, 3)
 
 
@@ -146,7 +144,7 @@ def test_niveau_texte__une_region_sans_ligne_d_un_reconnaisseur_est_notee(
     campagne = _niveau_texte(
         tmp_path,
         _hyp(region("h", (0, 0, 50, 50), None)),
-        segmentation_only=False,
+        niveau=None,
         metriques=("region_cer",),
     )
     assert campagne.comptes_region_cer() == (3, 3)
@@ -155,14 +153,14 @@ def test_niveau_texte__une_region_sans_ligne_d_un_reconnaisseur_est_notee(
 def test_niveau_texte__un_segmenteur_declare_n_a_pas_de_niveau_texte(
     tmp_path: Path,
 ) -> None:
-    """Un module qui déclare ``segmentation_only = True`` et rend la même région sans
-    ligne : sa sortie n'a pas de niveau texte, ``region_cer`` est non applicable
-    (aucune statistique, aucune valeur) ; ``region_detection`` reste notée
-    (témoin : vert avant et après)."""
+    """Un module qui déclare ``layout_text_level = "absent"`` et rend la même
+    région sans ligne : sa sortie n'a pas de niveau texte, ``region_cer`` est
+    non applicable (aucune statistique, aucune valeur) ; ``region_detection``
+    reste notée (témoin : vert avant et après)."""
     campagne = _niveau_texte(
         tmp_path,
         _hyp(region("h", (0, 0, 50, 50), None)),
-        segmentation_only=True,
+        niveau="absent",
     )
     cer = campagne.score("region_cer")
     assert cer.stat is None and cer.value is None, cer.model_dump_json()
