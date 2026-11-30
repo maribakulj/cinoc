@@ -111,13 +111,12 @@ class UnitLedger:
 
     def reads(self, step: PipelineStep) -> tuple[str, ...]:
         """Les SHA-256 des octets que le module de ``step`` **lit** pour ce
-        document : ceux de son hook ``files_read`` s'il en a un (un module qui sonde
-        plusieurs emplacements dit lequel il lit), sinon de ``unit_inputs`` (tout
-        ce qu'il déclare est lu). Un fichier seulement sondé n'en fait pas partie."""
+        document : ceux de son hook ``files_read``, et **rien** sans lui — défaut sûr.
+        ``unit_inputs`` dit ce qui entre dans la clé (un module peut y sonder des
+        emplacements qu'il ne lit pas) ; seule une lecture **déclarée** fait une
+        filiation (§ 2.4 d)."""
         module = self._modules.get(step.adapter_name)
         hook = getattr(module, "files_read", None)
-        if not callable(hook):
-            hook = getattr(module, "unit_inputs", None)
         if not callable(hook):
             return ()
         digests = {_file_digest(Path(p), self._digests) for p in hook(self._document)}

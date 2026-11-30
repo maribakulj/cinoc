@@ -244,11 +244,12 @@ def test_fanout_is_deterministic(tmp_path: Path) -> None:
 
 
 def test_segmentation_only_layout_is_not_applicable() -> None:
-    # hypothèse = régions sans lignes (niveau texte absent) → None.
+    # le module déclare ``segmentation_only`` (niveau texte absent déclaré) → None.
     ctx = DocContext(
         document_id="doc1",
         reference=_gt_layout(),
         hypothesis=_segmentation_layout(),
+        segmentation_only=True,
     )
     assert region_cer.fn(ctx) is None
 

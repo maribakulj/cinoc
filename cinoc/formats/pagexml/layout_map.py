@@ -9,6 +9,8 @@ projetées vers le même vocabulaire neutre :
   racine ordonnée, ses groupes (``OrderedGroup``/``UnorderedGroup``) en
   ``OrderGroup`` ; une racine ``OrderedGroup`` se met à plat, une racine
   ``UnorderedGroup`` devient un seul ``OrderGroup(ordered=False)`` ;
+- une page **sans** ``ReadingOrder`` n'a **aucun** ordre (``reading_order = ()``) :
+  l'ordre des éléments du fichier n'en écrit pas un ;
 - régions non-texte (``ImageRegion``…) → ``Region`` sans lignes, ``region_type``
   reprenant le type PAGE, à défaut le nom d'élément PRImA.
 
@@ -114,11 +116,11 @@ def _reading_order(root: ReadingOrderGroup) -> tuple[str | OrderGroup, ...]:
 
 def _page(page: PagePage, counter: RegionIds) -> LayoutPage:
     regions = tuple(_region(region, counter) for region in page.regions)
-    reading_order: tuple[str | OrderGroup, ...]
+    # Sans ``ReadingOrder``, la page n'a **aucun ordre** : toutes ses régions sont
+    # non nommées. Ce n'est pas l'ordre du fichier XML qui en tient lieu.
+    reading_order: tuple[str | OrderGroup, ...] = ()
     if page.reading_order is not None:
         reading_order = _reading_order(page.reading_order)
-    else:
-        reading_order = tuple(region.id for region in regions)
     return LayoutPage(
         width=page.image_width,
         height=page.image_height,

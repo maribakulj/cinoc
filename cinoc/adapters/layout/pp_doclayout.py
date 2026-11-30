@@ -90,6 +90,10 @@ def _detect_with_paddle(  # pragma: no cover -- SDK + poids requis (test 'live')
 class PPDocLayoutSegmenter:
     """Segmenteur PP-DocLayout : ``IMAGE → LAYOUT`` (régions sans lignes)."""
 
+    #: La sortie n'a **aucun texte** (régions seules, la reconnaissance suit) : le
+    #: niveau texte est un fait déclaré (``Module.segmentation_only``).
+    segmentation_only: ClassVar[bool] = True
+
     #: Réglages acceptés (``pipeline.params``) : tout autre est refusé, nommé.
     PARAMS: ClassVar[tuple[Param, ...]] = (
         Param("model", "str",

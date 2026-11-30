@@ -59,7 +59,7 @@ from cinoc.evaluation.result import (
 from cinoc.evaluation.scoring import (
     ReferenceProbe,
     declares_view,
-    layout_inherited,
+    layout_facts,
     lost_availability,
     metric_of,
     score_unit,
@@ -208,7 +208,7 @@ def evaluate_run(
                     lost_availability(unit, step_id),
                     registry,
                     empty_page,
-                    layout_inherited(unit, step_id),
+                    *layout_facts(unit, step_id),
                 )
                 identified = identifier.identify(
                     scored.scores, view, document, candidate

@@ -102,8 +102,8 @@ class TestAlignAndCompute:
         hyps = EntitySet(text, (Entity("per", 1, 9), Entity("ORG", 20, 30)))
         counts = compute_ner(refs, hyps)
         assert (counts.tp, counts.fp, counts.fn) == (1, 1, 1)
-        assert [e.label for e in counts.missed] == ["LOC"]
-        assert [e.label for e in counts.hallucinated] == ["ORG"]
+        assert [e.label for e in counts.missed] == ["loc"]
+        assert [e.label for e in counts.hallucinated] == ["org"]
 
     def test_r14_turns_a_miss_into_a_true_positive(self) -> None:
         # GT entity "Bourgogne" [9,18) ; hyp entity on OCR text [14,23). Raw IoU
@@ -143,9 +143,9 @@ class TestAlignAndCompute:
         gt = _es("aaaa bbbb", ("PER", 0, 4), ("LOC", 5, 9))
         hyp = _es("aaaa bbbb", ("PER", 0, 4))  # LOC missed
         counts = compute_ner(gt, hyp)
-        assert counts.cat_tp["PER"] == 1
-        assert counts.cat_fn["LOC"] == 1
-        assert [e.label for e in counts.missed] == ["LOC"]
+        assert counts.cat_tp["per"] == 1
+        assert counts.cat_fn["loc"] == 1
+        assert [e.label for e in counts.missed] == ["loc"]
 
     def test_empty_gt_has_no_tp_or_fn(self) -> None:
         gt = _es("aaaa")  # no entities
@@ -185,9 +185,9 @@ class TestEntitiesCollector:
         assert row.precision == pytest.approx(1.0)
         assert row.recall == pytest.approx(2 / 3)
         cats = {c.label: c for c in row.per_category}
-        assert cats["PER"].recall == 1.0 and cats["PER"].support == 2
-        assert cats["LOC"].recall == 0.0 and cats["LOC"].support == 1
-        assert [m.label for m in row.missed] == ["LOC"]
+        assert cats["per"].recall == 1.0 and cats["per"].support == 2
+        assert cats["loc"].recall == 0.0 and cats["loc"].support == 1
+        assert [m.label for m in row.missed] == ["loc"]
 
     def test_pipeline_without_gt_entities_excluded(self) -> None:
         collector = EntitiesCollector()

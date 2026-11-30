@@ -101,6 +101,10 @@ class ComputedDefinition(BaseModel):
     #: une autre déclaration ne se relit pas — et que le record porte (aucun module
     #: n'est construit pour relire une archive). Hors de l'empreinte et de la clé.
     preserves_region_ids: bool = False
+    #: ``segmentation_only`` que le module **déclare** : sa sortie ``LAYOUT`` n'a
+    #: pas de niveau texte (un segmenteur). Même régime que la précédente : lue à
+    #: chaque run, validée, portée par le record, hors de l'empreinte et de la clé.
+    segmentation_only: bool = False
 
 
 class BinaryEnvironment(BaseModel):
@@ -188,6 +192,11 @@ class StepDefinition(BaseModel):
         """Le module déclare conserver les identifiants de région et leur géométrie
         (lu par la vérification de filiation d'une mise en page, § 2.4 a)."""
         return self.computed.preserves_region_ids
+
+    @property
+    def segmentation_only(self) -> bool:
+        """Le module déclare une mise en page sans texte (niveau texte absent)."""
+        return self.computed.segmentation_only
 
     @classmethod
     def of(cls, step: PipelineStep, identity: ModuleIdentity) -> StepDefinition:

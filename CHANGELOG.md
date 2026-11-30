@@ -496,7 +496,26 @@ suivantes ne les répètent pas.
     et `_ids_partages`, la branche id de `_ordres`, `_identified_boxes`, `_region_texts`
     global, la seconde projection (`_page_text`, `_flatten`), `_judge`,
     `align_entities` glouton, l'IoU relative flottante ;
-  - `RunResult` passe en version **8** (voir plus bas) : ajouts de la tranche 4
+  - **Correspondance, seconde contre-expertise** (refonte des contrats, tranche 4) :
+  - le **niveau texte** d'une sortie `LAYOUT` est un fait **déclaré**
+    (`Module.segmentation_only`, dans la définition calculée, publié par
+    `StepLine.segmentation_only`, lu par la notation comme la filiation) et non plus lu
+    dans le contenu : `pp_doclayout`, `doclayout_yolo` et `remote_segmenter` le
+    déclarent ; `region_cer` et `line_identity_*` y sont `not_applicable`. Toute autre
+    sortie a un niveau texte, et une page vide ou sans ligne perd tout ce que la vérité
+    terrain portait (dernière du classement, plus « non notée ») ; sans déclaration
+    (appel direct), le niveau texte existe. Côté vérité terrain, aucune région
+    localisée portant une ligne → `not_applicable`. Les campagnes et recettes
+    commitées n'ont aucun segmenteur noté seul : aucun résultat ne change ;
+  - NER : comptes par catégorie (`cat_tp`, `cat_fp`, `cat_fn`, entités manquées et
+    inventées) indexés par le label `casefold`, comme l'appariement — les catégories
+    publiées sont donc en minuscules ;
+  - linéarisation N7 : clé `(y0, x0, y1, x1, texte, id)` ; un PAGE sans `ReadingOrder`
+    n'a aucun ordre (ses régions sont non nommées) ; sans hook `files_read`, un module
+    n'a rien lu au sens de la filiation (plus de repli sur `unit_inputs`) ;
+  - `CACHE_FORMAT` passe à **8** (la définition calculée porte `segmentation_only`) ;
+    `demonstration.json` régénéré.
+- `RunResult` passe en version **8** (voir plus bas) : ajouts de la tranche 4
     (`qualifiers`, `layout_inherited`, `regions_inherited`, trois métriques) ;
   - surcoût mesuré (médiane de 5, machine au repos) : les six métriques de structure
     sur 37 pages BNL 2 → 8 ms, sur une page BnF de 62 régions 2 → 4 ms ; 100 régions
@@ -515,8 +534,8 @@ suivantes ne les répètent pas.
   précédents (« schéma v7, attendu v8 », re-notation depuis l'archive) ; la version
   s'écrit en un point, `SCHEMA_VERSION` (`compare.js`, qui la répète, est tenu égal par
   un test) ; les v6 et v7 de `campaigns/` restent des artefacts historiques, non relus
-  par `RunResult`. `CACHE_FORMAT` passe à 7 (la définition calculée d'un record porte
-  `preserves_region_ids`). Le détail de la v7, ci-dessous, vaut toujours :
+  par `RunResult`. `CACHE_FORMAT` passe à 8 (la définition calculée d'un record porte
+  `preserves_region_ids` et `segmentation_only`). Le détail de la v7, ci-dessous, vaut toujours :
 - `RunResult` passe en version **7** (D-313) : `MetricScore` gagne `stat`
   (la statistique suffisante), `scalar_reason`, `untruncated_error_rate` et
   les axes de l'observation ; par document, `support` n'est plus un poids

@@ -164,6 +164,7 @@ class IdentityProbe:
             labels=tuple(sorted(labels)),
             preserves_region_ids=getattr(module, "preserves_region_ids", False)
             is True,
+            segmentation_only=getattr(module, "segmentation_only", False) is True,
         )
 
     # -- l'instantané ---------------------------------------------------------

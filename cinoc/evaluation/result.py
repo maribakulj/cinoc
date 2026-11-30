@@ -329,6 +329,10 @@ class StepLine(BaseModel):
     #: (filiation vérifiée sur les records de sa chaîne, ``app.filiation``, § 2.4 d) :
     #: ses régions sont celles de la VT. L'évaluation le lit ; elle ne le déduit pas.
     layout_inherited: bool = False
+    #: Le module de cette étape **déclare** que sa mise en page n'a pas de texte
+    #: (``segmentation_only``) : les métriques de texte par région ne lui sont pas
+    #: applicables. Lu sur la définition du record, jamais sur le contenu.
+    segmentation_only: bool = False
 
     @model_validator(mode="after")
     def _coherent(self) -> Self:

@@ -147,6 +147,10 @@ def _detect_with_yolo(  # pragma: no cover -- SDK + poids requis (test 'live')
 class DocLayoutYoloSegmenter:
     """Segmenteur DocLayout-YOLO : ``IMAGE → LAYOUT`` (régions sans lignes)."""
 
+    #: La sortie n'a **aucun texte** (régions seules, la reconnaissance suit) : le
+    #: niveau texte est un fait déclaré (``Module.segmentation_only``).
+    segmentation_only: ClassVar[bool] = True
+
     #: Réglages acceptés (``pipeline.params``) : tout autre est refusé, nommé.
     PARAMS: ClassVar[tuple[Param, ...]] = (
         Param("weights", "str", "Poids (chemin ; défaut : DocStructBench)",

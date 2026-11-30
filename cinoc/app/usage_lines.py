@@ -91,6 +91,7 @@ def usage_line(
                 lookup_key=record.lookup_key,
                 record_sha256=record_digest(record),
                 layout_inherited=record.step_id in inherited,
+                segmentation_only=record.definition.segmentation_only,
             )
             for record in execution.steps
         ),

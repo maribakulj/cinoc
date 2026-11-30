@@ -110,6 +110,10 @@ def _image_dims(image_path: str) -> tuple[int, int]:
 class RemoteSegmenter:
     """Segmenteur ``IMAGE → LAYOUT`` délégué à un endpoint object-detection."""
 
+    #: La sortie n'a **aucun texte** (régions seules, la reconnaissance suit) : le
+    #: niveau texte est un fait déclaré (``Module.segmentation_only``).
+    segmentation_only: ClassVar[bool] = True
+
     #: Réglages acceptés (``pipeline.params``) : tout autre est refusé, nommé.
     PARAMS: ClassVar[tuple[Param, ...]] = (
         Param("endpoint", "str", "Adresse du segmenteur", "Segmenter address",

@@ -310,16 +310,28 @@ the record holds, and needs nothing from you except these optional hooks:
   every region it receives and only changes what is inside (the text of a line,
   the reading order). It is half of the proof that a layout **descends from the
   ground truth** (the other half: the chain read the ground truth's bytes, through
-  `unit_inputs`): then the inherited regions are matched first,
+  `files_read`): then the inherited regions are matched first,
   `region_detection` and the merge/split metrics are *not applicable*
   (`regions_inherited`) and `line_identity_*` apply. Absent or `False`: an
   identifier your brick shares with the ground truth is a coincidence, not a proof.
+- **`segmentation_only: ClassVar[bool]`** (optional attribute, `IMAGE → LAYOUT`
+  bricks) — `True` when the layout your brick returns has **no text** (a segmenter:
+  regions only, a recognizer fills them next). The text level of a layout is a
+  **declared** fact, never read from its content: for the step carrying the
+  declaration, the structure metrics that need text (`region_cer`, `line_identity_*`)
+  are *not applicable*. Absent or `False` (every recognizer, `alto_source`, a
+  correction): the output has a text level, and an empty page, or a region without
+  a line, loses everything the ground truth carried there — a pipeline that loses
+  everything ranks last instead of dropping out of the ranking. The declaration is
+  part of the computed definition: a record produced under another declaration is
+  not reread (`resume`), and `rescore` reads the one the record carries.
 - **`files_read(self, document) -> tuple[Path, ...]`** (optional hook, next to
   `unit_inputs`) — the files your brick **actually reads** for a document, when
   `unit_inputs` also lists locations it merely probes (`alto_source`: `<stem>.xml`
   then `<stem>.alto.xml`). Probed files enter the resume key; only the files read
   count as consumed by the filiation proof (`StepRecord.reads`). Without the hook,
-  everything `unit_inputs` lists is read.
+  the brick has read **nothing** as far as the filiation is concerned (safe default:
+  a location `unit_inputs` probes is never taken for a read).
 - **`weight_paths(self, settings) -> tuple[Path, ...]`** — the weight files your
   brick loads (static: derived from its effective settings). Their SHA‑256 is
   part of the definition; without the hook, the definition says *weights not

@@ -277,6 +277,7 @@ def score_unit(
     registry: MetricRegistry,
     empty_page: bool,
     inherited: bool = False,
+    segmentation_only: bool = False,
 ) -> UnitScores:
     """Note une unité : statistique, axes, et statistique opérationnelle.
 
@@ -290,6 +291,8 @@ def score_unit(
     ``inherited`` : la mise en page de l'étape notée descend de la vérité terrain
     (``StepLine.layout_inherited``) : les métriques de segmentation y sont
     ``regions_inherited``, et les autres le savent (``DocContext.inherited``).
+    ``segmentation_only`` : le module déclare une mise en page sans texte
+    (``StepLine.segmentation_only``) ; sans déclaration, le niveau texte existe.
     """
     failed = lost is not None
     validity: Validity = (
@@ -335,6 +338,7 @@ def score_unit(
                     signature,
                     partial=validity != "valid",
                     inherited=inherited,
+                    segmentation_only=segmentation_only,
                 )
             context, availability, qualifiers = contexts[signature]
             if context is not None and metric.structure:
@@ -410,6 +414,7 @@ def _context_for(
     *,
     partial: bool,
     inherited: bool,
+    segmentation_only: bool,
 ) -> tuple[DocContext | None, Availability, tuple[Qualifier, ...]]:
     """Le contexte de la signature, l'axe « disponibilité » qui le dit, et les
     étiquettes des projections qui l'ont produit (référence et hypothèse)."""
@@ -440,6 +445,7 @@ def _context_for(
             hypothesis=_prepare(hypothesis, probe.view),
             partial=partial,
             inherited=inherited,
+            segmentation_only=segmentation_only,
         ),
         "available",
         tuple(
@@ -487,14 +493,15 @@ def view_outcome(
     return "truncated" if "truncated" in issues else "ok"
 
 
-def layout_inherited(unit: DocumentUsage | None, scored_step: str | None) -> bool:
-    """La mise en page de l'étape notée descend-elle de la vérité terrain ? Lu sur
-    la ligne de l'étape (``StepLine.layout_inherited``), jamais déduit."""
-    if unit is None or scored_step is None:
-        return False
-    return any(
-        line.step_id == scored_step and line.layout_inherited for line in unit.steps
-    )
+def layout_facts(unit: DocumentUsage | None, step: str | None) -> tuple[bool, bool]:
+    """``(inherited, segmentation_only)`` de l'étape notée, lus sur sa ligne,
+    jamais déduits du contenu. Sans ligne (appel direct) : ni filiation, et un
+    niveau texte."""
+    if unit is not None:
+        for line in unit.steps:
+            if line.step_id == step:
+                return line.layout_inherited, line.segmentation_only
+    return False, False
 
 
 def lost_availability(
@@ -637,7 +644,7 @@ __all__ = [
     "metric_of",
     "score_unit",
     "unusable_ground_truths",
-    "layout_inherited",
+    "layout_facts",
     "lost_availability",
     "view_outcome",
 ]

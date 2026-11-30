@@ -105,9 +105,14 @@ def test_segmentation_only_real_layout_is_not_applicable() -> None:
         }
     )
     seg_only = CanonicalLayout(pages=(stripped,))
-    # niveau texte absent → None, surtout PAS un faux 1.0.
+    # niveau texte absent (déclaré) → None, surtout PAS un faux 1.0.
     assert region_cer.fn(
-        DocContext(document_id="d", reference=gt, hypothesis=seg_only)
+        DocContext(
+            document_id="d",
+            reference=gt,
+            hypothesis=seg_only,
+            segmentation_only=True,
+        )
     ) is None
 
 

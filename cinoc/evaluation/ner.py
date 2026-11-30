@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from rapidfuzz.distance import Levenshtein
 
@@ -191,6 +191,11 @@ def _surface(entity_set: EntitySet, entity: Entity) -> str:
     return entity_set.text[entity.start : entity.end]
 
 
+def _folded(entity: Entity) -> Entity:
+    """L'entité sous son label ``casefold`` : la même clé que les catégories."""
+    return replace(entity, label=entity.label.casefold())
+
+
 def compute_ner(reference: EntitySet, hypothesis: EntitySet) -> NerCounts:
     """Apparie les entités après reprojection R14 ; renvoie les comptes du doc.
 
@@ -225,9 +230,11 @@ def compute_ner(reference: EntitySet, hypothesis: EntitySet) -> NerCounts:
     matches = pairs
     unmatched_refs = set(range(len(refs))) - {i for i, _ in matches}
     unmatched_hyps = set(range(len(hyps))) - {j for _, j in matches}
-    cat_tp: Counter[str] = Counter(refs[i].label for i, _ in matches)
-    cat_fn: Counter[str] = Counter(refs[i].label for i in unmatched_refs)
-    cat_fp: Counter[str] = Counter(hyps[j].label for j in unmatched_hyps)
+    # Les catégories se comptent sous le label ``casefold`` — la clé d'appariement :
+    # « PER » et « per » sont **une** catégorie, quel que soit l'ordre des entités.
+    cat_tp: Counter[str] = Counter(refs[i].label.casefold() for i, _ in matches)
+    cat_fn: Counter[str] = Counter(refs[i].label.casefold() for i in unmatched_refs)
+    cat_fp: Counter[str] = Counter(hyps[j].label.casefold() for j in unmatched_hyps)
     tp_exact = sum(
         1
         for i, j in matches
@@ -241,8 +248,8 @@ def compute_ner(reference: EntitySet, hypothesis: EntitySet) -> NerCounts:
         cat_tp=cat_tp,
         cat_fp=cat_fp,
         cat_fn=cat_fn,
-        missed=[refs[i] for i in sorted(unmatched_refs)],
-        hallucinated=[hyps[j] for j in sorted(unmatched_hyps)],
+        missed=[_folded(refs[i]) for i in sorted(unmatched_refs)],
+        hallucinated=[_folded(hyps[j]) for j in sorted(unmatched_hyps)],
         tp_exact=tp_exact,
     )
 

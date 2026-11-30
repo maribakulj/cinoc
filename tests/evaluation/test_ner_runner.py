@@ -120,7 +120,7 @@ def test_ner_f1_and_payload_through_evaluate_run(tmp_path: Path) -> None:
     assert isinstance(payload, NerPayload)
     (row,) = payload.pipelines
     assert row.f1 == 1.0 and row.n_reference == 2
-    assert {c.label for c in row.per_category} == {"PER", "LOC"}
+    assert {c.label for c in row.per_category} == {"per", "loc"}
     assert row.missed == () and row.hallucinated == ()
     # Round-trip JSON : le payload survit tel quel.
     assert RunResult.model_validate_json(result.model_dump_json()) == result

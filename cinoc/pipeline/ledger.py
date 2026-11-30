@@ -38,7 +38,7 @@ class StepLedger(Protocol):
 
     def reads(self, step: PipelineStep) -> tuple[str, ...]:
         """Les SHA-256 triés des octets que le module de ``step`` **lit** pour ce
-        document (hook ``files_read``, sinon ``unit_inputs``) : ce que le record
+        document (hook ``files_read``, rien sans lui) : ce que le record
         garde (``reads``). Un emplacement seulement sondé n'en fait pas partie."""
         ...
 

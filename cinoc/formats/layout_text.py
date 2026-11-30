@@ -9,15 +9,16 @@ un CER nul (M7). Le texte est **une ligne par ligne** de texte, séparées par
 **Ordre de lecture** (``LayoutPage.reading_order``). La suite racine est
 ordonnée ; un groupe ordonné se lit dans l'ordre de ses membres ; les membres
 d'un groupe **non ordonné** se lisent dans un **ordre géométrique canonique**
-(N7, O14) — ``(y0, x0)`` de la boîte englobante du membre (l'union des boîtes de
-ses régions), puis le plus petit identifiant de région qu'il contient — jamais
+(N7, O14) — ``(y0, x0, y1, x1, texte, id)`` : la boîte englobante du membre (l'union
+des boîtes de ses régions), son texte, puis le plus petit identifiant de région qu'il
+contient, qui ne départage que des membres de même boîte et de même texte — jamais
 dans l'ordre de déclaration : permuter les déclarations ne change pas le texte.
 Un membre sans aucune géométrie est rangé **après** les autres, par identifiant :
 la vue impose alors un ordre que ni la géométrie ni la vérité terrain ne donnent,
 et l'observation le dit (``order_by_id``, :func:`layout_order_by_id`). Un
 identifiant qui nomme un bloc composé se lit comme ses feuilles, dans l'ordre
 déclaré ; une région que l'ordre **ne nomme pas** se lit après les régions nommées,
-dans le même ordre canonique ``(y0, x0, id)`` — jamais dans l'ordre de déclaration —
+dans le même ordre canonique — jamais dans l'ordre de déclaration —
 et la référence ne l'ordonne avec aucune autre (:func:`ordered_pairs`).
 La vue texte impose ainsi un ordre là où la vérité terrain n'en impose pas ; la
 métrique insensible à l'ordre des lignes est ``fca``.
@@ -49,14 +50,27 @@ def _all_regions(regions: tuple[Region, ...]) -> Iterator[Region]:
         yield from _all_regions(region.regions)
 
 
-def _sort_key(leaves: list[Region]) -> tuple[int, int, int, str]:
-    """``(rang, y0, x0, plus petit id)`` d'un membre : la géométrie d'abord,
-    puis, sans aucune géométrie, le rang 1 (après les autres)."""
+def _sort_key(
+    leaves: list[Region],
+) -> tuple[int, float, float, float, float, str, str]:
+    """``(rang, y0, x0, y1, x1, texte, plus petit id)`` d'un membre : la boîte de
+    l'union de ses régions, puis son texte, puis — pour des régions de même boîte et
+    de même texte seulement — le plus petit identifiant. Sans aucune géométrie, le
+    rang 1 (après les autres) et l'identifiant seul : ni boîte ni ordre à lire."""
     boxes = [b for r in leaves if (b := geometry_box(r.geometry)) is not None]
     smallest = min(r.id for r in leaves)
     if not boxes:
-        return 1, 0, 0, smallest
-    return 0, min(b[1] for b in boxes), min(b[0] for b in boxes), smallest
+        return 1, 0, 0, 0, 0, "", smallest
+    text = "\n".join(line.text for r in leaves for line in r.lines)
+    return (
+        0,
+        min(b[1] for b in boxes),
+        min(b[0] for b in boxes),
+        max(b[3] for b in boxes),
+        max(b[2] for b in boxes),
+        text,
+        smallest,
+    )
 
 
 class _Linearizer:
