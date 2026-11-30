@@ -65,3 +65,23 @@ def test_la_spec_n_est_pas_mutee() -> None:
 def test_les_vues_sont_conservees(demande: str) -> None:
     resultat = appliquer_analyses(_spec(), demande)
     assert [v.name for v in resultat.evaluation.views] == ["texte"]
+
+
+def test_une_demande_garde_la_politique_d_echec_et_les_hypotheses_declarees() -> None:
+    """Seules ``analyses`` changent : ``--analyses`` ne doit ni rendre la politique
+    d'échec au défaut ni défaire la famille déclarée de la spec (tranche I)."""
+    from cinoc.domain.evaluation import Hypothesis, InferenceFamilies
+
+    base = _spec()
+    famille = InferenceFamilies(
+        primary=(
+            Hypothesis(view="texte", metric="cer", estimand="micro", pair=("p", "q")),
+        )
+    )
+    evaluation = base.evaluation.model_copy(
+        update={"hypotheses": famille, "failure_policy": "empty_page"}
+    )
+    spec = base.model_copy(update={"evaluation": evaluation})
+    demande = appliquer_analyses(spec, TOUTES).evaluation
+    assert demande.analyses == TOUTES
+    assert demande.hypotheses == famille and demande.failure_policy == "empty_page"

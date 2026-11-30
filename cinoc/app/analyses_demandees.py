@@ -11,7 +11,6 @@ la ligne de commande et le lanceur web doivent l'offrir de la même façon
 
 from __future__ import annotations
 
-from cinoc.domain.evaluation import EvaluationSpec
 from cinoc.domain.run_spec import RunSpec
 
 #: Valeur réclamant le mode détaillé, en spec comme en ligne de commande.
@@ -42,7 +41,9 @@ def appliquer_analyses(spec: RunSpec, demande: str | None) -> RunSpec:
         voulu = tuple(
             nom.strip() for nom in texte.split(",") if nom.strip()
         )
-    evaluation = EvaluationSpec(views=spec.evaluation.views, analyses=voulu)
+    # Seules ``analyses`` changent : la politique d'échec et les hypothèses
+    # déclarées de la spec restent celles de la spec.
+    evaluation = spec.evaluation.model_copy(update={"analyses": voulu})
     return spec.model_copy(update={"evaluation": evaluation})
 
 

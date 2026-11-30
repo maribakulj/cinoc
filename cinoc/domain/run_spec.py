@@ -79,6 +79,16 @@ class RunSpec(BaseModel):
                     )
         return self
 
+    @model_validator(mode="after")
+    def _check_declared_hypotheses(self) -> RunSpec:
+        """Chaque hypothèse déclarée nomme une vue, une métrique de cette vue et
+        deux pipelines du run (``InferenceFamilies.check_against``)."""
+        if self.evaluation.hypotheses is not None:
+            self.evaluation.hypotheses.check_against(
+                self.evaluation.views, {p.name for p in self.pipelines}
+            )
+        return self
+
 
 def _scored_step(view: EvaluationView, pipeline: PipelineSpec) -> PipelineStep | None:
     """L'étape dont ``view`` note la sortie dans ``pipeline`` (déclarations seules)."""
