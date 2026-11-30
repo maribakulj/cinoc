@@ -5,9 +5,11 @@ Procédure **validée** pour les familles à dénominateur de référence : SF
 d_d(δ) = r_A,d − r_B,d − δ ; p = p(0) ; IC = {δ : p(δ) > α}, d'un seul tenant.
 
 Les oracles sont écrits ici (``_inference.p_sf``, ``ic_sf`` : énumération des
-2^n échanges) et n'appellent pas Cinoc. Les tests lisent le résultat de SF par
-(vue, métrique, estimande, paire) ; où et sous quels noms il est publié n'est
-pas fixé par le contrat (``_inference.enregistrement``).
+2^n échanges ; ``p_tirages`` : le tirage de ``PCG64(seed)``) et n'appellent pas
+Cinoc. Les tests lisent la ligne ``paired_inference`` de (vue, métrique,
+estimande, paire ordonnée) : le premier pipeline est A, Δ = A − B (§ 2.1 d,
+Précisions tranche I). Chaque test déclare ses hypothèses (``tout_declarer``) :
+aucune ligne n'est calculée par défaut hors famille.
 
 Revue portée : ``k1_permutation_cer_temoin.py``, ``n1_n2_procedure_unique.py``
 (a), ``r3_sf_inversion.py`` (1) (2), ``r4_levier_echappatoire.py`` (le levier
@@ -23,6 +25,8 @@ import pytest
 
 from tests.adversarial.inference._inference import (
     ALPHA,
+    B_MIN,
+    MM,
     Doc,
     clopper_pearson,
     doc_texte,
@@ -32,6 +36,8 @@ from tests.adversarial.inference._inference import (
     kish,
     monter,
     p_sf,
+    p_sf_grand_n,
+    p_tirages,
     vue_texte,
 )
 
@@ -76,11 +82,15 @@ def test_sf_micro__p_egale_enumeration_exacte(tmp_path: Path, nom: str) -> None:
     A est pire sur toutes les unités, p = 2^(1 − n) : la plus petite p que SF
     puisse rendre (``unanime_7`` : 0,015625)."""
     docs = JEUX[nom]
-    resultat = monter(tmp_path, docs, PAIRE).executer(vue_texte("cer"))
+    resultat = monter(tmp_path, docs, PAIRE).executer(
+        vue_texte("cer"), tout_declarer=MM
+    )
     e, _ = _e_n(docs)
     attendu = p_sf([float(x) for x in e])
     rec = enregistrement(resultat, "v", "cer", "micro", *PAIRE)
     assert rec.p() == pytest.approx(attendu, abs=1e-12)
+    assert rec.delta() == pytest.approx(sum(e) / sum(d.n for d in docs), abs=1e-12)
+    assert (rec.unite(), rec.n_units(), rec.n_draws()) == ("document", len(docs), None)
     if nom.startswith("unanime"):
         assert attendu == pytest.approx(2.0 ** (1 - len(docs)))
 
@@ -90,9 +100,13 @@ def test_sf_macro__p_egale_enumeration_exacte(tmp_path: Path, nom: str) -> None:
     """A3, § 2.1 d : la p du Δ macro est le changement de signe exact de
     d_d = r_A,d − r_B,d sur D^M_AB."""
     docs = JEUX[nom]
-    resultat = monter(tmp_path, docs, PAIRE).executer(vue_texte("cer"))
+    resultat = monter(tmp_path, docs, PAIRE).executer(
+        vue_texte("cer"), tout_declarer=MM
+    )
     rec = enregistrement(resultat, "v", "cer", "macro", *PAIRE)
-    assert rec.p() == pytest.approx(p_sf(_d_macro(docs)), abs=1e-12)
+    d = _d_macro(docs)
+    assert rec.p() == pytest.approx(p_sf(d), abs=1e-12)
+    assert rec.delta() == pytest.approx(sum(d) / len(d), abs=1e-12)
 
 
 @pytest.mark.parametrize("nom", ["mixte_9", "mixte_12"])
@@ -101,7 +115,9 @@ def test_sf_micro__ic_egale_inversion_du_meme_test(tmp_path: Path, nom: str) -> 
     même test que la p (``r3_sf_inversion`` (1)). Bornes comparées à l'inversion
     énumérée à la main."""
     docs = JEUX[nom]
-    resultat = monter(tmp_path, docs, PAIRE).executer(vue_texte("cer"))
+    resultat = monter(tmp_path, docs, PAIRE).executer(
+        vue_texte("cer"), tout_declarer=MM
+    )
     e, n = _e_n(docs)
     bas, haut = ic_sf([float(x) for x in e], [float(x) for x in n])
     rec = enregistrement(resultat, "v", "cer", "micro", *PAIRE)
@@ -113,7 +129,9 @@ def test_sf_micro__ic_egale_inversion_du_meme_test(tmp_path: Path, nom: str) -> 
 def test_sf_macro__ic_egale_inversion_du_meme_test(tmp_path: Path) -> None:
     """A3 : même chose pour le Δ macro, d_d(δ) = r_A,d − r_B,d − δ."""
     docs = JEUX["mixte_9"]
-    resultat = monter(tmp_path, docs, PAIRE).executer(vue_texte("cer"))
+    resultat = monter(tmp_path, docs, PAIRE).executer(
+        vue_texte("cer"), tout_declarer=MM
+    )
     d = _d_macro(docs)
     bas, haut = ic_sf(d, [1.0] * len(d))
     ic = enregistrement(resultat, "v", "cer", "macro", *PAIRE).ic()
@@ -131,7 +149,9 @@ def test_sf_micro__p_et_ic_se_contredisent_jamais(
     seul tenant : tout δ intérieur est accepté par le test, tout δ extérieur
     rejeté (oracle sur une grille)."""
     docs = _jeu(graine, 8, ecart=ecart)
-    resultat = monter(tmp_path, docs, PAIRE).executer(vue_texte("cer"))
+    resultat = monter(tmp_path, docs, PAIRE).executer(
+        vue_texte("cer"), tout_declarer=MM
+    )
     rec = enregistrement(resultat, "v", "cer", "micro", *PAIRE)
     ic = rec.ic()
     assert ic is not None and rec.p() is not None
@@ -167,12 +187,15 @@ def test_sf_micro__ic_non_borne_avec_pages_a_reference_vide(tmp_path: Path) -> N
             for i, a in zip(range(3, 8), (9, 7, 8, 10, 6), strict=True)
         ],
     ]
-    resultat = monter(tmp_path, docs, PAIRE).executer(vue_texte("cer"))
+    resultat = monter(tmp_path, docs, PAIRE).executer(
+        vue_texte("cer"), tout_declarer=MM
+    )
     e, n = _e_n(docs)
     assert e == [4, 6, -1, 9, 7, 8, 10, 6]
     bas, haut = ic_sf([float(x) for x in e], [float(x) for x in n])
     assert haut == float("inf"), "précondition : l'oracle voit l'IC non borné"
     rec = enregistrement(resultat, "v", "cer", "micro", *PAIRE)
+    assert (rec.n_units(), rec.n_informative()) == (8, 5)  # 3 pages vides
     assert rec.p() == pytest.approx(p_sf([float(x) for x in e]), abs=1e-12)
     assert rec.p() <= ALPHA
     assert rec.ic_non_borne(), f"IC publié {rec.ic()} : attendu non borné au-dessus"
@@ -191,7 +214,9 @@ def test_sf_micro__le_levier_n_est_pas_une_condition_de_validite(
     docs = [doc_texte(0, 2000, A=40, B=10)] + [
         doc_texte(i, 20, A=2 + i % 2, B=1) for i in range(1, 30)
     ]
-    resultat = monter(tmp_path, docs, PAIRE).executer(vue_texte("cer"))
+    resultat = monter(tmp_path, docs, PAIRE).executer(
+        vue_texte("cer"), tout_declarer=MM
+    )
     rec = enregistrement(resultat, "v", "cer", "micro", *PAIRE)
     assert not rec.non_estimable(), "le faible levier de la référence ne bloque pas SF"
     assert rec.p() is not None
@@ -217,8 +242,13 @@ def test_sf__niveau_sous_echangeabilite(tmp_path: Path) -> None:
         racine = tmp_path / f"jeu{j}"
         racine.mkdir()
         rec = enregistrement(
-            monter(racine, docs, PAIRE).executer(vue_texte("cer"), analyses=None),
-            "v", "cer", "micro", *PAIRE,
+            monter(racine, docs, PAIRE).executer(
+                vue_texte("cer"), tout_declarer=MM, analyses=None
+            ),
+            "v",
+            "cer",
+            "micro",
+            *PAIRE,
         )
         assert rec.p() is not None
         rejets += rec.p() <= ALPHA  # type: ignore[operator]
@@ -236,9 +266,95 @@ def test_sf__a_cinq_unites_aucun_rejet_n_est_possible(
     n = 5 est donc exactement nul : aucun rejet."""
     docs = jeu_cer(graine, 5, ecart=0.08)
     rec = enregistrement(
-        monter(tmp_path, docs, PAIRE).executer(vue_texte("cer")),
-        "v", "cer", "micro", *PAIRE,
+        monter(tmp_path, docs, PAIRE).executer(vue_texte("cer"), tout_declarer=MM),
+        "v",
+        "cer",
+        "micro",
+        *PAIRE,
     )
+    assert rec.n_informative() == 5
     assert rec.p() is not None and rec.p() >= 0.0625 - 1e-12
     assert rec.p() > ALPHA
     assert rec.ic_non_borne(), f"IC publié {rec.ic()}"
+
+
+# --------------------------------------------------------------------------
+# Tirages (2^n > 2^16) : B, graine, p = (k + 1)/(B + 1)
+# --------------------------------------------------------------------------
+
+
+def _vingt_documents() -> list[Doc]:
+    rng = np.random.default_rng(31)
+    return [
+        doc_texte(i, int(n), A=int(a), B=int(b))
+        for i, (n, a, b) in enumerate(
+            zip(
+                rng.integers(40, 160, 20),
+                rng.integers(2, 14, 20),
+                rng.integers(0, 10, 20),
+                strict=True,
+            ),
+            start=1,
+        )
+    ]
+
+
+def test_sf_tirages__b_graine_et_unite_publies(tmp_path: Path) -> None:
+    """§ 2.1 d, Précisions : vingt unités (2^20 > 2^16) : SF tire ses échanges,
+    B = max(9 999, ⌈m/α⌉ − 1) = 9 999 pour m = 2, avec la graine déclarée ;
+    ``n_draws`` et ``seed`` sont publiés. En énumération (n ≤ 16), les deux
+    valent ``None``."""
+    docs = _vingt_documents()
+    resultat = monter(tmp_path / "t", docs, PAIRE).executer(
+        vue_texte("cer"), tout_declarer=MM, graine=7
+    )
+    rec = enregistrement(resultat, "v", "cer", "micro", *PAIRE)
+    assert (rec.n_draws(), rec.graine()) == (B_MIN, 7)
+    petit = enregistrement(
+        monter(tmp_path / "e", JEUX["mixte_9"], PAIRE).executer(
+            vue_texte("cer"), tout_declarer=MM, graine=7
+        ),
+        "v",
+        "cer",
+        "micro",
+        *PAIRE,
+    )
+    assert (petit.n_draws(), petit.graine()) == (None, None)
+
+
+def test_sf_tirages__p_proche_de_la_p_exacte_a_l_erreur_monte_carlo(
+    tmp_path: Path,
+) -> None:
+    """A3 : la p tirée est une estimation de la p exacte (rencontre au milieu sur
+    les 2^20 échanges) à l'erreur Monte-Carlo près, avec le B **publié** :
+    |p̂ − p| ≤ 5·√(p(1 − p)/B) + 1/(B + 1). Ne dépend d'aucune convention de
+    tirage."""
+    docs = _vingt_documents()
+    resultat = monter(tmp_path, docs, PAIRE).executer(
+        vue_texte("cer"), tout_declarer=MM, graine=7
+    )
+    e, _ = _e_n(docs)
+    exacte = p_sf_grand_n([float(x) for x in e])
+    rec = enregistrement(resultat, "v", "cer", "micro", *PAIRE)
+    b = rec.n_draws()
+    assert b is not None and rec.p() is not None
+    marge = 5 * (exacte * (1 - exacte) / b) ** 0.5 + 1 / (b + 1)
+    assert abs(rec.p() - exacte) <= marge, (rec.p(), exacte, marge)
+
+
+def test_sf_tirages__p_reproduite_bit_a_bit(tmp_path: Path) -> None:
+    """§ 2.1 d, Précisions : vecteurs de signes tirés par
+    ``Generator(PCG64(seed))`` sur les unités **triées par id**, p = (k + 1)/(B +
+    1), k = nombre de tirages avec |T*| ≥ |T|. L'oracle (``p_tirages``) refait le
+    tirage : la p publiée lui est **égale**, bit à bit. **Dépend d'une
+    convention** que le contrat ne nomme pas : l'appel de tirage (ici
+    ``integers(0, 2, (B, n))``, signe = 1 − 2·bit, matrice B×n d'un seul appel) —
+    question remontée."""
+    docs = _vingt_documents()
+    for graine in (0, 7):
+        resultat = monter(tmp_path / str(graine), docs, PAIRE).executer(
+            vue_texte("cer"), tout_declarer=MM, graine=graine
+        )
+        e, _ = _e_n(sorted(docs, key=lambda d: d.id))
+        rec = enregistrement(resultat, "v", "cer", "micro", *PAIRE)
+        assert rec.p() == p_tirages([float(x) for x in e], graine, B_MIN), graine

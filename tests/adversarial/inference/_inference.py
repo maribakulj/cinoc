@@ -1,41 +1,36 @@
 """Outillage de la tranche I (inférence conditionnelle, ``CONTRATS.md`` § 2.1 d).
 
-Un seul endroit où l'on renomme quand l'implémentation choisit un autre nom que
-celui que le contrat laisse libre. Rien ici ne calcule ce que les tests
-vérifient avec Cinoc : les **oracles** (énumération exhaustive des échanges de
-signe, énumération des permutations de rangs sur ``Fraction``, Holm écrit à la
-main, bornes de Clopper-Pearson de scipy) n'appellent pas ``cinoc.evaluation``.
+Un seul endroit où l'on renomme. Rien ici ne calcule ce que les tests vérifient
+avec Cinoc : les **oracles** (énumération exhaustive des échanges de signe,
+énumération des permutations de rangs sur ``Fraction``, Holm écrit à la main,
+Clopper-Pearson, scipy) n'appellent pas ``cinoc.evaluation``.
 
-**Ce que le contrat fixe** (§ 2.1 d, § 3 A3 A5 A8 A9 A10, § 6.1 B2 B4 B5 B9) :
+**Ce que le contrat fixe** (§ 2.1 d et son bloc « Précisions (tranche I, 30/11) »,
+§ 3 A3 A5 A8 A9 A10, § 6.1 B2 B4 B5 B9) et que les tests lisent par son nom :
 
-- SF = changement de signe exact sur r_d(δ) = e_d − δ·n_d (Δ micro) ou
-  d_d(δ) = r_A,d − r_B,d − δ (Δ macro) ; p = p(0) ; IC = {δ : p(δ) > α} ;
-  énumération si 2^n ≤ 2^16, sinon tirages, B + 1 ≥ m/α, graine déclarée ;
-- permutation des rangs : Wilcoxon par paire (``zero_method="wilcox"``,
-  ``PermutationMethod`` explicite), Friedman si k ≥ 3 ; « non calculé » à
-  variance nulle ;
-- Holm sur la famille **déclarée** (vue, métrique, estimande, paire), m publié
-  avec ⌈1 + log₂(m/α)⌉ ; sans déclaration, aucune inférence confirmatoire ;
-- les familles à dénominateur d'hypothèse (F1, MER, exactitudes au micro,
-  précisions, τ) : « inférence non estimable », Δ ponctuel publié ;
-- grappes déclarées : l'unité de SF est la grappe, triée par son plus petit id
-  de document.
+- ``EvaluationSpec.hypotheses`` = ``InferenceFamilies(primary, secondary, seed)``,
+  ``Hypothesis(view, metric, estimand, pair)`` ; Δ = A − B (A = premier de la
+  paire) ; deux familles, chacune corrigée par Holm ;
+- payload ``paired_inference``, une ligne par (vue, métrique, estimande, paire) :
+  ``delta``, ``status`` ∈ {confirmatory, exploratory, not_estimable}, ``reason``,
+  ``p``, ``p_holm``, ``ci_low``, ``ci_high``, ``unit``, ``n_units``,
+  ``n_informative``, ``n_eff_ref``, ``family``, ``n_draws``, ``seed`` ; son champ
+  ``families`` : ``role``, ``m``, ``n0_required``, ``members`` ;
+- payload ``rank_analyses`` (B5), jamais ``paired_inference`` ;
+- IC = inversion {δ : p(δ) > α} ; tirages : B = max(9 999, ⌈m/α⌉ − 1),
+  ``PCG64(seed)`` sur les unités triées par id, p = (k + 1)/(B + 1) ; Friedman
+  jamais χ² ; Wilcoxon : ``zero_method="wilcox"``, énumération si
+  2^n_nonnulles ≤ 2^16, sinon ``PermutationMethod(n_resamples=B,
+  random_state=seed)`` ; ``MIN_SUPPORT`` supprimé.
 
-**Ce qu'il ne fixe pas**, centralisé ici (forme attendue, **renommable en un seul
-endroit sans toucher aux attendus** ; chaque entrée est une question remontée
-dans le rapport de la session) :
-
-- où et comment le ``RunResult`` publie un résultat de SF par
-  (vue, métrique, estimande, paire) : ``enregistrement`` parcourt tous les
-  payloads d'analyse et retient le nœud qui porte la paire, l'estimande et une
-  p ; les noms de champs lus sont les tuples ``CLES_*`` ci-dessous (le premier
-  présent l'emporte) ;
-- la forme de la déclaration des hypothèses dans la spec (``declarer`` essaie
-  les formes de ``FORMES_DECLARATION`` contre ``EvaluationSpec`` et lève
-  ``ContratNonImplemente`` si aucune n'est acceptée) ;
-- la façon dont une analyse de rangs se nomme comme telle (``nom_de_rangs``) ;
-- le mot qui dit « confirmatoire » / « non estimable » / « exploratoire » ;
-- la représentation d'un IC non borné (``None``, ``inf`` ou un drapeau).
+**Ce que le contrat ne nomme toujours pas**, centralisé ici (**une question par
+point, remontée dans le rapport**) : le conteneur des lignes dans le payload
+(``paired_inference`` est parcouru en profondeur : un nœud qui porte ``estimand``
+et ``pair`` est une ligne), les champs des lignes de ``rank_analyses`` (``test``,
+``pipelines``, ``p``, ``reason``, ``n_documents``, ``n_nonzero``, ``n_draws``,
+``seed``, ``pairwise`` de ``{a, b, p}``), le module de ``InferenceFamilies`` (la
+déclaration passe par des dictionnaires validés par ``EvaluationSpec``), le tirage
+exact des signes (``tirages_signes``).
 """
 
 from __future__ import annotations
@@ -83,46 +78,14 @@ ALPHA = 0.05
 PROFIL_RUN = settings(DETERMINISTE, phases=(Phase.generate,))
 #: SF énumère ses échanges jusqu'à 2^16 unités (§ 2.1 d).
 SEUIL_ENUMERATION = 16
-_ABSENT = object()
 
-# --------------------------------------------------------------------------
-# Noms que le contrat laisse libres (une question par tuple, voir le rapport)
-# --------------------------------------------------------------------------
-
-CLES_P = ("p_value", "p", "p_raw", "p_brute", "p_sf")
-CLES_P_CORRIGEE = ("p_holm", "p_adjusted", "p_corrected", "p_corrigee", "p_adj")
-CLES_STATUT = ("status", "statut")
-CLES_MOTIF = ("reason", "motif", "not_estimable_reason", "not_computed")
-CLES_IC_OBJET = ("ci", "ic", "interval", "confidence_interval")
-CLES_IC_BORNES = (
-    ("lower", "upper"),
-    ("ci_lower", "ci_upper"),
-    ("ic_lower", "ic_upper"),
-    ("low", "high"),
-)
-CLES_IC_NON_BORNE = ("ci_unbounded", "ic_non_borne", "unbounded")
-CLES_UNITES = ("n_units", "n_unites", "n_documents", "n")
-CLES_M = ("family_size", "m", "m_family")
-CLES_N0 = ("n0_required", "n0_requis", "required_units", "n_required", "n0")
-CLES_N_EFF_REF = ("n_eff_ref", "n_eff_reference", "kish_ref")
-CLES_REJET_POSSIBLE = ("rejection_possible", "rejet_possible", "can_reject")
-CLES_REJET_IMPOSSIBLE = ("no_rejection_possible", "rejet_impossible", "cannot_reject")
-CLES_ESTIMANDE = ("estimand", "estimande")
-CLES_PIPELINES = ("pipelines", "names")
-
-MOT_CONFIRMATOIRE = re.compile(r"(?i)confirm")
-MOT_EXPLORATOIRE = re.compile(r"(?i)explor")
-MOT_NON_ESTIMABLE = re.compile(r"(?i)non[_ -]?estim|not[_ -]?estim|inestim")
-MOT_AUCUN_REJET = re.compile(
-    r"(?i)no[_ -]?rejection|aucun[_ ]rejet|rejet[_ ]impossible|cannot[_ ]reject"
-)
-MOT_RANGS = re.compile(r"(?i)rank|rang")
 MOT_BOOTSTRAP = re.compile(
     r"(?i)bootstrap|percentile|studentis|studentiz|\bba\b|\bps\b"
 )
-
-#: Formes de déclaration essayées, dans l'ordre, contre ``EvaluationSpec``.
-FORMES_DECLARATION = ("hypotheses_avec_role", "deux_listes")
+#: Les deux estimandes de SF.
+MM = ("micro", "macro")
+#: B des tirages : max(9 999, ⌈m/α⌉ − 1) (§ 2.1 d, Précisions).
+B_MIN = 9_999
 
 
 # --------------------------------------------------------------------------
@@ -174,6 +137,8 @@ class Banc(Bench):
         view: EvaluationView,
         *,
         hypotheses: Sequence[Hyp] | None = None,
+        tout_declarer: Sequence[str] | None = None,
+        graine: int = 0,
         analyses: object = "toutes",
         failure_policy: str = "exclude",
     ) -> RunResult:
@@ -181,15 +146,24 @@ class Banc(Bench):
         hypothèses déclarées dans la spec et le corpus à grappes."""
         usage = [
             unit_usage(
-                d, p, steps=("step",), outcome="failed", reason="engine",
+                d,
+                p,
+                steps=("step",),
+                outcome="failed",
+                reason="engine",
                 message="panne simulée",
             )
             for p, d in self.failed
         ]
         for p, by_doc in self.outputs.items():
             usage += [
-                unit_usage(d, p, ResourceUsage(duration_seconds=1.0),
-                           steps=("step",), outcome="ok")
+                unit_usage(
+                    d,
+                    p,
+                    ResourceUsage(duration_seconds=1.0),
+                    steps=("step",),
+                    outcome="ok",
+                )
                 for d in by_doc
             ]
         manifest = RunManifest(
@@ -228,7 +202,9 @@ class Banc(Bench):
             if grappes
             else CorpusSpec(name="c", documents=tuple(self.documents))
         )
-        declaration = declarer(hypotheses) if hypotheses else {}
+        if tout_declarer:
+            hypotheses = toutes_les_paires(self, view, tout_declarer)
+        declaration = declarer(hypotheses, graine) if hypotheses else {}
         return evaluate_run(
             corpus=corpus,
             evaluation=EvaluationSpec(
@@ -321,9 +297,7 @@ class DocNer:
     sorties: Mapping[str, tuple[int, int]]
 
 
-def monter_ner(
-    racine: Path, docs: Sequence[DocNer], pipelines: Sequence[str]
-) -> Banc:
+def monter_ner(racine: Path, docs: Sequence[DocNer], pipelines: Sequence[str]) -> Banc:
     """Un banc d'entités : référence = ``n_ref`` empans PER disjoints ; une
     hypothèse = ses ``tp`` premiers empans + ``fp`` empans LOC disjoints de la
     référence (aucune ambiguïté d'appariement)."""
@@ -345,206 +319,60 @@ def monter_ner(
 
 
 # --------------------------------------------------------------------------
-# Déclarer une famille (forme non fixée par le contrat)
+# Déclarer une famille (§ 2.1 d, Précisions : EvaluationSpec.hypotheses)
 # --------------------------------------------------------------------------
 
 
-def _entree(h: Hyp, *, avec_role: bool) -> dict[str, str]:
-    entree = {
-        "view": h.view,
-        "metric": h.metric,
-        "estimand": h.estimand,
-        "a": h.a,
-        "b": h.b,
-    }
-    if avec_role:
-        entree["role"] = h.role
-    return entree
-
-
-def declarer(hypotheses: Sequence[Hyp]) -> dict[str, Any]:
-    """Les champs d'``EvaluationSpec`` qui déclarent ``hypotheses`` (B4), selon
-    la première forme de ``FORMES_DECLARATION`` que la spec accepte."""
-    candidats: dict[str, dict[str, Any]] = {
-        "hypotheses_avec_role": {
-            "hypotheses": tuple(_entree(h, avec_role=True) for h in hypotheses)
-        },
-        "deux_listes": {
-            "principal_hypotheses": tuple(
-                _entree(h, avec_role=False) for h in hypotheses
-                if h.role == "principal"
-            ),
-            "secondary_hypotheses": tuple(
-                _entree(h, avec_role=False) for h in hypotheses
-                if h.role != "principal"
-            ),
-        },
-    }
-    for forme in FORMES_DECLARATION:
-        try:
-            EvaluationSpec(**candidats[forme])
-        except ValidationError:
-            continue
-        return candidats[forme]
-    raise ContratNonImplemente(
-        "EvaluationSpec ne déclare aucune famille d'hypothèses (CONTRATS.md "
-        "§ 2.1 d, B4 : « la spec déclare, avant l'expérience, ses hypothèses "
-        "principales et secondaires ») ; champs : "
-        f"{sorted(EvaluationSpec.model_fields)}"
-    )
-
-
-# --------------------------------------------------------------------------
-# Lire ce que le RunResult publie (forme attendue)
-# --------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class Enr:
-    """Un nœud du ``RunResult`` qui porte un résultat d'inférence."""
-
-    genre: str
-    chemin: tuple[str, ...]
-    noeud: Mapping[str, Any]
-
-    def lire(self, cles: Sequence[str], defaut: Any = _ABSENT) -> Any:
-        for cle in cles:
-            if cle in self.noeud:
-                return self.noeud[cle]
-        return defaut
-
-    def exiger(self, cles: Sequence[str], ou: str) -> Any:
-        valeur = self.lire(cles)
-        if valeur is _ABSENT:
-            raise ContratNonImplemente(
-                f"résultat d'inférence sans champ parmi {tuple(cles)} "
-                f"(CONTRATS.md {ou}) ; champs : {sorted(self.noeud)}"
-            )
-        return valeur
-
-    # --- lectures -----------------------------------------------------
-    def p(self) -> float | None:
-        valeur = self.lire(CLES_P, None)
-        return None if valeur is None else float(valeur)
-
-    def p_corrigee(self) -> float | None:
-        valeur = self.lire(CLES_P_CORRIGEE, None)
-        return None if valeur is None else float(valeur)
-
-    def statut(self) -> str:
-        return str(self.lire(CLES_STATUT, ""))
-
-    def motif(self) -> str:
-        return str(self.lire(CLES_MOTIF, "") or "")
-
-    def unites(self) -> int:
-        return int(self.exiger(CLES_UNITES, "§ 2.1 d, n unités"))
-
-    def ic(self) -> tuple[float, float] | None:
-        """``(bas, haut)`` ; ``None`` si aucun IC n'est publié ; ``±inf`` pour
-        une borne absente ou infinie (IC non borné)."""
-        objet = self.lire(CLES_IC_OBJET, None)
-        bas = haut = _ABSENT
-        if isinstance(objet, Mapping):
-            for b, h in CLES_IC_BORNES:
-                if b in objet:
-                    bas, haut = objet[b], objet[h]
-                    break
-        elif isinstance(objet, Sequence) and not isinstance(objet, str):
-            bas, haut = objet[0], objet[1]
-        else:
-            for b, h in CLES_IC_BORNES:
-                if b in self.noeud:
-                    bas, haut = self.noeud[b], self.noeud[h]
-                    break
-        if bas is _ABSENT:
-            return None
-        return (
-            -math.inf if bas is None else float(bas),
-            math.inf if haut is None else float(haut),
+def declarer(hypotheses: Sequence[Hyp], graine: int = 0) -> dict[str, Any]:
+    """``{"hypotheses": InferenceFamilies(primary, secondary, seed)}`` sous forme
+    de dictionnaires validés par ``EvaluationSpec`` (le module de
+    ``InferenceFamilies`` n'est pas fixé par le contrat)."""
+    if "hypotheses" not in EvaluationSpec.model_fields:
+        raise ContratNonImplemente(
+            "EvaluationSpec.hypotheses absent (CONTRATS.md § 2.1 d, Précisions "
+            "tranche I : InferenceFamilies(primary, secondary, seed)) ; champs : "
+            f"{sorted(EvaluationSpec.model_fields)}"
         )
 
-    def ic_non_borne(self) -> bool:
-        drapeau = self.lire(CLES_IC_NON_BORNE, None)
-        if isinstance(drapeau, bool):
-            return drapeau
-        ic = self.ic()
-        return ic is not None and not all(math.isfinite(x) for x in ic)
+    def entree(h: Hyp) -> dict[str, Any]:
+        return {
+            "view": h.view,
+            "metric": h.metric,
+            "estimand": h.estimand,
+            "pair": (h.a, h.b),
+        }
 
-    def confirmatoire(self) -> bool:
-        return bool(MOT_CONFIRMATOIRE.search(self.statut()))
-
-    def exploratoire(self) -> bool:
-        return bool(MOT_EXPLORATOIRE.search(self.statut()))
-
-    def non_estimable(self) -> bool:
-        if self.lire(("estimable",), None) is False:
-            return True
-        return bool(MOT_NON_ESTIMABLE.search(self.statut() + " " + self.motif()))
-
-    def aucun_rejet_possible(self) -> bool:
-        if self.lire(CLES_REJET_POSSIBLE, None) is False:
-            return True
-        if self.lire(CLES_REJET_IMPOSSIBLE, None) is True:
-            return True
-        return bool(MOT_AUCUN_REJET.search(self.statut() + " " + self.motif()))
-
-    def n_eff_ref(self) -> float:
-        return float(self.exiger(CLES_N_EFF_REF, "§ 2.1 d, diagnostic de levier B9a"))
-
-    def nom_de_rangs(self) -> bool:
-        """Cette analyse se nomme « de rangs » (B5)."""
-        etiquettes = [self.genre, *self.chemin]
-        etiquettes += [
-            str(self.noeud[c]) for c in ("kind", "family", "name", "label")
-            if c in self.noeud
-        ]
-        return any(MOT_RANGS.search(e) for e in etiquettes)
-
-    def test(self) -> str | None:
-        valeur = self.noeud.get("test")
-        return None if valeur is None else str(valeur)
+    famille = {
+        "primary": tuple(entree(h) for h in hypotheses if h.role == "principal"),
+        "secondary": tuple(entree(h) for h in hypotheses if h.role != "principal"),
+        "seed": graine,
+    }
+    try:
+        EvaluationSpec(hypotheses=famille)  # type: ignore[arg-type]
+    except ValidationError as exc:
+        raise ContratNonImplemente(
+            "EvaluationSpec.hypotheses refuse InferenceFamilies(primary, "
+            f"secondary, seed) / Hypothesis(view, metric, estimand, pair) : {exc}"
+        ) from None
+    return {"hypotheses": famille}
 
 
-def _noeuds(
-    noeud: Any, contexte: Mapping[str, Any], chemin: tuple[str, ...]
-) -> Iterator[tuple[Mapping[str, Any], Mapping[str, Any], tuple[str, ...]]]:
-    """Tous les dictionnaires de ``noeud`` avec le contexte hérité des parents
-    (paire ``a``/``b``, estimande) et le chemin des clés."""
-    if isinstance(noeud, Mapping):
-        ici = dict(contexte)
-        if "a" in noeud and "b" in noeud:
-            ici["paire"] = frozenset((noeud["a"], noeud["b"]))
-        for cle in CLES_ESTIMANDE:
-            if cle in noeud:
-                ici["estimande"] = noeud[cle]
-        yield noeud, ici, chemin
-        for cle, valeur in noeud.items():
-            yield from _noeuds(valeur, ici, (*chemin, str(cle)))
-    elif isinstance(noeud, (list, tuple)):
-        for valeur in noeud:
-            yield from _noeuds(valeur, contexte, chemin)
+def toutes_les_paires(
+    banc: Banc, vue: EvaluationView, estimandes: Sequence[str]
+) -> list[Hyp]:
+    """Une hypothèse principale par (métrique de la vue, estimande, paire de
+    pipelines du banc, le premier du banc étant A)."""
+    return [
+        Hyp(metric=m, estimand=e, a=a, b=b, view=vue.name)
+        for m in vue.metric_names
+        for e in estimandes
+        for a, b in itertools.combinations(banc.pipelines, 2)
+    ]
 
 
-def _pipelines_du_noeud(noeud: Mapping[str, Any], contexte: Mapping[str, Any]) -> Any:
-    if "paire" in contexte:
-        return contexte["paire"]
-    for cle in CLES_PIPELINES:
-        noms = noeud.get(cle)
-        if isinstance(noms, (list, tuple)) and all(isinstance(n, str) for n in noms):
-            return frozenset(noms)
-    rangs = noeud.get("mean_ranks")
-    if rangs:
-        return frozenset(r["pipeline"] for r in rangs)
-    return None
-
-
-def _porte_un_resultat(noeud: Mapping[str, Any]) -> bool:
-    return any(
-        cle in noeud
-        for cle in (*CLES_P, *CLES_P_CORRIGEE, *CLES_STATUT, *CLES_MOTIF)
-    )
-
+# --------------------------------------------------------------------------
+# Lire ce que le RunResult publie
+# --------------------------------------------------------------------------
 
 Source = RunResult | Mapping[str, Any]
 
@@ -554,139 +382,262 @@ def charges(source: Source) -> list[tuple[str, dict[str, Any]]]:
     relu (une campagne commitée)."""
     if isinstance(source, Mapping):
         return [(a["view"], dict(a["payload"])) for a in source["analyses"]]
-    return [
-        (a.view, a.payload.model_dump(mode="python")) for a in source.analyses
-    ]
+    return [(a.view, a.payload.model_dump(mode="python")) for a in source.analyses]
 
 
-def enregistrements(
-    resultat: Source, vue: str, metrique: str
-) -> list[Enr]:
-    """Tous les nœuds d'inférence (p, statut ou motif) de (vue, métrique), toutes
-    analyses confondues."""
-    trouves: list[Enr] = []
-    for vue_analyse, brut in charges(resultat):
-        if vue_analyse != vue:
+def _dicts(noeud: Any) -> Iterator[Mapping[str, Any]]:
+    if isinstance(noeud, Mapping):
+        yield noeud
+        for valeur in noeud.values():
+            yield from _dicts(valeur)
+    elif isinstance(noeud, (list, tuple)):
+        for valeur in noeud:
+            yield from _dicts(valeur)
+
+
+@dataclass(frozen=True)
+class Ligne:
+    """Une ligne de ``paired_inference`` (ou de ``rank_analyses``) : les champs
+    sont lus par leur nom ; un champ absent échoue avec ``ContratNonImplemente``."""
+
+    vue: str
+    genre: str
+    noeud: Mapping[str, Any]
+
+    def champ(self, nom: str) -> Any:
+        if nom not in self.noeud:
+            raise ContratNonImplemente(
+                f"ligne {self.genre!r} sans champ {nom!r} (CONTRATS.md § 2.1 d, "
+                f"Précisions tranche I) ; champs : {sorted(self.noeud)}"
+            )
+        return self.noeud[nom]
+
+    # --- paired_inference ---------------------------------------------
+    def p(self) -> float | None:
+        v = self.champ("p")
+        return None if v is None else float(v)
+
+    def p_holm(self) -> float | None:
+        v = self.champ("p_holm")
+        return None if v is None else float(v)
+
+    def delta(self) -> float:
+        return float(self.champ("delta"))
+
+    def statut(self) -> str:
+        return str(self.champ("status"))
+
+    def motif(self) -> str:
+        return str(self.champ("reason") or "")
+
+    def confirmatoire(self) -> bool:
+        return self.statut() == "confirmatory"
+
+    def exploratoire(self) -> bool:
+        return self.statut() == "exploratory"
+
+    def non_estimable(self) -> bool:
+        return self.statut() == "not_estimable"
+
+    def rejetee(self) -> bool:
+        """Confirmée **et** p corrigée sous α (le statut ``confirmatory`` dit
+        seulement que la ligne est dans la famille déclarée)."""
+        p = self.p_holm()
+        return self.confirmatoire() and p is not None and p < ALPHA
+
+    def ic(self) -> tuple[float, float] | None:
+        """``(bas, haut)`` ; ``None`` si SF ne s'applique pas ; ``±inf`` pour un
+        côté non borné (``None`` dans la ligne)."""
+        bas, haut = self.champ("ci_low"), self.champ("ci_high")
+        if self.non_estimable():
+            return None
+        return (
+            -math.inf if bas is None else float(bas),
+            math.inf if haut is None else float(haut),
+        )
+
+    def ic_non_borne(self) -> bool:
+        ic = self.ic()
+        return ic is not None and not all(math.isfinite(x) for x in ic)
+
+    def unite(self) -> str:
+        return str(self.champ("unit"))
+
+    def n_units(self) -> int:
+        return int(self.champ("n_units"))
+
+    def n_informative(self) -> int:
+        return int(self.champ("n_informative"))
+
+    def n_eff_ref(self) -> float:
+        return float(self.champ("n_eff_ref"))
+
+    def famille(self) -> str | None:
+        v = self.champ("family")
+        return None if v is None else str(v)
+
+    def n_draws(self) -> int | None:
+        v = self.champ("n_draws")
+        return None if v is None else int(v)
+
+    def graine(self) -> int | None:
+        v = self.champ("seed")
+        return None if v is None else int(v)
+
+    # --- rank_analyses ------------------------------------------------
+    def test(self) -> str:
+        return str(self.champ("test"))
+
+    def n_documents(self) -> int:
+        return int(self.champ("n_documents"))
+
+    def n_nonzero(self) -> int:
+        return int(self.champ("n_nonzero"))
+
+    def pairwise(self, a: str, b: str) -> float | None:
+        for entree in self.champ("pairwise"):
+            if {entree["a"], entree["b"]} == {a, b}:
+                v = entree["p"]
+                return None if v is None else float(v)
+        raise ContratNonImplemente(f"Nemenyi : paire ({a}, {b}) absente de pairwise")
+
+
+def _lignes(source: Source, genre: str, vue: str, metrique: str) -> list[Ligne]:
+    trouvees: list[Ligne] = []
+    for vue_analyse, brut in charges(source):
+        if brut.get("kind") != genre or vue_analyse != vue:
             continue
-        if brut.get("metric") not in (metrique, None):
-            continue
-        genre = str(brut.get("kind", ""))
-        for noeud, contexte, chemin in _noeuds(brut, {}, ()):
-            if not _porte_un_resultat(noeud):
-                continue
-            if brut.get("metric") is None and noeud.get("metric") != metrique:
-                continue
-            trouves.append(Enr(genre, chemin, {**noeud, "_contexte": contexte}))
-    return trouves
+        for noeud in _dicts(brut):
+            sf = genre == "paired_inference" and {"estimand", "pair"} <= set(noeud)
+            rang = genre == "rank_analyses" and "test" in noeud
+            if (sf or rang) and noeud.get("metric", brut.get("metric")) == metrique:
+                trouvees.append(Ligne(vue_analyse, genre, noeud))
+    return trouvees
 
 
-def _contexte(e: Enr) -> Mapping[str, Any]:
-    return e.noeud.get("_contexte", {})  # type: ignore[no-any-return]
-
-
-def _estimande_de(e: Enr) -> str | None:
-    valeur = _contexte(e).get("estimande")
-    if valeur is not None:
-        return str(valeur)
-    for etiquette in e.chemin:
-        if etiquette in ("micro", "macro"):
-            return etiquette
-    return None
+def genres_publies(source: Source) -> list[str]:
+    return sorted({str(b.get("kind")) for _, b in charges(source)})
 
 
 def enregistrement(
     resultat: Source, vue: str, metrique: str, estimande: str, a: str, b: str
-) -> Enr:
-    """Le résultat de SF de (vue, métrique, estimande, paire) (§ 2.1 d)."""
-    candidats = [
-        e
-        for e in enregistrements(resultat, vue, metrique)
-        if e.test() not in ("wilcoxon", "friedman")
-        and not e.nom_de_rangs()
-        and _estimande_de(e) == estimande
-        and _pipelines_du_noeud(e.noeud, _contexte(e)) == frozenset((a, b))
+) -> Ligne:
+    """La ligne de ``paired_inference`` de (vue, métrique, estimande, paire
+    ordonnée (a, b) : a est A, Δ = A − B)."""
+    candidates = [
+        ligne
+        for ligne in _lignes(resultat, "paired_inference", vue, metrique)
+        if ligne.noeud["estimand"] == estimande and tuple(ligne.noeud["pair"]) == (a, b)
     ]
-    if not candidats:
+    if not candidates:
         raise ContratNonImplemente(
-            f"aucun résultat d'inférence ({vue!r}, {metrique!r}, {estimande!r}, "
-            f"paire {a!r}/{b!r}) dans le RunResult (CONTRATS.md § 2.1 d : SF par "
-            "paire et estimande) ; payloads d'analyse : "
-            f"{sorted({str(b.get('kind')) for _, b in charges(resultat)})}"
+            f"aucune ligne paired_inference ({vue!r}, {metrique!r}, {estimande!r}, "
+            f"({a!r}, {b!r})) dans le RunResult (CONTRATS.md § 2.1 d, Précisions "
+            f"tranche I) ; payloads d'analyse : {genres_publies(resultat)}"
         )
-    return candidats[0]
+    return candidates[0]
+
+
+def lignes_publiees(resultat: Source, vue: str, metrique: str) -> list[Ligne]:
+    """Toutes les lignes de ``paired_inference`` de (vue, métrique)."""
+    return _lignes(resultat, "paired_inference", vue, metrique)
+
+
+def toutes_les_lignes(resultat: Source) -> list[Ligne]:
+    """Toutes les lignes de ``paired_inference`` du résultat (toutes vues et
+    métriques) ; ``ContratNonImplemente`` si le payload est absent."""
+    lignes = [
+        Ligne(vue, "paired_inference", noeud)
+        for vue, brut in charges(resultat)
+        if brut.get("kind") == "paired_inference"
+        for noeud in _dicts(brut)
+        if {"estimand", "pair"} <= set(noeud)
+    ]
+    if not lignes:
+        raise ContratNonImplemente(
+            "aucune ligne paired_inference (CONTRATS.md § 2.1 d, Précisions "
+            f"tranche I) ; payloads d'analyse : {genres_publies(resultat)}"
+        )
+    return lignes
+
+
+def famille_publiee(resultat: Source, role: str = "primary") -> tuple[int, int]:
+    """``(m, n0_required)`` de la famille ``role`` (champ ``families`` du payload
+    ``paired_inference``)."""
+    for _vue, brut in charges(resultat):
+        if brut.get("kind") != "paired_inference":
+            continue
+        for entree in brut.get("families", ()):
+            if entree["role"] == role:
+                return int(entree["m"]), int(entree["n0_required"])
+    raise ContratNonImplemente(
+        f"aucune famille {role!r} publiée dans paired_inference.families "
+        "(CONTRATS.md § 2.1 d : role, m, n0_required, members) ; payloads : "
+        f"{genres_publies(resultat)}"
+    )
+
+
+def membres_publies(resultat: Source, role: str) -> list[Any]:
+    for _vue, brut in charges(resultat):
+        if brut.get("kind") == "paired_inference":
+            for entree in brut.get("families", ()):
+                if entree["role"] == role:
+                    return list(entree["members"])
+    raise ContratNonImplemente(f"famille {role!r} absente de paired_inference")
 
 
 def analyse_de_rangs(
     resultat: Source, vue: str, metrique: str, pipelines: Sequence[str]
-) -> Enr:
-    """L'analyse de rangs de ``pipelines`` pour (vue, métrique) : un Wilcoxon
-    pour une paire, un Friedman pour k ≥ 3 (§ 2.1 d, B5). Calculée ou non : un
-    résultat « non calculé » n'a pas de nom de test mais garde sa place."""
+) -> Ligne:
+    """L'analyse de rangs de ``pipelines`` dans le payload ``rank_analyses`` : un
+    Wilcoxon pour une paire, un Friedman pour k ≥ 3 (§ 2.1 d, B5)."""
     voulu = frozenset(pipelines)
-    attendu = "wilcoxon" if len(voulu) == 2 else "friedman"
-    candidats = [
-        e
-        for e in enregistrements(resultat, vue, metrique)
-        if _estimande_de(e) not in ("micro", "macro")
-        and e.test() in (attendu, None)
-        and _pipelines_du_noeud(e.noeud, _contexte(e)) == voulu
+    candidates = [
+        ligne
+        for ligne in _lignes(resultat, "rank_analyses", vue, metrique)
+        if frozenset(ligne.noeud.get("pipelines", ())) == voulu
     ]
-    if not candidats:
+    if not candidates:
         raise ContratNonImplemente(
-            f"aucune analyse de rangs ({attendu}) pour {sorted(voulu)} "
-            f"({vue!r}, {metrique!r}) dans le RunResult (CONTRATS.md § 2.1 d, "
-            "A5 : Wilcoxon par paire, Friedman si k ≥ 3)"
+            f"aucune analyse rank_analyses pour {sorted(voulu)} ({vue!r}, "
+            f"{metrique!r}) (CONTRATS.md § 2.1 d, B5, A5) ; payloads d'analyse : "
+            f"{genres_publies(resultat)}"
         )
-    return candidats[0]
+    return candidates[0]
 
 
-def rangs_calcules(resultat: Source, vue: str, metrique: str) -> set[str]:
-    """Les noms de test de rangs effectivement calculés pour (vue, métrique)."""
-    return {
-        e.test()  # type: ignore[misc]
-        for e in enregistrements(resultat, vue, metrique)
-        if e.test() in ("wilcoxon", "friedman")
-    }
-
-
-def tous_les_resultats(resultat: Source) -> list[tuple[str, Enr]]:
-    """Chaque nœud d'inférence de toutes les vues/métriques : ``(vue, Enr)``."""
-    sortie: list[tuple[str, Enr]] = []
-    for vue_analyse, brut in charges(resultat):
-        for noeud, contexte, chemin in _noeuds(brut, {}, ()):
-            if _porte_un_resultat(noeud):
-                ligne = Enr(str(brut.get("kind", "")), chemin,
-                            {**noeud, "_contexte": contexte})
-                sortie.append((vue_analyse, ligne))
-    return sortie
+def rangs_publies(resultat: Source, vue: str, metrique: str) -> set[str]:
+    """Les noms de test présents dans ``rank_analyses`` pour (vue, métrique)."""
+    lignes = _lignes(resultat, "rank_analyses", vue, metrique)
+    if not lignes:
+        raise ContratNonImplemente(
+            f"aucune ligne rank_analyses ({vue!r}, {metrique!r}) (CONTRATS.md "
+            f"§ 2.1 d, B5) ; payloads d'analyse : {genres_publies(resultat)}"
+        )
+    return {ligne.test() for ligne in lignes}
 
 
 def intervalles_marginaux(resultat: Source) -> list[Mapping[str, Any]]:
     """Les intervalles **par pipeline** publiés (``pipeline``, ``lower``,
     ``upper``) : aucune procédure d'IC marginal n'est validée en 1.0 (§ 6.3 R4)."""
-    trouves: list[Mapping[str, Any]] = []
-    for _vue, brut in charges(resultat):
-        trouves += [
-            noeud
-            for noeud, _contexte_, _chemin in _noeuds(brut, {}, ())
-            if {"pipeline", "lower", "upper"} <= set(noeud)
-        ]
-    return trouves
+    return [
+        noeud
+        for _vue, brut in charges(resultat)
+        for noeud in _dicts(brut)
+        if {"pipeline", "lower", "upper"} <= set(noeud)
+    ]
 
 
-def famille_publiee(resultat: Source) -> tuple[int, int]:
-    """``(m, n₀ requis)`` de la famille déclarée, tels que publiés (B4)."""
-    for _vue, brut in charges(resultat):
-        for noeud, _, _ in _noeuds(brut, {}, ()):
-            m = next((noeud[c] for c in CLES_M if c in noeud), _ABSENT)
-            n0 = next((noeud[c] for c in CLES_N0 if c in noeud), _ABSENT)
-            if m is not _ABSENT and n0 is not _ABSENT and n0 is not None:
-                return int(m), int(n0)
-    raise ContratNonImplemente(
-        "aucune famille publiée avec sa taille m et son n₀ requis "
-        "(CONTRATS.md § 2.1 d : « chaque famille déclarée est publiée avec son "
-        "m et le n₀ requis, ⌈1 + log₂(m/α)⌉ »)"
-    )
+def noms_de_procedure(resultat: Source) -> list[str]:
+    """Les valeurs des champs ``method`` / ``procedure`` / ``test`` /
+    ``estimator`` de tous les payloads."""
+    return [
+        str(noeud[cle])
+        for _vue, brut in charges(resultat)
+        for noeud in _dicts(brut)
+        for cle in ("method", "procedure", "test", "estimator")
+        if cle in noeud
+    ]
 
 
 # --------------------------------------------------------------------------
@@ -734,9 +685,7 @@ def ic_sf(
         regions.append((float(gauche), float(droite), float((gauche + droite) / 2)))
     regions.append((float(points[-1]), float(points[-1]), float(points[-1])))
     regions.append((float(points[-1]), math.inf, float(points[-1]) + 1.0))
-    acceptees = [
-        (bas, haut) for bas, haut, x in regions if p_sf(ev - x * nv) > alpha
-    ]
+    acceptees = [(bas, haut) for bas, haut, x in regions if p_sf(ev - x * nv) > alpha]
     return (min(b for b, _ in acceptees), max(h for _, h in acceptees))
 
 
@@ -776,6 +725,50 @@ def p_sf_entiers(e: Sequence[int]) -> Fraction:
         loi = nouvelle
     obs = abs(sum(e))
     return Fraction(sum(c for s, c in loi.items() if abs(s) >= obs), 2 ** len(e))
+
+
+def tirages_signes(n: int, graine: int, b: int) -> np.ndarray:
+    """Les B vecteurs de signes de SF en tirages : ``Generator(PCG64(graine))``,
+    ``integers(0, 2, (B, n))``, signe = 1 − 2·bit. **Convention du test** : le
+    contrat nomme le générateur et la graine, pas l'appel de tirage (question
+    remontée)."""
+    rng = np.random.Generator(np.random.PCG64(graine))
+    return 1 - 2 * rng.integers(0, 2, size=(b, n))
+
+
+def p_tirages(r: Sequence[float], graine: int, b: int = B_MIN) -> float:
+    """p = (k + 1)/(B + 1), k = nombre de tirages avec |T*| ≥ |T|, sur les unités
+    **dans l'ordre donné** (``r`` est déjà trié par id d'unité)."""
+    vecteur = np.asarray(r, dtype=float)
+    nulle = np.abs(tirages_signes(len(vecteur), graine, b) @ vecteur)
+    tol = 1e-9 * max(1.0, float(np.abs(vecteur).sum()))
+    k = int(np.sum(nulle >= abs(vecteur.sum()) - tol))
+    return (k + 1) / (b + 1)
+
+
+def nemenyi_exact(lignes: Sequence[Sequence[Fraction]]) -> dict[tuple[int, int], float]:
+    """p de Nemenyi par permutation du maximum : pour chaque paire de colonnes
+    (a, b), P(max_{a'<b'} |R_a' − R_b'| ≥ |R_a − R_b|) sur les permutations des
+    rangs dans chaque bloc (énumération exhaustive)."""
+    rangs_blocs = [rangs_moyens(list(ligne)) for ligne in lignes]
+    k = len(lignes[0])
+    paires = list(itertools.combinations(range(k), 2))
+
+    def ecarts(choix: Sequence[Sequence[Fraction]]) -> dict[tuple[int, int], Fraction]:
+        somme = [sum(c[j] for c in choix) for j in range(k)]
+        return {(a, b): abs(somme[a] - somme[b]) for a, b in paires}
+
+    observe = ecarts(rangs_blocs)
+    permutations = [list(set(itertools.permutations(r))) for r in rangs_blocs]
+    total = 0
+    queue = dict.fromkeys(paires, 0)
+    for choix in itertools.product(*permutations):
+        total += 1
+        maximum = max(ecarts(choix).values())
+        for paire in paires:
+            if maximum >= observe[paire]:
+                queue[paire] += 1
+    return {paire: queue[paire] / total for paire in paires}
 
 
 def holm(ps: Sequence[float]) -> list[float]:

@@ -17,6 +17,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from tests.adversarial.inference._inference import (
+    MM,
     PROFIL_RUN,
     analyse_de_rangs,
     enregistrement,
@@ -46,7 +47,7 @@ def test_sf__invariant_par_ordre_des_documents_en_enumeration(
     vues = []
     for k, ordre_spec in enumerate((list(range(9)), ordre)):
         resultat = monter(racine / str(k), docs, PAIRE, ordre_spec=ordre_spec).executer(
-            vue_texte("cer")
+            vue_texte("cer"), tout_declarer=MM
         )
         vues.append(
             [
@@ -74,7 +75,7 @@ def test_sf__invariant_par_ordre_des_documents_en_tirages(
     vues = []
     for k, ordre_spec in enumerate((list(range(20)), ordre)):
         resultat = monter(racine / str(k), docs, PAIRE, ordre_spec=ordre_spec).executer(
-            vue_texte("cer")
+            vue_texte("cer"), tout_declarer=MM
         )
         vues.append(
             [
@@ -103,7 +104,9 @@ def test_rangs__wilcoxon_invariant_par_ordre_des_documents(
             monter(racine / str(k), docs, PAIRE, ordre_spec=o).executer(
                 vue_texte("cer"), analyses=None
             ),
-            "v", "cer", PAIRE,
+            "v",
+            "cer",
+            PAIRE,
         ).p()
         for k, o in enumerate((list(range(12)), ordre))
     ]

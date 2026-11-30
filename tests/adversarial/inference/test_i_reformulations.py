@@ -32,6 +32,7 @@ import pytest
 from tests.adversarial._contrat import comparaison, paire
 from tests.adversarial.inference._inference import (
     ALPHA,
+    MM,
     Doc,
     Hyp,
     analyse_de_rangs,
@@ -67,41 +68,50 @@ def test_c05_meme_sens_que_le_cer_micro_affiche(tmp_path: Path) -> None:
     s'afficher que comme analyse de rangs nommée comme telle, pas comme test du
     micro."""
     docs = _simpson()
-    resultat = monter(tmp_path, docs, PAIRE).executer(vue_texte("cer"))
+    resultat = monter(tmp_path, docs, PAIRE).executer(
+        vue_texte("cer"), tout_declarer=MM
+    )
     assert aggregate(resultat, "A", "cer").value == pytest.approx(400 / 2240)
     assert aggregate(resultat, "B", "cer").value == pytest.approx(24 / 2240)
     e = [float(d.err["A"] - d.err["B"]) for d in docs]  # type: ignore[operator]
     assert p_sf(e) == pytest.approx(1.0)
     sf = enregistrement(resultat, "v", "cer", "micro", *PAIRE)
-    assert sf.p() == pytest.approx(1.0) and not sf.confirmatoire()
+    assert sf.p() == pytest.approx(1.0) and not sf.rejetee()
     rangs = analyse_de_rangs(resultat, "v", "cer", PAIRE)
-    assert rangs.nom_de_rangs() and rangs.test() == "wilcoxon"
+    assert rangs.genre == "rank_analyses" and rangs.test() == "wilcoxon"
 
 
 def test_c05_p_du_ratio_micro_par_permutation_appariee(tmp_path: Path) -> None:
     """Reformulation de ``st::…p_du_ratio_micro…`` (§ 4.2, C05) : « la p de SF du Δ
     micro est égale au changement de signe exact (1,0) ; elle est corrigée par
     Holm **seulement si la comparaison est déclarée**. » Mêmes treize pages ;
-    oracle : les 2^13 échanges énumérés (p = 1,0). Non déclarée : p brute, aucune
-    p corrigée. Déclarée (m = 1) : p corrigée 1,0."""
+    oracle : les 2^13 échanges énumérés (p = 1,0). Non déclarée (ligne demandée
+    par ``analyses="toutes"`` : hypothèse du test) : p brute, ``exploratory``,
+    aucune p corrigée. Déclarée (m = 1) : p corrigée 1,0."""
     docs = _simpson()
     e = [float(d.err["A"] - d.err["B"]) for d in docs]  # type: ignore[operator]
     assert p_sf(e) == pytest.approx(1.0)
     non_declaree = enregistrement(
         monter(tmp_path / "a", docs, PAIRE).executer(vue_texte("cer")),
-        "v", "cer", "micro", *PAIRE,
+        "v",
+        "cer",
+        "micro",
+        *PAIRE,
     )
     assert non_declaree.p() == pytest.approx(1.0)
-    assert non_declaree.p_corrigee() is None
+    assert non_declaree.p_holm() is None and non_declaree.exploratoire()
     declaree = enregistrement(
         monter(tmp_path / "b", docs, PAIRE).executer(
             vue_texte("cer"),
             hypotheses=[Hyp(metric="cer", estimand="micro", a="A", b="B")],
         ),
-        "v", "cer", "micro", *PAIRE,
+        "v",
+        "cer",
+        "micro",
+        *PAIRE,
     )
     assert declaree.p() == pytest.approx(1.0)
-    assert declaree.p_corrigee() == pytest.approx(1.0)
+    assert declaree.p_holm() == pytest.approx(1.0)
 
 
 def test_c06_ic_apparie_sur_la_difference_micro(tmp_path: Path) -> None:
@@ -110,20 +120,19 @@ def test_c06_ic_apparie_sur_la_difference_micro(tmp_path: Path) -> None:
     difficulté très variable (``(i·37) mod 60`` erreurs sur 100 caractères) ; B fait
     **exactement une erreur de plus** que A sur chacune : Δ micro constant de
     0,01 en valeur absolue. SF tire ses échanges (n = 30 > 16) ; p et IC par
-    inversion excluent 0 et contiennent le Δ constant. Le signe de Δ (A − B ou
-    B − A) n'est pas fixé par le contrat pour le micro : le test ne le tranche
-    pas."""
-    docs = [
-        doc_texte(i, 100, A=(i * 37) % 60, B=(i * 37) % 60 + 1) for i in range(30)
-    ]
-    resultat = monter(tmp_path, docs, PAIRE).executer(vue_texte("cer"))
+    inversion excluent 0 et contiennent le Δ constant, A − B = −0,01 (§ 2.1 d,
+    Précisions : Δ = A − B)."""
+    docs = [doc_texte(i, 100, A=(i * 37) % 60, B=(i * 37) % 60 + 1) for i in range(30)]
+    resultat = monter(tmp_path, docs, PAIRE).executer(
+        vue_texte("cer"), tout_declarer=MM
+    )
     rec = enregistrement(resultat, "v", "cer", "micro", *PAIRE)
     assert rec.p() is not None and rec.p() <= ALPHA
     ic = rec.ic()
     assert ic is not None, "aucun IC publié (inversion de SF)"
     bas, haut = ic
     assert not (bas <= 0.0 <= haut), f"l'IC {ic} contient 0"
-    assert any(bas - 1e-9 <= s * 0.01 <= haut + 1e-9 for s in (1, -1)), ic
+    assert bas - 1e-9 <= -0.01 <= haut + 1e-9, ic  # Δ = A − B = −0,01
 
 
 def test_c06_meme_documents_que_le_test(tmp_path: Path) -> None:
@@ -135,11 +144,13 @@ def test_c06_meme_documents_que_le_test(tmp_path: Path) -> None:
     docs = [doc_texte(i, 100, A=5, B=4) for i in range(7)] + [
         doc_texte(7, 1000, A=None, B=500)
     ]
-    resultat = monter(tmp_path, docs, PAIRE).executer(vue_texte("cer"))
+    resultat = monter(tmp_path, docs, PAIRE).executer(
+        vue_texte("cer"), tout_declarer=MM
+    )
     communs = tuple(f"d{i:02d}" for i in range(7))
     ab = paire(comparaison(resultat, "v", "cer"), *PAIRE)
     assert tuple(ab.micro_documents) == communs
     rec = enregistrement(resultat, "v", "cer", "micro", *PAIRE)
-    assert rec.unites() == 7
+    assert rec.n_units() == 7
     marginaux = intervalles_marginaux(resultat)
     assert not marginaux, f"IC marginal publié : {marginaux[0]}"
