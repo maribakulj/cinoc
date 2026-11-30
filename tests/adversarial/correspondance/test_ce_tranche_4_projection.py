@@ -515,19 +515,32 @@ def test_m7_n7__ex_aequo_d_union_le_plus_petit_id_de_region_departage() -> None:
 
 
 def _lineariser(element, boites):  # type: ignore[no-untyped-def]
-    """Oracle N7 (§ 2.4 d) sur des structures ``str | (ordonné, [membres])`` :
-    liste des jetons, dans l'ordre de projection."""
+    """Oracle N7 (§ 2.4 d, clé d'un membre composé) sur des structures
+    ``str | (ordonné, [membres])`` : liste des jetons, dans l'ordre de projection."""
 
     def feuilles_de(e):  # type: ignore[no-untyped-def]
         return [e] if isinstance(e, str) else [f for m in e[1] for f in feuilles_de(m)]
 
     def cle(e):  # type: ignore[no-untyped-def]
+        """Clé N7 d'un membre (§ 2.4 d) : (y0, x0, y1, x1) de l'**union** des boîtes
+        de ses régions, texte de ses feuilles **dans leur linéarisation** joint par
+        ``\\n``, plus petit id de région qu'il contient. Sans géométrie : après les
+        autres, par id."""
         fs = feuilles_de(e)
-        avec = [boites[f] for f in fs if boites[f] is not None]
         plus_petit = min(fs)
+        avec = [boites[f] for f in fs if boites[f] is not None]
         if not avec:
-            return (1, 0, 0, plus_petit)
-        return (0, min(b[1] for b in avec), min(b[0] for b in avec), plus_petit)
+            return (1, 0, 0, 0, 0, "", plus_petit)
+        texte = "\n".join(_lineariser(e, boites))
+        return (
+            0,
+            min(b[1] for b in avec),
+            min(b[0] for b in avec),
+            max(b[3] for b in avec),
+            max(b[2] for b in avec),
+            texte,
+            plus_petit,
+        )
 
     if isinstance(element, str):
         return [_jeton(element)]
@@ -569,9 +582,9 @@ def test_m7_n7__linearisation_d_un_groupe_non_ordonne_de_groupes(
     donnees, melange
 ) -> None:  # type: ignore[no-untyped-def]
     """§ 2.4 d, propriété : la projection d'un groupe non ordonné dont des membres
-    sont des groupes suit l'oracle N7 (clé (y0, x0) de l'union puis plus petit id ;
-    sans géométrie après), et déclarer les membres dans un autre ordre ne change
-    rien."""
+    sont des groupes suit l'oracle N7 (clé (y0, x0, y1, x1, texte, plus petit id) de
+    l'union ; sans géométrie après), et déclarer les membres dans un autre ordre
+    ne change rien."""
     OrderGroup = exiger_order_group()
     membres, boites = donnees
 
@@ -602,3 +615,42 @@ def test_m7_n7__linearisation_d_un_groupe_non_ordonne_de_groupes(
     melange.shuffle(melanges)
     assert projeter(membres).split() == attendu, (membres, boites)
     assert projeter(melanges) == projeter(membres)
+
+
+def test_m7_n7__contre_exemple_de_la_revue_la_cle_complete_departage() -> None:
+    """Contre-exemple de la contre-expertise : membres a, {b, c}, {d, e, g}, f ;
+    g et f ont la même boîte (0, 0, 8, 8), les autres régions n'ont pas de
+    géométrie. Le groupe {d, e, g} a pour union la boîte de g — égale à celle de f —
+    et pour texte « tg\\ntd\\nte » (g d'abord, d et e sans géométrie ensuite) : « tf »
+    est plus petit, **f vient donc avant** ce groupe, bien que son plus petit id (d)
+    soit inférieur à « f » (l'ancienne clé : y0, x0, plus petit id)."""
+    OrderGroup = exiger_order_group()
+    boites = {
+        "a": None,
+        "b": None,
+        "c": None,
+        "d": None,
+        "e": None,
+        "g": (0, 0, 8, 8),
+        "f": (0, 0, 8, 8),
+    }
+    membres = [
+        "a",
+        OrderGroup(ordered=False, members=("b", "c")),
+        OrderGroup(ordered=False, members=("d", "e", "g")),
+        "f",
+    ]
+    layout = mise_en_page(
+        page(
+            [region(r, b, _jeton(r)) for r, b in boites.items()],
+            100,
+            100,
+            (OrderGroup(ordered=False, members=tuple(membres)),),
+        )
+    )
+    attendu = _lineariser(
+        (False, ["a", (False, ["b", "c"]), (False, ["d", "e", "g"]), "f"]), boites
+    )
+    # f précède le groupe {d, e, g} : « tf » < « tg\ntd\nte »
+    assert attendu.index("tf") < attendu.index("tg")
+    assert projection_unique()(layout).split() == attendu
