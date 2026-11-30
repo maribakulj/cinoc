@@ -59,7 +59,9 @@ V8 = RACINE / "v8" / "bnl-sans-cle.run_result.json"
 def _statistiques_v7() -> tuple[list[int], list[int]]:
     """(e_d, n_d) du Δ micro E5 − E0 (CER, vue ``texte``) : erreurs d'édition
     S + D + I de chaque pipeline, longueur de référence commune."""
-    brut = json.loads((RACINE / "v7" / "bnl-sans-cle.run_result.json").read_text())
+    brut = json.loads(
+        (RACINE / "v7" / "bnl-sans-cle.run_result.json").read_text(encoding="utf-8")
+    )
     comptes: dict[str, dict[str, tuple[int, int]]] = {}
     for entree in brut["documents"]:
         if entree["view"] != "texte" or entree["pipeline"] not in (E0, E5):
@@ -108,7 +110,7 @@ def test_prevision_bnl__v8_par_grappe_aucun_rejet_possible_ic_non_borne() -> Non
             f"{V8.relative_to(RACINE.parents[1])} absent : relance S30 sous le code "
             "final (CONTRATS.md § 2.1 d, Précisions : prévision BNL lue sur v8)"
         )
-    campagne = json.loads(V8.read_text())
+    campagne = json.loads(V8.read_text(encoding="utf-8"))
     premier_id: dict[str, str] = {}
     comptes: dict[str, dict[str, int]] = {}
     for entree in campagne["documents"]:
@@ -173,7 +175,10 @@ def test_chaque_spec_de_campagne_declare_sa_famille() -> None:
         s.name
         for s in specs
         if not (
-            yaml.safe_load(s.read_text())["evaluation"].get("hypotheses") or {}
+            yaml.safe_load(s.read_text(encoding="utf-8"))["evaluation"].get(
+                "hypotheses"
+            )
+            or {}
         ).get("primary")
     ]
     assert not sans_famille, f"specs sans famille déclarée : {sans_famille}"

@@ -520,7 +520,7 @@ SPECS_DRESDEN = ("dresden", "dresden-local", "dresden-sans-cle")
 
 
 def _corpus(nom: str) -> dict[str, object]:
-    spec = yaml.safe_load((CAMPAGNE / f"{nom}.yaml").read_text())
+    spec = yaml.safe_load((CAMPAGNE / f"{nom}.yaml").read_text(encoding="utf-8"))
     return spec["corpus"]  # type: ignore[no-any-return]
 
 
@@ -552,7 +552,7 @@ def test_spec_dresden__aucune_grappe_declaree(nom: str) -> None:
 
 
 def _section_inference() -> str:
-    texte = (CAMPAGNE / "README.md").read_text()
+    texte = (CAMPAGNE / "README.md").read_text(encoding="utf-8")
     debut = texte.index("## Hypothèses déclarées")
     fin = texte.index("\n## ", debut + 5)
     return texte[debut:fin]
