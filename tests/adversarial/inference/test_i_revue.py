@@ -534,10 +534,20 @@ def test_spec_bnl__les_37_pages_declarent_leur_grappe_ponderation_document(
     cible : les pages. Sans cela, aucune inférence par grappe n'est publiable."""
     corpus = _corpus(nom)
     declarees = {d["id"]: d.get("cluster") for d in corpus["documents"]}  # type: ignore[attr-defined]
-    assert declarees == GRAPPES_BNL, {
-        k: v for k, v in declarees.items() if GRAPPES_BNL.get(k) != v
+    # La spec S31L (protocole conservé, 58fd37f) ne porte qu'un sous-ensemble fixé
+    # des pages (`complet[::8]`, `test_campaign_specs`) : chacune de ses pages porte
+    # sa grappe, et les autres specs portent les 37.
+    attendues = (
+        {k: GRAPPES_BNL[k] for k in declarees if k in GRAPPES_BNL}
+        if nom == "bnl-local-saknussemm"
+        else GRAPPES_BNL
+    )
+    assert set(declarees) <= set(GRAPPES_BNL)
+    assert declarees == attendues, {
+        k: v for k, v in declarees.items() if attendues.get(k) != v
     }
-    assert len(set(declarees.values())) == 5
+    if nom != "bnl-local-saknussemm":
+        assert len(set(declarees.values())) == 5
     assert corpus.get("cluster_weighting") == "document"
     assert "page" in str(corpus.get("target_population", "")).lower()
 
