@@ -219,9 +219,15 @@ def paires_grandes(draw: st.DrawFn):  # type: ignore[no-untyped-def]
     hyp = []
     for _ in range(draw(st.integers(1, 5))):
         (x0, y0, x1, y1), _t = draw(st.sampled_from(ref))
-        d = [draw(st.integers(-80, 80)) for _ in range(4)]
+        # Décalages de ±40 sur des côtés d'au moins 150 : la copie garde des
+        # côtés **strictement positifs** (≥ 70). Une boîte de côté non positif est
+        # d'aire nulle, donc non localisée (§ 2.4 d) : hors de l'oracle.
+        d = [draw(st.integers(-40, 40)) for _ in range(4)]
         hyp.append(
-            ((max(0, x0 + d[0]), max(0, y0 + d[1]), x1 + d[2], y1 + d[3]), draw(textes))
+            (
+                (max(0, x0 + d[0]), max(0, y0 + d[1]), x1 + d[2], y1 + d[3]),
+                draw(textes),
+            )
         )
     return ref, hyp
 
