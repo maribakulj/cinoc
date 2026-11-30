@@ -256,6 +256,9 @@ class Item:
 
     boite: BoiteRelative
     texte: str | None = None
+    #: rang de la région dans la linéarisation N7 de son côté (dernier composant de
+    #: la clé du critère 4, § 2.4 d) : invariant par permutation des déclarations.
+    rang: int = 0
 
 
 def couplages(
@@ -347,15 +350,27 @@ def items(
     regions: Iterable[tuple[str, Boite, str | None]],
     largeur: int = 100,
     hauteur: int = 100,
+    ordre: Sequence[str] | None = None,
 ) -> list[Item]:
-    return [Item(relative(b, largeur, hauteur), t) for _, b, t in regions]
+    """``ordre`` : l'ordre de lecture (ids) de ce côté ; à défaut, l'ordre de
+    déclaration (c'est celui de ``page``)."""
+    regions = list(regions)
+    noms = [i for i, _, _ in regions]
+    rang = {nom: k for k, nom in enumerate(ordre if ordre is not None else noms)}
+    return [
+        Item(relative(b, largeur, hauteur), t, rang.get(i, len(rang)))
+        for i, b, t in regions
+    ]
 
 
-def _cle_canonique(item: Item) -> tuple[Fraction, Fraction, Fraction, Fraction, str]:
-    """clé(r) = (y0, x0, y1, x1, texte) d'une région d'une page (§ 2.4 d,
-    critère 4) ; texte absent = ``""``. ``Item.boite`` est ``(x0, y0, x1, y1)``."""
+def _cle_canonique(
+    item: Item,
+) -> tuple[Fraction, Fraction, Fraction, Fraction, str, int]:
+    """clé(r) = (y0, x0, y1, x1, texte, rang N7) d'une région d'une page (§ 2.4 d,
+    critère 4 et son complément) ; texte absent = ``""``. ``Item.boite`` est
+    ``(x0, y0, x1, y1)``."""
     x0, y0, x1, y1 = item.boite
-    return (y0, x0, y1, x1, item.texte or "")
+    return (y0, x0, y1, x1, item.texte or "", item.rang)
 
 
 def optimum_canonique(
@@ -388,6 +403,8 @@ def attendu_page(
     hyp: Sequence[tuple[str, Boite, str | None]],
     largeur: int = 100,
     hauteur: int = 100,
+    ordre_ref: Sequence[str] | None = None,
+    ordre_hyp: Sequence[str] | None = None,
 ) -> tuple[tuple[int, int, int], set[int], int]:
     """Ce que l'énumération exhaustive impose pour **une** page.
 
@@ -397,8 +414,8 @@ def attendu_page(
     critère 4 défini (``optimum_canonique``) — un singleton ; et un texte absent
     vaut ``""`` au critère 3 (``_cle``).
     """
-    refs = items(ref, largeur, hauteur)
-    hyps = items(hyp, largeur, hauteur)
+    refs = items(ref, largeur, hauteur, ordre_ref)
+    hyps = items(hyp, largeur, hauteur, ordre_hyp)
     choisi = optimum_canonique(refs, hyps)
     n = len(choisi)
     return (

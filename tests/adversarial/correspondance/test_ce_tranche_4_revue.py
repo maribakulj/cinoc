@@ -189,14 +189,9 @@ def test_critere4__le_resultat_de_toutes_les_metriques_est_invariant_par_permuta
     exiger_metrique(*RELATIONS)
     ref, hyp, ordre_ref, ordre_hyp = donnees
     noms = ("region_detection", "region_cer", *RELATIONS)
-    # τ et couverture lisent l'ordre de lecture **par id** : deux régions de même clé
-    # (boîte et texte) sont interchangeables pour l'appariement mais pas pour
-    # l'ordre qui les nomme (question remontée) ; on ne les compare que si les clés
-    # sont distinctes de chaque côté.
-    if len({(b, t) for _, b, t in ref}) == len(ref) and len(
-        {(b, t) for _, b, t in hyp}
-    ) == len(hyp):
-        noms += ("reading_order_tau", "reading_order_coverage")
+    # La clé du critère 4 porte le rang de lecture de chaque côté (§ 2.4 d) : τ et
+    # couverture sont invariants, sans condition sur l'unicité des clés.
+    noms += ("reading_order_tau", "reading_order_coverage")
 
     def resultats(r, h):  # type: ignore[no-untyped-def]
         a = une_page(r, 100, 100, ordre=ordre_ref)
@@ -215,6 +210,8 @@ def test_critere4__le_resultat_de_toutes_les_metriques_est_invariant_par_permuta
 # --------------------------------------------------------------------------
 
 STRUCTURE = ("region_cer", "region_detection", *RELATIONS)
+#: § 2.4 d, 4ᵉ complément : τ et couverture en font partie.
+STRUCTURE_COMPLETE = (*STRUCTURE, "reading_order_tau", "reading_order_coverage")
 
 
 def test_non_localisee__aucune_region_de_vt_localisee_tout_est_non_applicable() -> None:
@@ -225,8 +222,8 @@ def test_non_localisee__aucune_region_de_vt_localisee_tout_est_non_applicable() 
     publie 10 sur 5, un layout identique à sa VT."""
     exiger_metrique(*RELATIONS)
     vt = une_page([("r1", None, "abc"), ("r2", None, "de")])
-    notees = {nom: _stat(observer(nom, vt, vt)) for nom in STRUCTURE}
-    assert notees == dict.fromkeys(STRUCTURE), notees
+    notees = {nom: _stat(observer(nom, vt, vt)) for nom in STRUCTURE_COMPLETE}
+    assert notees == dict.fromkeys(STRUCTURE_COMPLETE), notees
 
 
 def test_non_localisee__une_page_sans_repere_est_hors_des_metriques() -> None:
@@ -241,7 +238,12 @@ def test_non_localisee__une_page_sans_repere_est_hors_des_metriques() -> None:
     )
     vt = CanonicalLayout(pages=(p1, p2))
     assert detection(vt, vt) == (1, 0, 0)
-    assert erreurs_region_cer(vt, vt)[0] == 0
+    # numérateur **et** longueur de référence excluent le texte non localisé
+    assert erreurs_region_cer(vt, vt) == (0, 2)
+    # couverture = régions de VT localisées appariées / régions de VT localisées
+    couverture = observer("reading_order_coverage", vt, vt)
+    assert couverture is not None
+    assert (couverture.stat.count, couverture.stat.total) == (1, 1)  # type: ignore[union-attr]
 
 
 def test_non_localisee__l_aire_nulle_n_est_pas_localisee() -> None:
@@ -252,7 +254,7 @@ def test_non_localisee__l_aire_nulle_n_est_pas_localisee() -> None:
         [("a", (10, 0, 10, 50), "abc"), ("b", (50, 50, 90, 90), "x")], 100, 100
     )
     assert detection(couche, couche) == (1, 0, 0)
-    assert erreurs_region_cer(couche, couche)[0] == 0
+    assert erreurs_region_cer(couche, couche) == (0, 1)
 
 
 @st.composite
@@ -403,7 +405,9 @@ def test_non_localisee__le_document_porte_les_qualificatifs(
     """§ 2.4 d : un document dont une région de VT (resp. d'hypothèse) est sans
     géométrie porte ``unlocalized_reference`` (resp. ``unlocalized_hypothesis``) ;
     ``qualifiers`` est trié. Les autres régions sont localisées et appariées : la
-    mesure existe, et dit ce qu'elle n'a pas vu."""
+    mesure existe, et dit ce qu'elle n'a pas vu. Le qualificatif est porté par le
+    ``MetricScore`` de **chacune** des métriques de structure du document :
+    détection, ``region_cer``, les trois relations, τ et couverture."""
     vt = mise_en_page(
         page(
             [
@@ -426,10 +430,11 @@ def test_non_localisee__le_document_porte_les_qualificatifs(
         verite=mise_en_page_json(vt),
         pipeline_=chaine_independante(brique),
         briques=[brique],
-        metriques=("region_cer",),
+        metriques=(*STRUCTURE_COMPLETE,),
         nom_vt="d1.gt.json",
     )
-    assert _qualificatifs(campagne.score("region_cer")) == attendu
+    for nom in STRUCTURE_COMPLETE:
+        assert _qualificatifs(campagne.score(nom)) == attendu, nom
 
 
 def test_non_localisee__une_paire_heritee_exige_une_geometrie_localisee(
