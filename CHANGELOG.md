@@ -455,7 +455,9 @@ suivantes ne les répètent pas.
     lit après les autres en ordre `(y0, x0, id)` ; un id cité deux fois dans
     `reading_order` est refusé par le domaine ; un bloc composé à texte propre est une
     unité d'appariement ; la standardisation de dataset passe par `layout_text` ; la
-    calibration suit la DP lexicographique de M1 retracée depuis la fin ;
+    calibration suit la DP lexicographique de M1 retracée depuis la fin ; une boîte de
+    largeur ou de hauteur non positive est d'aire nulle, donc non localisée ; une
+    hypothèse sans aucune ligne (segmentation seule) rend `region_cer` non applicable ;
     surcoût remesuré (médiane de 5) : les six métriques de structure sur 37 pages BNL
     3 ms, sur une page BnF de 62 régions 7 ms ; 100 régions en 50 composantes 9 ms et
     page aléatoire de 100 régions 10 ms ; `cinoc demo` 0,23 s en processus (1,5 s imports

@@ -134,8 +134,8 @@ def _units(page: LayoutPage | None, factors: tuple[int, int] | None) -> list[_Un
         box = None
         if factors is not None:
             box = scale(geometry_box(region.geometry), *factors)
-            if box is not None and _aire(box) == 0:
-                box = None
+            if box is not None and (box[2] <= box[0] or box[3] <= box[1]):
+                box = None  # largeur ou hauteur non positive : aire nulle
         units.append(_Unit(region, box, rank[id(region)]))
     return units
 
@@ -244,10 +244,8 @@ def relation_counts(pages: Sequence[PageMatch]) -> dict[str, tuple[int, int]]:
     localisées."""
     overlap = overlap_n = merged = split = healthy_n = 0
     for page in pages:
-        # Une boîte aux côtés inversés n'a pas d'aire utilisable : elle ne couvre
-        # rien et ne se couvre par rien.
-        refs = [(i, b) for i, b in enumerate(page.ref_boxes) if _aire(b) > 0]
-        hyps = [b for b in page.hyp_boxes if _aire(b) > 0]
+        refs = list(enumerate(page.ref_boxes))
+        hyps = list(page.hyp_boxes)
         crossing = {
             i
             for i, a in refs
