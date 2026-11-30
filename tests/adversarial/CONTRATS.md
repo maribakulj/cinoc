@@ -579,7 +579,7 @@ Raison : une filiation démontrée par les empreintes, avec une géométrie inch
 **Étape 2 : le reste.** Sur les régions non héritées, l'appariement bijectif maximise, dans l'ordre lexicographique :
 1. le nombre de paires admissibles ;
 2. Σ IoU ;
-3. Σ distance d'édition des textes appariés, quand il y a du texte (P16) ;
+3. − Σ distance d'édition des textes appariés, quand il y a du texte (P16) : la somme des distances est **minimisée** ;
 4. l'ordre géométrique canonique (page, y0, x0, y1, x1).
 
 Aucun identifiant n'intervient à l'étape 2. Sans filiation, l'appariement entier est l'optimum de l'énumération exhaustive (M8).
@@ -610,6 +610,30 @@ Ce sont des relations distinctes de la bijection, calculées sur les matrices Io
 | **Autres** | `formats.layout_text` est l'unique projection. Le fan-out refuse un layout multipage à image unique (décidé). La calibration juge par alignement (si O3) |
 | **Supprime** | `_greedy_pairs`, `_true_positives`, `correspondance` « id d'abord », `_ids_partages`, branche id de `_ordres`, `_identified_boxes`, `_region_texts` global, une projection, `_judge`, `align_entities` glouton, IoU relative flottante |
 | **Couche** | appariement en `evaluation` (3) ; ordre partiel en `domain` (1) et parseurs en `formats` (2) ; `preserves_region_ids` déclaré dans le `Module` (4) |
+
+#### d. Précisions (tranche 4, 30/11, avant l'implémentation)
+
+Réponses aux douze questions du premier commit rouge (`c788049`), déduites du corps et des recommandations du § 6.2 (O1, O2, O3, O6, O12, O13, O14 rendues ici).
+
+- **Filiation, canal et empreinte (condition 1).** Fait foi l'empreinte des **octets** du fichier de VT du document, celle de l'`ObservationId` (`GroundTruthRef.content_sha256`). La condition 1 est satisfaite si une étape de la chaîne d'ancêtres du layout noté (les `StepRecord` du document, remontés par les artefacts consommés) a consommé ces octets, comme artefact ou comme `unit_inputs` dans sa `lookup_key`. `alto_source` lit la VT sans en changer la géométrie : il déclare `preserves_region_ids`. Aucun champ de `DocContext` n'est ajouté.
+- **`regions_inherited` est au niveau de la chaîne.** Dès que les conditions 1 et 2 tiennent, `region_detection`, `region_merge_rate`, `region_split_rate` et `region_ref_overlap` sont `not_applicable` (`regions_inherited`), même si aucune paire ne satisfait les conditions 3 et 4 : les régions de l'hypothèse viennent de la VT, et les mesurer contre elle ne mesure aucune segmentation. `region_cer` reste applicable (paires héritées fixées, puis l'optimum sur le reste). `regions_inherited` est une valeur de l'axe 1 (`Applicability`).
+- **Surface de publication des relations (P18).** Trois métriques de famille `proportion` (dénominateur de référence), dans la vue de structure :
+  - `region_ref_overlap` : k = régions feuilles de VT qui recouvrent (aire d'intersection > 0, en entiers) une autre région feuille de VT de la même page ; n = régions feuilles de VT ;
+  - `region_merge_rate` : k = régions de VT non `ref_overlap` couvertes par une région d'hypothèse qui couvre au moins deux telles régions, avec 2·\|g ∩ d\| ≥ \|g\| (IoGT ≥ θ_m = 1/2, inclusif, exact) ; n = régions de VT non `ref_overlap` ;
+  - `region_split_rate` : k = régions de VT non `ref_overlap` couvertes par au moins deux régions d'hypothèse avec 2·\|g ∩ d\| ≥ \|d\| (IoDT ≥ θ_m) ; n = idem.
+  Elles ne touchent ni tp, ni fp, ni fn de `region_detection`.
+- **`order_by_id`** : champ par document `qualifiers: tuple[Literal["order_by_id"], ...]` (trié, vide par défaut) du `MetricScore` de toute métrique d'une vue texte dont la projection, de la référence ou de l'hypothèse, a rangé un membre sans géométrie par id. Rien sur l'agrégat.
+- **Séparateur de blocs (O12) : `\n`.** Une ligne par ligne, aucune ligne vide entre blocs. Les deux chemins existants convergent vers `formats.layout_text` ; le test qui épingle `\n\n` est inversé dans le commit du correctif.
+- **Nom et signature** : `cinoc.formats.layout_text.layout_text(layout: CanonicalLayout) -> str`, le projecteur de vue et l'étape `projection` l'appellent.
+- **`line_identity_*` sous filiation (P19).** Une ligne de VT et une ligne d'hypothèse de même id ne sont homologues que si leurs géométries sont identiques en entiers. Sinon, la ligne de VT est **perdue** (toute sa longueur au numérateur, comme en M4) et la ligne d'hypothèse est **insérée** (O1 : les lignes fantômes comptent leurs insertions). `line_identity_coverage` le dit.
+- **Critère 3** : minimiser la somme des distances (coquille corrigée au § a).
+- **O2 : inclusif**, 2·\|∩\| ≥ \|∪\| pour boîtes et empans, θ_m = 1/2. **O6** : boîtes (l'identité de géométrie de la condition 4 compare boîte et polygone ; l'IoU, les boîtes). **O13** : hors 1.0. **O14** : ordre canonique.
+- **Forme du `reading_order`.** La suite racine est ordonnée. Un PAGE dont la racine est un `OrderedGroup` se mappe à plat ; un `UnorderedGroup` racine, en un seul `OrderGroup(ordered=False)`. Un membre de groupe qui est lui-même un groupe se range (N7) par le (y0, x0) de l'union des boîtes de ses régions, puis par le plus petit id de région qu'il contient ; sans géométrie, après les autres et `order_by_id`. Le `reading_order` d'une hypothèse peut porter des groupes : le τ ne compte que les paires que la **référence** ordonne, et lit la position des régions d'hypothèse dans la linéarisation N7 de l'hypothèse.
+- **Régions imbriquées.** L'appariement (détection, `region_cer`, relations) porte sur les régions **feuilles** (`leaf_regions()`) : un seul ensemble pour toutes, conformément à l'appariement unique. Un bloc composé n'est pas une unité d'appariement en 1.0.
+- **NER, critère 3.** Le texte d'un empan est sa forme lue aux offsets dans **son** texte (`_surface`) ; `Entity.text` reste informatif. L'IoU d'empan se calcule après reprojection des empans d'hypothèse en coordonnées de la référence (R14), en entiers. Labels comparés `casefold`, règle de Cinoc.
+- **Calibration (O3) : alignement.** Les mots préparés des jetons, dans l'ordre des jetons, sont alignés aux mots préparés de la VT par l'alignement canonique de M1 au niveau du mot (DP lexicographique). Un jeton est juste si chacun de ses mots est aligné en égalité. Le multi-ensemble (`_judge`) est supprimé.
+- **`_greffer` (fan-out).** Une ligne d'un sous-layout dont le texte contient un séparateur de ligne (`str.splitlines`) est scindée en une ligne par partie non blanche, ids `<id de ligne>.<k>`, sans géométrie ni mots (la géométrie par ligne est inconnue), et l'étape porte l'issue `line_split`. C'est la règle de la branche `RAW_TEXT` (D-311) : la vue texte est inchangée, la ligne reste une ligne pour les consommateurs dont le contrat est la ligne, et rien n'est caché.
+- **IoU flottante** : gardée par le comportement (balayage des largeurs, grands entiers), pas par l'AST.
 
 ### 2.5 Bilan de lignes
 
@@ -873,6 +897,13 @@ Tous les scripts de la revue (`revue_contre_exemples/`) et de l'auteur (`revisio
 | B9a | Kish(réf) est utile et descriptif ; il ne mesure pas directement l'influence ; ce n'est pas une garantie de validité. | § 2.1 d, § 6.3 |
 | B9b | Calibration empirique validée en principe, pas comme preuve générale ; une calibration à α = 0,05 ne démontre rien aux seuils extrêmes de Holm. | § 6.3 |
 | B9c | Aucune solution validée : les familles à dénominateur d'hypothèse rendent « inférence non estimable » ; les options vont en recherche. | § 2.1 d, § 6.3 |
+| O1 | **C04** : lignes fantômes → insertions comptées (30/11, tranche 4) | § 2.4 d |
+| O2 | **C10 + P20** : seuil inclusif ou strict, unique pour boîtes et empans ; θ_m → inclusif (2·\ (30/11, tranche 4) | § 2.4 d |
+| O3 | **C11** : jugement d'un jeton en calibration → alignement LCS (30/11, tranche 4) | § 2.4 d |
+| O6 | **H2** : `shapely` → boîtes, faute de consommateur exigeant des polygones (30/11, tranche 4) | § 2.4 d |
+| O12 | **Séparateur de blocs** de la projection unique → `\n` (30/11, tranche 4) | § 2.4 d |
+| O13 | **Filiation sous transformation géométrique déclarée** (redressement, recadrage) → hors 1.0 : sans géométrie identique, pas de filiation (N6) (30/11, tranche 4) | § 2.4 d |
+| O14 | **Groupe non ordonné dans la vue texte** (N7) : ordre géométrique canonique (retenu) ou appariement des membres à l'hypothèse avant concaténation → ordre canonique en 1.0, publié dans la fiche de la vue ; `fca` comme lecture insensible à l'ordre ; appariement des membres seulement si un consommateur l'exige (30/11, tranche 4) | § 2.4 d |
 
 Décisions antérieures, toujours en vigueur :
 - BagIt ;
@@ -889,20 +920,13 @@ Décisions antérieures, toujours en vigueur :
 | # | Question | Tranche | Recommandation |
 |---|---|---|---|
 | Q1 | **Principales et secondaires** (B4) : une seule famille de Holm, ou deux familles corrigées séparément ? | I | Deux familles, chacune corrigée par Holm, les secondaires publiées comme telles. Pas de procédure hiérarchique en 1.0. |
-| O1 | **C04** : lignes fantômes | 4 | insertions comptées |
-| O2 | **C10 + P20** : seuil inclusif ou strict, unique pour boîtes et empans ; θ_m | 4 | inclusif (2·\|∩\| ≥ \|∪\|), la convention actuelle de NER et des régions, en arithmétique exacte ; θ_m = 0,5 |
-| O3 | **C11** : jugement d'un jeton en calibration | 4 | alignement LCS |
 | O4 | **C17** (résiduel) : stdlib et interpréteur, `dlopen` des sous-processus | 3 | stdlib non hachée, version de l'interpréteur dans l'environnement ; limite `dlopen` écrite |
 | O5 | **C19** : plan d'expérience | hors code | témoin obligatoire ; `max_tokens` aligné ou montré non limitant ; recopie `repetition-1 → 2…5` retirée |
-| O6 | **H2** : `shapely` | 4 | boîtes, faute de consommateur exigeant des polygones |
 | O7 | **H4** : images IIIF | 3 | empreinte obligatoire, octets selon la licence |
 | O8 | **H5** : faces des capacités d'archive et des modes | 3 | options de `cinoc run` ; web `front-absent` déclaré |
 | O9 | **Authenticité** | 3 | ancrage de l'empreinte racine en 1.0 ; signature hors 1.0 |
 | O10 | **Mutualisation** par défaut | 3 | reflink, sinon copie ; lien dur sur option |
 | O11 | **Archives S30/S31** | 3 | script de conversion ponctuel hors produit, ou réexécution des parties gratuites |
-| O12 | **Séparateur de blocs** de la projection unique | 4 | `\n` |
-| O13 | **Filiation sous transformation géométrique déclarée** (redressement, recadrage) | 4 | hors 1.0 : sans géométrie identique, pas de filiation (N6) |
-| O14 | **Groupe non ordonné dans la vue texte** (N7) : ordre géométrique canonique (retenu) ou appariement des membres à l'hypothèse avant concaténation | 4 | ordre canonique en 1.0, publié dans la fiche de la vue ; `fca` comme lecture insensible à l'ordre ; appariement des membres seulement si un consommateur l'exige |
 
 ### 6.3 Recherche (sans échéance de livraison)
 
