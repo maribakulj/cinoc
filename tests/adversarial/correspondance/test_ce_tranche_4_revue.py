@@ -27,7 +27,7 @@ import itertools
 from pathlib import Path
 
 import pytest
-from hypothesis import assume, given, settings
+from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from cinoc.domain.layout import (
@@ -134,19 +134,22 @@ def instances_denses(draw: st.DrawFn):  # type: ignore[no-untyped-def]
     k = draw(st.sampled_from((1, 7)))
     decalage = draw(st.sampled_from((0, 20 * 10**40)))
     texte = st.sampled_from(["a", "b", "ab", "", None])
+    # un tirage sur quatre : une hypothèse **sans aucune ligne** (segmentation seule
+    # côté contenu, niveau texte présent côté déclaration)
+    sans_ligne = draw(st.sampled_from((False, False, False, True)))
 
-    def cote(prefixe: str):  # type: ignore[no-untyped-def]
+    def cote(prefixe: str, sans: bool = False):  # type: ignore[no-untyped-def]
         n = draw(st.integers(2, 5))
         return [
             (
                 f"{prefixe}{i}",
                 tuple(v * k + decalage for v in draw(st.sampled_from(BASE))),
-                draw(texte),
+                None if sans else draw(texte),
             )
             for i in range(n)
         ]
 
-    return cote("r"), cote("h"), decalage + 12 * k
+    return cote("r"), cote("h", sans_ligne), decalage + 12 * k
 
 
 @settings(DETERMINISTE, max_examples=120)
@@ -160,13 +163,13 @@ def test_critere4__instances_denses_egales_a_l_enumeration_canonique(donnees) ->
     attendu, erreurs, longueur = attendu_page(ref, hyp, taille, taille)
     mep_ref, mep_hyp = une_page(ref, taille, taille), une_page(hyp, taille, taille)
     assert detection(mep_ref, mep_hyp) == attendu
-    if all(t is None for _, _, t in hyp) or all(t is None for _, _, t in ref):
-        # Aucune région de l'hypothèse (ou de la VT) ne porte de ligne : segmentation
-        # seule, niveau texte absent (CLAUDE.md § 3) — ``region_cer`` n'est pas
-        # applicable. « Texte absent = "" » vaut région par région quand le
-        # niveau existe (une ligne vide est une ligne).
-        assert observer("region_cer", mep_ref, mep_hyp) is None, f"ref={ref}"
+    if all(t is None for _, _, t in ref):
+        # VT sans aucune ligne : ni texte de référence à compter ; le contrat ne dit
+        # rien de ce niveau (question remontée) — rien n'est exigé de ``region_cer``.
         return
+    # Le niveau texte d'une sortie ``LAYOUT`` est **déclaré**, jamais lu dans son
+    # contenu (§ 2.4 d, seconde contre-expertise) : en appel direct il existe, et une
+    # hypothèse sans aucune ligne perd toutes ses régions (texte absent = ``""``).
     assert erreurs_region_cer(mep_ref, mep_hyp) == (next(iter(erreurs)), longueur), (
         f"ref={ref}, hyp={hyp}"
     )
@@ -353,14 +356,14 @@ def test_m4_structure__perdre_une_region_n_est_jamais_mieux_note_qu_une_coquille
     perdue = regions[:k] + regions[k + 1 :]
     vt = _page_m4(regions, compose)
     observe_coquille = observer("region_cer", vt, _page_m4(coquille, compose))
-    observe_perdue = observer(
-        "region_cer",
-        vt,
-        _page_m4(perdue, compose)
-        if perdue
-        else CanonicalLayout(pages=(LayoutPage(width=100, height=100),)),
-    )
-    assume(observe_coquille is not None and observe_perdue is not None)
+    observe_perdue = observer("region_cer", vt, _page_m4(perdue, compose))
+    # Niveau texte présent en appel direct (§ 2.4 d) : une page vide perd toutes ses
+    # régions et reste **notée** ; seule une VT sans région localisée n'est pas
+    # applicable. (Resserrement : un ``assume`` masquait les observations absentes.)
+    if not _vt_localisee(regions):
+        assert observe_coquille is None and observe_perdue is None
+        return
+    assert observe_coquille is not None and observe_perdue is not None
     assert observe_perdue.stat.errors >= observe_coquille.stat.errors  # type: ignore[union-attr]
 
 
@@ -374,17 +377,25 @@ def test_m4_structure__produire_du_texte_non_localise_n_est_jamais_pire_que_rien
     texte ne fait jamais monter le numérateur de ``region_cer``."""
     regions, k, compose = cas
     vt = _page_m4(regions, compose)
-    sans = _page_m4(regions[:k] + regions[k + 1 :] or regions[:1], compose)
-    avec = _page_m4(
-        [
-            *(regions[:k] + regions[k + 1 :] or regions[:1]),
-            region("x", None, "inventé"),
-        ],
-        compose,
-    )
+    reste = regions[:k] + regions[k + 1 :]
+    sans = _page_m4(reste, compose)  # peut être une page vide : « rien »
+    avec = _page_m4([*reste, region("x", None, "inventé")], compose)
     a, b = observer("region_cer", vt, sans), observer("region_cer", vt, avec)
-    assume(a is not None and b is not None)
+    # Resserrement : plus d'``assume`` — « rien » est noté (niveau texte présent),
+    # et le texte non localisé ne change ni l'applicabilité ni le numérateur.
+    if not _vt_localisee(regions):
+        assert a is None and b is None
+        return
+    assert a is not None and b is not None
     assert b.stat.errors <= a.stat.errors  # type: ignore[union-attr]
+
+
+def _vt_localisee(regions: list[Region]) -> bool:
+    for r in regions:
+        boite = _boite_de(r)
+        if boite is not None and boite[2] > boite[0] and boite[3] > boite[1]:
+            return True
+    return False
 
 
 def _qualificatifs(score) -> tuple[str, ...]:  # type: ignore[no-untyped-def]

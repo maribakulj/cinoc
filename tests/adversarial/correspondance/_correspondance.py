@@ -72,6 +72,15 @@ from tests.adversarial._contrat import ContratNonImplemente
 from tests.adversarial.applicabilite_echecs._kit import T
 from tests.adversarial.etape._etape import Brique, lancer
 
+#: Les cinq boîtes voisines des tests denses (beaucoup d'ex æquo).
+BASE_BOITES = [
+    (0, 0, 10, 10),
+    (0, 0, 10, 11),
+    (0, 0, 11, 10),
+    (0, 1, 10, 11),
+    (1, 0, 11, 10),
+]
+
 #: ``(x0, y0, x1, y1)`` en pixels entiers, dans le repère de **sa** page.
 Boite = tuple[int, int, int, int]
 #: La même, en repère commun (``Fraction`` : relatif à la page).
@@ -650,6 +659,7 @@ def monter(
     nom_vt: str = "d1.xml",
     alto_voisin: bytes | None = None,
     cache: Path | None = None,
+    mode: str | None = None,
 ) -> Campagne:
     """Un document ``d1`` dont la vérité terrain (LAYOUT) est l'ALTO ``verite``,
     rangé ``<stem>.xml`` près de l'image : l'endroit où ``alto_source`` le lit.
@@ -686,7 +696,7 @@ def monter(
         ),
     )
     return Campagne(
-        resultat=lancer(spec, list(briques), cache=cache),
+        resultat=lancer(spec, list(briques), cache=cache, mode=mode),
         pipeline=pipeline_.name,
         vue=vue,
         cache=cache,
@@ -750,18 +760,32 @@ def brique_layout(
     *,
     entree: Any = None,
     declare: bool | None = None,
+    segmentation_only: bool = False,
+    fichiers_declares: Callable[[DocumentRef], Sequence[Path]] | None = None,
+    fichiers_lus: Callable[[DocumentRef], Sequence[Path]] | None = None,
 ) -> Brique:
     """Une brique ``entree → LAYOUT`` (``entree`` : ``T.IMAGE`` ou ``T.LAYOUT``).
 
     ``declare`` : ``True`` → ``preserves_region_ids = True`` ; ``False`` → le
     même attribut à ``False`` ; ``None`` → attribut **absent** (un module écrit
-    avant la déclaration)."""
-    classe = {True: BriqueFiliale, False: _BriqueNonFiliale, None: Brique}[declare]
+    avant la déclaration). ``segmentation_only`` : le module déclare que sa mise
+    en page n'a pas de texte (§ 2.4 d, niveau texte déclaré). ``fichiers_declares``
+    : le hook ``unit_inputs`` (ce que le module **sonde**) ; ``fichiers_lus`` : le
+    hook ``files_read`` (ce qu'il **lit**)."""
+    attributs: dict[str, Any] = {}
+    if declare is not None:
+        attributs["preserves_region_ids"] = declare
+    if segmentation_only:
+        attributs["segmentation_only"] = True
+    if fichiers_lus is not None:
+        attributs["files_read"] = lambda self, document: tuple(fichiers_lus(document))
+    classe = type("BriqueDeclaree", (Brique,), attributs)
     return classe(  # type: ignore[no-any-return]
         name=nom,
         contenu=contenu,  # type: ignore[arg-type]
         in_type=entree if entree is not None else T.IMAGE,
         out_type=T.LAYOUT,
+        fichiers_declares=fichiers_declares,
     )
 
 
