@@ -56,7 +56,9 @@ suivantes ne les répètent pas.
   Contre-expertise de la tranche I : SF en **arithmétique exacte** (macro compris, sans
   tolérance flottante) ; `n_nonzero` remplace `n_informative` (« aucun rejet possible » ssi
   2^(1 − n_nonzero) > α/m) ; les rangs portent sur les agrégats par grappe et sur des
-  unités triées par id ; la matrice tirée n'est plus mise en cache ; les specs BNL
+  unités triées par id ; le Wilcoxon retire les différences nulles avant la permutation
+  (coût borné par les non-nulles) ; la valeur par grappe se nomme « somme » sous la
+  pondération `document` ; la matrice tirée n'est plus mise en cache ; les specs BNL
   déclarent la page ALTO source de chaque page, README de la campagne : la famille est
   déclarée après S30. L'étiquette d'une catégorie NER est la graphie la plus
   fréquente de la VT. Un `RunResult` v7 qui porte l'ancien payload

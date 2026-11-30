@@ -418,7 +418,7 @@ class KeyMeasuresSection:
                 f"over the common support ({support_label(n, policy, lang)})",
             )
         )
-        unit = test_unit_label(clustered, lang)
+        unit = test_unit_label(result, lang)
         return localized(
             lang,
             f" CER macro — {unit} — de chaque moteur {scope} : {shown}.",

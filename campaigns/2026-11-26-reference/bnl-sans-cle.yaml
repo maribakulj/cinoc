@@ -1,7 +1,7 @@
 run_id: reference-bnl-sans-cle
 corpus:
   name: 37-GT-BNL
-  target_population: les pages de la collection (chaque page est une unité ; grappe = page ALTO source)
+  target_population: "les pages ; unité de rééchantillonnage : la grappe (page ALTO source)"
   cluster_weighting: document
   documents:
   - id: '0000'

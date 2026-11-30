@@ -8,9 +8,11 @@ des ``Fraction`` : deux différences exactement égales (±1/10) ont le même ra
 ce que les flottants (0,09999999999999998 et 0,1) défont.
 
 - **Wilcoxon** (une paire, D^M_AB) : ``scipy.stats.wilcoxon(zero_method="wilcox",
-  method=PermutationMethod(…))``. Les différences nulles sont écartées ; la loi est
-  énumérée si 2^n_nonnulles ≤ 2^16 (``PermutationMethod(n_resamples=np.inf)``),
-  sinon tirée par ``PermutationMethod(n_resamples=B, rng=Generator(PCG64(seed)))``.
+  method=PermutationMethod(…))``. Les différences nulles sont retirées avant
+  l'énumération (2^n_total sinon) ; la loi est énumérée si 2^n_nonnulles ≤ 2^16
+  (``PermutationMethod(n_resamples=np.inf)``), sinon tirée par
+  ``PermutationMethod(n_resamples=B, rng=Generator(PCG64(seed)))`` sur l'échantillon
+  complet (zéros en place : coût B × n_total, linéaire).
   Seuls les **rangs signés** (des demi-entiers, exacts en flottant) sont passés à
   scipy : il y retrouve les ex æquo que la ``Fraction`` a décidés.
 - **Friedman** (k ≥ 3 pipelines, D^M_F) : permutation des rangs **dans chaque
@@ -92,22 +94,32 @@ def wilcoxon_test(
         # dans les deux cas, p = 1 exactement (scipy refuse un échantillon d'un).
         return RankResult(1.0, None, len(differences), 1)
     ranks = iter(mid_ranks([abs(d) for d in nonzero]))
-    # Les zéros restent à leur place (valeur 0) : scipy les écarte lui-même, mais le
-    # tirage de ``PermutationMethod`` suit la longueur et l'ordre de l'échantillon.
-    signed = np.array(
-        [
-            0.0 if d == 0 else float(next(ranks)) * (1 if d > 0 else -1)
-            for d in differences
-        ]
-    )
     enumerated = len(nonzero) <= ENUMERATION_MAX
-    method = (
-        stats.PermutationMethod(n_resamples=np.inf)
-        if enumerated
-        else stats.PermutationMethod(
+    if enumerated:
+        # Les zéros sont **retirés avant** l'énumération : scipy les écarterait lui-même
+        # (``zero_method="wilcox"``), mais ``PermutationMethod(n_resamples=inf)``
+        # énumère alors 2^n_total vecteurs, zéros compris. La loi sous H0 ne dépend que
+        # des non-nulles, la p est inchangée.
+        signed = np.array(
+            [
+                float(r) * (1 if d > 0 else -1)
+                for d, r in zip(nonzero, ranks, strict=True)
+            ]
+        )
+        method = stats.PermutationMethod(n_resamples=np.inf)
+    else:
+        # Tirage : coût B × n_total, linéaire. Les zéros restent à leur place (valeur
+        # 0), le tirage suit la longueur et l'ordre de l'échantillon (M2 : la p tirée
+        # est l'appel de scipy sur les différences dans l'ordre des ids).
+        signed = np.array(
+            [
+                0.0 if d == 0 else float(next(ranks)) * (1 if d > 0 else -1)
+                for d in differences
+            ]
+        )
+        method = stats.PermutationMethod(
             n_resamples=draws, rng=np.random.Generator(np.random.PCG64(seed))
         )
-    )
     p = float(stats.wilcoxon(signed, zero_method="wilcox", method=method).pvalue)
     return RankResult(
         min(1.0, max(0.0, p)),

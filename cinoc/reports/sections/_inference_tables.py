@@ -282,7 +282,7 @@ def _rank_block(
         f"<h3>{view_prefix}{escape(row.metric)} — rangs (n={row.n_documents})</h3>\n",
         f"<h3>{view_prefix}{escape(row.metric)} — ranks (n={row.n_documents})</h3>\n",
     )
-    unit = test_unit_label(clustered, lang)
+    unit = test_unit_label(result, lang)
     th_macro = localized(
         lang,
         f"{escape(row.metric)} macro — {unit}{size}",
