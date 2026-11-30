@@ -352,15 +352,22 @@ def items(
     hauteur: int = 100,
     ordre: Sequence[str] | None = None,
 ) -> list[Item]:
-    """``ordre`` : l'ordre de lecture (ids) de ce côté ; à défaut, l'ordre de
-    déclaration (c'est celui de ``page``)."""
+    """Les items d'une page, avec leur **rang N7** : les régions que ``ordre``
+    nomme d'abord, dans cet ordre ; puis les autres par (y0, x0, id). Jamais
+    l'ordre de déclaration (§ 2.4 b et d). Les boîtes de ces tests sont toutes
+    localisées."""
     regions = list(regions)
-    noms = [i for i, _, _ in regions]
-    rang = {nom: k for k, nom in enumerate(ordre if ordre is not None else noms)}
-    return [
-        Item(relative(b, largeur, hauteur), t, rang.get(i, len(rang)))
-        for i, b, t in regions
-    ]
+    nommees = list(ordre) if ordre is not None else []
+    libres = sorted(
+        (i for i, _, _ in regions if i not in nommees),
+        key=lambda i: (
+            next(b[1] for j, b, _ in regions if j == i),
+            next(b[0] for j, b, _ in regions if j == i),
+            i,
+        ),
+    )
+    rang = {nom: k for k, nom in enumerate([*nommees, *libres])}
+    return [Item(relative(b, largeur, hauteur), t, rang[i]) for i, b, t in regions]
 
 
 def _cle_canonique(
