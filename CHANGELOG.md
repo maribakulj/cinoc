@@ -372,6 +372,17 @@ suivantes ne les répètent pas.
     le cache d'empreintes et est re-haché en fin de run (granularité des
     horodatages, `st_ctime` de création sous Windows) ; trois limites d'identité
     écrites dans `docs/PLUGINS.md` ;
+  - **S31L (D-311), portée de la branche gelée** : un reconnaisseur par région qui ne
+    rend que du texte (Tesseract, tout VLM) donne une `Line` par ligne de texte
+    (`splitlines()` non vide, sauts de ligne exclus) au lieu d'une ligne portant les
+    `\n` du bloc — la correction structurée refusait toute « ligne » multi-ligne ;
+    `FANOUT_VERSION = "2"` entre dans la définition **déclarée** des seules étapes
+    `fanout` ; le délai d'un appel `ollama` de `saknussemm` (`timeout`) se règle dans
+    la spec, réglage **d'exploitation** (hors définition et clé) ; les specs locales
+    de la campagne (`bnl-local`, `bnl-local-saknussemm`, `dresden-local`) et leur
+    protocole (`campaigns/2026-11-26-reference/README.md`) sont portées. L'archivage
+    de chaque unité dès sa fin (`ee33f0a`) est **remplacé** par la durabilité par
+    étape (P14) et n'est pas porté ;
   - une brique qui importe dynamiquement déclare ses modules par l'attribut
     facultatif `dynamic_modules: tuple[str, ...]`, racines supplémentaires de sa
     fermeture de sources (`docs/PLUGINS.md`) ;

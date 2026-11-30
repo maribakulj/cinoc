@@ -390,3 +390,15 @@ def test_existing_archives_keep_their_fingerprints(chemin: Path) -> None:
                 assert (
                     step_fingerprint(etape, identites[etape.adapter_name]) == attendue
                 ), (pipeline.name, etape.id)
+
+
+def test_the_saknussemm_ollama_timeout_is_outside_the_fingerprint() -> None:
+    """Le délai d'un appel ``ollama`` de ``saknussemm`` (S31L, D-311) borne
+    l'attente, ne change aucune sortie : réglage d'exploitation, hors définition et
+    clé. Un autre réglage de la brique, lui, change l'empreinte."""
+    base = {"label": "s", "producer": "ollama", "model": "qwen2.5:3b"}
+    court = _empreinte("saknussemm:s", {**base, "timeout": 60})
+    long = _empreinte("saknussemm:s", {**base, "timeout": 1800})
+    sans = _empreinte("saknussemm:s", base)
+    assert court == long == sans
+    assert _empreinte("saknussemm:s", {**base, "model": "autre"}) != sans
