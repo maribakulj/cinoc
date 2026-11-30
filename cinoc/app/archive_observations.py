@@ -22,7 +22,7 @@ from cinoc.app.metric_registry import metric_registry_for
 from cinoc.domain.artifacts import Artifact, ArtifactType
 from cinoc.domain.run_spec import RunSpec
 from cinoc.evaluation.observation import ObservationIdentifier
-from cinoc.evaluation.result import RunResult
+from cinoc.evaluation.result import RunResult, StepLine
 from cinoc.evaluation.step_reading import scored_artifact, scored_step_id
 from cinoc.pipeline.record_digest import record_digest
 from cinoc.pipeline.types import StepRecord
@@ -69,12 +69,22 @@ def check_complete(result: RunResult, spec: RunSpec) -> None:
 
 
 def check_record(
-    where: str, step_id: str, published: str | None, record: StepRecord
+    where: str, line: StepLine, record: StepRecord
 ) -> None:
-    """Refuse un record du cache dont l'empreinte n'est pas celle que le run a
-    publiée pour cette étape (D2-bis)."""
+    """Refuse un record du cache qui n'est pas celui que le run a produit ou relu
+    pour cette étape : l'empreinte canonique publiée (D2-bis) et le run d'origine
+    (``produced_in``, qualification hors empreinte pour le déterminisme, mais une
+    archive attribue la production et les coûts historiques au run qu'elle
+    contient)."""
+    step_id, published = line.step_id, line.record_sha256
     if published is None:
         raise ArchiveError(f"{where} · étape {step_id!r} : record_sha256 non publié.")
+    if tuple(record.produced_in) != tuple(line.produced_in):
+        raise ArchiveError(
+            f"{where} · étape {step_id!r} : cache réécrit par un autre run "
+            f"({record.produced_in[0]!r} au lieu de {line.produced_in[0]!r}) : "
+            "scellez depuis le cache de ce run."
+        )
     if record_digest(record) != published:
         raise ArchiveError(
             f"{where} · étape {step_id!r} : le record du cache n'est pas celui que le "

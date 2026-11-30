@@ -371,7 +371,9 @@ suivantes ne les répètent pas.
     à chaque run) ; un fichier écrit depuis moins de deux secondes n'entre pas dans
     le cache d'empreintes et est re-haché en fin de run (granularité des
     horodatages, `st_ctime` de création sous Windows) ; trois limites d'identité
-    écrites dans `docs/PLUGINS.md` ;
+    écrites dans `docs/PLUGINS.md` ; `seal` compare aussi `produced_in` de chaque record
+    archivé à celui de sa ligne d'étape (cache réécrit par un autre run : refusé) ; le
+    cache de l'analyse AST du protocole a la clé des autres empreintes (`ctime` compris) ;
   - **S31L (D-311), portée de la branche gelée** : un reconnaisseur par région qui ne
     rend que du texte (Tesseract, tout VLM) donne une `Line` par ligne de texte
     (`splitlines()` non vide, sauts de ligne exclus) au lieu d'une ligne portant les

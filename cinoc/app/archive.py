@@ -532,12 +532,7 @@ def _seal_records(
                     "record introuvable dans le cache — le cache n'est pas celui de "
                     "ce run, ou une étape n'a pas été conservée."
                 )
-            check_record(
-                f"{line.pipeline} × {line.document_id}",
-                step.step_id,
-                step.record_sha256,
-                record,
-            )
+            check_record(f"{line.pipeline} × {line.document_id}", step, record)
             outputs[(line.pipeline, line.document_id)][step.step_id] = record.artifacts
             artifacts = {}
             for kind, artifact in record.artifacts.items():

@@ -17,9 +17,11 @@ from cinoc.app import run
 from cinoc.app.modules.registry import ModuleRegistry
 from cinoc.app.resume import CacheFormatError, ResumeStore
 from cinoc.domain.run_spec import RunSpec
+from cinoc.domain.usage import ResourceUsage
 from cinoc.evaluation.analysis import EconomicsPayload
 from cinoc.evaluation.result import RunResult
 from cinoc.pipeline.closure import SourceProbe
+from cinoc.pipeline.types import StepOutput
 from tests.app.test_resumed_units import _DOCS, _Ocr, _registry, _spec
 
 
@@ -46,10 +48,38 @@ def _row(result: RunResult):  # type: ignore[no-untyped-def]
     return row
 
 
+class _PaidOcr(_Ocr):
+    """Le module factice **déclare** une consommation en jetons : l'horloge de Windows
+    (~15 ms) rend nulle la durée d'une étape factice, jamais ce que le module dit."""
+
+    def execute(self, inputs, params, context, control):  # type: ignore[no-untyped-def]  # noqa: ANN001
+        output = super().execute(inputs, params, context, control)
+        return StepOutput(
+            artifacts=output.artifacts, usage=ResourceUsage(tokens_in=100)
+        )
+
+
+def _paid_registry() -> ModuleRegistry:
+    registry = ModuleRegistry()
+    registry.register_builder("fakeocr", lambda _kwargs: _PaidOcr())
+    return registry
+
+
+def _go_paid(spec: RunSpec, store: ResumeStore, mode: str) -> RunResult:
+    return run(
+        spec,
+        registry=_paid_registry(),
+        code_version="t",
+        resume_store=store,
+        max_workers=1,
+        mode=mode,  # type: ignore[arg-type]
+    )
+
+
 def test_the_economics_never_sums_engaged_and_historical(tmp_path: Path) -> None:
     store = ResumeStore(tmp_path / "cache")
-    first = _go(_named(_spec(tmp_path / "c", ("p1",)), "R1"), store, "fresh")
-    second = _go(_named(_spec(tmp_path / "c", _DOCS), "R2"), store, "resume")
+    _go_paid(_named(_spec(tmp_path / "c", ("p1",)), "R1"), store, "fresh")
+    second = _go_paid(_named(_spec(tmp_path / "c", _DOCS), "R2"), store, "resume")
     row = _row(second)
     lines = {u.document_id: u for u in second.usage}
     # Engagé : ce que R2 a exécuté (p2) ; historique : ce que R1 avait produit (p1).
@@ -57,25 +87,23 @@ def test_the_economics_never_sums_engaged_and_historical(tmp_path: Path) -> None
     assert row.duration_seconds == lines["p2"].usage.duration_seconds
     (origin,) = row.historical
     assert origin.produced_in == ("R1", 0) and origin.n_documents == 1
-    assert origin.duration_seconds == first.usage[0].usage.duration_seconds
-    assert row.duration_seconds != origin.duration_seconds
-    # Le débit n'est celui que de l'unité que ce run a entièrement exécutée.
-    assert row.pages_per_hour == pytest.approx(
-        1 / ((lines["p2"].usage.duration_seconds or 0.0) / 3600.0)
-    )
+    # Chaque grandeur n'a que sa part : 100 jetons engagés (p2), 100 historiques
+    # (p1) — jamais 200.
+    assert row.tokens_in == 100 and lines["p2"].usage.tokens_in == 100
+    assert origin.tokens_in == 100
     assert row.pages_per_hour_effective is None  # une unité relue : non ventilable
 
 
 def test_a_run_that_only_rereads_engages_nothing(tmp_path: Path) -> None:
     store = ResumeStore(tmp_path / "cache")
-    _go(_named(_spec(tmp_path / "c", _DOCS), "R1"), store, "fresh")
-    third = _go(_named(_spec(tmp_path / "c", _DOCS), "R3"), store, "rescore")
+    _go_paid(_named(_spec(tmp_path / "c", _DOCS), "R1"), store, "fresh")
+    third = _go_paid(_named(_spec(tmp_path / "c", _DOCS), "R3"), store, "rescore")
     row = _row(third)
     assert row.duration_seconds == 0.0 and row.cost_eur == 0.0
-    assert row.pages_per_hour is None
+    assert row.tokens_in is None and row.pages_per_hour is None
     (origin,) = row.historical
     assert origin.produced_in == ("R1", 0) and origin.n_documents == 2
-    assert (origin.duration_seconds or 0.0) > 0.0
+    assert origin.tokens_in == 200
 
 
 def test_a_record_cites_its_environment_by_hash(tmp_path: Path) -> None:
@@ -184,3 +212,29 @@ def test_the_computed_definition_does_not_depend_on_a_cache(
     assert _Ocr.__module__ in seen
 
 
+
+
+def test_seal_refuses_a_cache_rewritten_by_another_run(tmp_path: Path) -> None:
+    """V5 : R2, de contenu **identique**, réécrit les records de R1 sous les mêmes
+    clés ; seul ``produced_in`` change (hors ``record_sha256``, pour le
+    déterminisme). Une archive attribue la production et les coûts historiques au run
+    qu'elle contient : ``seal(R1)`` est refusé ; sans réécriture, il est accepté."""
+    from cinoc.app.archive import Archive
+    from cinoc.domain.errors import CinocError
+
+    spec = _spec(tmp_path / "c", ("p1",))
+    store = ResumeStore(tmp_path / "cache")
+    r1 = _go(_named(spec, "R1"), store, "fresh")
+    sealed = Archive.seal(
+        cache=store, spec=_named(spec, "R1"), result=r1, destination=tmp_path / "ok"
+    )
+    assert sealed.run_result.manifest.run_id == "R1"
+    _go(_named(spec, "R2"), store, "fresh")
+    with pytest.raises(CinocError, match="scellez depuis le cache de ce run"):
+        Archive.seal(
+            cache=store,
+            spec=_named(spec, "R1"),
+            result=r1,
+            destination=tmp_path / "refuse",
+        )
+    assert not (tmp_path / "refuse").exists()

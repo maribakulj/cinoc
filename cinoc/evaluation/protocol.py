@@ -146,11 +146,12 @@ class ProtocolDefinition(BaseModel):
         return cls(**body, digest=digest)
 
 
-#: **Portée : le processus.** ``chemin → ((taille, mtime_ns, inode), paquets tiers
-#: importés)`` : l'analyse AST de ~100 fichiers coûte ~120 ms, et un fichier que ni sa
-#: taille, ni sa date, ni son inode ne trahissent n'est pas relu. Un fichier écrit
-#: depuis moins de deux secondes n'y entre pas (granularité des horodatages).
-_IMPORTS: dict[Path, tuple[tuple[int, int, int], frozenset[str]]] = {}
+#: **Portée : le processus.** ``chemin → ((taille, mtime_ns, ctime_ns, inode), paquets
+#: tiers importés)`` — la clé des autres empreintes : l'analyse AST de ~100 fichiers
+#: coûte ~120 ms, et un fichier que ni sa taille, ni ses dates, ni son inode ne
+#: trahissent n'est pas relu. Un fichier écrit depuis moins de deux secondes n'y entre
+#: pas (granularité des horodatages).
+_IMPORTS: dict[Path, tuple[tuple[int, int, int, int], frozenset[str]]] = {}
 _RACY_NS = 2_000_000_000
 
 
@@ -160,7 +161,7 @@ def _file_imports(path: Path) -> frozenset[str]:
         stat = path.stat()
     except OSError:
         return frozenset()
-    signature = (stat.st_size, stat.st_mtime_ns, stat.st_ino)
+    signature = (stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_ino)
     known = _IMPORTS.get(path)
     if known is not None and known[0] == signature:
         return known[1]
