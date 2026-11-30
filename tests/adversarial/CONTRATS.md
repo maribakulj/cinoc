@@ -232,7 +232,7 @@ n est le nombre d'unités de rééchantillonnage : documents, ou grappes si elle
 
 Règles :
 - **Familles déclarées (B4).**
-  - La spec déclare, avant l'expérience, ses hypothèses **principales** et **secondaires**, chacune sous la forme (vue, métrique, estimande, paire de pipelines). Holm s'applique à la famille confirmatoire déclarée (Q1 : une famille ou deux, § 6.2).
+  - La spec déclare, avant l'expérience, ses hypothèses **principales** et **secondaires**, chacune sous la forme (vue, métrique, estimande, paire de pipelines). Holm s'applique à chacune des deux familles déclarées (Q1, rendue).
   - Toute autre comparaison est descriptive (Δ ponctuel) ou exploratoire (p non corrigée de SF, étiquetée).
   - Sans déclaration, **aucune inférence confirmatoire** n'est publiée. La famille exhaustive (720 tests sur `dresden.yaml`) n'est jamais un défaut confirmatoire.
   - Chaque famille déclarée est publiée avec son m et le n₀ requis, ⌈1 + log₂(m/α)⌉. **La composition de la famille décide directement de ce qui est publiable** (D4).
@@ -243,6 +243,17 @@ Règles :
   - Une répétition n'est jamais une unité d'inférence.
   - Sous grappes, les rangs portent sur les moyennes par grappe, selon la pondération déclarée (B3), ou ne sont pas publiés.
 - **Diagnostic de levier (B9a).** n_eff_réf = (Σ r_d)² / Σ r_d², sur une quantité de **référence** commune à la paire. Il n'est **pas** une condition de validité : il ne mesure pas directement l'influence d'une observation sur un ratio à dénominateur d'hypothèse. Il est publié à titre descriptif à côté de chaque Δ des familles concernées, et sert à la recherche (§ 6.3).
+
+**Précisions (tranche I, 30/11, avant l'implémentation).** Réponses aux questions du premier commit rouge (`636a377`) ; Q1 rendue par sa recommandation.
+- **Déclaration (B4).** `EvaluationSpec.hypotheses: InferenceFamilies | None`, avec `primary` et `secondary: tuple[Hypothesis, ...]` et `seed: int = 0` ; `Hypothesis(view, metric, estimand: Literal["micro", "macro"], pair: tuple[str, str])`, figé, `extra="forbid"`. Le premier pipeline de la paire est A ; Δ = A − B (micro : Σ(e_A − e_B)/Σn ; macro : moyenne de r_A − r_B).
+- **Q1 : deux familles**, principale et secondaire, chacune corrigée par Holm au niveau α ; les secondaires sont publiées comme telles. Pas de procédure hiérarchique.
+- **Publication.** Un payload d'analyse `paired_inference`, une ligne par (vue, métrique, estimande, paire) : `delta`, `status` ∈ {`confirmatory`, `exploratory`, `not_estimable`}, `reason` (motif de `not_estimable`), `p` (brute), `p_holm` (seulement `confirmatory`), `ci_low` et `ci_high` (`None` = côté non borné ; seulement si SF s'applique), `unit` ∈ {`document`, `cluster`}, `n_units`, `n_informative`, `n_eff_ref`, `family` ∈ {`primary`, `secondary`, `None`}, `n_draws` et `seed` (`None` en énumération). Le payload porte aussi `families` : par famille, `role`, `m`, `n0_required` = ⌈1 + log₂(m/α)⌉, `members`. Les lignes exploratoires sont celles des comparaisons hors famille que l'utilisateur demande (`analyses`) ; aucune n'est calculée par défaut hors famille. Les analyses de rangs ont leur propre payload, `rank_analyses` (B5), jamais `paired_inference`.
+- **IC borné.** L'IC est l'inversion {δ : p(δ) > α} ; il est borné si et seulement si l'inversion le borne. La règle « m_unités ≥ 6 » devient une condition **nécessaire** sur les unités **informatives** (micro : n_d > 0 ; macro : unités de D^M_AB) à α = 0,05, publiée par `n_informative`.
+- **Tirages** (2^n > 2^16) : B = max(9 999, ⌈m/α⌉ − 1) ; vecteurs de signes tirés par `numpy.random.Generator(PCG64(seed))` sur les unités **triées par id** (A10) ; p = (k + 1)/(B + 1), k = nombre de tirages avec \|T*\| ≥ \|T\|.
+- **Rangs.** Wilcoxon : `zero_method="wilcox"`, énumération si 2^n_nonnulles ≤ 2^16, sinon `PermutationMethod(n_resamples=B, random_state=seed)` ; publiés |D^M_AB| et le nombre de différences non nulles ; `MIN_SUPPORT` est supprimé (le diagnostic n₀ le remplace) ; variance nulle → « non calculé ». Friedman : p par permutation des rangs dans chaque document, énumérée si (k!)^n ≤ 2^16, sinon tirée (même B, même graine) ; jamais l'approximation du χ². Nemenyi : la loi de permutation de max_{a<b} \|R_a − R_b\| sous la même permutation.
+- **Grappes.** Pour le macro, l'unité de SF est la grappe, avec d_g = moyenne pondérée (B3) des r_A,d − r_B,d de ses documents dans D^M_AB ; pour le micro, (Σ_g e, Σ_g n).
+- **Répétitions.** L'unité reste le document : sa statistique est la moyenne exacte (`Fraction`) des statistiques de ses répétitions ; `n_repetitions` est publié. Aucune ligne d'inférence pour ECE et MCE.
+- **Prévision BNL.** Lue sur la campagne de référence relancée sous le code final (S30, v8), dont le corpus déclare les 5 grappes et la spec sa famille.
 
 #### e. Échecs
 
@@ -905,6 +916,7 @@ Tous les scripts de la revue (`revue_contre_exemples/`) et de l'auteur (`revisio
 | O12 | **Séparateur de blocs** de la projection unique → `\n` (30/11, tranche 4) | § 2.4 d |
 | O13 | **Filiation sous transformation géométrique déclarée** (redressement, recadrage) → hors 1.0 : sans géométrie identique, pas de filiation (N6) (30/11, tranche 4) | § 2.4 d |
 | O14 | **Groupe non ordonné dans la vue texte** (N7) : ordre géométrique canonique (retenu) ou appariement des membres à l'hypothèse avant concaténation → ordre canonique en 1.0, publié dans la fiche de la vue ; `fca` comme lecture insensible à l'ordre ; appariement des membres seulement si un consommateur l'exige (30/11, tranche 4) | § 2.4 d |
+| Q1 | **Principales et secondaires** (B4) → deux familles, chacune corrigée par Holm ; secondaires publiées comme telles ; pas de procédure hiérarchique (30/11, tranche I) | § 2.1 d |
 
 Décisions antérieures, toujours en vigueur :
 - BagIt ;
@@ -920,7 +932,6 @@ Décisions antérieures, toujours en vigueur :
 
 | # | Question | Tranche | Recommandation |
 |---|---|---|---|
-| Q1 | **Principales et secondaires** (B4) : une seule famille de Holm, ou deux familles corrigées séparément ? | I | Deux familles, chacune corrigée par Holm, les secondaires publiées comme telles. Pas de procédure hiérarchique en 1.0. |
 | O4 | **C17** (résiduel) : stdlib et interpréteur, `dlopen` des sous-processus | 3 | stdlib non hachée, version de l'interpréteur dans l'environnement ; limite `dlopen` écrite |
 | O5 | **C19** : plan d'expérience | hors code | témoin obligatoire ; `max_tokens` aligné ou montré non limitant ; recopie `repetition-1 → 2…5` retirée |
 | O7 | **H4** : images IIIF | 3 | empreinte obligatoire, octets selon la licence |
