@@ -35,6 +35,7 @@ from cinoc.domain.evaluation import EvaluationSpec
 from tests.adversarial._contrat import ContratNonImplemente
 from tests.adversarial.inference._inference import (
     ALPHA,
+    aucun_rejet,
     enregistrement,
     famille_publiee,
     p_sf,
@@ -100,7 +101,7 @@ def test_prevision_bnl__v8_par_grappe_aucun_rejet_possible_ic_non_borne() -> Non
     S30 sous le code final, grappes déclarées par le corpus, famille déclarée par
     la spec) publie, pour (E5, E0) sur le CER, une ligne de SF dont l'unité est la
     **grappe** (5 unités), de p exacte (énumération des 2^5 échanges : ≥ 1/16),
-    d'IC non borné, avec ``n_informative`` = 5 < n₀ requis. Rouge tant que v8 n'est
+    d'IC non borné, avec ``n_nonzero`` = 5 : 2^(1−5) > α/m. Rouge tant que v8 n'est
     pas commitée."""
     if not V8.exists():
         raise ContratNonImplemente(
@@ -145,12 +146,13 @@ def test_prevision_bnl__v8_par_grappe_aucun_rejet_possible_ic_non_borne() -> Non
     e_g = [float(delta_e[g]) for g in ordre]
     n_g = [float(n_ref[g]) for g in ordre]
     rec = enregistrement(campagne, "texte", "cer", "micro", E5, E0)
-    assert (rec.unite(), rec.n_units(), rec.n_informative()) == ("cluster", 5, 5)
+    assert (rec.unite(), rec.n_units()) == ("cluster", 5)
+    assert rec.n_nonzero() == sum(1 for x in e_g if x != 0)
     assert rec.n_draws() is None  # 2^5 échanges : énumération
     assert rec.p() == pytest.approx(p_sf(e_g), abs=1e-12) and rec.p() >= 0.0625 - 1e-12  # type: ignore[operator]
     assert rec.ic_non_borne(), f"IC publié {rec.ic()}"
     assert rec.delta() == pytest.approx(sum(e_g) / sum(n_g), abs=1e-12)
-    assert rec.n_informative() < famille_publiee(campagne, "primary")[1]
+    assert aucun_rejet(rec.n_nonzero(), famille_publiee(campagne, "primary")[0])
 
 
 def test_chaque_spec_de_campagne_declare_sa_famille() -> None:

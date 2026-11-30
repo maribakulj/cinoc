@@ -31,6 +31,7 @@ from tests.adversarial.inference._inference import (
     SEUIL_ENUMERATION,
     Doc,
     Hyp,
+    aucun_rejet,
     doc_texte,
     enregistrement,
     famille_publiee,
@@ -241,7 +242,7 @@ def test_sf_micro__cinq_grappes_p_minimale_1_sur_16_et_ic_non_borne(
         vue_texte("cer"), tout_declarer=MM
     )
     rec = enregistrement(resultat, "v", "cer", "micro", *PAIRE)
-    assert (rec.n_units(), rec.n_informative(), rec.unite()) == (5, 5, "cluster")
+    assert (rec.n_units(), rec.n_nonzero(), rec.unite()) == (5, 5, "cluster")
     assert rec.p() == pytest.approx(0.0625, abs=1e-12) and rec.p() > ALPHA  # type: ignore[operator]
     assert rec.ic_non_borne(), f"IC publié {rec.ic()} : attendu non borné"
 
@@ -250,7 +251,7 @@ def test_sf_micro__famille_declaree_sans_rejet_possible_avec_5_unites(
     tmp_path: Path,
 ) -> None:
     """A3 : « aucun rejet possible dans la famille » si max n₀ < 1 + log₂(m/α) :
-    cinq grappes (``n_informative`` = 5), une hypothèse déclarée (m = 1 :
+    cinq grappes (``n_nonzero`` = 5), une hypothèse déclarée (m = 1 :
     ``n0_required`` = 6) → la famille le publie (5 < 6), la ligne a p ≥ 1/16
     et n'est pas rejetée."""
     hyp = Hyp(metric="cer", estimand="micro", a="A", b="B")
@@ -260,7 +261,7 @@ def test_sf_micro__famille_declaree_sans_rejet_possible_avec_5_unites(
     rec = enregistrement(resultat, "v", "cer", "micro", *PAIRE)
     m, n0 = famille_publiee(resultat, "primary")
     assert (m, n0) == (1, 6)
-    assert rec.n_informative() == 5 < n0
+    assert rec.n_nonzero() == 5 and aucun_rejet(5, m)
     assert not rec.rejetee() and rec.p_holm() >= 0.0625  # type: ignore[operator]
 
 

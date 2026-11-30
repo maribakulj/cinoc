@@ -44,6 +44,7 @@ from tests.adversarial.inference._inference import (
     Hyp,
     Ligne,
     _dicts,
+    aucun_rejet,
     charges,
     doc_texte,
     enregistrement,
@@ -324,7 +325,8 @@ def test_famille_de_25_hypotheses_sur_10_unites__un_rejet_est_possible(
     assert meilleure.p() == pytest.approx(2.0 ** (1 - 10))
     assert meilleure.p_holm() == pytest.approx(25 * 2.0 ** (1 - 10))
     assert meilleure.p_holm() < ALPHA  # type: ignore[operator]
-    assert meilleure.rejetee() and meilleure.n_informative() >= 10
+    assert meilleure.rejetee() and meilleure.n_nonzero() == 10
+    assert not aucun_rejet(10, 25)
 
 
 def test_famille_de_26_hypotheses_sur_10_unites__aucun_rejet_possible(
@@ -333,7 +335,7 @@ def test_famille_de_26_hypotheses_sur_10_unites__aucun_rejet_possible(
     """§ 2.1 d, A3 (``r4_sf_holm_dresden``) : une hypothèse de plus (m = 26 :
     26·2^(1−10) = 0,0508 > α) et plus aucun rejet n'est possible avec 10 unités :
     n₀ requis = ⌈1 + log₂(26/α)⌉ = 11 > 10. Le résultat le dit (« aucun rejet
-    possible dans la famille » : ``n_informative`` (10) < ``n0_required`` (11)) et
+    possible dans la famille » : 2^(1−n_nonzero) > α/m avec n_nonzero = 10) et
     la meilleure hypothèse, pourtant pire dans les dix documents, n'est **pas**
     rejetée (p corrigée > α)."""
     docs, hypotheses = _dresden_like()
@@ -345,7 +347,7 @@ def test_famille_de_26_hypotheses_sur_10_unites__aucun_rejet_possible(
     assert meilleure.p_holm() == pytest.approx(26 * 2.0 ** (1 - 10))
     assert meilleure.p_holm() > ALPHA  # type: ignore[operator]
     assert not meilleure.rejetee() and meilleure.confirmatoire()
-    assert meilleure.n_informative() == 10 < 11  # aucun rejet possible
+    assert meilleure.n_nonzero() == 10 and aucun_rejet(10, 26)
 
 
 # --------------------------------------------------------------------------

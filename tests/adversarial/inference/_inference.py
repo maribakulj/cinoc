@@ -14,7 +14,7 @@ Clopper-Pearson, scipy) n'appellent pas ``cinoc.evaluation``.
 - payload ``paired_inference``, une ligne par (vue, métrique, estimande, paire) :
   ``delta``, ``status`` ∈ {confirmatory, exploratory, not_estimable}, ``reason``,
   ``p``, ``p_holm``, ``ci_low``, ``ci_high``, ``unit``, ``n_units``,
-  ``n_informative``, ``n_eff_ref``, ``family``, ``n_draws``, ``seed`` ; son champ
+  ``n_nonzero``, ``n_eff_ref``, ``family``, ``n_draws``, ``seed`` ; son champ
   ``families`` : ``role``, ``m``, ``n0_required``, ``members`` ;
 - payload ``rank_analyses`` (B5), jamais ``paired_inference`` ;
 - IC = inversion {δ : p(δ) > α} ; tirages : B = max(9 999, ⌈m/α⌉ − 1),
@@ -465,9 +465,6 @@ class Ligne:
     def n_units(self) -> int:
         return int(self.champ("n_units"))
 
-    def n_informative(self) -> int:
-        return int(self.champ("n_informative"))
-
     def n_eff_ref(self) -> float:
         return float(self.champ("n_eff_ref"))
 
@@ -776,6 +773,13 @@ def holm(ps: Sequence[float]) -> list[float]:
         courant = max(courant, min(1.0, (m - rang) * ps[i]))
         ajustees[i] = courant
     return ajustees
+
+
+def aucun_rejet(n_nonzero: int, m: int, alpha: float = ALPHA) -> bool:
+    """« Aucun rejet possible » ssi 2^(1 − n_nonzero) > α/m (§ 2.1 d, après la
+    contre-expertise de `5284a00` ; C3 : la p minimale de SF vaut
+    2^(1 − n_nonzero))."""
+    return 2.0 ** (1 - n_nonzero) > alpha / m
 
 
 def n0_requis(m: int, alpha: float = ALPHA) -> int:

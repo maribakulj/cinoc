@@ -195,7 +195,7 @@ def test_sf_micro__ic_non_borne_avec_pages_a_reference_vide(tmp_path: Path) -> N
     bas, haut = ic_sf([float(x) for x in e], [float(x) for x in n])
     assert haut == float("inf"), "précondition : l'oracle voit l'IC non borné"
     rec = enregistrement(resultat, "v", "cer", "micro", *PAIRE)
-    assert (rec.n_units(), rec.n_informative()) == (8, 5)  # 3 pages vides
+    assert (rec.n_units(), rec.n_nonzero()) == (8, 8)  # 3 pages vides, e_d ≠ 0
     assert rec.p() == pytest.approx(p_sf([float(x) for x in e]), abs=1e-12)
     assert rec.p() <= ALPHA
     assert rec.ic_non_borne(), f"IC publié {rec.ic()} : attendu non borné au-dessus"
@@ -262,8 +262,8 @@ def test_sf__a_cinq_unites_aucun_rejet_n_est_possible(
 ) -> None:
     """A3, ``n1_n2_procedure_unique`` (a) (n = 5) : avec cinq unités, la plus
     petite p de SF est 2^(1 − 5) = 0,0625 > α : quel que soit le jeu (ici, A pire
-    de plus en plus), p > α et l'IC n'est pas borné (p(±∞) = 0,0625). Le niveau à
-    n = 5 est donc exactement nul : aucun rejet."""
+    de plus en plus), p > α et l'IC {δ : p(δ) > α} n'est borné d'aucun côté (cinq
+    unités à n_d > 0 : p(±∞) = 0,0625). Le niveau à n = 5 est donc nul."""
     docs = jeu_cer(graine, 5, ecart=0.08)
     rec = enregistrement(
         monter(tmp_path, docs, PAIRE).executer(vue_texte("cer"), tout_declarer=MM),
@@ -272,10 +272,10 @@ def test_sf__a_cinq_unites_aucun_rejet_n_est_possible(
         "micro",
         *PAIRE,
     )
-    assert rec.n_informative() == 5
+    assert rec.n_nonzero() == sum(1 for d in docs if d.err["A"] != d.err["B"])
     assert rec.p() is not None and rec.p() >= 0.0625 - 1e-12
     assert rec.p() > ALPHA
-    assert rec.ic_non_borne(), f"IC publié {rec.ic()}"
+    assert rec.ic() == (-float("inf"), float("inf")), f"IC publié {rec.ic()}"
 
 
 # --------------------------------------------------------------------------
