@@ -420,8 +420,8 @@ suivantes ne les répètent pas.
     l'énumération exhaustive sont les oracles des tests ;
   - **paires héritées** : sous filiation vérifiée (la chaîne de l'étape notée a lu les
     octets de la vérité terrain — `StepRecord.reads` — et chaque étape déclare
-    `preserves_region_ids`, ce que font `alto_source`, `saknussemm_correct` et
-    `reading_order`), les régions de même id, même page et même géométrie sont
+    `preserves_region_ids` — ce que font `alto_source`, `saknussemm_correct` et
+    `reading_order` — ou est un **fan-out**, filial si son entrée l'est), les régions de même id, même page et même géométrie sont
     appariées **avant** l'optimisation ; `region_detection` et les relations sont alors
     `regions_inherited` (nouvelle valeur de l'axe 1) et `line_identity_*` ne
     s'appliquent que dans ce cas — une ligne dont la géométrie a changé est perdue, la

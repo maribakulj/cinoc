@@ -13,7 +13,7 @@ comprise, remontée par ses entrées ``LAYOUT``) :
    ses artefacts) — l'empreinte qui fait foi est celle de
    ``GroundTruthRef.content_sha256``, celle de l'``ObservationId`` ;
 2. chaque étape de la chaîne est **déclarée** ``preserves_region_ids`` (par son
-   module, portée par la définition de son record).
+   module, portée par la définition de son record) ou est un **fan-out**.
 
 Le résultat se lit dans ``StepLine.layout_inherited`` ; l'évaluation le lit et ne
 le reconstruit pas. Les deux autres conditions (même id et même page, géométrie
@@ -47,6 +47,14 @@ def _chain(spec: PipelineSpec, step_id: str) -> list[str]:
     return chain
 
 
+def _preserves(record: StepRecord) -> bool:
+    """L'étape conserve les ids et la géométrie des régions de son entrée : son
+    module le déclare, ou c'est un **fan-out**, qui ne fait que remplir les lignes
+    des régions qu'on lui donne — il est filial si son entrée l'est, sans que le
+    module de reconnaissance ait rien à déclarer (§ 2.4 d, troisième complément)."""
+    return record.definition.preserves_region_ids or record.definition.step.fanout
+
+
 def _consumed(record: StepRecord, ground_truth_sha256: str) -> bool:
     return ground_truth_sha256 in record.reads or any(
         artifact.content_hash == ground_truth_sha256
@@ -73,7 +81,7 @@ def inherited_steps(
         if any(r is None or r.outcome == "failed" for r in chain):
             continue
         present = [r for r in chain if r is not None]
-        if all(r.definition.preserves_region_ids for r in present) and any(
+        if all(_preserves(r) for r in present) and any(
             _consumed(r, ground_truth_sha256) for r in present
         ):
             found.add(step_id)
