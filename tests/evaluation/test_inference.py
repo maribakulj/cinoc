@@ -165,7 +165,7 @@ def test_a_zero_reference_micro_has_no_denominator() -> None:
     series = _series("cer", A=[_edit(0, 0)] * 3, B=[_edit(0, 0)] * 3)
     declared = InferenceFamilies(primary=(_hyp("A", "B"),))
     (row,) = _rows([series], declared, documents=3)
-    assert row.reason == "zero_reference" and row.n_informative == 0
+    assert row.reason == "zero_reference" and row.n_nonzero is None
 
 
 def test_clusters_are_the_units_and_come_in_the_order_of_their_first_id() -> None:
@@ -195,7 +195,7 @@ def test_payload_serialisation_is_deterministic() -> None:
 def test_rows_refuse_incoherent_states() -> None:
     base = {
         "metric": "cer", "estimand": "micro", "pair": ("a", "b"), "unit": "document",
-        "n_units": 3, "n_informative": 3,
+        "n_units": 3, "n_nonzero": 3,
     }
     with pytest.raises(ValidationError):  # confirmatoire sans p corrigée
         PairedInferenceRow(**base, status="confirmatory", p=0.2, family="primary")

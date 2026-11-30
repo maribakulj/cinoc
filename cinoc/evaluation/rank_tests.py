@@ -91,9 +91,14 @@ def wilcoxon_test(
         # Deux signes équiprobables, la statistique y vaut 0 ou 1 : |S − 1/2| ≥ 1/2
         # dans les deux cas, p = 1 exactement (scipy refuse un échantillon d'un).
         return RankResult(1.0, None, len(differences), 1)
-    ranks = mid_ranks([abs(d) for d in nonzero])
+    ranks = iter(mid_ranks([abs(d) for d in nonzero]))
+    # Les zéros restent à leur place (valeur 0) : scipy les écarte lui-même, mais le
+    # tirage de ``PermutationMethod`` suit la longueur et l'ordre de l'échantillon.
     signed = np.array(
-        [float(r) if d > 0 else -float(r) for r, d in zip(ranks, nonzero, strict=True)]
+        [
+            0.0 if d == 0 else float(next(ranks)) * (1 if d > 0 else -1)
+            for d in differences
+        ]
     )
     enumerated = len(nonzero) <= ENUMERATION_MAX
     method = (

@@ -12,12 +12,19 @@ r_u(δ) = e_u − δ·n_u, et :
   parmi les 2^n vecteurs de signes ; ``p`` = p(0) ;
 - l'**IC** est l'inversion du même test, {δ : p(δ) > α}.
 
-**p.** Énumération des 2^n vecteurs si n ≤ 2^16 (``ENUMERATION_MAX`` = 16 unités
-→ p = k / 2^n, exacte) ; au-delà, B tirages d'un seul appel
+**Arithmétique exacte.** Les unités sont des rationnels (``Fraction`` : la
+finalisation exacte de chaque statistique) ; elles sont mises au dénominateur
+commun et SF travaille en **entiers** — δ ne change pas d'échelle. Aucune
+tolérance flottante : deux sommes distinctes ne sont jamais confondues, deux
+sommes égales le sont toujours. La seule opération flottante est la conversion
+d'une borne rationnelle de l'IC (correctement arrondie).
+
+**p.** Énumération des 2^n vecteurs si n ≤ 16 (``ENUMERATION_MAX`` unités, soit
+2^16 vecteurs : p = k / 2^n, exacte) ; au-delà, B tirages d'un seul appel
 ``Generator(PCG64(seed)).integers(0, 2, size=(B, n))``, signe = 1 − 2·bit, sur
 les unités **triées par id** (A10), et p = (k + 1)/(B + 1) où k compte les tirages
-avec |T*| ≥ |T|. Les égalités se jugent à ``1e-9·max(1, Σ|r|)`` près : les
-sommes de flottants ne départagent pas deux sommes exactement égales.
+avec |T*| ≥ |T|. La matrice des signes n'est mise en cache que pour l'énumération :
+jamais une matrice tirée.
 
 **IC, sans balayage.** Pour un vecteur ε, |T*(δ)| ≥ |T(δ)| ⇔ f₁(δ)·f₂(δ) ≥ 0, avec
 f₁ = (u_ε + v), f₂ = (u_ε − v), u_ε = A_ε − δ·C_ε (A_ε = Σ ε e, C_ε = Σ ε n) et
@@ -28,9 +35,11 @@ racines, éventuellement infinies quand C_ε = ±C. Le nombre de vecteurs qui co
 en δ vaut #{lo_ε ≤ δ} à gauche de δ̂ et #{hi_ε ≥ δ} à droite : l'ensemble accepté
 est d'un seul tenant, sa borne basse est le k-ième plus petit lo_ε, sa borne haute
 le k-ième plus grand hi_ε (k : le plus petit compte dont la p dépasse α), et il
-est borné si et seulement si ces bornes sont finies — exactement l'inversion de la
-p, sans la tabuler (couverture 0,942 sous effets hétérogènes : une mesure, pas une
-preuve).
+est borné, de chaque côté, si et seulement si la borne correspondante est finie —
+exactement l'inversion de la p, sans la tabuler (couverture 0,942 sous effets
+hétérogènes : une mesure, pas une preuve). Une unité à n_u = 0 et e_u ≠ 0 entre
+dans la loi : le nombre d'unités n'est donc pas, à lui seul, une condition de
+bornitude.
 """
 
 from __future__ import annotations
@@ -64,16 +73,16 @@ def draws_for(family_size: int, alpha: float = ALPHA) -> int:
 
 @lru_cache(maxsize=4)
 def _enumerated_signs(n: int) -> np.ndarray:
-    """Les 2^n vecteurs de signes ±1 (n ≤ ``ENUMERATION_MAX``)."""
+    """Les 2^n vecteurs de signes ±1 (n ≤ ``ENUMERATION_MAX``), en ``int8``."""
     bits = (np.arange(2**n)[:, None] >> np.arange(n)) & 1
-    return (1 - 2 * bits).astype(np.float64)
+    return (1 - 2 * bits).astype(np.int8)
 
 
-@lru_cache(maxsize=4)
 def _drawn_signs(n: int, seed: int, draws: int) -> np.ndarray:
-    """B vecteurs de signes tirés d'un seul appel (``Generator(PCG64(seed))``)."""
+    """B vecteurs de signes tirés d'un seul appel (``Generator(PCG64(seed))``).
+    **Jamais en cache** : 9 999 × n entiers par jeu de graine retenus pour rien."""
     rng = np.random.Generator(np.random.PCG64(seed))
-    return (1 - 2 * rng.integers(0, 2, size=(draws, n))).astype(np.float64)
+    return (1 - 2 * rng.integers(0, 2, size=(draws, n))).astype(np.int8)
 
 
 @dataclass(frozen=True)
@@ -89,37 +98,51 @@ class SignFlip:
     n_draws: int | None
 
 
+#: Au-delà, les sommes d'entiers sortent de ce que ``int64`` et la conversion
+#: flottante représentent exactement : SF passe aux entiers de Python.
+_EXACT_FLOAT = 2**52
+
+
+def _common_integers(
+    e: Sequence[Fraction | int], n: Sequence[Fraction | int]
+) -> tuple[list[int], list[int]]:
+    """Les unités au dénominateur commun (δ = e/n ne change pas d'échelle)."""
+    fe, fn = [Fraction(x) for x in e], [Fraction(x) for x in n]
+    scale = math.lcm(*(x.denominator for x in (*fe, *fn)))
+    return [int(x * scale) for x in fe], [int(x * scale) for x in fn]
+
+
 def sign_flip(
-    e: Sequence[float],
-    n: Sequence[float],
+    e: Sequence[Fraction | int],
+    n: Sequence[Fraction | int],
     *,
     seed: int,
     draws: int = MIN_DRAWS,
     alpha: float = ALPHA,
 ) -> SignFlip:
-    """p et IC de SF pour les unités ``(e_u, n_u)``, **dans l'ordre donné** (triées
-    par id par l'appelant). Exige n_u ≥ 0 et Σ n_u > 0."""
-    ev = np.asarray(e, dtype=np.float64)
-    nv = np.asarray(n, dtype=np.float64)
-    units = len(ev)
-    if units == 0 or len(nv) != units or (nv < 0).any() or nv.sum() <= 0:
+    """p et IC exacts de SF pour les unités ``(e_u, n_u)`` (rationnels), **dans
+    l'ordre donné** (triées par id par l'appelant). Exige n_u ≥ 0 et Σ n_u > 0."""
+    units = len(e)
+    if units == 0 or len(n) != units or any(x < 0 for x in n) or sum(n) <= 0:
         raise EvaluationError(
             "sign_flip : des unités alignées, n_u ≥ 0 de somme > 0 (le motif de "
             "non-estimabilité se décide avant l'appel)."
         )
+    ev, nv = _common_integers(e, n)
+    wide = max(sum(map(abs, ev)), sum(map(abs, nv))) >= _EXACT_FLOAT
+    kind: type = object if wide else np.int64
     enumerated = units <= ENUMERATION_MAX
     signs = _enumerated_signs(units) if enumerated else _drawn_signs(units, seed, draws)
-    a, c = signs @ ev, signs @ nv
-    total_e, total_n = float(ev.sum()), float(nv.sum())
-    tolerance = 1e-9 * max(1.0, float(np.abs(ev).sum()))
-    counted = int(np.sum(np.abs(a) >= abs(total_e) - tolerance))
+    signs = signs.astype(kind)
+    a = signs @ np.array(ev, dtype=kind)
+    c = signs @ np.array(nv, dtype=kind)
+    total_e, total_n = sum(ev), sum(nv)
+    counted = int(np.sum(np.asarray(np.abs(a) >= abs(total_e), dtype=bool)))
     rows = len(a)
     p = counted / rows if enumerated else (counted + 1) / (rows + 1)
     # Le plus petit nombre de vecteurs qui comptent pour que p(δ) > α.
     level = Fraction(alpha).limit_denominator(10**6)
-    needed = (
-        int(level * rows) + 1 if enumerated else int(level * (rows + 1))
-    )
+    needed = int(level * rows) + 1 if enumerated else int(level * (rows + 1))
     lo, hi = _intervals(a, c, total_e, total_n)
     low = _kth(lo, needed, largest=False)
     high = _kth(hi, needed, largest=True)
@@ -131,32 +154,44 @@ def sign_flip(
     )
 
 
+def _roots(num: np.ndarray, den: np.ndarray) -> np.ndarray:
+    """num/den, correctement arrondi (NaN où den = 0) : entiers exacts en flottant
+    (division IEEE) ou entiers de Python (division vraie arrondie)."""
+    if num.dtype != object:
+        with np.errstate(divide="ignore", invalid="ignore"):
+            return np.asarray(num / den)
+    return np.array([x / y if y else np.nan for x, y in zip(num, den, strict=True)])
+
+
 def _intervals(
-    a: np.ndarray, c: np.ndarray, total_e: float, total_n: float
+    a: np.ndarray, c: np.ndarray, total_e: int, total_n: int
 ) -> tuple[np.ndarray, np.ndarray]:
     """Les bornes [lo_ε, hi_ε] des δ où chaque vecteur compte (voir le module)."""
     lo = np.full(a.shape, -np.inf)
     hi = np.full(a.shape, np.inf)
     num_plus, den_plus = a + total_e, c + total_n  # racine de f₁
     num_minus, den_minus = a - total_e, c - total_n  # racine de f₂
-    generic = (den_plus != 0) & (den_minus != 0)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        root_plus = num_plus / den_plus
-        root_minus = num_minus / den_minus
+    root_plus = _roots(num_plus, den_plus)
+    root_minus = _roots(num_minus, den_minus)
+    nonzero_plus = np.asarray(den_plus != 0, dtype=bool)
+    nonzero_minus = np.asarray(den_minus != 0, dtype=bool)
+    generic = nonzero_plus & nonzero_minus
     lo[generic] = np.minimum(root_plus, root_minus)[generic]
     hi[generic] = np.maximum(root_plus, root_minus)[generic]
     # C_ε = C : f₂ est la constante A_ε − A ; f₁ décroît.
-    flat_minus = den_minus == 0
-    lo[flat_minus & (num_minus > 0)] = -np.inf
-    hi[flat_minus & (num_minus > 0)] = root_plus[flat_minus & (num_minus > 0)]
-    lo[flat_minus & (num_minus < 0)] = root_plus[flat_minus & (num_minus < 0)]
-    hi[flat_minus & (num_minus < 0)] = np.inf
+    flat = ~nonzero_minus
+    positive = np.asarray(num_minus > 0, dtype=bool)
+    negative = np.asarray(num_minus < 0, dtype=bool)
+    up, down = flat & positive, flat & negative
+    hi[up] = root_plus[up]
+    lo[down] = root_plus[down]
     # C_ε = −C : f₁ est la constante A_ε + A ; f₂ croît.
-    flat_plus = den_plus == 0
-    lo[flat_plus & (num_plus > 0)] = root_minus[flat_plus & (num_plus > 0)]
-    hi[flat_plus & (num_plus > 0)] = np.inf
-    lo[flat_plus & (num_plus < 0)] = -np.inf
-    hi[flat_plus & (num_plus < 0)] = root_minus[flat_plus & (num_plus < 0)]
+    flat = ~nonzero_plus
+    positive = np.asarray(num_plus > 0, dtype=bool)
+    negative = np.asarray(num_plus < 0, dtype=bool)
+    up, down = flat & positive, flat & negative
+    lo[up] = root_minus[up]
+    hi[down] = root_minus[down]
     return lo, hi
 
 

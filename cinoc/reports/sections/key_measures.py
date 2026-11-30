@@ -35,6 +35,7 @@ from cinoc.reports.html import escape, localized, view_label
 from cinoc.reports.metric_categories import higher_is_better, is_established
 from cinoc.reports.section import Html, SectionContext
 from cinoc.reports.sections._inference_text import (
+    clusters_declared,
     delta_text,
     exploratory_label,
     families,
@@ -48,6 +49,7 @@ from cinoc.reports.sections._inference_text import (
     role_label,
     status_label,
     support_label,
+    test_unit_label,
 )
 from cinoc.reports.sections._profile_text import convention_html
 from cinoc.reports.sections._tables import (
@@ -294,8 +296,9 @@ class KeyMeasuresSection:
     ) -> str:
         """Les hypothèses de la **famille principale** déclarées sur cette vue, telles
         que le payload les publie : Δ = A − B, p, p corrigée de Holm, IC, unités
-        (informatives) et n₀ requis. Sans déclaration, la phrase qui le dit : aucune
-        inférence confirmatoire n'est publiée, le Δ ponctuel reste au tableau."""
+        (à différence non nulle) et n₀ requis. Sans déclaration, la phrase qui le
+        dit : aucune inférence confirmatoire n'est publiée, le Δ ponctuel reste au
+        tableau."""
         scope = "" if label is None else f" ({escape(label)})"
         head = localized(
             lang,
@@ -348,9 +351,10 @@ class KeyMeasuresSection:
             txt = localized(lang, "test non calculé.", "test not computed.")
             return f'<p class="muted">{head}{txt}</p>\n'
         policy = result.manifest.failure_policy
+        clustered = clusters_declared(result)
         values = KeyMeasuresSection._macro_values(result, view, row, lang)
         if row.p is None:
-            reason = escape(rank_absence_text(row, lang, policy))
+            reason = escape(rank_absence_text(row, lang, policy, clustered=clustered))
             txt = localized(
                 lang, f"test non calculé : {reason}.", f"test not computed: {reason}."
             )
@@ -361,15 +365,15 @@ class KeyMeasuresSection:
             "entre les deux moteurs" if k == 2 else f"entre les {k} moteurs",
             "between the two engines" if k == 2 else f"between the {k} engines",
         )
-        support = support_label(row.n_documents, policy, lang)
+        support = support_label(row.n_documents, policy, lang, clustered=clustered)
         status = exploratory_label(lang)
         txt = localized(
             lang,
             f"{escape(omnibus_label(row, lang))} : p = {p_text(row.p, lang)} "
-            f"({status} : analyse de rangs par document, non corrigée) {between} "
+            f"({status} : analyse de rangs, non corrigée) {between} "
             f"({support}).",
             f"{escape(omnibus_label(row, lang))}: p = {p_text(row.p, lang)} "
-            f"({status}: per-document rank analysis, uncorrected) {between} "
+            f"({status}: rank analysis, uncorrected) {between} "
             f"({support}).",
         )
         return f'<p class="muted">{head}{txt}{values}</p>\n'
@@ -391,7 +395,8 @@ class KeyMeasuresSection:
         support = global_support(result, view, _PRIMARY)
         if support is None or not support.macro_documents:
             return ""  # sans macro (support non défini), ou D^M défini mais vide
-        values = support.document_macro
+        clustered = clusters_declared(result)
+        values = support.macro if clustered else support.document_macro
         names = (*support.ranking, *sorted(set(values) - set(support.ranking)))
         shown = " · ".join(
             f"{escape(name)} "
@@ -406,18 +411,14 @@ class KeyMeasuresSection:
         n = len(support.macro_documents)
         scope = (
             localized(lang, "sur ces observations", "over these observations")
-            if n == row.n_documents
+            if clustered or n == row.n_documents
             else localized(
                 lang,
                 f"sur le support commun ({support_label(n, policy, lang)})",
                 f"over the common support ({support_label(n, policy, lang)})",
             )
         )
-        unit = localized(
-            lang,
-            "moyenne par document (unité du test)",
-            "per-document mean (test unit)",
-        )
+        unit = test_unit_label(clustered, lang)
         return localized(
             lang,
             f" CER macro — {unit} — de chaque moteur {scope} : {shown}.",
@@ -444,10 +445,10 @@ class KeyMeasuresSection:
             )
         units = localized(
             lang,
-            f"{row.n_units} unités, {row.n_informative} informatives, n₀ requis "
+            f"{row.n_units} unités, {row.n_nonzero} à différence non nulle, n₀ requis "
             f"{required}",
-            f"{row.n_units} units, {row.n_informative} informative, required n₀ "
-            f"{required}",
+            f"{row.n_units} units, {row.n_nonzero} with a nonzero difference, "
+            f"required n₀ {required}",
         )
         return localized(
             lang,

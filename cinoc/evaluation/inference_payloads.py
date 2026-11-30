@@ -73,9 +73,11 @@ class PairedInferenceRow(BaseModel):
     #: L'unité de rééchantillonnage : le document, ou la grappe déclarée.
     unit: Literal["document", "cluster"]
     n_units: int = Field(ge=0)
-    #: Unités informatives : micro, celles de référence non vide ; macro, celles de
-    #: D^M_AB. Condition **nécessaire** d'un IC borné : au moins 6 à α = 0,05.
-    n_informative: int = Field(ge=0)
+    #: Unités à différence **non nulle**, #{u : r_u(0) ≠ 0} : la p minimale de SF
+    #: vaut 2^(1 − n_nonzero) (C3), donc « aucun rejet possible » ssi 2^(1 −
+    #: n_nonzero) > α/m. Une unité à n_d = 0 et e_d ≠ 0 compte. ``None`` : ligne non
+    #: estimable (aucune procédure).
+    n_nonzero: int | None = Field(default=None, ge=0)
     #: Diagnostic de levier (Σ r)² / Σ r², sur la quantité de **référence** commune
     #: à la paire (B9a) — descriptif, pas une condition de validité. ``None`` :
     #: la famille n'a pas de quantité de référence.
@@ -92,6 +94,8 @@ class PairedInferenceRow(BaseModel):
             raise ValueError("un motif va avec une ligne non estimable, et elle seule")
         if estimable != (self.p is not None):
             raise ValueError("une p va avec une ligne estimable, et elle seule")
+        if (self.n_nonzero is not None) != estimable:
+            raise ValueError("n_nonzero va avec une ligne estimable, et elle seule")
         if (self.p_holm is not None) != (self.status == "confirmatory"):
             raise ValueError("p corrigée : lignes confirmatoires seulement")
         if self.status == "confirmatory" and self.family is None:

@@ -21,7 +21,8 @@ def test_a_unanimous_effect_has_p_two_to_the_one_minus_n() -> None:
 
 
 def test_five_units_never_bound_the_interval_and_six_can() -> None:
-    """Condition nécessaire d'un IC borné : au moins 6 unités informatives."""
+    """Cinq unités à n_u > 0 ne bornent l'IC d'aucun côté ; six peuvent le borner (un
+    IC est borné ssi l'inversion le borne : il n'y a pas d'autre règle)."""
     five = sign_flip([4.0, 5.0, 6.0, 7.0, 8.0], [100.0] * 5, seed=0)
     assert five.p == pytest.approx(0.0625)
     assert five.ci_low is None and five.ci_high is None
@@ -93,3 +94,23 @@ def test_friedman_draws_are_reproducible_and_published() -> None:
     assert first.n_draws == 9_999
     assert first == friedman_test(rows, seed=4, draws=9_999)
     assert len(first.pairwise) == 6 and len(first.mean_ranks) == 4
+
+
+def test_wide_integers_give_the_same_answer_as_scaled_down_ones() -> None:
+    """Au-delà de 2^52, SF passe aux entiers de Python : le résultat ne dépend pas du
+    chemin (δ = e/n est invariant par changement d'échelle)."""
+    e = [Fraction(3, 7), Fraction(-2, 11), Fraction(5, 13), Fraction(1, 3)]
+    n = [Fraction(1)] * 4
+    big = 10**18
+    narrow = sign_flip(e, n, seed=0)
+    wide = sign_flip([x * big for x in e], [x * big for x in n], seed=0)
+    assert wide == narrow
+
+
+def test_no_rejection_possible_follows_the_minimal_p() -> None:
+    from cinoc.evaluation.inference import no_rejection_possible
+
+    # p minimale 2^(1 − n) contre α/m = 1/(20 m)
+    assert no_rejection_possible(5, 1) and not no_rejection_possible(6, 1)
+    assert no_rejection_possible(10, 26) and not no_rejection_possible(10, 25)
+    assert no_rejection_possible(0, 1)  # aucune unité à différence non nulle

@@ -63,7 +63,7 @@ def _row(**update: object) -> PairedInferenceRow:
         "ci_high": None,
         "unit": "document",
         "n_units": 10,
-        "n_informative": 10,
+        "n_nonzero": 10,
         "n_eff_ref": 7.5,
         "family": "primary",
     }
@@ -148,7 +148,7 @@ def test_declared_row_shows_delta_p_holm_interval_and_status() -> None:
 
 def test_a_family_without_enough_units_says_no_rejection_is_possible() -> None:
     html = CrossEngineSection().render(
-        _paired(_row(n_units=5, n_informative=5, p=0.0625, p_holm=0.125)),
+        _paired(_row(n_units=5, n_nonzero=5, p=0.0625, p_holm=0.125)),
         SectionContext(),
     )
     assert html is not None
@@ -174,6 +174,7 @@ def test_a_not_estimable_row_keeps_its_point_delta_and_gives_its_reason() -> Non
         p_holm=None,
         ci_low=None,
         ci_high=None,
+        n_nonzero=None,
     )
     for lang, text in (("fr", "non estimable"), ("en", "not estimable")):
         html = CrossEngineSection().render(_paired(row), SectionContext(lang=lang))

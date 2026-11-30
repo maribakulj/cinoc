@@ -10,8 +10,8 @@ l'IC, n₀ requis et les paires de Nemenyi viennent tels quels de
 **Aucun verdict.** Une ligne est ``confirmatoire`` (famille déclarée avant
 l'expérience), ``exploratoire`` (hors famille : p brute) ou ``non estimable`` ;
 ni « significatif » ni son contraire ne qualifie un résultat (``CONTRATS.md``
-§ 2.1 d). « Aucun rejet possible » est un fait de la famille (n informatives <
-n₀ requis), pas un verdict sur une ligne.
+§ 2.1 d). « Aucun rejet possible » est un fait de la famille (2^(1 − n_nonzero) > α/m),
+pas un verdict sur une ligne.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 
 from cinoc.domain.evaluation import FailurePolicy
+from cinoc.evaluation.inference import no_rejection_possible
 from cinoc.evaluation.inference_payloads import (
     InferenceFamily,
     NotEstimableReason,
@@ -159,17 +160,44 @@ def support_name(policy: FailurePolicy, lang: str, *, plural: bool = True) -> st
     return localized(lang, f"observation{s} complète{s}", f"complete observation{s}")
 
 
-def support_label(n: int, policy: FailurePolicy, lang: str) -> str:
-    """« n observations complètes » (ou opérationnelles) : la taille du support."""
+def clusters_declared(result: RunResult) -> bool:
+    """Le corpus du run déclare-t-il des grappes ? L'unité des analyses de rangs est
+    alors la grappe (M1), non le document."""
+    return any(d.cluster is not None for d in result.documents)
+
+
+def test_unit_label(clustered: bool, lang: str) -> str:
+    """Le nom de la valeur écrite à côté d'une analyse de rangs : la moyenne **par
+    document** (unité : le document) ou le macro **par grappe** selon la pondération
+    déclarée (unité : la grappe)."""
+    if clustered:
+        return localized(
+            lang,
+            "macro par grappe (unité du test)",
+            "per-cluster macro (test unit)",
+        )
+    return localized(
+        lang, "moyenne par document (unité du test)", "per-document mean (test unit)"
+    )
+
+
+def support_label(
+    n: int, policy: FailurePolicy, lang: str, *, clustered: bool = False
+) -> str:
+    """« n observations complètes » (ou opérationnelles) : la taille du support ;
+    « n grappes » quand l'unité de l'analyse est la grappe."""
+    if clustered:
+        plural = "s" if n != 1 else ""
+        return localized(lang, f"{n} grappe{plural}", f"{n} cluster{plural}")
     return f"{n} {support_name(policy, lang, plural=n != 1)}"
 
 
 def rank_absence_text(
-    row: RankAnalysisRow, lang: str, policy: FailurePolicy
+    row: RankAnalysisRow, lang: str, policy: FailurePolicy, *, clustered: bool = False
 ) -> str:
     """Pourquoi l'analyse de rangs n'a pas été calculée, avec la taille du support
     qu'elle aurait comparé (vide si elle l'a été)."""
-    support = support_label(row.n_documents, policy, lang)
+    support = support_label(row.n_documents, policy, lang, clustered=clustered)
     if row.reason == "no_difference":
         return localized(
             lang,
@@ -222,32 +250,33 @@ def families(result: RunResult) -> tuple[InferenceFamily, ...]:
 
 
 def family_sentence(result: RunResult, family: InferenceFamily, lang: str) -> str:
-    """La famille, sa taille m, le n₀ requis, et ce qu'elle laisse rejetable : un
-    fait de sa composition (D4), connu avant l'expérience."""
-    best = max(
-        (
-            row.n_informative
-            for _, row in paired_rows(result)
-            if row.family == family.role
-        ),
-        default=0,
-    )
-    possible = best >= family.n0_required
+    """La famille, sa taille m, le n₀ requis, et ce qu'elle laisse rejetable : « aucun
+    rejet possible » ssi, pour **chaque** ligne estimable de la famille, la p minimale
+    de SF, 2^(1 − n_nonzero), dépasse α/m (C3) — n_nonzero compte les unités à
+    différence non nulle, une page à référence vide non nulle comprise."""
+    nonzero = [
+        row.n_nonzero
+        for _, row in paired_rows(result)
+        if row.family == family.role and row.n_nonzero is not None
+    ]
+    best = max(nonzero, default=0)
+    possible = any(not no_rejection_possible(k, family.m) for k in nonzero)
     name = role_label(family.role, lang)
     fr = "un rejet y est possible." if possible else "aucun rejet possible."
     en = "a rejection is possible." if possible else "no rejection is possible."
     return localized(
         lang,
         f"Famille {name} : m = {family.m} hypothèse(s) déclarée(s), n₀ requis = "
-        f"{family.n0_required} unités informatives (⌈1 + log₂(m/α)⌉) ; le maximum "
-        f"observé est {best} : {fr}",
+        f"{family.n0_required} (⌈1 + log₂(m/α)⌉) ; unités à différence non nulle "
+        f"(maximum) : {best} ; p minimale 2^(1 − n) contre α/m : {fr}",
         f"{name.capitalize()} family: m = {family.m} declared hypothesis(es), "
-        f"required n₀ = {family.n0_required} informative units (⌈1 + log₂(m/α)⌉); "
-        f"the maximum observed is {best}: {en}",
+        f"required n₀ = {family.n0_required} (⌈1 + log₂(m/α)⌉); units with a nonzero "
+        f"difference (maximum): {best}; minimal p 2^(1 − n) against α/m: {en}",
     )
 
 
 __all__ = [
+    "clusters_declared",
     "delta_text",
     "exploratory_label",
     "families",
@@ -262,6 +291,7 @@ __all__ = [
     "reason_text",
     "role_label",
     "status_label",
+    "test_unit_label",
     "support_label",
     "support_name",
 ]

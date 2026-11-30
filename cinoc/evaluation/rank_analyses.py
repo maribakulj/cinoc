@@ -10,12 +10,12 @@ qui a un macro. Les lois de permutation sont dans ``evaluation.rank_tests``.
 from __future__ import annotations
 
 import itertools
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from fractions import Fraction
 
 from cinoc.evaluation.analysis import Analysis
-from cinoc.evaluation.inference import InferencePlan, MetricSeries
+from cinoc.evaluation.inference import CorpusUnits, InferencePlan, MetricSeries
 from cinoc.evaluation.inference_payloads import (
     NemenyiPair,
     PipelineMeanRank,
@@ -45,11 +45,47 @@ def exact_values(
     return values
 
 
+def _unit_blocks(
+    values: Mapping[str, Sequence[Fraction | None]],
+    pipelines: Sequence[str],
+    corpus: CorpusUnits,
+) -> list[list[Fraction]]:
+    """Un bloc par **unité**, une colonne par pipeline : les documents de D^M que tous
+    ces pipelines ont, regroupés par grappe déclarée (un document sans grappe est la
+    sienne), les unités triées par le plus petit id de document (A10 : jamais l'ordre
+    de la spec). La valeur d'une unité est le macro de la grappe selon la pondération
+    déclarée (B3) : la moyenne (``cluster``) ou la somme (``document``) des scalaires
+    exacts de ses documents — le même nombre de documents pour tous les pipelines."""
+    support = [
+        i
+        for i in range(len(corpus.document_ids))
+        if all(values[p][i] is not None for p in pipelines)
+    ]
+    mean = corpus.weighting == "cluster"
+    blocks: list[list[Fraction]] = []
+    for group in corpus.groups(support):
+        row: list[Fraction] = []
+        for pipeline in pipelines:
+            total = Fraction(0)
+            for i in group:
+                found = values[pipeline][i]
+                assert found is not None  # support : tous les pipelines ont une valeur
+                total += found
+            row.append(total / len(group) if mean else total)
+        blocks.append(row)
+    return blocks
+
+
 def rank_analyses(
-    series: Sequence[MetricSeries], count: int, plan: InferencePlan
+    series: Sequence[MetricSeries], corpus: CorpusUnits, plan: InferencePlan
 ) -> list[Analysis]:
     """Wilcoxon par paire (D^M_AB) et, à partir de trois pipelines, Friedman et
-    Nemenyi (D^M_F), pour chaque métrique **établie** qui a un macro."""
+    Nemenyi (D^M_F), pour chaque métrique **établie** qui a un macro.
+
+    L'unité est le document, ou la **grappe** déclarée : les rangs portent sur les
+    agrégats par grappe et l'effectif publié (``n_documents``) est le nombre d'unités.
+    """
+    count = len(corpus.document_ids)
     out: dict[str, list[RankAnalysisRow]] = {}
     for s in series:
         if not (s.established and s.metric.macro and len(s.pipelines) >= 2):
@@ -57,36 +93,27 @@ def rank_analyses(
         values = {p: exact_values(s, p, count) for p in s.pipelines}
         rows = out.setdefault(s.view, [])
         for a, b in itertools.combinations(s.pipelines, 2):
-            both = [
-                (x, y)
-                for x, y in zip(values[a], values[b], strict=True)
-                if x is not None and y is not None
-            ]
+            both = _unit_blocks(values, (a, b), corpus)
             result = wilcoxon_test(
                 [x - y for x, y in both], seed=plan.seed, draws=plan.draws
             )
-            ranks = _mean_ranks([list(pair) for pair in both])
             rows.append(
                 _rank_row(
                     s.metric.name,
                     "wilcoxon",
                     (a, b),
-                    replace(result, mean_ranks=ranks),
+                    replace(result, mean_ranks=_mean_ranks(both)),
                     plan,
                 )
             )
         if len(s.pipelines) >= 3:
-            blocks = [
-                list(row)
-                for row in zip(*(values[p] for p in s.pipelines), strict=True)
-                if all(x is not None for x in row)
-            ]
+            blocks = _unit_blocks(values, s.pipelines, corpus)
             rows.append(
                 _rank_row(
                     s.metric.name,
                     "friedman",
                     s.pipelines,
-                    friedman_test(blocks, seed=plan.seed, draws=plan.draws),  # type: ignore[arg-type]
+                    friedman_test(blocks, seed=plan.seed, draws=plan.draws),
                     plan,
                 )
             )

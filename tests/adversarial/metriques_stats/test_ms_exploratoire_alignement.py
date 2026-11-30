@@ -147,14 +147,14 @@ def _row(status: str, **update: object) -> PairedInferenceRow:
         "metric": "cer", "estimand": "micro", "pair": ("alpha", "beta"),
         "delta": -0.01, "status": status, "p": 0.03, "p_holm": None,
         "ci_low": -0.02, "ci_high": 0.0, "unit": "document", "n_units": 10,
-        "n_informative": 10, "n_eff_ref": 9.0, "family": None,
+        "n_nonzero": 10, "n_eff_ref": 9.0, "family": None,
     }
     if status == "confirmatory":
         base |= {"p_holm": 0.06, "family": "primary"}
     if status == "not_estimable":
         base |= {
             "reason": "hypothesis_denominator", "p": None, "ci_low": None,
-            "ci_high": None,
+            "ci_high": None, "n_nonzero": None,
         }
     return PairedInferenceRow(**(base | update))  # type: ignore[arg-type]
 

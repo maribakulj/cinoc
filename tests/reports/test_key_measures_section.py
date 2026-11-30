@@ -70,7 +70,7 @@ def _declared_row(**update: object) -> PairedInferenceRow:
         "ci_high": -0.01,
         "unit": "document",
         "n_units": 20,
-        "n_informative": 20,
+        "n_nonzero": 20,
         "n_eff_ref": 18.0,
         "family": "primary",
     }
@@ -158,7 +158,7 @@ def test_the_declared_main_hypothesis_is_written_as_published() -> None:
     assert "Δ = -0,0250" in html and "p = 0,0020" in html
     assert "corrigée de Holm (famille principale) : 0,0020" in html
     assert "IC 95 % [-0,0400 ; -0,0100]" in html
-    assert "20 unités, 20 informatives, n₀ requis 6" in html
+    assert "20 unités, 20 à différence non nulle, n₀ requis 6" in html
     assert "confirmatoire (famille principale)" in html
     assert not verdicts(html)
     en = KeyMeasuresSection().render(
@@ -181,7 +181,7 @@ def test_without_a_declared_hypothesis_no_confirmatory_inference_is_claimed() ->
 def test_a_not_estimable_main_hypothesis_keeps_its_point_delta() -> None:
     row = _declared_row(
         metric="mer", status="not_estimable", reason="hypothesis_denominator",
-        p=None, p_holm=None, ci_low=None, ci_high=None,
+        p=None, p_holm=None, ci_low=None, ci_high=None, n_nonzero=None,
     )
     html = KeyMeasuresSection().render(_result(declared=row), SectionContext())
     assert html is not None

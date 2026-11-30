@@ -352,6 +352,28 @@ _UNITE_DU_TEST = {
 }
 
 
+#: Tranche I (M1, § 2.1 d, « Rangs sous grappes déclarées ») : sous grappes déclarées,
+#: l'unité du test de rangs est la **grappe** ; la valeur écrite à côté est le macro
+#: par grappe selon la pondération déclarée, libellé « macro par grappe (unité du
+#: test) ».
+_UNITE_GRAPPE = {
+    "fr": re.compile(r"macro par grappe \(unité du test\)", re.IGNORECASE),
+    "en": re.compile(r"per-cluster macro \(test unit\)", re.IGNORECASE),
+}
+
+
+def _unites_du_test(result: RunResult) -> int:
+    """Le nombre d'unités (grappes) du Friedman du CER, tel que le JSON le publie."""
+    (ligne,) = [
+        ligne
+        for a in _json(result)["analyses"]
+        if a["payload"]["kind"] == "rank_analyses"
+        for ligne in a["payload"]["rows"]
+        if ligne["metric"] == "cer" and ligne["test"] == "friedman"
+    ]
+    return int(ligne["n_documents"])
+
+
 def _valeurs_distinctes(
     par_document: dict[str, float], par_grappe: dict[str, float]
 ) -> None:
@@ -367,19 +389,15 @@ def _valeurs_distinctes(
 
 @pytest.mark.parametrize("lang", LANGUES)
 @pytest.mark.parametrize("politique", POLITIQUES)
-def test_2__les_mesures_cles_ecrivent_a_cote_du_test_la_moyenne_par_document(
+def test_2__les_mesures_cles_ecrivent_a_cote_du_test_le_macro_par_grappe(
     tmp_path: Path, politique: str, lang: str
 ) -> None:
-    """(2) (« le test de rangs actuel a pour unité le **document** : la valeur écrite à
-    côté est le macro **par document** sur son support, quel que soit
-    ``cluster_weighting``, libellée « moyenne par document (unité du test) » ») :
-    sous ``cluster_weighting="cluster"``, le paragraphe des mesures clés qui écrit le
-    résultat du test écrit pour chaque pipeline la moyenne **par document**
-    (``Fraction``) sur D^M_F (sept documents sous ``exclude``, neuf sous
-    ``empty_page``), nomme ce libellé, et n'écrit pas le macro par grappe.
-    ``b1_variantes`` : les valeurs « C 0,1333 · B 0,2167 · A 0,2583 » étaient les
-    macros par grappe ; la moyenne par document est « C 0,1714 · B 0,2143 ·
-    A 0,2357 »."""
+    """(2), inversé par la tranche I (M1) : sous grappes déclarées, Wilcoxon, Friedman
+    et Nemenyi portent sur les agrégats **par grappe** (§ 2.1 d, « Rangs sous grappes
+    déclarées »). Le paragraphe des mesures clés écrit donc, pour chaque pipeline, le
+    macro **par grappe** (pondération ``cluster``), nomme « macro par grappe (unité du
+    test) », et n'écrit pas la moyenne par document. Avant la tranche I, l'unité était
+    le document, et ce test exigeait l'inverse (``b1_variantes``)."""
     from tests.adversarial.rapports.test_ce_revue_1ab_3_rapport import (  # noqa: PLC0415
         _paragraphe_du_test,
     )
@@ -392,22 +410,18 @@ def test_2__les_mesures_cles_ecrivent_a_cote_du_test_la_moyenne_par_document(
     assert html is not None
     paragraphe = _paragraphe_du_test(html)
     manques = [
-        f"{nom} par document ({par_document[nom]:.4f})"
-        for nom in PIPELINES_RANGS
-        if not affiche(paragraphe, par_document[nom])
-    ]
-    ecrits = [
         f"{nom} par grappe ({par_grappe[nom]:.4f})"
         for nom in PIPELINES_RANGS
-        if affiche(paragraphe, par_grappe[nom])
+        if not affiche(paragraphe, par_grappe[nom])
     ]
-    assert not ecrits, (
-        f"macro par grappe écrit à côté du test : {ecrits} ; {paragraphe}"
-    )
-    assert not manques, f"moyenne par document absente : {manques} ; {paragraphe}"
-    assert _UNITE_DU_TEST[lang].search(paragraphe), (
-        f"le libellé « moyenne par document (unité du test) » est absent : {paragraphe}"
-    )
+    ecrits = [
+        f"{nom} par document ({par_document[nom]:.4f})"
+        for nom in PIPELINES_RANGS
+        if affiche(paragraphe, par_document[nom])
+    ]
+    assert not ecrits, f"moyenne par document écrite à côté du test : {ecrits}"
+    assert not manques, f"macro par grappe absent : {manques} ; {paragraphe}"
+    assert _UNITE_GRAPPE[lang].search(paragraphe), paragraphe
 
 
 def _tableau_des_rangs(html: str, metrique: str) -> str:
@@ -435,34 +449,28 @@ def _colonne_macro(tableau: str) -> tuple[str, dict[str, str]]:
 
 @pytest.mark.parametrize("lang", LANGUES)
 @pytest.mark.parametrize("politique", POLITIQUES)
-def test_2__le_tableau_detaille_des_rangs_ecrit_la_moyenne_par_document(
+def test_2__le_tableau_detaille_des_rangs_ecrit_le_macro_par_grappe(
     tmp_path: Path, politique: str, lang: str
 ) -> None:
-    """(2) (« la valeur à côté du test de rangs (``key_measures`` et tableau détaillé
-    ``cross_engine``) est le macro par document sur le support du test … libellé
-    « moyenne par document (unité du test) » ») : dans le tableau « cer — rangs & IC »,
-    la colonne macro de chaque pipeline porte la moyenne **par document** sur D^M_F, et
-    son en-tête porte le libellé. ``b1_variantes`` : l'en-tête disait déjà « moyenne par
-    document, n=7 » au-dessus de macros **par grappe** : un libellé faux."""
+    """(2), inversé par la tranche I (M1) : dans le tableau « cer — rangs », la colonne
+    macro de chaque pipeline porte le macro **par grappe** (pondération déclarée) et son
+    en-tête le libellé « macro par grappe (unité du test) » avec le **nombre de
+    grappes** du test. ``b1_variantes`` : l'en-tête disait « moyenne par document »."""
     result = run_grappes(tmp_path, politique)
-    par_document, par_grappe, taille = _valeurs_du_test(result, politique)
+    par_document, par_grappe, _ = _valeurs_du_test(result, politique)
     _valeurs_distinctes(par_document, par_grappe)
     html = CrossEngineSection().render(result, SectionContext(lang=lang))
     assert html is not None
     entete, cellules = _colonne_macro(_tableau_des_rangs(html, "cer"))
     ecarts = [
-        f"{nom} : cellule « {cellules[nom]} », attendu {par_document[nom]:.4f}"
+        f"{nom} : cellule « {cellules[nom]} », attendu {par_grappe[nom]:.4f}"
         for nom in PIPELINES_RANGS
-        if not affiche(cellules[nom], par_document[nom])
+        if not affiche(cellules[nom], par_grappe[nom])
     ]
-    assert not ecarts, f"colonne macro ≠ moyenne par document : {ecarts}"
-    assert _UNITE_DU_TEST[lang].search(entete), (
-        f"l'en-tête de la colonne n'a pas le libellé « moyenne par document (unité du "
-        f"test) » : {entete}"
-    )
-    assert re.search(rf"\b{taille}\b", entete), (
-        f"l'en-tête n'écrit pas la taille du support du test ({taille}) : {entete}"
-    )
+    assert not ecarts, f"colonne macro ≠ macro par grappe : {ecarts}"
+    assert _UNITE_GRAPPE[lang].search(entete), entete
+    unites = _unites_du_test(result)
+    assert re.search(rf"\bn={unites}\b", entete), (unites, entete)
 
 
 @pytest.mark.parametrize("politique", POLITIQUES)

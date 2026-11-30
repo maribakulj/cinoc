@@ -161,6 +161,14 @@ def required_units(family_size: int, alpha: float = ALPHA) -> int:
     return math.ceil(1 + math.log2(family_size / alpha))
 
 
+def no_rejection_possible(n_nonzero: int, family_size: int) -> bool:
+    """« Aucun rejet possible » pour une ligne : la p minimale de SF, 2^(1 − n_nonzero)
+    (C3), dépasse le seuil de Holm α/m. Exact (entiers) : α/m < 2^(1 − n) ⇔ m >
+    α·2^(n − 1)."""
+    level = Fraction(ALPHA).limit_denominator(10**6)
+    return family_size > level * 2 ** max(n_nonzero - 1, 0) if n_nonzero else True
+
+
 # --------------------------------------------------------------------------
 # Une ligne de paired_inference
 # --------------------------------------------------------------------------
@@ -228,7 +236,6 @@ def _row(
         *,
         delta: float | None = None,
         n_units: int = 0,
-        n_informative: int = 0,
         n_eff_ref: float | None = None,
     ) -> _Row:
         fields.update(
@@ -239,7 +246,7 @@ def _row(
             ci_low=None,
             ci_high=None,
             n_units=n_units,
-            n_informative=n_informative,
+            n_nonzero=None,
             n_eff_ref=n_eff_ref,
             n_draws=None,
             seed=None,
@@ -263,9 +270,6 @@ def _row(
     groups = corpus.groups(support)
     references = [_group_reference(metric, stats_a, group) for group in groups]
     n_eff_ref = _kish(references)
-    informative = len(groups)
-    if estimand == "micro" and None not in references:
-        informative = sum(1 for size in references if size)
     if not groups:
         return refuse("empty_support")
 
@@ -277,15 +281,11 @@ def _row(
                 "hypothesis_denominator",
                 delta=delta,
                 n_units=len(groups),
-                n_informative=informative,
                 n_eff_ref=n_eff_ref,
             )
         if sum(n for _, n in units) == 0:
             return refuse(
-                "zero_reference",
-                n_units=len(groups),
-                n_informative=informative,
-                n_eff_ref=n_eff_ref,
+                "zero_reference", n_units=len(groups), n_eff_ref=n_eff_ref
             )
     else:
         delta, units = _macro_units(metric, stats_a, stats_b, groups, corpus.weighting)
@@ -305,7 +305,9 @@ def _row(
         n_draws=result.n_draws,
         seed=None if result.n_draws is None else plan.seed,
         n_units=len(groups),
-        n_informative=informative,
+        # C3 : la p minimale de SF vaut 2^(1 − n_nonzero) ; une unité à n_d = 0 et
+        # e_d ≠ 0 compte (elle entre dans la loi).
+        n_nonzero=sum(1 for e, _ in units if e != 0),
         n_eff_ref=n_eff_ref,
     )
     return _Row(series.view, fields, result.p, family)
@@ -317,7 +319,7 @@ def _micro_units(
     stats_b: Sequence[Counts | None],
     support: Sequence[int],
     groups: Sequence[Sequence[int]],
-) -> tuple[float | None, list[tuple[float, float]]]:
+) -> tuple[float | None, list[tuple[Fraction, Fraction]]]:
     """Δ micro ponctuel et unités (Σ_g (e_A − e_B), Σ_g n) ; sans ``terms`` (le
     dénominateur dépend de la sortie), seul le Δ est rendu : la différence des
     finalisations de la somme des statistiques de chaque pipeline."""
@@ -329,7 +331,7 @@ def _micro_units(
         values = [None if c is None else metric.finalize(c).value for c in sums]
         delta = None if None in values else values[0] - values[1]  # type: ignore[operator]
         return delta, []
-    units: list[tuple[float, float]] = []
+    units: list[tuple[Fraction, Fraction]] = []
     for group in groups:
         error = denominator = 0
         for i in group:
@@ -342,10 +344,10 @@ def _micro_units(
                 )
             error += ea - eb
             denominator += na
-        units.append((float(error), float(denominator)))
-    total_e = sum(int(e) for e, _ in units)
-    total_n = sum(int(n) for _, n in units)
-    return (float(Fraction(total_e, total_n)) if total_n else None), units
+        units.append((Fraction(error), Fraction(denominator)))
+    total_e = sum(e for e, _ in units)
+    total_n = sum(n for _, n in units)
+    return (float(total_e / total_n) if total_n else None), units
 
 
 def _macro_units(
@@ -354,13 +356,13 @@ def _macro_units(
     stats_b: Sequence[Counts | None],
     groups: Sequence[Sequence[int]],
     weighting: str,
-) -> tuple[float | None, list[tuple[float, float]]]:
+) -> tuple[float | None, list[tuple[Fraction, Fraction]]]:
     """Δ macro ponctuel et unités de SF sur D^M_AB : d_g = moyenne (pondération
     ``cluster``, n_g = 1) ou somme (pondération ``document``, n_g = nombre de
     documents) des différences exactes de scalaires de la grappe."""
     total = Fraction(0)
     count = Fraction(0)
-    units: list[tuple[float, float]] = []
+    units: list[tuple[Fraction, Fraction]] = []
     for group in groups:
         differences = []
         for i in group:
@@ -376,7 +378,7 @@ def _macro_units(
         weight = Fraction(1 if by_cluster else len(differences))
         total += value
         count += weight
-        units.append((float(value), float(weight)))
+        units.append((value, weight))
     return float(total / count), units
 
 
@@ -478,6 +480,7 @@ __all__ = [
     "CorpusUnits",
     "MetricSeries",
     "holm_adjusted",
+    "no_rejection_possible",
     "paired_inference_analyses",
     "plan_of",
     "required_units",

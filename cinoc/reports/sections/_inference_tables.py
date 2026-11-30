@@ -22,6 +22,7 @@ from cinoc.reports._numbers import localize_decimal
 from cinoc.reports.engine_badges import engine_cell
 from cinoc.reports.html import escape, localized, view_label
 from cinoc.reports.sections._inference_text import (
+    clusters_declared,
     delta_text,
     families,
     family_sentence,
@@ -34,6 +35,7 @@ from cinoc.reports.sections._inference_text import (
     rank_reason_text,
     reason_text,
     status_label,
+    test_unit_label,
 )
 from cinoc.reports.sections._tables import global_support
 
@@ -60,7 +62,8 @@ def _units_cell(row: PairedInferenceRow, lang: str) -> str:
             f' <span class="muted">(tirages : {row.n_draws}, graine {row.seed})</span>',
             f' <span class="muted">(draws: {row.n_draws}, seed {row.seed})</span>',
         )
-    return f"{row.n_units} {unit} ({row.n_informative}){draws}"
+    nonzero = "—" if row.n_nonzero is None else str(row.n_nonzero)
+    return f"{row.n_units} {unit} ({nonzero}){draws}"
 
 
 def _paired_table(
@@ -76,7 +79,7 @@ def _paired_table(
             (localized(lang, "p (SF)", "p (SF)"), True),
             (localized(lang, "p (Holm)", "p (Holm)"), True),
             (localized(lang, "IC 95 % (inversion)", "95% CI (inversion)"), True),
-            (localized(lang, "Unités (informatives)", "Units (informative)"), True),
+            (localized(lang, "Unités (non nulles)", "Units (nonzero)"), True),
             (localized(lang, "n eff. réf.", "ref. eff. n"), True),
             (localized(lang, "Statut", "Status"), False),
         )
@@ -235,15 +238,25 @@ def _rank_block(
     lang: str,
 ) -> str:
     """Les rangs de l'analyse **globale** d'une métrique : rang moyen de chaque
-    pipeline et, à côté, la valeur de l'**estimande du test** — le macro **par
-    document** sur D^M, quelle que soit la pondération des grappes (le test a pour
-    unité le document), avec sa taille. Lue du support global publié
-    (``ComparisonPayload``), jamais recalculée ici."""
+    pipeline et, à côté, la valeur de l'**estimande du test** : la moyenne **par
+    document** sur D^M quand l'unité est le document, le macro **par grappe** (selon
+    la pondération déclarée) quand le corpus déclare des grappes — avec sa taille.
+    Lue du support global publié (``ComparisonPayload``), jamais recalculée ici."""
     support = global_support(result, view, row.metric)
-    macros = {} if support is None else support.document_macro
+    clustered = clusters_declared(result)
+    # Unité = grappe : le macro publié (pondération déclarée) ; sinon le document.
+    macros = (
+        {}
+        if support is None
+        else support.macro if clustered else support.document_macro
+    )
     # ``macro_documents is None`` : métrique sans macro (≠ ``()``, D^M vide).
     documents = None if support is None else support.macro_documents
-    size = "" if documents is None else f", n={len(documents)}"
+    size = (
+        ""
+        if documents is None
+        else f", n={row.n_documents if clustered else len(documents)}"
+    )
     body = []
     for rank in sorted(row.mean_ranks, key=lambda r: (r.mean_rank, r.pipeline)):
         macro = macros.get(rank.pipeline)
@@ -260,7 +273,7 @@ def _rank_block(
         )
     policy = result.manifest.failure_policy
     note = (
-        escape(rank_absence_text(row, lang, policy))
+        escape(rank_absence_text(row, lang, policy, clustered=clustered))
         if row.p is None
         else escape(omnibus_label(row, lang))
     )
@@ -269,10 +282,11 @@ def _rank_block(
         f"<h3>{view_prefix}{escape(row.metric)} — rangs (n={row.n_documents})</h3>\n",
         f"<h3>{view_prefix}{escape(row.metric)} — ranks (n={row.n_documents})</h3>\n",
     )
+    unit = test_unit_label(clustered, lang)
     th_macro = localized(
         lang,
-        f"{escape(row.metric)} macro — moyenne par document (unité du test){size}",
-        f"macro {escape(row.metric)} — per-document mean (test unit){size}",
+        f"{escape(row.metric)} macro — {unit}{size}",
+        f"macro {escape(row.metric)} — {unit}{size}",
     )
     return (
         head

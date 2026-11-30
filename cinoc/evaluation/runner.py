@@ -332,7 +332,7 @@ def evaluate_run(
     # demande, des comparaisons hors famille (exploratoires) ; analyses de rangs
     # **toujours** calculées (coût négligeable) — chacune a son payload.
     analyses.extend(paired_inference_analyses(observed, units_of_inference, plan))
-    analyses.extend(rank_analyses(observed, len(document_ids), plan))
+    analyses.extend(rank_analyses(observed, units_of_inference, plan))
 
     # Post-passe cross-vues : la conformité HIPE lit les résultats des vues
     # raw/hipe/heritage déjà calculés (zéro re-scoring) — cf. ``conformity``.
