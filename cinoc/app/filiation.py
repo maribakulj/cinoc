@@ -1,0 +1,83 @@
+"""La filiation d'une mise en page avec la vérité terrain (couche 6, § 2.4 a, d).
+
+Une mise en page qu'un pipeline a **héritée** de la vérité terrain — ``alto_source``
+puis une correction, la recette ``alto_corrige`` — ne mesure aucune segmentation :
+ses régions *sont* celles de la VT. Une coïncidence d'identifiants n'en prouve rien ;
+la filiation est **vérifiée** sur les records de l'unité (``StepRecord``), à deux
+conditions, toutes requises, pour la **chaîne d'ancêtres** de l'étape notée (elle
+comprise, remontée par ses entrées ``LAYOUT``) :
+
+1. une étape de la chaîne a **consommé les octets** de la vérité terrain du
+   document : elle les a lus (``reads`` : les fichiers d'entrée que le module a
+   déclarés, par empreinte) ou elle les a publiés tels quels (l'empreinte d'un de
+   ses artefacts) — l'empreinte qui fait foi est celle de
+   ``GroundTruthRef.content_sha256``, celle de l'``ObservationId`` ;
+2. chaque étape de la chaîne est **déclarée** ``preserves_region_ids`` (par son
+   module, portée par la définition de son record).
+
+Le résultat se lit dans ``StepLine.layout_inherited`` ; l'évaluation le lit et ne
+le reconstruit pas. Les deux autres conditions (même id et même page, géométrie
+identique) se vérifient région par région, là où se fait l'appariement
+(``evaluation.regions``).
+"""
+
+from __future__ import annotations
+
+from cinoc.domain.artifacts import ArtifactType
+from cinoc.domain.pipeline import INITIAL_STEP_ID, PipelineSpec
+from cinoc.pipeline.types import DocumentExecution, StepRecord
+
+
+def _chain(spec: PipelineSpec, step_id: str) -> list[str]:
+    """``step_id`` et ses ancêtres par les entrées ``LAYOUT`` (``merge_from``
+    compris), de l'aval vers l'amont."""
+    chain: list[str] = []
+    pending = [step_id]
+    while pending:
+        current = pending.pop()
+        if current == INITIAL_STEP_ID or current in chain:
+            continue
+        chain.append(current)
+        step = spec.step_by_id(current)
+        if step is None:
+            continue
+        pending.extend(step.merge_from)
+        if ArtifactType.LAYOUT in step.input_types:
+            pending.append(spec.source_step(current, ArtifactType.LAYOUT))
+    return chain
+
+
+def _consumed(record: StepRecord, ground_truth_sha256: str) -> bool:
+    return ground_truth_sha256 in record.reads or any(
+        artifact.content_hash == ground_truth_sha256
+        for artifact in record.artifacts.values()
+    )
+
+
+def inherited_steps(
+    spec: PipelineSpec,
+    execution: DocumentExecution,
+    ground_truth_sha256: str | None,
+) -> frozenset[str]:
+    """Les étapes de ``execution`` dont la mise en page descend de la vérité terrain
+    (voir le module). ``ground_truth_sha256`` : l'empreinte des octets de la VT
+    ``LAYOUT`` du document, ``None`` s'il n'en a pas — aucune filiation."""
+    if ground_truth_sha256 is None:
+        return frozenset()
+    records = {record.step_id: record for record in execution.steps}
+    found: set[str] = set()
+    for step_id, record in records.items():
+        if record.outcome == "failed":
+            continue
+        chain = [records.get(ancestor) for ancestor in _chain(spec, step_id)]
+        if any(r is None or r.outcome == "failed" for r in chain):
+            continue
+        present = [r for r in chain if r is not None]
+        if all(r.definition.preserves_region_ids for r in present) and any(
+            _consumed(r, ground_truth_sha256) for r in present
+        ):
+            found.add(step_id)
+    return frozenset(found)
+
+
+__all__ = ["inherited_steps"]

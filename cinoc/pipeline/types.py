@@ -83,6 +83,9 @@ class StepOutput:
     served_models: tuple[str, ...] | None = ()
     partial: str | None = None
     line_outcomes: LineOutcomes | None = None
+    #: Le fan-out a **scindé** des lignes à séparateurs (issue informative
+    #: ``line_split`` : rien n'est perdu, l'issue du record reste ``ok``).
+    line_split: bool = False
 
 
 def combine_served(
@@ -142,6 +145,12 @@ class StepRecord(BaseModel):
     #: disponibilité ``output_missing``, les autres restent disponibles.
     missing_outputs: tuple[ArtifactType, ...] = ()
     line_outcomes: LineOutcomes | None = None
+    #: Les SHA-256 des **octets** des fichiers d'entrée que le module a déclaré lire
+    #: pour ce document (``unit_inputs``), triés et sans doublon — ce que la clé
+    #: ne permet pas de relire. C'est ainsi que la filiation d'une mise en page se
+    #: vérifie sur les records seuls (§ 2.4 d) : une étape qui a lu les octets de
+    #: la vérité terrain les cite ici.
+    reads: tuple[str, ...] = ()
 
     @model_validator(mode="after")
     def _coherent(self) -> StepRecord:
@@ -154,6 +163,8 @@ class StepRecord(BaseModel):
             raise ValueError("StepRecord : une étape en échec ne publie rien.")
         if list(self.step_issues) != sorted(set(self.step_issues)):
             raise ValueError("StepRecord : step_issues est un ensemble trié.")
+        if list(self.reads) != sorted(set(self.reads)):
+            raise ValueError("StepRecord : reads est un ensemble trié.")
         if list(self.missing_outputs) != sorted(
             set(self.missing_outputs), key=lambda t: t.value
         ):
@@ -164,7 +175,7 @@ class StepRecord(BaseModel):
             else "partial"
             if "partial" in self.step_issues
             else "truncated"
-            if self.step_issues
+            if "truncated" in self.step_issues
             else "ok"
         )
         if self.outcome != expected:

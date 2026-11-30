@@ -29,8 +29,11 @@ UnitOutcome = Literal["ok", "truncated", "partial", "failed"]
 #: ``StepOutput`` déclare (``partial``, ``truncation``) et que le ``StepRecord``
 #: de l'étape porte (``step_issues``), pour que chaque vue lise l'état de **son**
 #: étape (``A2`` : une correction aval coupée ne rend pas incomplète la lecture
-#: amont).
-StepIssue = Literal["partial", "truncated"]
+#: amont). ``line_split`` est **informative** : une ligne que le fan-out a reçue
+#: avec des séparateurs de ligne a été scindée en une ligne par partie (rien n'est
+#: perdu) — elle ne rend l'étape ni ``partial`` ni ``truncated``, l'issue du
+#: record reste ``ok``.
+StepIssue = Literal["partial", "truncated", "line_split"]
 
 #: Motif **codé** d'un échec — ce qu'on peut agréger ou filtrer sans lire un
 #: message libre. ``engine`` : le moteur (adapter) a levé ; ``infrastructure`` :

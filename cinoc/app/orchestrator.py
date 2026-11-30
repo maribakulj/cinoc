@@ -438,6 +438,9 @@ def run(
         # d'achèvement des threads → `RunResult` byte-identique au séquentiel.
         pipeline_outputs: dict[str, dict[str, StepArtifacts]] = {}
         usage_records: list[DocumentUsage] = []
+        # Les documents tels que le run les a lus : chaque vérité terrain porte
+        # l'empreinte de ses octets (la filiation d'une mise en page s'y vérifie).
+        hashed_documents = {d.id: d for d in hashed.documents}
         for pipeline in spec.pipelines:
             per_document: dict[str, StepArtifacts] = {}
             for document in documents:
@@ -448,7 +451,12 @@ def run(
                     **execution.by_step,
                 }
                 usage_records.append(
-                    usage_line(pipeline.name, document.id, execution, ledgers[unit])
+                    usage_line(
+                        pipeline,
+                        hashed_documents[document.id],
+                        execution,
+                        ledgers[unit],
+                    )
                 )
             pipeline_outputs[pipeline.name] = per_document
 

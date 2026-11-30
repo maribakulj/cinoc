@@ -66,8 +66,10 @@ EXECUTION_VERSION = "1"
 #: des seules étapes ``fanout`` : la relever ré-exécute ce qui passe par le
 #: fan-out, pas un OCR ou un VLM de page entière. **2** : un texte de région
 #: rendu sans layout devient une ligne par ligne de texte, plus une seule ligne
-#: qui contenait des sauts de ligne (D-311).
-FANOUT_VERSION = "2"
+#: qui contenait des sauts de ligne (D-311). **3** : une ligne de sous-layout à
+#: séparateurs est scindée en une ligne par partie (``<id>.<k>``), comme la branche
+#: texte (tranche 4, § 2.4 d).
+FANOUT_VERSION = "3"
 
 
 class ComputedDefinition(BaseModel):
@@ -151,6 +153,11 @@ class ModuleIdentity:
     settings: Mapping[str, object] = field(default_factory=dict)
     operational: Mapping[str, object] = field(default_factory=dict)
     computed: ComputedDefinition = field(default_factory=ComputedDefinition)
+    #: Le module déclare conserver les identifiants de région et leur géométrie
+    #: (``preserves_region_ids``) : c'est une propriété de son code, qu'il déclare,
+    #: pas un réglage — elle ne change aucune clé, et un module qui la change
+    #: relève sa version.
+    preserves_region_ids: bool = False
 
 
 def canonical_json(payload: object) -> bytes:
@@ -176,6 +183,9 @@ class StepDefinition(BaseModel):
     version: str
     settings: dict[str, Any] = Field(default_factory=dict)
     computed: ComputedDefinition = Field(default_factory=ComputedDefinition)
+    #: Voir :class:`ModuleIdentity` : lu par la vérification de filiation d'une
+    #: mise en page (§ 2.4 a), hors de l'empreinte.
+    preserves_region_ids: bool = False
 
     @classmethod
     def of(cls, step: PipelineStep, identity: ModuleIdentity) -> StepDefinition:
@@ -184,6 +194,7 @@ class StepDefinition(BaseModel):
             version=identity.version,
             settings=dict(identity.settings),
             computed=identity.computed,
+            preserves_region_ids=identity.preserves_region_ids,
         )
 
     @property

@@ -10,7 +10,11 @@ une somme (A12) ; chaque étape garde le sien (``steps``, ``produced_in``).
 from __future__ import annotations
 
 from cinoc.app.archived_ledger import ArchivedLedger
+from cinoc.app.filiation import inherited_steps
 from cinoc.app.unit_ledger import UnitLedger
+from cinoc.domain.artifacts import ArtifactType
+from cinoc.domain.documents import DocumentRef
+from cinoc.domain.pipeline import PipelineSpec
 from cinoc.domain.usage import ResourceUsage
 from cinoc.evaluation.result import DocumentUsage, HistoricalUsage, StepLine
 from cinoc.pipeline.record_digest import record_digest
@@ -48,19 +52,24 @@ def historical(
 
 
 def usage_line(
-    pipeline: str,
-    document_id: str,
+    pipeline: PipelineSpec,
+    document: DocumentRef,
     execution: DocumentExecution,
     ledger: UnitLedger | ArchivedLedger,
 ) -> DocumentUsage:
     """La ligne d'exécution d'une unité : son issue et sa consommation, déduites
-    de ses records, et une ligne par étape enregistrée."""
+    de ses records, et une ligne par étape enregistrée ; chacune dit si sa mise en
+    page descend de la vérité terrain du document (``app.filiation``)."""
+    layout = document.gt_for(ArtifactType.LAYOUT)
+    inherited = inherited_steps(
+        pipeline, execution, None if layout is None else layout.content_sha256
+    )
     message = execution.message
     if message is not None and len(message) > MESSAGE_MAX:
         message = message[: MESSAGE_MAX - 1] + "…"
     return DocumentUsage(
-        document_id=document_id,
-        pipeline=pipeline,
+        document_id=document.id,
+        pipeline=pipeline.name,
         usage=engaged(execution, ledger),
         historical_usage=historical(execution, ledger),
         outcome=execution.outcome,
@@ -81,6 +90,7 @@ def usage_line(
                 produced_in=record.produced_in,
                 lookup_key=record.lookup_key,
                 record_sha256=record_digest(record),
+                layout_inherited=record.step_id in inherited,
             )
             for record in execution.steps
         ),

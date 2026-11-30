@@ -97,9 +97,11 @@ RunMode = Literal["fresh", "resume", "rescore"]
 #: Version du format du cache : un fichier par ``StepRecord`` (la définition
 #: calculée et une référence à l'environnement) et des blobs adressés par SHA-256.
 #: Un cache antérieur — format 3 (une ``DocumentExecution`` par unité sous un
-#: ``index.json``), format 4 (tranche 2, sans définition calculée) — est **refusé**
-#: par son marqueur, jamais converti.
-CACHE_FORMAT = 5
+#: ``index.json``), format 4 (tranche 2, sans définition calculée), format 5
+#: (tranche 3, sans les fichiers lus ``reads`` ni la déclaration
+#: ``preserves_region_ids`` : la filiation d'une mise en page n'y serait pas
+#: vérifiable) — est **refusé** par son marqueur, jamais converti.
+CACHE_FORMAT = 6
 
 #: Les environnements : ``environments/<sha256>.json``.
 ENVIRONMENTS_DIR = "environments"

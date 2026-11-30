@@ -257,11 +257,12 @@ class PipelineExecutor:
                 None,
             )
         key = ledger.key(step, definition, consumed)
+        reads = ledger.reads(step)
         reused = ledger.reuse(key, step)
         if reused is not None:
             return reused
         if failure is not None:
-            record = self._failed(step, definition, key, failure, None)
+            record = self._failed(step, definition, key, failure, None, reads=reads)
             ledger.commit(record)
             return record
         assert module is not None  # failure l'aurait porté
@@ -291,6 +292,7 @@ class PipelineExecutor:
                 key,
                 ("step_cancelled", str(exc) or _CANCELLED),
                 exc.billed,
+                reads=reads,
             )
             ledger.commit(record)
             raise
@@ -302,6 +304,7 @@ class PipelineExecutor:
                 (failure_reason(exc), str(exc)),
                 getattr(exc, "billed", None),
                 getattr(exc, "served_models", UNDECLARED),
+                reads=reads,
             )
             ledger.commit(record)
             return record
@@ -317,6 +320,7 @@ class PipelineExecutor:
                 ("engine", str(exc)),
                 output.usage,
                 output.served_models,
+                reads=reads,
             )
             ledger.commit(record)
             return record
@@ -328,6 +332,7 @@ class PipelineExecutor:
             stamped,
             missing,
             ResourceUsage(duration_seconds=time.monotonic() - started),
+            reads,
         )
         ledger.commit(record)
         return record
@@ -341,6 +346,7 @@ class PipelineExecutor:
         stamped: Mapping[ArtifactType, Artifact],
         missing: Sequence[ArtifactType],
         measured: ResourceUsage,
+        reads: tuple[str, ...],
     ) -> StepRecord:
         # Les issues **déclarées** par l'étape : une coupure et une part
         # manquante se disent chacune, et l'issue du record est la plus grave.
@@ -352,6 +358,9 @@ class PipelineExecutor:
         if output.truncation is not None:
             issues.add("truncated")
             said.append(output.truncation)
+        if output.line_split:
+            # Informative : l'issue du record ne change pas (rien n'est perdu).
+            issues.add("line_split")
         if missing:
             # Le type que le réglage demandait et que la réponse n'a pas contenu :
             # l'étape est allée au bout (issue inchangée), le record le dit.
@@ -359,7 +368,11 @@ class PipelineExecutor:
                 "output_missing : " + ", ".join(sorted(t.value for t in missing))
             )
         outcome: UnitOutcome = (
-            "partial" if "partial" in issues else "truncated" if issues else "ok"
+            "partial"
+            if "partial" in issues
+            else "truncated"
+            if "truncated" in issues
+            else "ok"
         )
         served = (
             None
@@ -380,6 +393,7 @@ class PipelineExecutor:
             step_issues=tuple(sorted(issues)),  # type: ignore[arg-type]
             missing_outputs=tuple(sorted(missing, key=lambda t: t.value)),
             line_outcomes=output.line_outcomes,
+            reads=reads,
         )
 
     def _failed(
@@ -390,6 +404,8 @@ class PipelineExecutor:
         failure: tuple[FailureReason, str],
         billed: ResourceUsage | None,
         served: tuple[str, ...] | None | Undeclared = UNDECLARED,
+        *,
+        reads: tuple[str, ...] = (),
     ) -> StepRecord:
         """Le record d'une étape en échec : aucun artefact, pour seule
         consommation ce qu'elle a fait **facturer**, sans durée mesurée. Modèle
@@ -410,6 +426,7 @@ class PipelineExecutor:
             environment=self._environment(definition),
             lookup_key=key,
             produced_in=(self._run_id, self._repetition_id),
+            reads=reads,
         )
 
     def _environment(self, definition: StepDefinition) -> StepEnvironment:

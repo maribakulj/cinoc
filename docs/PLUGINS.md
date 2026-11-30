@@ -305,6 +305,15 @@ the record holds, and needs nothing from you except these optional hooks:
   top-level package counts as a third-party distribution. Without the declaration
   the validation still catches a change of the loaded file through the
   environment, but the *definition* does not name it.
+- **`preserves_region_ids: ClassVar[bool]`** (optional attribute, `LAYOUT → LAYOUT`
+  bricks) — `True` when your brick keeps the identifier **and the geometry** of
+  every region it receives and only changes what is inside (the text of a line,
+  the reading order). It is half of the proof that a layout **descends from the
+  ground truth** (the other half: the chain read the ground truth's bytes, through
+  `unit_inputs`): then the inherited regions are matched first,
+  `region_detection` and the merge/split metrics are *not applicable*
+  (`regions_inherited`) and `line_identity_*` apply. Absent or `False`: an
+  identifier your brick shares with the ground truth is a coincidence, not a proof.
 - **`weight_paths(self, settings) -> tuple[Path, ...]`** — the weight files your
   brick loads (static: derived from its effective settings). Their SHA‑256 is
   part of the definition; without the hook, the definition says *weights not

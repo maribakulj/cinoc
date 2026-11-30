@@ -37,6 +37,10 @@ class ArchivedLedger:
         record = self._records.get(step.id)
         return record.lookup_key if record is not None else definition.fingerprint
 
+    def reads(self, step: PipelineStep) -> tuple[str, ...]:
+        record = self._records.get(step.id)
+        return () if record is None else record.reads
+
     def reuse(self, key: str, step: PipelineStep) -> StepRecord:  # noqa: ARG002
         record = self._records.get(step.id)
         if record is None:

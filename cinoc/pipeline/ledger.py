@@ -36,6 +36,11 @@ class StepLedger(Protocol):
         déclarée et les artefacts **consommés** (``consumed``)."""
         ...
 
+    def reads(self, step: PipelineStep) -> tuple[str, ...]:
+        """Les SHA-256 triés des octets que le module de ``step`` déclare lire pour
+        ce document (``unit_inputs``) : ce que le record garde (``reads``)."""
+        ...
+
     def reuse(self, key: str, step: PipelineStep) -> StepRecord | None:
         """Le record à **relire** à la place d'exécuter l'étape, ou ``None``
         (l'étape s'exécute). Selon le mode, il peut aussi lever : relire une
@@ -72,6 +77,9 @@ class UnboundLedger:
             unit_inputs=(),
             repetition_id=self._repetition_id,
         )
+
+    def reads(self, step: PipelineStep) -> tuple[str, ...]:  # noqa: ARG002
+        return ()
 
     def reuse(
         self,

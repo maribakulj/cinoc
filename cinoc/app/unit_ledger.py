@@ -109,6 +109,17 @@ class UnitLedger:
             repetition_id=self._repetition_id,
         )
 
+    def reads(self, step: PipelineStep) -> tuple[str, ...]:
+        return tuple(
+            sorted(
+                {
+                    digest
+                    for _, digest in self._unit_inputs(step)
+                    if digest not in (ABSENT, UNREADABLE)
+                }
+            )
+        )
+
     def reuse(self, key: str, step: PipelineStep) -> StepRecord | None:
         if self._mode == "fresh" or self._store is None:
             return None

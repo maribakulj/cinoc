@@ -77,6 +77,7 @@ def run_region_fanout(
     natives: list[dict[str, object]] | None = None,
     served: list[tuple[str, ...] | None] | None = None,
     lost: list[str] | None = None,
+    split: list[str] | None = None,
 ) -> tuple[CanonicalLayout, ResourceUsage]:
     """Remplit ``layout`` (régions seules) par reconnaissance région par région.
 
@@ -95,19 +96,30 @@ def run_region_fanout(
     ou ``None`` quand un modèle distant n'a pas dit lequel l'a servi).
     ``lost``, si fourni, reçoit une ligne par région **perdue** (reconnaissance
     en échec, ou bloc sans géométrie à découper) : c'est ce que l'étape déclare
-    ensuite comme sa part manquante (``StepOutput.partial``).
+    ensuite comme sa part manquante (``StepOutput.partial``). ``split``, si fourni,
+    reçoit une ligne par ligne de sous-layout **scindée** (voir ``_greffer``) : l'étape
+    le déclare (``line_split``), rien n'est perdu.
     """
+    if len(layout.pages) > 1:
+        # Le fan-out reçoit **une** image de page : reconnaître les régions de la
+        # page 2 dans l'image de la page 1 rendrait un texte juste de forme et
+        # faux de fond, sans aucun signal. Refusé **avant** le premier appel.
+        raise AdapterStepError(
+            f"fanout : une mise en page de {len(layout.pages)} pages et une seule "
+            "image de page — une image par page est requise (non géré)."
+        )
     step_params = dict(params) if params is not None else {}
     coupures = truncations if truncations is not None else []
     reponses = natives if natives is not None else []
     servis = served if served is not None else []
     perdues = lost if lost is not None else []
+    scindees = split if split is not None else []
     usage = ResourceUsage()
     pages: list[LayoutPage] = []
     for page in layout.pages:
         filled_page, page_usage = _fill_page(
             page, page_image, recognizer, context, control, step_params, cropper,
-            coupures, reponses, servis, perdues,
+            coupures, reponses, servis, perdues, scindees,
         )
         pages.append(filled_page)
         usage = usage.merged_with(page_usage)
@@ -127,13 +139,14 @@ def _fill_page(
     natives: list[dict[str, object]],
     served: list[tuple[str, ...] | None],
     lost: list[str],
+    split: list[str],
 ) -> tuple[LayoutPage, ResourceUsage]:
     usage = ResourceUsage()
     filled: list[Region] = []
     for region in page.regions:
         filled_region, region_usage = _fill_region(
             region, page, page_image, recognizer, context, control, params, cropper,
-            truncations, natives, served, lost,
+            truncations, natives, served, lost, split,
         )
         filled.append(filled_region)
         usage = usage.merged_with(region_usage)
@@ -198,6 +211,7 @@ def _fill_region(
     natives: list[dict[str, object]] | None = None,
     served: list[tuple[str, ...] | None] | None = None,
     lost: list[str] | None = None,
+    split: list[str] | None = None,
 ) -> tuple[Region, ResourceUsage | None]:
     """Remplit une région de ses lignes — **en descendant** dans ses enfants.
 
@@ -218,7 +232,7 @@ def _fill_region(
         for enfant in region.regions:
             rempli, usage_enfant = _fill_region(
                 enfant, page, page_image, recognizer, context, control, params,
-                cropper, truncations, natives, served, lost,
+                cropper, truncations, natives, served, lost, split,
             )
             enfants.append(rempli)
             usage = usage.merged_with(usage_enfant)
@@ -235,7 +249,7 @@ def _fill_region(
         output = recognizer.execute(
             {ArtifactType.IMAGE: region_image}, par_region, context, control
         )
-        lignes = _lignes_reconnues(output.artifacts, region)
+        lignes = _lignes_reconnues(output.artifacts, region, split)
         native = _read_native(output.artifacts, region)
     except AdapterStepError as exc:
         logger.warning(
@@ -276,7 +290,9 @@ def _read_native(
 
 
 def _lignes_reconnues(
-    outputs: Mapping[ArtifactType, Artifact], region: Region
+    outputs: Mapping[ArtifactType, Artifact],
+    region: Region,
+    split: list[str] | None = None,
 ) -> tuple[Line, ...]:
     """Les lignes que le reconnaisseur a rendues — **plusieurs si il sait**.
 
@@ -304,7 +320,7 @@ def _lignes_reconnues(
     """
     layout = outputs.get(ArtifactType.LAYOUT)
     if layout is not None and layout.uri is not None:
-        return _greffer(layout, region)
+        return _greffer(layout, region, split)
     lignes = [ligne for ligne in _read_text(outputs).splitlines() if ligne.strip()]
     return tuple(
         Line(id=f"{region.id}{_LINE_ID_SEPARATOR}l{rang}", text=ligne)
@@ -312,7 +328,9 @@ def _lignes_reconnues(
     )
 
 
-def _greffer(layout_artifact: Artifact, region: Region) -> tuple[Line, ...]:
+def _greffer(
+    layout_artifact: Artifact, region: Region, split: list[str] | None = None
+) -> tuple[Line, ...]:
     """Lignes d'un sous-layout de bloc → lignes de la région, **en repères page**.
 
     Deux traductions, et les oublier rendrait l'ALTO faux de deux façons :
@@ -324,6 +342,13 @@ def _greffer(layout_artifact: Artifact, region: Region) -> tuple[Line, ...]:
       donc les mêmes d'un bloc à l'autre. Sans préfixe, deux lignes de blocs
       différents porteraient la même identité — et l'identité de ligne est
       précisément ce que la chaîne structurée existe pour préserver.
+
+    **Une ligne qui en contient plusieurs** (``str.splitlines``) est **scindée** en
+    une ligne par partie non blanche — ids ``<id de ligne>.<k>``, ``k`` ≥ 1, **sans
+    géométrie ni mots** (la géométrie par ligne est inconnue) —, comme la branche
+    ``RAW_TEXT`` (D-311) : la vue texte est inchangée, la ligne reste une ligne
+    pour les consommateurs dont le contrat est la ligne, et rien n'est caché
+    (``split`` reçoit un motif, l'étape porte l'issue informative ``line_split``).
     """
     try:
         sous = CanonicalLayout.model_validate_json(
@@ -340,13 +365,28 @@ def _greffer(layout_artifact: Artifact, region: Region) -> tuple[Line, ...]:
     for page in sous.pages:
         for bloc in page.leaf_regions():
             for ligne in bloc.lines:
-                out.append(_decalee(ligne, region.id, len(out), dx, dy))
+                decalee = _decalee(ligne, region.id, len(out), dx, dy)
+                parties = ligne.text.splitlines()
+                if ligne.text and parties != [ligne.text]:
+                    out.extend(_scindee(decalee, parties))
+                    if split is not None:
+                        split.append(f"région {region.id!r} : ligne {decalee.id!r}")
+                else:
+                    out.append(decalee)
     if not out:
         # Le moteur a rendu une mise en page vide : une région sans ligne est un
         # fait (bloc illisible), pas une erreur. La rendre vide le dit ; inventer
         # une ligne vide ferait croire à une lecture.
         return ()
     return tuple(out)
+
+
+def _scindee(ligne: Line, parties: list[str]) -> list[Line]:
+    """Une ligne par partie non blanche de ``parties``, ``<id>.<k>`` (``k`` de 1)."""
+    return [
+        Line(id=f"{ligne.id}{_LINE_ID_SEPARATOR}{k}", text=texte)
+        for k, texte in enumerate((p for p in parties if p.strip()), start=1)
+    ]
 
 
 def _decalee(ligne: Line, region_id: str, rang: int, dx: int, dy: int) -> Line:
@@ -403,6 +443,7 @@ def execute_region_fanout(
     reponses: list[dict[str, object]] = []
     servis: list[tuple[str, ...] | None] = []
     perdues: list[str] = []
+    scindees: list[str] = []
     filled, usage = run_region_fanout(
         layout=layout,
         page_image=page_image,
@@ -415,6 +456,7 @@ def execute_region_fanout(
         natives=reponses,
         served=servis,
         lost=perdues,
+        split=scindees,
     )
     payload = filled.model_dump_json().encode("utf-8")
     out_dir = (
@@ -453,6 +495,7 @@ def execute_region_fanout(
         # La part manquante est **déclarée** : une page dont des régions ont été
         # perdues n'est pas une page complète (§ 2.1 f).
         partial=_lost_summary(perdues),
+        line_split=bool(scindees),
     )
 
 
