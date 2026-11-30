@@ -41,6 +41,8 @@ _SAC: dict[str, Any] = {
     # ``ocrd`` exige un nom de processeur, et le contraint à ``ocrd-…`` : le sac
     # en fournit un plausible. On lit une signature, on n'exécute rien.
     "processor": "ocrd-tesserocr-segment",
+    # Les outils branchés exigent de dire s'ils segmentent ou reconnaissent.
+    "layout_text_level": "absent",
 }
 
 

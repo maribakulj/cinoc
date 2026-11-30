@@ -96,6 +96,12 @@ class ViewCollectors:
         """Ce collecteur est-il demandé ? ``None`` = tous le sont."""
         return self._actives is None or COLLECTEURS[attribut] in self._actives
 
+    def observe_reference(self, reference: object) -> None:
+        """Une vérité terrain de la vue, lue **une fois** par document, quels que
+        soient les pipelines qui l'ont notée : de quoi nommer les catégories NER."""
+        if isinstance(reference, EntitySet) and self._actif("entities"):
+            self.entities.observe_reference(reference)
+
     def observe(
         self,
         pipeline_name: str,

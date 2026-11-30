@@ -49,7 +49,12 @@ import tempfile
 from pathlib import Path
 from typing import ClassVar
 
-from cinoc.adapters._params import label_param, timeout_param
+from cinoc.adapters._params import (
+    LAYOUT_TEXT_LEVEL_PARAM,
+    declared_text_level,
+    label_param,
+    timeout_param,
+)
 from cinoc.adapters.layout._base import layout_step_output, read_layout
 from cinoc.domain.artifacts import Artifact, ArtifactType
 from cinoc.domain.errors import AdapterStepError, DeadlineExceeded
@@ -127,6 +132,7 @@ class CliLayoutSource:
         Param("command", "str", "Commande ({image}, {out})", "Command ({image}, {out})",
               required=True),
         timeout_param(600.0),
+        LAYOUT_TEXT_LEVEL_PARAM,
     )
 
     #: Vocabulaire **non déclaré** : il dépend de l'outil branché, que cette
@@ -137,7 +143,12 @@ class CliLayoutSource:
     DOMAIN = "dépend de l'outil branché"
 
     def __init__(
-        self, *, label: str, command: str = "", timeout: float = _DEFAULT_TIMEOUT
+        self,
+        *,
+        label: str,
+        command: str = "",
+        timeout: float = _DEFAULT_TIMEOUT,
+        layout_text_level: str = "",
     ) -> None:
         if not command.strip():
             raise AdapterStepError(
@@ -147,6 +158,7 @@ class CliLayoutSource:
         # Découpage à la construction : une commande malformée doit être refusée
         # au plan, pas à la première page d'un corpus de mille.
         build_argv(command, "x", "y")
+        self.layout_text_level = declared_text_level("cli_layout", layout_text_level)
         self._label = label
         self._command = command
         self._timeout = timeout

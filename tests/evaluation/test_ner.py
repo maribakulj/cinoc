@@ -162,14 +162,12 @@ class TestEntitiesCollector:
     def test_micro_aggregate_and_payload(self) -> None:
         collector = EntitiesCollector()
         # doc1: 1 PER matched, 1 LOC missed. doc2: 1 PER matched.
-        collector.observe(
-            "alpha",
-            _es("aaaa bbbb", ("PER", 0, 4), ("LOC", 5, 9)),
-            _es("aaaa bbbb", ("PER", 0, 4)),
-        )
-        collector.observe(
-            "alpha", _es("cccc", ("PER", 0, 4)), _es("cccc", ("PER", 0, 4))
-        )
+        gt1 = _es("aaaa bbbb", ("PER", 0, 4), ("LOC", 5, 9))
+        gt2 = _es("cccc", ("PER", 0, 4))
+        collector.observe_reference(gt1)
+        collector.observe_reference(gt2)
+        collector.observe("alpha", gt1, _es("aaaa bbbb", ("PER", 0, 4)))
+        collector.observe("alpha", gt2, _es("cccc", ("PER", 0, 4)))
         analysis = collector.build("text")
         assert analysis is not None
         payload = analysis.payload
@@ -256,12 +254,14 @@ class TestExactName:
 class TestDisplayedLabel:
     """§ 2.4 d : les comptes se font sous le label ``casefold`` ; l'étiquette
     **affichée** d'une catégorie est la graphie la plus fréquente parmi les entités
-    de la GT (ex æquo : ordre des points de code), sinon parmi celles de la sortie."""
+    de la GT **du corpus** (ex æquo : ordre des points de code), sinon parmi celles
+    de la sortie ; la GT se déclare par ``observe_reference``, une fois par document."""
 
     def test_the_most_frequent_ground_truth_spelling_is_shown(self) -> None:
         collector = EntitiesCollector()
         gt = _es("aa bb cc dd", ("Per", 0, 2), ("PER", 3, 5), ("PER", 6, 8))
         hyp = _es("aa bb cc dd", ("per", 0, 2), ("per", 3, 5), ("per", 6, 8))
+        collector.observe_reference(gt)
         collector.observe("alpha", gt, hyp)
         analysis = collector.build("text")
         assert analysis is not None
@@ -271,6 +271,7 @@ class TestDisplayedLabel:
     def test_a_tie_goes_to_the_smallest_code_points(self) -> None:
         collector = EntitiesCollector()
         gt = _es("aa bb", ("PER", 0, 2), ("Per", 3, 5))
+        collector.observe_reference(gt)
         collector.observe("alpha", gt, gt)
         analysis = collector.build("text")
         assert analysis is not None
@@ -283,6 +284,7 @@ class TestDisplayedLabel:
         collector = EntitiesCollector()
         gt = _es("aa bb", ("PER", 0, 2))
         hyp = _es("aa bb", ("PER", 0, 2), ("Loc", 3, 5), ("LOC", 3, 5))
+        collector.observe_reference(gt)
         collector.observe("alpha", gt, hyp)
         analysis = collector.build("text")
         assert analysis is not None

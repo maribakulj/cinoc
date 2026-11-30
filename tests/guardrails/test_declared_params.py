@@ -86,6 +86,7 @@ def test_the_registry_builds_the_declaring_class(kind: str) -> None:
                 "endpoint": "https://exemple.test",
                 "command": "outil {image} {out}",
                 "processor": "ocrd-tesserocr-segment",
+                "layout_text_level": "absent",
             }[param.name]
     for nom in (kind, f"{kind}:x"):
         try:

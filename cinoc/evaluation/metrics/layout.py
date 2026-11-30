@@ -90,13 +90,13 @@ def _measurable(ctx: DocContext) -> bool:
     tags=frozenset({"structure", "edit_distance", "layout"}),
 )
 def region_cer(ctx: DocContext) -> ErrorCounts | None:
-    """Le niveau texte d'une sortie est un fait **déclaré** (``segmentation_only``,
+    """Le niveau texte d'une sortie est un fait **déclaré** (``layout_text_level``,
     posé par l'exécution comme la filiation) : un segmenteur n'a pas de texte, la
     métrique ne lui est pas applicable ; toute autre sortie en a un, et une page
     vide ou sans ligne perd tout ce que la référence portait. Côté vérité terrain,
     le niveau texte se lit dans son contenu : aucune région **localisée** ne porte
     de ligne → non applicable."""
-    if ctx.segmentation_only:
+    if ctx.layout_text_level == "absent":
         return None
     pages = _pages(ctx)
     if not any(region.lines for page in pages for region in page.refs):
@@ -235,7 +235,7 @@ def line_identity_cer(ctx: DocContext) -> ErrorCounts | None:
     d'hypothèse sans homologue, **insérée** (O1 : les lignes fantômes comptent
     leurs insertions).
     """
-    if not ctx.inherited or ctx.segmentation_only:
+    if not ctx.inherited or ctx.layout_text_level == "absent":
         return None
     reference, hypothesis = _layout_pair(ctx)
     ref_lines, hyp_lines = _lines(reference), _lines(hypothesis)
@@ -275,7 +275,7 @@ def line_identity_coverage(ctx: DocContext) -> Proportion | None:
     fusionne, ou leur réattribue un identifiant fait chuter ce chiffre — et c'est
     invisible dans un CER, qui n'a aucun moyen de signaler qu'une ligne a disparu
     plutôt que d'être mal transcrite."""
-    if not ctx.inherited or ctx.segmentation_only:
+    if not ctx.inherited or ctx.layout_text_level == "absent":
         return None
     reference, hypothesis = _layout_pair(ctx)
     ref_lines, hyp_lines = _lines(reference), _lines(hypothesis)

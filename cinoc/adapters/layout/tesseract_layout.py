@@ -35,7 +35,7 @@ from cinoc.adapters.layout._base import layout_step_output
 from cinoc.adapters.ocr._tesseract_cli import run_tesseract, tesseract_weight_paths
 from cinoc.domain.artifacts import Artifact, ArtifactType
 from cinoc.domain.errors import AdapterStepError, FormatError
-from cinoc.domain.layout import CanonicalLayout
+from cinoc.domain.layout import CanonicalLayout, LayoutTextLevel
 from cinoc.formats.alto.layout_map import alto_to_layout
 from cinoc.formats.alto.parser import parse_alto
 from cinoc.pipeline.params import Param
@@ -58,6 +58,10 @@ _TIMEOUT_MAX = 3600.0
 
 class TesseractLayoutSegmenter:
     """``IMAGE → LAYOUT`` par l'analyse de page native de Tesseract."""
+
+    #: Les régions sortent **déjà remplies** : Tesseract lit en même temps qu'il
+    #: découpe (``Module.layout_text_level``).
+    layout_text_level: ClassVar[LayoutTextLevel] = "present"
 
     #: Réglages acceptés (``pipeline.params``) : tout autre est refusé, nommé.
     PARAMS: ClassVar[tuple[Param, ...]] = (

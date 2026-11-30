@@ -35,8 +35,10 @@ import subprocess
 import sys
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast, get_args
 
+from cinoc.domain.errors import AdapterStepError
+from cinoc.domain.layout import LayoutTextLevel
 from cinoc.domain.run import ModifiedFile
 from cinoc.pipeline.closure import (
     Kind,
@@ -65,6 +67,18 @@ _LD_MISSING = re.compile(r"^\s*(\S+)\s+=>\s+not found\s*$")
 _OTOOL_LINE = re.compile(r"^\s+(/\S+)\s+\(")
 _ABSENT = "absent"
 _UNKNOWN = "inconnue"
+
+
+def _layout_text_level(module: object) -> LayoutTextLevel:
+    """Le niveau texte que ``module`` déclare (``present`` sans déclaration) ; une
+    valeur hors du vocabulaire est refusée, jamais corrigée."""
+    declared = getattr(module, "layout_text_level", "present")
+    if declared not in get_args(LayoutTextLevel):
+        raise AdapterStepError(
+            f"{type(module).__name__} : layout_text_level {declared!r} inconnu "
+            f"({', '.join(get_args(LayoutTextLevel))})."
+        )
+    return cast(LayoutTextLevel, declared)
 
 
 class IdentityProbe:
@@ -164,7 +178,7 @@ class IdentityProbe:
             labels=tuple(sorted(labels)),
             preserves_region_ids=getattr(module, "preserves_region_ids", False)
             is True,
-            segmentation_only=getattr(module, "segmentation_only", False) is True,
+            layout_text_level=_layout_text_level(module),
         )
 
     # -- l'instantané ---------------------------------------------------------

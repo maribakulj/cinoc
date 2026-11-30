@@ -24,6 +24,7 @@ identique) se vérifient région par région, là où se fait l'appariement
 from __future__ import annotations
 
 from cinoc.domain.artifacts import ArtifactType
+from cinoc.domain.layout import ResolvedTextLevel
 from cinoc.domain.pipeline import INITIAL_STEP_ID, PipelineSpec
 from cinoc.pipeline.types import DocumentExecution, StepRecord
 
@@ -88,4 +89,28 @@ def inherited_steps(
     return frozenset(found)
 
 
-__all__ = ["inherited_steps"]
+def text_levels(
+    spec: PipelineSpec, execution: DocumentExecution
+) -> dict[str, ResolvedTextLevel]:
+    """Le niveau texte de la mise en page de chaque étape enregistrée, ``inherited``
+    résolu : une étape qui le déclare ``inherited`` (elle n'ajoute ni ne retire de
+    texte) a le niveau de l'étape dont elle lit la mise en page, remonté le long des
+    records. Sans étape amont enregistrée, ou à l'entrée du pipeline : ``present``."""
+    records = {record.step_id: record for record in execution.steps}
+
+    def level(step_id: str, seen: frozenset[str]) -> ResolvedTextLevel:
+        record = records.get(step_id)
+        if record is None or step_id in seen:
+            return "present"
+        declared = record.definition.layout_text_level
+        if declared != "inherited":
+            return declared
+        step = spec.step_by_id(step_id)
+        if step is None or ArtifactType.LAYOUT not in step.input_types:
+            return "present"
+        return level(spec.source_step(step_id, ArtifactType.LAYOUT), seen | {step_id})
+
+    return {step_id: level(step_id, frozenset()) for step_id in records}
+
+
+__all__ = ["inherited_steps", "text_levels"]

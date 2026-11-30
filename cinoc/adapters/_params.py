@@ -8,6 +8,9 @@ sens selon la brique.
 
 from __future__ import annotations
 
+from typing import Literal
+
+from cinoc.domain.errors import AdapterStepError
 from cinoc.pipeline.params import Param
 
 #: Délai maximal d'une étape (s) — la borne de ``validate_timeout``.
@@ -74,8 +77,38 @@ def model_param(label_fr: str, label_en: str, *, default: str | None = None) -> 
     )
 
 
+#: Le niveau texte de la mise en page d'un outil **branché** (``cli_layout``,
+#: ``ocrd``) : il segmente ou reconnaît selon sa configuration, que la brique ne
+#: connaît pas — la spec le **dit** (jamais lu dans la réponse), et il entre dans
+#: la définition.
+LAYOUT_TEXT_LEVEL_PARAM = Param(
+    "layout_text_level",
+    "str",
+    "Niveau texte de la mise en page (absent : segmente seulement ; "
+    "present : reconnaît le texte)",
+    "Text level of the layout (absent: segments only; present: recognizes text)",
+    required=True,
+    choices=("absent", "present"),
+)
+
+
+def declared_text_level(kind: str, value: str) -> Literal["absent", "present"]:
+    """Le réglage ``layout_text_level`` d'un outil branché, vérifié à la construction
+    (refus avant toute exécution)."""
+    if value == "absent":
+        return "absent"
+    if value == "present":
+        return "present"
+    raise AdapterStepError(
+        f"{kind} : 'layout_text_level' requis ('absent' si l'outil segmente "
+        f"seulement, 'present' s'il reconnaît le texte), reçu {value!r}."
+    )
+
+
 __all__ = [
+    "LAYOUT_TEXT_LEVEL_PARAM",
     "TIMEOUT_MAX",
+    "declared_text_level",
     "instance_label_param",
     "instance_name",
     "label_param",

@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from cinoc.domain.layout import ResolvedTextLevel
+
 
 @dataclass(frozen=True)
 class DocContext:
@@ -28,11 +30,10 @@ class DocContext:
     #: autrement selon qu'elle descend de la vérité terrain ou non —, l'exécution
     #: le déclare (``StepLine.layout_inherited``) et le runner le pose ici.
     inherited: bool = False
-    #: La sortie notée n'a **pas de niveau texte** : son module le déclare
-    #: (``segmentation_only``), l'exécution le pose (``StepLine.segmentation_only``).
-    #: Un fait déclaré, jamais lu dans le contenu ; sans déclaration (appel direct),
-    #: le niveau texte existe.
-    segmentation_only: bool = False
+    #: Le niveau texte **déclaré** de la sortie notée (``StepLine.layout_text_level``) :
+    #: ``absent``, elle n'a pas de texte (un segmenteur). Un fait déclaré, jamais lu
+    #: dans le contenu ; sans déclaration (appel direct), le niveau texte existe.
+    layout_text_level: ResolvedTextLevel = "present"
 
 
 __all__ = ["DocContext"]

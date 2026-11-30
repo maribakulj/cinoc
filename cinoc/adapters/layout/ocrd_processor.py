@@ -66,7 +66,12 @@ from pathlib import Path
 from typing import ClassVar
 from xml.sax.saxutils import quoteattr
 
-from cinoc.adapters._params import label_param, timeout_param
+from cinoc.adapters._params import (
+    LAYOUT_TEXT_LEVEL_PARAM,
+    declared_text_level,
+    label_param,
+    timeout_param,
+)
 from cinoc.adapters._process import wait_or_stop
 from cinoc.adapters.layout._base import layout_step_output, read_layout
 from cinoc.domain.artifacts import Artifact, ArtifactType
@@ -219,6 +224,7 @@ class OcrdProcessor:
               required=True),
         Param("bin_dir", "str", "Dossier des exécutables", "Executables folder"),
         timeout_param(900.0),
+        LAYOUT_TEXT_LEVEL_PARAM,
     )
 
     #: Vocabulaire non déclaré : il dépend du processeur choisi, que cette
@@ -236,8 +242,10 @@ class OcrdProcessor:
         bin_dir: str | None = None,
         timeout: float = _DEFAULT_TIMEOUT,
         runner: RunnerFn | None = None,
+        layout_text_level: str = "",
     ) -> None:
         self._chaine = processeurs(processor)
+        self.layout_text_level = declared_text_level("ocrd", layout_text_level)
         if parameters and len(self._chaine) > 1:
             raise AdapterStepError(
                 "ocrd : 'parameters' vise un processeur seul ; une chaîne "

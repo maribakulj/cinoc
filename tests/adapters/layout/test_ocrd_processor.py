@@ -104,6 +104,7 @@ def _executer(
     image = tmp_path / "p.png"
     image.write_bytes(b"\x89PNG\r\n\x1a\n")
     brique = OcrdProcessor(
+        layout_text_level="present",
         label="t", processor=processor, runner=faux, parameters=parameters
     )
     artefact = Artifact(
@@ -134,7 +135,7 @@ def test_un_nom_qui_n_est_pas_un_processeur_ocrd_est_refuse(nom: str) -> None:
     refus web (``CLI_ONLY_KINDS``), qui est la vraie frontière.
     """
     with pytest.raises(AdapterStepError, match="processor"):
-        OcrdProcessor(label="t", processor=nom)
+        OcrdProcessor(layout_text_level="present", label="t", processor=nom)
 
 
 def test_une_extension_d_image_inconnue_est_refusee() -> None:
@@ -146,6 +147,7 @@ def test_une_extension_d_image_inconnue_est_refusee() -> None:
 def test_un_processeur_absent_du_bin_dir_le_dit(tmp_path: Path) -> None:
     (tmp_path / "bin").mkdir()
     brique = OcrdProcessor(
+        layout_text_level="present",
         label="t", processor="ocrd-absent", bin_dir=str(tmp_path / "bin")
     )
     artefact = Artifact(
@@ -212,7 +214,10 @@ def test_le_mets_echappe_le_chemin_de_l_image(tmp_path: Path) -> None:
     image = tmp_path / "a&b 'c'.png"
     image.write_bytes(b"\x89PNG\r\n\x1a\n")
     faux = _FauxOcrd(_ecrit_un_page)
-    brique = OcrdProcessor(label="t", processor="ocrd-faux", runner=faux)
+    brique = OcrdProcessor(
+        layout_text_level="present",
+        label="t", processor="ocrd-faux", runner=faux
+    )
     artefact = Artifact(
         id="i", document_id="d", type=ArtifactType.IMAGE,
         uri=str(image), content_hash="0" * 64,
@@ -260,14 +265,17 @@ def test_un_arret_entre_deux_processeurs_n_en_lance_pas_un_de_plus(
 @pytest.mark.parametrize("chaine", ["ocrd-a,,ocrd-b", "ocrd-a,rm", "ocrd-a,"])
 def test_une_chaine_mal_formee_est_refusee(chaine: str) -> None:
     with pytest.raises(AdapterStepError, match="processor"):
-        OcrdProcessor(label="t", processor=chaine)
+        OcrdProcessor(layout_text_level="present", label="t", processor=chaine)
 
 
 def test_des_parametres_python_ne_visent_qu_un_seul_processeur() -> None:
     """``parameters`` est un objet : à quel maillon d'une chaîne irait-il ?
     Plutôt que de deviner, la brique le refuse."""
     with pytest.raises(AdapterStepError, match="parameters"):
-        OcrdProcessor(label="t", processor="ocrd-a,ocrd-b", parameters={"x": 1})
+        OcrdProcessor(
+            layout_text_level="present",
+            label="t", processor="ocrd-a,ocrd-b", parameters={"x": 1}
+        )
 
 
 def test_une_image_deriveee_du_processeur_est_ignoree(tmp_path: Path) -> None:
@@ -310,7 +318,10 @@ def test_sans_parametres_aucun_fichier_de_reglages_n_est_passe(tmp_path: Path) -
 
 
 def test_la_brique_satisfait_le_protocole_module() -> None:
-    brique = OcrdProcessor(label="seg", processor="ocrd-tesserocr-segment")
+    brique = OcrdProcessor(
+        layout_text_level="present",
+        label="seg", processor="ocrd-tesserocr-segment"
+    )
 
     assert isinstance(brique, Module)
     assert brique.name == "ocrd:seg"
@@ -417,7 +428,10 @@ def test_une_chaine_reelle_ocrd_dummy(tmp_path: Path) -> None:
 
     image = tmp_path / "p.png"
     Image.new("L", (200, 100), 255).save(image)
-    brique = OcrdProcessor(label="t", processor="ocrd-dummy,ocrd-dummy")
+    brique = OcrdProcessor(
+        layout_text_level="present",
+        label="t", processor="ocrd-dummy,ocrd-dummy"
+    )
     artefact = Artifact(
         id="i", document_id="d", type=ArtifactType.IMAGE,
         uri=str(image), content_hash="0" * 64,

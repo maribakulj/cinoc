@@ -58,12 +58,12 @@ def test_un_chemin_biscornu_reste_un_seul_argument() -> None:
 def test_une_commande_sans_image_est_refusee_a_la_construction() -> None:
     """Refusée au plan, pas à la millième page d'un corpus."""
     with pytest.raises(AdapterStepError, match="image"):
-        CliLayoutSource(label="x", command="tool -o {out}")
+        CliLayoutSource(layout_text_level="present", label="x", command="tool -o {out}")
 
 
 def test_une_commande_vide_est_refusee() -> None:
     with pytest.raises(AdapterStepError, match="command"):
-        CliLayoutSource(label="x", command="   ")
+        CliLayoutSource(layout_text_level="present", label="x", command="   ")
 
 
 def test_un_antislash_dans_la_commande_est_refuse() -> None:
@@ -80,6 +80,7 @@ def test_un_antislash_dans_la_commande_est_refuse() -> None:
     """
     with pytest.raises(AdapterStepError, match="antislash"):
         CliLayoutSource(
+            layout_text_level="present",
             label="x", command="C:\\Outils\\eynollah.exe -i {image} -o {out}"
         )
 
@@ -112,7 +113,10 @@ def test_un_xml_illisible_donne_une_erreur_d_adaptateur() -> None:
 
 
 def test_la_brique_satisfait_le_protocole_module() -> None:
-    brique = CliLayoutSource(label="eynollah", command="tool -i {image} -o {out}")
+    brique = CliLayoutSource(
+        layout_text_level="present",
+        label="eynollah", command="tool -i {image} -o {out}"
+    )
 
     assert isinstance(brique, Module)
     assert brique.name == "cli_layout:eynollah"
@@ -126,7 +130,10 @@ def test_le_vocabulaire_n_est_pas_declare() -> None:
     Distinct de ``frozenset()``, qui dirait « aucune classe », et que le
     contrôle de cohérence des specs traite, lui, comme une réfutation.
     """
-    assert CliLayoutSource(label="x", command="t {image}").LABELS is None
+    assert CliLayoutSource(
+        layout_text_level="present",
+        label="x", command="t {image}"
+    ).LABELS is None
 
 
 # --------------------------------------------------------------------------- #
@@ -150,6 +157,7 @@ def _executer(tmp_path: Path, script: str, image: Path) -> object:
     outil = tmp_path / "faux_outil.py"
     outil.write_text(script, encoding="utf-8")
     brique = CliLayoutSource(
+        layout_text_level="present",
         label="faux",
         command=f"{_commande(Path(sys.executable), outil)} {{image}} {{out}}",
     )
@@ -222,7 +230,10 @@ def test_un_outil_en_echec_remonte_son_stderr(tmp_path: Path) -> None:
 
 
 def test_une_commande_introuvable_le_dit(tmp_path: Path) -> None:
-    brique = CliLayoutSource(label="x", command="cinoc-outil-inexistant {image}")
+    brique = CliLayoutSource(
+        layout_text_level="present",
+        label="x", command="cinoc-outil-inexistant {image}"
+    )
     artefact = Artifact(
         id="i",
         document_id="d",
@@ -289,7 +300,10 @@ def test_un_outil_qui_ne_rend_pas_la_main_est_un_delai_pas_une_panne(
     monkeypatch.setattr(cli_source.subprocess, "run", pendu)
     image = tmp_path / "p.png"
     image.write_bytes(b"x")
-    source = CliLayoutSource(label="eyn", command="outil {image} {out}")
+    source = CliLayoutSource(
+        layout_text_level="present",
+        label="eyn", command="outil {image} {out}"
+    )
     context = RunContext(
         document_id="d", code_version="t", pipeline_name="p",
         workspace_uri=str(tmp_path),

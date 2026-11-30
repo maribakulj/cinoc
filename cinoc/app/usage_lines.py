@@ -10,7 +10,7 @@ une somme (A12) ; chaque étape garde le sien (``steps``, ``produced_in``).
 from __future__ import annotations
 
 from cinoc.app.archived_ledger import ArchivedLedger
-from cinoc.app.filiation import inherited_steps
+from cinoc.app.filiation import inherited_steps, text_levels
 from cinoc.app.unit_ledger import UnitLedger
 from cinoc.domain.artifacts import ArtifactType
 from cinoc.domain.documents import DocumentRef
@@ -64,6 +64,7 @@ def usage_line(
     inherited = inherited_steps(
         pipeline, execution, None if layout is None else layout.content_sha256
     )
+    levels = text_levels(pipeline, execution)
     message = execution.message
     if message is not None and len(message) > MESSAGE_MAX:
         message = message[: MESSAGE_MAX - 1] + "…"
@@ -91,7 +92,7 @@ def usage_line(
                 lookup_key=record.lookup_key,
                 record_sha256=record_digest(record),
                 layout_inherited=record.step_id in inherited,
-                segmentation_only=record.definition.segmentation_only,
+                layout_text_level=levels[record.step_id],
             )
             for record in execution.steps
         ),

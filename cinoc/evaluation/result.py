@@ -27,6 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from cinoc.domain.evaluation import FailurePolicy
 from cinoc.domain.identity import ObservationId
+from cinoc.domain.layout import ResolvedTextLevel
 from cinoc.domain.run import RunManifest
 from cinoc.domain.usage import (
     FailureReason,
@@ -329,10 +330,10 @@ class StepLine(BaseModel):
     #: (filiation vérifiée sur les records de sa chaîne, ``app.filiation``, § 2.4 d) :
     #: ses régions sont celles de la VT. L'évaluation le lit ; elle ne le déduit pas.
     layout_inherited: bool = False
-    #: Le module de cette étape **déclare** que sa mise en page n'a pas de texte
-    #: (``segmentation_only``) : les métriques de texte par région ne lui sont pas
-    #: applicables. Lu sur la définition du record, jamais sur le contenu.
-    segmentation_only: bool = False
+    #: Le niveau texte **déclaré** de la mise en page de cette étape, ``inherited``
+    #: résolu le long de la chaîne (``app.usage_lines``) : ``absent``, les métriques
+    #: de texte par région ne lui sont pas applicables. Jamais lu sur le contenu.
+    layout_text_level: ResolvedTextLevel = "present"
 
     @model_validator(mode="after")
     def _coherent(self) -> Self:

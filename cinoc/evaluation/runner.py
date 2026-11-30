@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from cinoc.domain.artifacts import StepArtifacts
+from cinoc.domain.artifacts import ArtifactType, StepArtifacts
 from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.evaluation import EvaluationSpec
 from cinoc.domain.run import RunManifest
@@ -183,6 +183,12 @@ def evaluate_run(
         #: (``target_step``, sinon l'étape la plus aval qui déclare un type
         #: candidat), jamais sur ce qu'une unité a produit — c'est ce qui permet
         #: de dire qu'elle a échoué, ou qu'elle n'a pas été atteinte.
+        if any(
+            metric_of(registry, name).input_types[0] == ArtifactType.ENTITIES
+            for name in view.metric_names
+        ):
+            for probe in probes.values():
+                collectors.observe_reference(probe.reference(ArtifactType.ENTITIES))
         scored_ids = {
             name: scored_step_id(view, pipeline_specs[name]) for name in pipeline_order
         }

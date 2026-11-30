@@ -314,17 +314,23 @@ the record holds, and needs nothing from you except these optional hooks:
   `region_detection` and the merge/split metrics are *not applicable*
   (`regions_inherited`) and `line_identity_*` apply. Absent or `False`: an
   identifier your brick shares with the ground truth is a coincidence, not a proof.
-- **`segmentation_only: ClassVar[bool]`** (optional attribute, `IMAGE → LAYOUT`
-  bricks) — `True` when the layout your brick returns has **no text** (a segmenter:
-  regions only, a recognizer fills them next). The text level of a layout is a
-  **declared** fact, never read from its content: for the step carrying the
-  declaration, the structure metrics that need text (`region_cer`, `line_identity_*`)
-  are *not applicable*. Absent or `False` (every recognizer, `alto_source`, a
-  correction): the output has a text level, and an empty page, or a region without
-  a line, loses everything the ground truth carried there — a pipeline that loses
-  everything ranks last instead of dropping out of the ranking. The declaration is
-  part of the computed definition: a record produced under another declaration is
-  not reread (`resume`), and `rescore` reads the one the record carries.
+- **`layout_text_level: ClassVar[str]`** (optional attribute, `IMAGE → LAYOUT` and
+  `LAYOUT → LAYOUT` bricks) — whether the layout your brick returns has **text**:
+  `"absent"` (regions only: a segmenter, a replayed pre-computed layout),
+  `"present"` (the default: it recognizes or reads text — a recognizer, a fan-out,
+  `alto_source`, a correction) or `"inherited"` (a transformation that neither adds
+  nor removes text, like `reading_order`: the level of its output is the level of its
+  input, followed along the step records). The text level is a **declared** fact,
+  never read from the content: for a step whose level is `absent`, the structure
+  metrics that need text (`region_cer`, `line_identity_*`) are *not applicable*;
+  otherwise an empty page, or a region without a line, loses everything the ground
+  truth carried there — a pipeline that loses everything ranks last instead of
+  dropping out of the ranking. The fact may depend on **settings** (`cli_layout` and
+  `ocrd`, which segment or recognize depending on the tool plugged in, *require* the
+  `layout_text_level` setting, `absent` or `present`, and are refused before any
+  execution without it), never on the answer. The declaration is part of the computed
+  definition: a record produced under another declaration is not reread (`resume`),
+  and `rescore` reads the one the record carries.
 - **`files_read(self, document) -> tuple[Path, ...]`** (optional hook, next to
   `unit_inputs`) — the files your brick **actually reads** for a document, when
   `unit_inputs` also lists locations it merely probes (`alto_source`: `<stem>.xml`
@@ -382,6 +388,7 @@ adapter_kwargs:
   cli_layout:eynollah:
     label: eynollah
     command: "eynollah -i {image} -o {out} -m ~/models/eynollah"
+    layout_text_level: absent   # required: the tool only segments
 ```
 
 `{image}` is the page, `{out}` an **empty** folder Cinoc allocates and cleans.
@@ -454,6 +461,7 @@ adapter_kwargs:
   ocrd:segment:
     label: segment
     processor: ocrd-tesserocr-segment
+    layout_text_level: absent       # required: segments only, or `present`
     bin_dir: ~/tools/ocrd-env/bin   # optional: otherwise the PATH
 ```
 

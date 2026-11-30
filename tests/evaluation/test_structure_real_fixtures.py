@@ -111,7 +111,7 @@ def test_segmentation_only_real_layout_is_not_applicable() -> None:
             document_id="d",
             reference=gt,
             hypothesis=seg_only,
-            segmentation_only=True,
+            layout_text_level="absent",
         )
     ) is None
 

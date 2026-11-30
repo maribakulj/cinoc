@@ -46,7 +46,7 @@ from cinoc.domain.artifacts import Artifact, ArtifactType
 from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.documents import DocumentRef, GroundTruthRef
 from cinoc.domain.evaluation import EvaluationSpec, EvaluationView
-from cinoc.domain.layout import CanonicalLayout
+from cinoc.domain.layout import CanonicalLayout, ResolvedTextLevel
 from cinoc.domain.pipeline import PipelineSpec
 from cinoc.domain.usage import UnitOutcome
 from cinoc.evaluation.context import DocContext
@@ -277,7 +277,7 @@ def score_unit(
     registry: MetricRegistry,
     empty_page: bool,
     inherited: bool = False,
-    segmentation_only: bool = False,
+    layout_text_level: ResolvedTextLevel = "present",
 ) -> UnitScores:
     """Note une unité : statistique, axes, et statistique opérationnelle.
 
@@ -291,8 +291,7 @@ def score_unit(
     ``inherited`` : la mise en page de l'étape notée descend de la vérité terrain
     (``StepLine.layout_inherited``) : les métriques de segmentation y sont
     ``regions_inherited``, et les autres le savent (``DocContext.inherited``).
-    ``segmentation_only`` : le module déclare une mise en page sans texte
-    (``StepLine.segmentation_only``) ; sans déclaration, le niveau texte existe.
+    ``layout_text_level`` : le niveau texte déclaré de l'étape notée.
     """
     failed = lost is not None
     validity: Validity = (
@@ -338,7 +337,7 @@ def score_unit(
                     signature,
                     partial=validity != "valid",
                     inherited=inherited,
-                    segmentation_only=segmentation_only,
+                    layout_text_level=layout_text_level,
                 )
             context, availability, qualifiers = contexts[signature]
             if context is not None and metric.structure:
@@ -414,7 +413,7 @@ def _context_for(
     *,
     partial: bool,
     inherited: bool,
-    segmentation_only: bool,
+    layout_text_level: ResolvedTextLevel,
 ) -> tuple[DocContext | None, Availability, tuple[Qualifier, ...]]:
     """Le contexte de la signature, l'axe « disponibilité » qui le dit, et les
     étiquettes des projections qui l'ont produit (référence et hypothèse)."""
@@ -445,7 +444,7 @@ def _context_for(
             hypothesis=_prepare(hypothesis, probe.view),
             partial=partial,
             inherited=inherited,
-            segmentation_only=segmentation_only,
+            layout_text_level=layout_text_level,
         ),
         "available",
         tuple(
@@ -493,15 +492,16 @@ def view_outcome(
     return "truncated" if "truncated" in issues else "ok"
 
 
-def layout_facts(unit: DocumentUsage | None, step: str | None) -> tuple[bool, bool]:
-    """``(inherited, segmentation_only)`` de l'étape notée, lus sur sa ligne,
-    jamais déduits du contenu. Sans ligne (appel direct) : ni filiation, et un
-    niveau texte."""
+def layout_facts(
+    unit: DocumentUsage | None, step: str | None
+) -> tuple[bool, ResolvedTextLevel]:
+    """``(inherited, layout_text_level)`` de l'étape notée, lus sur sa ligne ; sans
+    ligne (appel direct) : ni filiation, et un niveau texte."""
     if unit is not None:
         for line in unit.steps:
             if line.step_id == step:
-                return line.layout_inherited, line.segmentation_only
-    return False, False
+                return line.layout_inherited, line.layout_text_level
+    return False, "present"
 
 
 def lost_availability(

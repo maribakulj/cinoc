@@ -37,6 +37,7 @@ from cinoc.adapters.layout._base import (
 )
 from cinoc.domain.artifacts import Artifact, ArtifactType
 from cinoc.domain.errors import AdapterStepError
+from cinoc.domain.layout import LayoutTextLevel
 from cinoc.pipeline.params import Param
 from cinoc.pipeline.protocols import ParamValue
 from cinoc.pipeline.run_control import RunControl
@@ -148,8 +149,8 @@ class DocLayoutYoloSegmenter:
     """Segmenteur DocLayout-YOLO : ``IMAGE → LAYOUT`` (régions sans lignes)."""
 
     #: La sortie n'a **aucun texte** (régions seules, la reconnaissance suit) : le
-    #: niveau texte est un fait déclaré (``Module.segmentation_only``).
-    segmentation_only: ClassVar[bool] = True
+    #: niveau texte est un fait déclaré (``Module.layout_text_level``).
+    layout_text_level: ClassVar[LayoutTextLevel] = "absent"
 
     #: Réglages acceptés (``pipeline.params``) : tout autre est refusé, nommé.
     PARAMS: ClassVar[tuple[Param, ...]] = (

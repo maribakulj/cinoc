@@ -28,11 +28,13 @@ non). C'est l'une des deux preuves de filiation d'une mise en page avec la véri
 terrain (``app.filiation``, § 2.4 d) : sans cette déclaration, des identifiants
 partagés ne sont qu'une coïncidence.
 
-Une brique dont la sortie ``LAYOUT`` n'a **aucun texte** (un segmenteur : régions
-seules) le **déclare** de même : ``segmentation_only = True``. Le niveau texte
-d'une mise en page est un fait déclaré, jamais lu dans son contenu : sans cette
-déclaration, la sortie a un niveau texte, et une page vide ou sans ligne y perd
-tout ce que la vérité terrain portait.
+Le **niveau texte** de sa sortie ``LAYOUT`` se déclare de même, en attribut
+facultatif ``layout_text_level`` : ``"absent"`` (régions seules : un segmenteur),
+``"present"`` (défaut : elle produit ou lit du texte) ou ``"inherited"`` (une
+transformation qui n'ajoute ni ne retire de texte : le niveau de son entrée). C'est
+un fait déclaré, jamais lu dans le contenu : une page vide ou sans ligne, d'un module
+``present``, perd tout ce que la vérité terrain portait. Il peut dépendre des
+réglages, jamais de la réponse.
 
 Les **réglages** qu'une brique accepte se déclarent hors du ``Protocol``, en
 ``ClassVar`` facultatif ``PARAMS`` (``pipeline.params``) — comme ``LABELS`` sur

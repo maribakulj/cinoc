@@ -196,6 +196,13 @@ class CanonicalLayout(BaseModel):
 
 OrderGroup.model_rebuild()
 Region.model_rebuild()
+#: Le niveau texte **déclaré** d'une sortie ``LAYOUT`` : ``absent`` (régions seules, un
+#: segmenteur), ``present`` (elle produit ou lit du texte), ``inherited`` (une
+#: transformation qui n'ajoute ni ne retire de texte : le niveau de son entrée).
+LayoutTextLevel = Literal["absent", "present", "inherited"]
+#: Le même, une fois ``inherited`` résolu le long de la chaîne.
+ResolvedTextLevel = Literal["absent", "present"]
+
 LayoutPage.model_rebuild()
 CanonicalLayout.model_rebuild()
 
@@ -206,8 +213,10 @@ __all__ = [
     "Geometry",
     "Line",
     "LayoutPage",
+    "LayoutTextLevel",
     "OrderGroup",
     "Point",
     "Region",
+    "ResolvedTextLevel",
     "Word",
 ]

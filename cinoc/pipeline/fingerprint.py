@@ -53,6 +53,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from cinoc.domain.artifacts import Artifact, ArtifactType, compute_content_hash
 from cinoc.domain.errors import ArtifactIntegrityError
+from cinoc.domain.layout import LayoutTextLevel
 from cinoc.domain.pipeline import PipelineStep
 
 #: Version de ce que l'**exécuteur** fait d'une étape, hors du module : la
@@ -101,10 +102,11 @@ class ComputedDefinition(BaseModel):
     #: une autre déclaration ne se relit pas — et que le record porte (aucun module
     #: n'est construit pour relire une archive). Hors de l'empreinte et de la clé.
     preserves_region_ids: bool = False
-    #: ``segmentation_only`` que le module **déclare** : sa sortie ``LAYOUT`` n'a
-    #: pas de niveau texte (un segmenteur). Même régime que la précédente : lue à
-    #: chaque run, validée, portée par le record, hors de l'empreinte et de la clé.
-    segmentation_only: bool = False
+    #: ``layout_text_level`` que le module **déclare** : le niveau texte de sa sortie
+    #: ``LAYOUT`` (``absent`` : un segmenteur ; ``present``, défaut ; ``inherited`` :
+    #: celui de son entrée). Même régime que la précédente : lue à chaque run,
+    #: validée, portée par le record, hors de l'empreinte et de la clé.
+    layout_text_level: LayoutTextLevel = "present"
 
 
 class BinaryEnvironment(BaseModel):
@@ -194,9 +196,9 @@ class StepDefinition(BaseModel):
         return self.computed.preserves_region_ids
 
     @property
-    def segmentation_only(self) -> bool:
-        """Le module déclare une mise en page sans texte (niveau texte absent)."""
-        return self.computed.segmentation_only
+    def layout_text_level(self) -> LayoutTextLevel:
+        """Le niveau texte que le module déclare pour sa mise en page."""
+        return self.computed.layout_text_level
 
     @classmethod
     def of(cls, step: PipelineStep, identity: ModuleIdentity) -> StepDefinition:

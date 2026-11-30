@@ -184,9 +184,8 @@ class NerCounts:
     #: Appariés dont la **forme écrite** dans la sortie est celle de la GT,
     #: caractère pour caractère (``ner_f1_exact``) ; ``≤ tp``.
     tp_exact: int = 0
-    #: Les graphies de label des entités de la GT et de la sortie : de quoi choisir
-    #: l'étiquette **affichée** d'une catégorie (``display_labels``).
-    ref_spellings: Counter[str] = field(default_factory=Counter)
+    #: Les graphies de label des entités de la sortie : de quoi choisir l'étiquette
+    #: **affichée** d'une catégorie absente de la GT (``display_labels``).
     hyp_spellings: Counter[str] = field(default_factory=Counter)
 
 
@@ -194,10 +193,11 @@ def display_labels(
     ref_spellings: Counter[str], hyp_spellings: Counter[str]
 ) -> dict[str, str]:
     """L'étiquette affichée de chaque catégorie, indexée par son label ``casefold`` :
-    la graphie la plus fréquente parmi les entités de la **GT** de la catégorie (ex
-    æquo : l'ordre des points de code), ou, si la GT n'en a aucune, parmi celles de la
-    sortie. Une fonction des données — jamais de l'ordre de lecture — et stable d'un
-    pipeline à l'autre pour toute catégorie présente dans la GT. Les comptes, eux,
+    la graphie la plus fréquente parmi les entités de la **GT du corpus** de la
+    catégorie (ex æquo : l'ordre des points de code), ou, si la GT n'en a aucune,
+    parmi celles de la sortie. Une fonction des données — jamais de l'ordre de
+    lecture — et stable d'un pipeline à l'autre pour toute catégorie présente dans la
+    GT. Les comptes, eux,
     restent indexés par le label ``casefold``, la clé de l'appariement."""
     shown: dict[str, str] = {}
     for spellings in (hyp_spellings, ref_spellings):  # la GT l'emporte, écrite après
@@ -269,7 +269,6 @@ def compute_ner(reference: EntitySet, hypothesis: EntitySet) -> NerCounts:
         missed=[refs[i] for i in sorted(unmatched_refs)],
         hallucinated=[hyps[j] for j in sorted(unmatched_hyps)],
         tp_exact=tp_exact,
-        ref_spellings=Counter(e.label for e in refs),
         hyp_spellings=Counter(e.label for e in hypothesis.entities),
     )
 
@@ -286,7 +285,6 @@ class _PipelineAccumulator:
     cat_fn: Counter[str] = field(default_factory=Counter)
     missed: list[Entity] = field(default_factory=list)
     hallucinated: list[Entity] = field(default_factory=list)
-    ref_spellings: Counter[str] = field(default_factory=Counter)
     hyp_spellings: Counter[str] = field(default_factory=Counter)
 
 
@@ -295,6 +293,14 @@ class EntitiesCollector:
 
     def __init__(self) -> None:
         self._pipelines: dict[str, _PipelineAccumulator] = {}
+        #: Les graphies de label de la GT de **tout le corpus de la vue**, notée ou
+        #: non par un pipeline : l'étiquette affichée n'en dépend pas.
+        self._reference_spellings: Counter[str] = Counter()
+
+    def observe_reference(self, reference: EntitySet) -> None:
+        """Compte les graphies de label d'un document de la GT (une fois par
+        document de la vue, quels que soient les pipelines qui l'ont noté)."""
+        self._reference_spellings.update(e.label for e in reference.entities)
 
     def observe(
         self, pipeline: str, reference: EntitySet, hypothesis: EntitySet
@@ -307,7 +313,6 @@ class EntitiesCollector:
         acc.cat_tp.update(counts.cat_tp)
         acc.cat_fp.update(counts.cat_fp)
         acc.cat_fn.update(counts.cat_fn)
-        acc.ref_spellings.update(counts.ref_spellings)
         acc.hyp_spellings.update(counts.hyp_spellings)
         acc.missed.extend(counts.missed[: _MAX_MISSED - len(acc.missed)])
         acc.hallucinated.extend(
@@ -335,7 +340,7 @@ class EntitiesCollector:
         acc = self._pipelines[pipeline]
         total = MatchCounts(tp=acc.tp, fp=acc.fp, fn=acc.fn)
         categories = sorted(set(acc.cat_tp) | set(acc.cat_fp) | set(acc.cat_fn))
-        shown = display_labels(acc.ref_spellings, acc.hyp_spellings)
+        shown = display_labels(self._reference_spellings, acc.hyp_spellings)
         per_category: list[EntityCategoryScore] = []
         for label in categories:
             # Une catégorie seulement prédite (support 0) : P = 0, R indéfini —
