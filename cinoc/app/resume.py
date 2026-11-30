@@ -100,8 +100,10 @@ RunMode = Literal["fresh", "resume", "rescore"]
 #: ``index.json``), format 4 (tranche 2, sans définition calculée), format 5
 #: (tranche 3, sans les fichiers lus ``reads`` ni la déclaration
 #: ``preserves_region_ids`` : la filiation d'une mise en page n'y serait pas
-#: vérifiable) — est **refusé** par son marqueur, jamais converti.
-CACHE_FORMAT = 6
+#: vérifiable), format 6 (tranche 4 avant revue : ``preserves_region_ids`` hors de la
+#: définition calculée, que ``StepRecord`` n'accepte plus) — est **refusé** par son
+#: marqueur, jamais converti.
+CACHE_FORMAT = 7
 
 #: Les environnements : ``environments/<sha256>.json``.
 ENVIRONMENTS_DIR = "environments"

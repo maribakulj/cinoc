@@ -676,13 +676,13 @@ def test_n11__le_widget_porte_la_politique_du_run_courant(tmp_path: Path) -> Non
     assert not manques, f"politique(s) absente(s) des données du widget : {manques}"
 
 
-def test_n10__compare_js_refuse_un_run_sans_version_ou_anterieur_a_7() -> None:
-    """N10 (« ``compare.js`` et le chargeur refusent un JSON de schéma antérieur à 7,
+def test_n10__compare_js_refuse_un_run_sans_version_ou_anterieur_a_8() -> None:
+    """N10 (« ``compare.js`` et le chargeur refusent un JSON de schéma antérieur à 8,
     ou sans ``schema_version``, avec le message de re-notation »). **Limite** : le
     dépôt n'a aucun test d'exécution de ``compare.js`` (``test_compare_widget`` ne
     fait que ``node --check``, et saute sans ``node``) ; ce test ne l'exécute donc
     pas non plus. Il vérifie ce que le source doit porter : il lit
-    ``schema_version`` du JSON chargé, le compare à 7, et contient le message de
+    ``schema_version`` du JSON chargé, le compare à 8, et contient le message de
     re-notation depuis l'archive (``--resume-dir``, ``--offline``). Le comportement
     se prouve côté Python par ``test_n10`` de ``test_ce_revue_1ab_2`` (le chargeur)
     et par un test d'exécution sous ``node`` que la tranche peut ajouter."""
@@ -693,9 +693,9 @@ def test_n10__compare_js_refuse_un_run_sans_version_ou_anterieur_a_7() -> None:
     if "schema_version" not in source:
         manques.append("le script ne lit pas schema_version")
     elif not re.search(
-        r"schema_version[^;]{0,120}\b7\b|\b7\b[^;]{0,120}schema_version", source
+        r"schema_version[^;]{0,120}\b8\b|\b8\b[^;]{0,120}schema_version", source
     ):
-        manques.append("le script ne compare pas schema_version à 7")
+        manques.append("le script ne compare pas schema_version à 8")
     for jeton in ("--resume-dir", "--offline"):
         if jeton not in source:
             manques.append(f"le message de re-notation ne dit pas « {jeton} »")

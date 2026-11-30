@@ -32,7 +32,7 @@ def load_run_result(path: str | Path) -> RunResult:
     """Charge un ``RunResult`` depuis un fichier JSON.
 
     Un JSON **sans** ``schema_version`` est refusé comme un JSON d'un schéma
-    antérieur : le lire comme courant ferait passer pour des v7 des agrégats de
+    antérieur : le lire comme courant ferait passer pour courants des agrégats de
     sens antérieur (N10, rupture explicite).
     """
     try:

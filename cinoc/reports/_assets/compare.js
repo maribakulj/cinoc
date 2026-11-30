@@ -23,7 +23,7 @@
   var currentCer = current.cer || {};
   var currentOther = current.other_quality || {};
   var currentPolicy = current.failure_policy;
-  var SCHEMA = 7;
+  var SCHEMA = 8;
   // Politique d'échec -> qualité que mesure l'agrégat principal du run, et la
   // légende de l'autre qualité : les noms et phrases de la section, dans la
   // langue du rapport (le rapport les écrit pour chacune des deux politiques).
@@ -214,9 +214,9 @@
         window.alert("JSON invalide.");
         return;
       }
-      // Un JSON sans schema_version, ou d'un autre schéma que le 7, n'a pas le
+      // Un JSON sans schema_version, ou d'un autre schéma que le 8, n'a pas le
       // sens d'agrégat de celui-ci : refusé, jamais relu comme courant (N10) ;
-      // un schema_version qui n'est pas un entier (« 7 », « v7 ») l'est en le disant.
+      // un schema_version qui n'est pas un entier (« 8 », « v8 ») l'est en le disant.
       // Limite acceptée : JSON.parse ne distingue pas 7.0 de 7 (JavaScript n'a
       // qu'un type numérique), donc un fichier qui porte 7.0 passe ici comme 7 ; le
       // chargeur Python, qui fait foi, le refuse (entier strict).

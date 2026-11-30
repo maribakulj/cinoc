@@ -40,7 +40,7 @@ from cinoc.evaluation.statistics import ScalarReason, Statistic
 
 #: Version du schéma. Une rupture **explicite** : un ``RunResult`` d'une autre
 #: version est refusé à la lecture, jamais converti (CLAUDE.md §5.1).
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 #: Ce qu'on dit à qui présente un JSON d'un autre schéma (ou sans version).
 RENOTATION = (
@@ -444,7 +444,9 @@ class RunResult(BaseModel):
     #: métriques changent d'une version à l'autre : un JSON antérieur est
     #: **refusé** avec un message, jamais relu ni converti — on le re-note depuis
     #: son archive (``cinoc run --resume-dir … --offline``).
-    schema_version: Literal[7] = 7
+    #: Le **seul** point où la version s'écrit (``SCHEMA_VERSION``) ; le validateur
+    #: ``_refuse_other_schemas`` refuse tout autre entier.
+    schema_version: int = SCHEMA_VERSION
     manifest: RunManifest
     pipelines: tuple[PipelineResult, ...] = Field(default_factory=tuple)
     documents: tuple[RunDocumentResult, ...] = Field(default_factory=tuple)

@@ -448,7 +448,7 @@ suivantes ne les répètent pas.
     s'appliquent que dans ce cas — une ligne dont la géométrie a changé est perdue, la
     ligne d'hypothèse insérée (lignes fantômes comptées). `StepLine.layout_inherited`,
     `StepDefinition.preserves_region_ids` (hors empreinte), `DocContext.inherited` ;
-    `CACHE_FORMAT` passe à 6 ;
+    `CACHE_FORMAT` passe à 7 ;
   - `region_cer` compte les éditions des paires **plus** le texte d'hypothèse non apparié
     **plus** le texte de référence non apparié (M4) ; trois métriques `proportion` hors
     bijection, `region_ref_overlap`, `region_merge_rate`, `region_split_rate`, dans la
@@ -496,8 +496,8 @@ suivantes ne les répètent pas.
     et `_ids_partages`, la branche id de `_ordres`, `_identified_boxes`, `_region_texts`
     global, la seconde projection (`_page_text`, `_flatten`), `_judge`,
     `align_entities` glouton, l'IoU relative flottante ;
-  - `RunResult` reste en version 7 : tous les ajouts sont additifs (`qualifiers`,
-    `layout_inherited`, `regions_inherited`, trois métriques) ;
+  - `RunResult` passe en version **8** (voir plus bas) : ajouts de la tranche 4
+    (`qualifiers`, `layout_inherited`, `regions_inherited`, trois métriques) ;
   - surcoût mesuré (médiane de 5, machine au repos) : les six métriques de structure
     sur 37 pages BNL 2 → 8 ms, sur une page BnF de 62 régions 2 → 4 ms ; 100 régions
     en 50 composantes 9 ms et page aléatoire de 100 régions 7 ms (borne du test : 20 s ;
@@ -507,6 +507,16 @@ suivantes ne les répètent pas.
     changent `qualifiers` (vide), `layout_inherited` (faux), les `observation_id`, le
     `record_sha256` des étapes (la définition porte `preserves_region_ids`), la
     définition du protocole et les durées d'étape.
+- `RunResult` passe en version **8** : la forme du JSON a changé depuis les v7
+  commités (tranche 4 : `MetricScore.qualifiers`, `StepLine.layout_inherited`, la valeur
+  `regions_inherited`, trois métriques de relations ; tranche I : plus de payload
+  `inference`, de `cross_engine` ni de `MetricScore.status`, nouveaux payloads
+  `paired_inference` et `rank_analyses`). Un JSON v7 est **refusé** comme les
+  précédents (« schéma v7, attendu v8 », re-notation depuis l'archive) ; la version
+  s'écrit en un point, `SCHEMA_VERSION` (`compare.js`, qui la répète, est tenu égal par
+  un test) ; les v6 et v7 de `campaigns/` restent des artefacts historiques, non relus
+  par `RunResult`. `CACHE_FORMAT` passe à 7 (la définition calculée d'un record porte
+  `preserves_region_ids`). Le détail de la v7, ci-dessous, vaut toujours :
 - `RunResult` passe en version **7** (D-313) : `MetricScore` gagne `stat`
   (la statistique suffisante), `scalar_reason`, `untruncated_error_rate` et
   les axes de l'observation ; par document, `support` n'est plus un poids

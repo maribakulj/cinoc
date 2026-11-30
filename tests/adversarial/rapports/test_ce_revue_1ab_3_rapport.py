@@ -553,7 +553,7 @@ def test_m5__compare_js_traite_un_schema_version_qui_n_est_pas_un_entier() -> No
     lit son source. Il doit tester que ``schema_version`` est un entier
     (``Number.isInteger`` ou ``Number.isSafeInteger``) et porter le message qui dit
     que ce n'est pas le cas. Le source ne comparait que ``!== SCHEMA`` : la chaîne
-    ``"7"`` était refusée par « schema_version 7, attendu 7 »."""
+    ``"8"`` était refusée par « schema_version 8, attendu 8 »."""
     from cinoc.reports.embedded import asset_text
 
     source = asset_text("compare.js")

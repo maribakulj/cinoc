@@ -181,7 +181,7 @@ def test_m2__un_v7_sans_status_est_refuse_au_chargement(tmp_path: Path) -> None:
     assert _decisions(data), "contrôle du banc : le run porte des décisions"
     avec = tmp_path / "avec_status.json"
     avec.write_text(json.dumps(data), encoding="utf-8")
-    assert load_run_result(avec).schema_version == 7, "contrôle : le v7 courant"
+    assert load_run_result(avec).schema_version == 8, "contrôle : le v8 courant"
     for ligne in _decisions(data):
         ligne.pop("status")
     sans = tmp_path / "sans_status.json"
@@ -253,20 +253,20 @@ def test_m4__le_refus_d_une_etape_sans_sortie_leve_run_spec_error(
 _PAS_UN_ENTIER = re.compile(r"pas\s+un\s+entier|not\s+an?\s+integer", re.IGNORECASE)
 
 
-@pytest.mark.parametrize("version", ["7", "v7"])
+@pytest.mark.parametrize("version", ["8", "v8"])
 def test_m5__un_schema_version_qui_n_est_pas_un_entier_est_refuse_en_le_disant(
     tmp_path: Path, version: str
 ) -> None:
     """m5 (« un ``schema_version`` qui n'est pas un entier est refusé avec un message
-    qui le dit ») : un JSON dont ``schema_version`` est la **chaîne** ``"7"`` (ou
-    ``"v7"``) est refusé par ``load_run_result`` avec un message qui dit que la
+    qui le dit ») : un JSON dont ``schema_version`` est la **chaîne** ``"8"`` (ou
+    ``"v8"``) est refusé par ``load_run_result`` avec un message qui dit que la
     version n'est pas un entier — et qui ne prétend pas, comme avant, un « schéma
-    v7, attendu v7 », qui envoie le lecteur chercher une différence qu'il ne voit
-    pas. Contrôle : l'entier 7 se charge."""
+    v8, attendu v8 », qui envoie le lecteur chercher une différence qu'il ne voit
+    pas. Contrôle : l'entier 8 se charge."""
     data = _json_de_run(tmp_path)
     ok = tmp_path / "entier.json"
     ok.write_text(json.dumps(data), encoding="utf-8")
-    assert load_run_result(ok).schema_version == 7, "contrôle"
+    assert load_run_result(ok).schema_version == 8, "contrôle"
     chaine = tmp_path / "chaine.json"
     chaine.write_text(json.dumps({**data, "schema_version": version}), encoding="utf-8")
     with pytest.raises(RunResultError) as erreur:

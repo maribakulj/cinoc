@@ -472,7 +472,7 @@ def _json_de_run(tmp_path: Path) -> dict[str, Any]:
         )
     )
     data: dict[str, Any] = json.loads(resultat.model_dump_json())
-    assert data["schema_version"] == 7, "contrôle : le schéma courant"
+    assert data["schema_version"] == 8, "contrôle : le schéma courant"
     return data
 
 
@@ -484,15 +484,17 @@ def test_n10__le_chargeur_refuse_sans_version_ou_en_v6_avec_la_renotation(
     explicite, arbitrage n° 3 du 28/11) : ``load_run_result`` lève ``RunResultError``
     pour un JSON **sans** ``schema_version`` et pour un JSON en **v6**, et le message
     donne la re-notation depuis l'archive (``--resume-dir``, ``--offline``). Contrôle :
-    le même JSON en v7 se charge. ``r09`` : un JSON sans version était lu comme
-    courant — ses agrégats, de sens antérieur, passaient pour des v7."""
+    le même JSON en v8 se charge (un v7 est refusé comme un v6). ``r09`` : un JSON
+    sans version était lu comme courant — ses agrégats, de sens antérieur, passaient
+    pour des v7."""
     data = _json_de_run(tmp_path)
-    ok = tmp_path / "v7.json"
+    ok = tmp_path / "v8.json"
     ok.write_text(json.dumps(data), encoding="utf-8")
-    assert load_run_result(ok).schema_version == 7, "contrôle"
+    assert load_run_result(ok).schema_version == 8, "contrôle"
     cas = {
         "sans schema_version": {k: v for k, v in data.items() if k != "schema_version"},
         "schema_version 6": {**data, "schema_version": 6},
+        "schema_version 7": {**data, "schema_version": 7},
     }
     problemes: list[str] = []
     for nom, contenu in cas.items():

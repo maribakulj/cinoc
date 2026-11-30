@@ -124,7 +124,7 @@ def test_the_file_written_by_cinoc_run_carries_the_statistics(tmp_path: Path) ->
         "-o", str(tmp_path / "r.html"), "--json", str(out),
     ]) == 0
     result = load_run_result(out)
-    assert result.schema_version == 7
+    assert result.schema_version == 8
     checked = 0
     for entry in result.pipelines:
         for aggregate in result.principal_aggregate(entry):
