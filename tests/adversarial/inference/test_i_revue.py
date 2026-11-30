@@ -380,7 +380,8 @@ def test_rangs_tires__wilcoxon_egale_scipy_sur_les_unites_triees_par_id(
 ) -> None:
     """M2 : la p tirée du Wilcoxon est l'appel de scipy sur les différences **dans
     l'ordre des ids** (``PermutationMethod(n_resamples=B, rng=Generator(PCG64(seed)))``,
-    B et seed publiés), même quand la spec range les documents autrement."""
+    B et seed publiés), zéros retirés, même quand la spec range les documents
+    autrement."""
     docs = _vingt_quatre()
     ordre = list(reversed(range(24)))
     resultat = monter(tmp_path, docs, ("A", "B")).executer(
@@ -393,6 +394,9 @@ def test_rangs_tires__wilcoxon_egale_scipy_sur_les_unites_triees_par_id(
     assert rangs.n_draws() is not None
     triees = sorted(docs, key=lambda d: d.id)
     d = np.array([(x.err["A"] - x.err["B"]) / LONGUEUR_RANGS for x in triees])  # type: ignore[operator]
+    # § 2.1 d (après la seconde passe) : les différences nulles sont retirées avant la
+    # permutation, énumérée ou tirée — une seule règle, qui fixe aussi le flux tiré.
+    d = d[d != 0]
     attendu = stats.wilcoxon(
         d,
         zero_method="wilcox",
