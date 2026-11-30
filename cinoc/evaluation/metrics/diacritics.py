@@ -37,6 +37,7 @@ def _is_diacritic(char: str) -> bool:
 @document_metric(
     name="diacritic_err",
     finalize=st.proportion,
+    terms=st.proportion_terms,
     input_types=(ArtifactType.RAW_TEXT, ArtifactType.RAW_TEXT),
     category=MetricCategory.EXPLORATORY,
     unit=MetricUnit.CHARACTER,

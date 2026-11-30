@@ -205,7 +205,8 @@ def test_a_remote_model_that_did_not_say_which_served_is_shown_as_unknown() -> N
 
 def test_conventions_say_the_aggregate_is_micro_in_both_languages() -> None:
     """Pilote (D6) : la méthodologie disait « macro-moyennes par document »
-    alors que l'agrégat affiché est le ratio micro Σ erreurs / Σ longueurs."""
+    alors que l'agrégat affiché est le ratio micro Σ erreurs / Σ longueurs ; tranche I :
+    plus d'IC par moteur, l'inférence est celle des hypothèses déclarées."""
     french = MethodologySection().render(_result(_manifest()), SectionContext())
     english = MethodologySection().render(
         _result(_manifest()), SectionContext(lang="en")
@@ -214,11 +215,14 @@ def test_conventions_say_the_aggregate_is_micro_in_both_languages() -> None:
     assert "macro-moyennes par document" not in french
     assert "Les agrégats par moteur sont <b>micro</b>" in french
     assert "Σ erreurs / Σ longueurs de référence" in french
-    assert "bootstrap de ce même ratio" in french
+    assert "bootstrap" not in french.lower()  # aucun IC marginal (§ 6.3, R4)
+    assert "déclarées avant l’expérience" in french
+    assert "changement de signe exact" in french
     assert "macro-averages unless" not in english
     assert "Per-engine aggregates are <b>micro</b>" in english
     assert "Σ errors / Σ reference lengths" in english
-    assert "bootstrap of that same ratio" in english
+    assert "bootstrap" not in english.lower()
+    assert "declared before the experiment" in english and "exact sign flip" in english
 
 
 def test_view_profile_is_named_and_defined_text_views_only() -> None:

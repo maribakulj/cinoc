@@ -50,6 +50,7 @@ def _is_mufi(char: str) -> bool:
 @document_metric(
     name="mufi_err",
     finalize=st.proportion,
+    terms=st.proportion_terms,
     input_types=(ArtifactType.RAW_TEXT, ArtifactType.RAW_TEXT),
     category=MetricCategory.EXPLORATORY,
     unit=MetricUnit.CHARACTER,

@@ -421,6 +421,14 @@ pipelines:
     inputs_from:
       image: __initial__
 evaluation:
+  hypotheses:
+    primary:
+    - view: texte
+      metric: cer
+      estimand: micro
+      pair:
+      - E5 · qwen2.5vl:3b (local)
+      - E0 · tesseract
   views:
   - name: texte
     description: 'Défaut (flat_text) : la sortie la plus aval de chaque chaîne. cer_diplo = convention

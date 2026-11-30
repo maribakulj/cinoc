@@ -1,15 +1,15 @@
-"""``evaluate_run`` — le runner (par-document → agrégat → inter-moteurs).
+"""``evaluate_run`` — le runner (par-document → agrégat → inférence).
 
 Reçoit des **artefacts déjà produits** (couche 4, via l'app) : il n'exécute aucun
 moteur et n'importe pas ``pipeline``. **Trois passes** par vue : (1) par-document
 — la **statistique suffisante** de chaque métrique, son scalaire et ses axes ;
 (2) agrégat par pipeline — la finalisation de la **somme** des statistiques
-(micro exact, K1), **support** exposé ; (3) **inter-moteurs** — chaque
-``CrossEngineMetric`` compare les pipelines et écrit dans
-``RunResult.cross_engine``. La notation par document (statistique, scalaire,
-axes, normalisation de la vue) vit dans ``evaluation.scoring`` ; les agrégats
-(deux qualités, couverture, macro) et les supports apparié et global, dans
-``evaluation.aggregation``.
+(micro exact, K1), **support** exposé ; (3) **inférence** — les hypothèses
+déclarées par la spec et les analyses de rangs, calculées sur les observations de
+l'agrégat principal (``evaluation.inference``, ``evaluation.rank_analyses``). La
+notation par document (statistique, scalaire, axes, normalisation de la vue)
+vit dans ``evaluation.scoring`` ; les agrégats (deux qualités, couverture, macro)
+et les supports apparié et global, dans ``evaluation.aggregation``.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from collections.abc import Mapping
 
 from cinoc.domain.artifacts import StepArtifacts
 from cinoc.domain.corpus import CorpusSpec
-from cinoc.domain.evaluation import EvaluationSpec, EvaluationView
+from cinoc.domain.evaluation import EvaluationSpec
 from cinoc.domain.run import RunManifest
 from cinoc.domain.usage import LineOutcomes
 from cinoc.evaluation._view_collectors import COLLECTEURS, ViewCollectors
@@ -32,15 +32,20 @@ from cinoc.evaluation.aggregation import (
 )
 from cinoc.evaluation.calibration import calibration_analysis
 from cinoc.evaluation.conformity import conformity_analysis
-from cinoc.evaluation.context import CrossEngineContext
 from cinoc.evaluation.correction import correction_analysis
 from cinoc.evaluation.decisions import decisions_analysis, declared_line_outcomes
 from cinoc.evaluation.economics import economics_analysis
 from cinoc.evaluation.errors import EvaluationError
-from cinoc.evaluation.inference import InferenceEntry, inference_analyses
+from cinoc.evaluation.inference import (
+    CorpusUnits,
+    MetricSeries,
+    paired_inference_analyses,
+    plan_of,
+)
 from cinoc.evaluation.metric import DocumentMetric
 from cinoc.evaluation.observation import ObservationIdentifier
 from cinoc.evaluation.protocol import ProtocolDefinition, ProtocolEnvironment
+from cinoc.evaluation.rank_analyses import rank_analyses
 from cinoc.evaluation.registry import MetricRegistry
 from cinoc.evaluation.result import (
     Analysis,
@@ -82,7 +87,7 @@ _Operational = dict[str, dict[str, list[Counts | None]]]
 #: autre est refusée **au chargement** plutôt que de rendre un résultat
 #: silencieusement amputé — même contrat que ``metric_names`` face au registre.
 ANALYSES_CONNUES: frozenset[str] = frozenset(COLLECTEURS.values()) | frozenset(
-    {"calibration", "correction", "decisions", "economics", "hipe", "inference"}
+    {"calibration", "correction", "decisions", "economics", "hipe", "paired_inference"}
 )
 
 
@@ -132,12 +137,17 @@ def evaluate_run(
     identifier = ObservationIdentifier(protocol.digest, registry)
     pipelines: list[PipelineResult] = []
     documents: list[RunDocumentResult] = []
-    cross_engine: list[MetricScore] = []
     analyses: list[Analysis] = []
-    #: Séries de chaque (vue × métrique **établie**) : la famille de Holm est
-    #: le run entier, réduit aux métriques établies (D-289).
-    tests: list[InferenceEntry] = []
+    #: Les observations de l'agrégat principal de chaque (vue × métrique) : ce que
+    #: lit l'inférence appariée (déclarée par la spec) et les analyses de rangs.
+    observed: list[MetricSeries] = []
     actives = _analyses_actives(evaluation)
+    if evaluation.hypotheses is not None:
+        evaluation.hypotheses.check_against(evaluation.views, set(pipeline_order))
+    plan = plan_of(
+        evaluation.hypotheses,
+        exploratory=actives is None or "paired_inference" in actives,
+    )
     empty_page = evaluation.failure_policy == "empty_page"
     #: L'état d'exécution **déclaré** de chaque unité (issue, motif, issues de
     #: lignes) : lu tel quel, jamais reconstruit d'après les textes (§ 2.1 f).
@@ -147,6 +157,12 @@ def evaluate_run(
     clusters = [
         cluster_key(document.cluster, document.id) for document in corpus.documents
     ]
+    units_of_inference = CorpusUnits(
+        document_ids,
+        clusters,
+        corpus.cluster_weighting,
+        any(document.cluster is not None for document in corpus.documents),
+    )
     for view in evaluation.views:
         series: _Series = {name: {} for name in view.metric_names}
         operational: _Operational = {name: {} for name in view.metric_names}
@@ -233,28 +249,25 @@ def evaluate_run(
                         *declared_line_outcomes(pipeline_specs[pipeline_name], units),
                     )
                 )
-        in_family = {
-            name: {
-                pipeline: rows
-                for pipeline, rows in by_pipeline.items()
-                if pipeline in family
-            }
-            for name, by_pipeline in series.items()
-        }
-        cross_engine.extend(_cross_engine_scores(view, in_family, registry))
-        tests.extend(_inference_entries(view, in_family, registry))
+        metric_series = _metric_series(
+            view.name,
+            [metric_of(registry, name) for name in view.metric_names],
+            family,
+            series,
+            operational,
+            empty_page,
+        )
+        observed.extend(metric_series)
         analyses.extend(
             _support_analyses(
                 view.name,
-                [metric_of(registry, name) for name in view.metric_names],
-                family,
+                metric_series,
                 series,
                 operational,
                 document_ids,
                 clusters,
                 corpus.cluster_weighting,
                 probes,
-                empty_page,
             )
         )
         analyses.extend(
@@ -315,13 +328,11 @@ def evaluate_run(
         if decisions is not None:
             analyses.append(decisions)
 
-    # Tests inter-moteurs **toujours** calculés (coût négligeable), corrigés
-    # sur le run entier ; l'IC bootstrap, lui, reste au mode détaillé.
-    analyses.extend(
-        inference_analyses(
-            tests, with_intervals=actives is None or "inference" in actives
-        )
-    )
+    # Inférence appariée des hypothèses **déclarées** (Holm par famille) et, sur
+    # demande, des comparaisons hors famille (exploratoires) ; analyses de rangs
+    # **toujours** calculées (coût négligeable) — chacune a son payload.
+    analyses.extend(paired_inference_analyses(observed, units_of_inference, plan))
+    analyses.extend(rank_analyses(observed, len(document_ids), plan))
 
     # Post-passe cross-vues : la conformité HIPE lit les résultats des vues
     # raw/hipe/heritage déjà calculés (zéro re-scoring) — cf. ``conformity``.
@@ -344,7 +355,6 @@ def evaluate_run(
         manifest=manifest.model_copy(update=published),
         pipelines=tuple(pipelines),
         documents=tuple(documents),
-        cross_engine=tuple(cross_engine),
         usage=tuple(sorted(usage, key=lambda u: (u.pipeline, u.document_id))),
         analyses=tuple(
             sorted(
@@ -357,62 +367,6 @@ def evaluate_run(
             )
         ),
     )
-
-
-def _rank_values(
-    by_pipeline: Mapping[str, list[MetricScore]],
-) -> dict[str, list[float | None]]:
-    """Les valeurs que **compare** un test de rangs : celles de D^M, les documents
-    dont la **référence** définit le scalaire (§ 2.1 d). Une page à référence vide
-    en sort pour **toute** métrique : le scalaire d'un MER ou d'un cMER y est défini
-    (le pipeline y invente), mais par la sortie et non par la référence — le test
-    de rangs et le macro écrit à côté ont le même support."""
-    return {
-        pipeline: [
-            score.value
-            if score.stat is not None and reference_defines(score.stat)
-            else None
-            for score in scores
-        ]
-        for pipeline, scores in by_pipeline.items()
-    }
-
-
-def _inference_entries(
-    view: EvaluationView, series: _Series, registry: MetricRegistry
-) -> list[InferenceEntry]:
-    """(vue, métrique, séries alignées, termes) de chaque métrique **établie**
-    de la vue — les seules qu'un test départage (D-289) : une adaptée ou une
-    exploratoire reste au diagnostic et ne grossit pas la famille de Holm.
-
-    Les **mêmes séries** que la passe inter-moteurs : même index = même
-    document, ``None`` = non applicable — un seul calcul des scores, deux
-    lectures (scalaire ``significance_p`` + payload ``inference``). Les termes
-    (numérateur, dénominateur) sont ceux de la statistique de chaque document
-    qui entre au micro affiché ; ``None`` pour une métrique dont le
-    dénominateur dépend de l'hypothèse : l'inférence de son micro est « non
-    estimable » (B9c).
-    """
-    entries: list[InferenceEntry] = []
-    for metric_name in registry.established(view.metric_names):
-        terms = metric_of(registry, metric_name).terms
-        entries.append(
-            (
-                view.name,
-                metric_name,
-                _rank_values(series[metric_name]),
-                None
-                if terms is None
-                else {
-                    pipeline: [
-                        None if score.stat is None else terms(score.stat)
-                        for score in scores
-                    ]
-                    for pipeline, scores in series[metric_name].items()
-                },
-            )
-        )
-    return entries
 
 
 def _pipeline_result(
@@ -481,28 +435,24 @@ def _pipeline_result(
     )
 
 
-def _support_analyses(
+def _metric_series(
     view: str,
     metrics: list[DocumentMetric],
     family: list[str],
     series: _Series,
     operational: _Operational,
-    document_ids: list[str],
-    clusters: list[ClusterKey],
-    weighting: str,
-    probes: Mapping[str, ReferenceProbe],
     empty_page: bool,
-) -> list[Analysis]:
-    """Supports apparié et global, et invention hors référence, par métrique.
+) -> list[MetricSeries]:
+    """Les observations de l'agrégat **principal** de chaque métrique de la vue.
 
     Seuls les pipelines de la **famille** de la vue y entrent (un pipeline hors
     vue n'est comparable à personne et ne change le support de personne), et,
     parmi eux, ceux que la métrique lit. Les observations sont celles de
-    l'agrégat **principal** : complètes sous ``exclude``, opérationnelles sous
-    ``empty_page`` — le Δ, le tri et le test exploratoire qui l'accompagne ont
-    ainsi le même support (§ 2.1 c, A4, A6 ; D10).
+    l'agrégat principal : complètes sous ``exclude``, opérationnelles sous
+    ``empty_page`` — le Δ, le tri et le test qui l'accompagne ont ainsi le même
+    support (§ 2.1 c, A4, A6 ; D10).
     """
-    out: list[Analysis] = []
+    out: list[MetricSeries] = []
     for metric in metrics:
         viewed = [
             pipeline
@@ -512,16 +462,44 @@ def _support_analyses(
                 for score in series[metric.name][pipeline]
             )
         ]
+        out.append(
+            MetricSeries(
+                view,
+                metric,
+                tuple(viewed),
+                {
+                    pipeline: (
+                        list(operational[metric.name][pipeline])
+                        if empty_page
+                        else [
+                            complete_statistic(score)
+                            for score in series[metric.name][pipeline]
+                        ]
+                    )
+                    for pipeline in viewed
+                },
+            )
+        )
+    return out
+
+
+def _support_analyses(
+    view: str,
+    observed: list[MetricSeries],
+    series: _Series,
+    operational: _Operational,
+    document_ids: list[str],
+    clusters: list[ClusterKey],
+    weighting: str,
+    probes: Mapping[str, ReferenceProbe],
+) -> list[Analysis]:
+    """Supports apparié et global, et invention hors référence, par métrique
+    (aucune p : ce sont des supports, pas de l'inférence)."""
+    out: list[Analysis] = []
+    for item in observed:
+        metric, viewed, stats = item.metric, list(item.pipelines), item.stats
         if len(viewed) < 2:
             continue
-        stats = {
-            pipeline: (
-                list(operational[metric.name][pipeline])
-                if empty_page
-                else [complete_statistic(s) for s in series[metric.name][pipeline]]
-            )
-            for pipeline in viewed
-        }
         comparison = comparison_payload(
             metric, viewed, stats, document_ids, clusters, weighting
         )
@@ -567,33 +545,6 @@ def _without_reference(
     if found is None:
         found = probe.empty_statistic(metric)
     return found is not None and not reference_defines(found)
-
-
-def _cross_engine_scores(
-    view: EvaluationView, series: _Series, registry: MetricRegistry
-) -> list[MetricScore]:
-    metrics = registry.cross_engine_metrics()
-    if not metrics:
-        return []
-    scores: list[MetricScore] = []
-    # Le scalaire ``significance_p`` est la p du même test : établies seules.
-    for base_metric in registry.established(view.metric_names):
-        per_pipeline = {
-            pipeline: tuple(values)
-            for pipeline, values in _rank_values(series[base_metric]).items()
-        }
-        context = CrossEngineContext(metric=base_metric, per_pipeline=per_pipeline)
-        for metric in metrics:
-            value, support = metric.fn(context)
-            scores.append(
-                MetricScore(
-                    metric=f"{view.name}:{base_metric}:{metric.name}",
-                    value=value,
-                    support=support,
-                    status="exploratory",
-                )
-            )
-    return scores
 
 
 __all__ = ["PipelineOutputs", "evaluate_run"]

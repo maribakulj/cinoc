@@ -24,7 +24,6 @@ from cinoc.domain.evaluation import EvaluationSpec, EvaluationView
 from cinoc.domain.pipeline import PipelineSpec, PipelineStep
 from cinoc.domain.run import RunManifest
 from cinoc.domain.usage import ResourceUsage
-from cinoc.evaluation.analysis import InferencePayload
 from cinoc.evaluation.registry import MetricRegistry, register_default_metrics
 from cinoc.evaluation.result import MetricScore, RunResult
 from cinoc.evaluation.runner import evaluate_run
@@ -221,16 +220,6 @@ def observation(
         if (entry.pipeline, entry.document_id) == (pipeline, document):
             return next(s for s in entry.scores if s.metric == metric)
     raise AssertionError(f"aucune observation pour {(pipeline, document, metric)}")
-
-
-def inference(result: RunResult, metric: str) -> InferencePayload:
-    found = [
-        a.payload
-        for a in result.analyses
-        if isinstance(a.payload, InferencePayload) and a.payload.metric == metric
-    ]
-    (payload,) = found
-    return payload
 
 
 def substitute(text: str, k: int, char: str = "0") -> str:

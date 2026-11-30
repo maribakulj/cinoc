@@ -1,222 +1,255 @@
-"""Inférence : test omnibus, Holm, Nemenyi conditionné, barres CD.
+"""Inférence conditionnelle : lignes appariées, Holm par famille déclarée, motifs
+de non-estimabilité, charges utiles (tranche I, ``CONTRATS.md`` § 2.1 d).
 
-L'IC bootstrap (ratio micro) a ses preuves dans ``test_micro_interval.py``.
+Les procédures (SF, rangs) ont leurs preuves dans ``test_inference_scipy_parity.py`` ;
+l'assemblage de bout en bout (banc de documents, grappes, ordre, tirages) dans
+``tests/adversarial/inference/``. Ici : l'assembleur sur des observations écrites à
+la main.
 """
 
 from __future__ import annotations
 
-import math
-
 import pytest
 from pydantic import ValidationError
-from scipy import stats  # type: ignore[import-untyped]
 
-from cinoc.evaluation.analysis import InferencePayload
-from cinoc.evaluation.errors import EvaluationError
+from cinoc.domain.evaluation import Hypothesis, InferenceFamilies
+from cinoc.evaluation.aggregation import cluster_key
+from cinoc.evaluation.analysis import PairedInferencePayload
 from cinoc.evaluation.inference import (
-    MIN_SUPPORT,
-    InferenceEntry,
+    CorpusUnits,
+    MetricSeries,
     holm_adjusted,
-    inference_analyses,
-    nemenyi_critical_value,
-    omnibus_test,
+    paired_inference_analyses,
+    plan_of,
 )
+from cinoc.evaluation.inference_payloads import PairedInferenceRow, RankAnalysisRow
+from cinoc.evaluation.registry import MetricRegistry, register_default_metrics
+from cinoc.evaluation.statistics import EditCounts, MatchCounts
 
-#: Jeu apparié 3 pipelines × 8 documents.
-_DATA: dict[str, list[float | None]] = {
-    "alpha": [0.10, 0.12, 0.08, 0.11, 0.09, 0.13, 0.10, 0.12],
-    "beta": [0.20, 0.22, 0.18, 0.21, 0.19, 0.23, 0.20, 0.22],
-    "gamma": [0.15, 0.11, 0.16, 0.12, 0.17, 0.12, 0.15, 0.11],
-}
+IDS = [f"d{i:02d}" for i in range(8)]
 
 
-def _entry(
-    metric: str, data: dict[str, list[float | None]]
-) -> InferenceEntry:
-    """Une ligne de famille à dénominateurs égaux (micro = moyenne des
-    documents) : les termes (numérateur, dénominateur) de chaque valeur."""
-    return (
-        "text",
-        metric,
-        data,
-        {
-            name: [None if v is None else (round(v * 1000), 1000) for v in series]
-            for name, series in data.items()
-        },
+def _registry() -> MetricRegistry:
+    registry = MetricRegistry()
+    register_default_metrics(registry)
+    return registry
+
+
+def _edit(errors: int, length: int) -> EditCounts:
+    return EditCounts(
+        substitutions=errors, deletions=0, insertions=0, reference_length=length
     )
 
 
-def _payload(
-    data: dict[str, list[float | None]], **kwargs: object
-) -> InferencePayload:
-    (analysis,) = inference_analyses([_entry("cer", data)], **kwargs)  # type: ignore[arg-type]
-    assert isinstance(analysis.payload, InferencePayload)
-    return analysis.payload
+def _series(metric: str, **columns: list[object]) -> MetricSeries:
+    found = _registry().document_metric(metric)
+    assert found is not None
+    return MetricSeries("v", found, tuple(columns), columns)  # type: ignore[arg-type]
 
 
-def test_friedman_nemenyi_match_scipy() -> None:
-    payload = _payload(_DATA)
-    columns = [_DATA[name] for name in ("alpha", "beta", "gamma")]
-    assert payload.test == "friedman"
-    assert payload.p_value == pytest.approx(stats.friedmanchisquare(*columns).pvalue)
-    assert payload.family_size == 1 and payload.p_holm == payload.p_value
-    q = stats.studentized_range.ppf(0.95, 3, math.inf) / math.sqrt(2)
-    assert payload.q_alpha == pytest.approx(q)  # 2,3437 (la table disait 2,343)
-    assert payload.critical_distance == pytest.approx(q * math.sqrt(12 / 48))
-    ranks = {r.pipeline: r.mean_rank for r in payload.mean_ranks}
-    assert ranks == pytest.approx({"alpha": 1.375, "gamma": 1.625, "beta": 3.0})
-    assert [r.pipeline for r in payload.mean_ranks] == ["alpha", "gamma", "beta"]
-    assert payload.cd_groups == (("alpha", "gamma"), ("beta",))
-    # Plus de booléen publié (D11) : l'écart de rangs se lit contre la distance
-    # critique du payload.
-    assert payload.critical_distance is not None
-    significant = {
-        (pair.a, pair.b): pair.rank_gap > payload.critical_distance
-        for pair in payload.pairwise
-    }
-    assert significant == {
-        ("alpha", "beta"): True,
-        ("alpha", "gamma"): False,
-        ("beta", "gamma"): True,
-    }
+def _corpus(n: int = 8) -> CorpusUnits:
+    ids = IDS[:n]
+    return CorpusUnits(ids, [cluster_key(None, i) for i in ids], "cluster", False)
 
 
-def test_cd_bars_overlap_instead_of_implying_a_difference() -> None:
-    """Rangs 1,2 / 2,0 / 2,8 sur 10 documents, CD ≈ 1,048 : a–b et b–c sont
-    indiscernables, seul a–c diffère. Des groupes disjoints ({a, b}, {c})
-    faisaient lire b ≠ c ; les barres se chevauchent."""
-    payload = _payload(
-        {
-            "a": [0.1] * 8 + [0.1, 0.3],
-            "b": [0.2] * 8 + [0.3, 0.1],
-            "c": [0.3] * 8 + [0.2, 0.2],
-        }
+def _rows(
+    series: list[MetricSeries],
+    families: InferenceFamilies | None,
+    *,
+    exploratory: bool = False,
+    documents: int = 8,
+) -> list[PairedInferenceRow]:
+    analyses = paired_inference_analyses(
+        series, _corpus(documents), plan_of(families, exploratory=exploratory)
     )
-    ranks = {r.pipeline: r.mean_rank for r in payload.mean_ranks}
-    assert ranks == pytest.approx({"a": 1.2, "b": 2.0, "c": 2.8})
-    assert payload.critical_distance == pytest.approx(1.048, abs=1e-3)
-    assert payload.cd_groups == (("a", "b"), ("b", "c"))
-    assert payload.critical_distance is not None
-    assert [
-        (p.a, p.b)
-        for p in payload.pairwise
-        if p.rank_gap > payload.critical_distance
-    ] == [("a", "c")]
+    return [row for a in analyses for row in a.payload.rows]  # type: ignore[union-attr]
 
 
-def test_critical_value_is_exact_for_any_k_and_alpha() -> None:
-    # La table manuscrite était anti-conservatrice au-delà de k = 30 (q(50) =
-    # 3,945 contre 3,992) et servait la colonne α = 0,05 pour tout α ≠ 0,01.
-    assert nemenyi_critical_value(50) == pytest.approx(3.9923, abs=1e-4)
-    assert nemenyi_critical_value(50) > 3.945
-    assert nemenyi_critical_value(3, 0.10) < nemenyi_critical_value(3, 0.05)
-    assert nemenyi_critical_value(4, 0.01) == pytest.approx(3.1133, abs=1e-4)
-    with pytest.raises(EvaluationError):
-        nemenyi_critical_value(1)
+def _cer_series() -> MetricSeries:
+    lengths = [100, 80, 120, 60, 140, 90, 110, 70]
+    return _series(
+        "cer",
+        A=[_edit(7 + i % 3, n) for i, n in enumerate(lengths)],
+        B=[_edit(3, n) for n in lengths],
+        C=[_edit(3, n) for n in lengths],
+    )
+
+
+def _hyp(a: str, b: str, estimand: str = "micro", metric: str = "cer") -> Hypothesis:
+    return Hypothesis(view="v", metric=metric, estimand=estimand, pair=(a, b))  # type: ignore[arg-type]
 
 
 def test_holm_matches_the_step_down_definition() -> None:
     p = [0.01, 0.04, 0.03, 0.005, 0.5]
-    adjusted = holm_adjusted(p)
-    assert adjusted == pytest.approx((0.04, 0.09, 0.09, 0.025, 0.5))
+    assert holm_adjusted(p) == pytest.approx((0.04, 0.09, 0.09, 0.025, 0.5))
     assert holm_adjusted([]) == ()
     assert holm_adjusted([0.6, 0.7]) == (1.0, 1.0)  # plafonnée à 1
 
 
-def test_posthoc_only_after_a_rejected_friedman() -> None:
-    """Friedman non rejeté → ni distance critique, ni paires, ni barres."""
-    flat = {
-        "a": [0.1, 0.2, 0.3, 0.1, 0.2, 0.3],
-        "b": [0.2, 0.3, 0.1, 0.2, 0.3, 0.1],
-        "c": [0.3, 0.1, 0.2, 0.3, 0.1, 0.2],
-    }
-    payload = _payload(flat)  # type: ignore[arg-type]
-    assert payload.test == "friedman" and payload.p_holm is not None
-    assert payload.p_holm >= 0.05
-    assert payload.critical_distance is None
-    assert payload.cd_groups == () and payload.pairwise == ()
-    assert len(payload.mean_ranks) == 3  # les rangs restent lisibles
+def test_without_declaration_nothing_is_confirmatory_and_nothing_is_computed() -> None:
+    series = [_cer_series()]
+    assert _rows(series, None) == []  # aucune ligne par défaut hors famille
+    rows = _rows(series, None, exploratory=True)
+    assert {r.status for r in rows} == {"exploratory"}
+    assert all(r.p_holm is None and r.family is None for r in rows)
+    assert len(rows) == 6  # 3 paires × (micro, macro)
 
 
-def test_holm_family_is_the_whole_run() -> None:
-    """Le même Friedman rejeté seul n'est plus rejeté parmi 20 tests."""
-    noise = {
-        "a": [0.1, 0.2, 0.3, 0.1, 0.2, 0.3],
-        "b": [0.2, 0.3, 0.1, 0.2, 0.3, 0.1],
-        "c": [0.3, 0.1, 0.2, 0.3, 0.1, 0.2],
-    }
-    clear: dict[str, list[float | None]] = {
-        "a": [0.1] * 6 + [0.3],
-        "b": [0.2] * 6 + [0.1],
-        "c": [0.3] * 6 + [0.2],
-    }
-    alone = _payload(clear)  # p ≈ 0,0119 : rejeté seul
-    assert alone.critical_distance is not None
-    entries = [_entry("cer", clear)] + [
-        _entry(f"m{i}", noise)  # type: ignore[arg-type]
-        for i in range(19)
-    ]
-    crowded = inference_analyses(entries)
-    first = crowded[0].payload
-    assert isinstance(first, InferencePayload)
-    assert first.p_value == alone.p_value and first.family_size == 20
-    assert first.p_holm == pytest.approx(min(1.0, 20 * (alone.p_value or 0)))
-    assert first.critical_distance is None  # post-hoc retiré avec le rejet
+def test_the_family_is_the_declared_one_not_the_computed_one() -> None:
+    """m est la taille de la déclaration : B et C identiques (Δ nul, variance
+    nulle) ne sortent pas de la famille — Holm les voit avec p = 1."""
+    declared = InferenceFamilies(primary=(_hyp("A", "B"), _hyp("B", "C")))
+    ab, bc = _rows([_cer_series()], declared)
+    assert (ab.family, bc.family) == ("primary", "primary")
+    assert bc.delta == 0.0 and bc.p == 1.0 and bc.p_holm == 1.0
+    assert ab.p_holm == pytest.approx(min(1.0, 2 * ab.p))  # type: ignore[operator]
+    payload = paired_inference_analyses(
+        [_cer_series()], _corpus(), plan_of(declared, exploratory=False)
+    )[0].payload
+    assert isinstance(payload, PairedInferencePayload)
+    (family,) = payload.families
+    assert (family.m, family.n0_required) == (2, 7)
 
 
-def test_not_computed_says_why() -> None:
-    short = {name: values[: MIN_SUPPORT - 1] for name, values in _DATA.items()}
-    assert _payload(short).not_computed == "insufficient_support"
-    single = _payload({"alpha": _DATA["alpha"]})
-    assert single.not_computed == "single_pipeline" and single.test is None
-    same = _payload({"a": [0.2] * 6, "b": [0.2] * 6})
-    assert same.not_computed == "no_difference"
-    assert same.p_value is None and same.p_holm is None and same.family_size == 0
-
-
-def test_two_pipelines_use_wilcoxon_without_posthoc() -> None:
-    data = {"alpha": _DATA["alpha"], "beta": _DATA["beta"]}
-    payload = _payload(data)
-    assert payload.test == "wilcoxon"
-    assert payload.p_value == pytest.approx(
-        stats.wilcoxon(_DATA["alpha"], _DATA["beta"]).pvalue
+def test_primary_and_secondary_are_corrected_separately() -> None:
+    both = InferenceFamilies(
+        primary=(_hyp("A", "B"),), secondary=(_hyp("A", "C"), _hyp("A", "B", "macro"))
     )
-    assert payload.critical_distance is None
-    assert payload.cd_groups == () and payload.pairwise == ()
-    assert len(payload.mean_ranks) == 2 and len(payload.intervals) == 2
+    ab, ac, macro = _rows([_cer_series()], both)
+    assert ab.p_holm == ab.p  # m = 1
+    assert (ac.family, macro.family) == ("secondary", "secondary")
+    assert ac.p_holm == pytest.approx(min(1.0, 2 * ac.p))  # type: ignore[operator]
 
 
-def test_omnibus_drops_incomplete_documents() -> None:
-    data = {
-        "alpha": [*_DATA["alpha"], None],
-        "beta": [*_DATA["beta"], 0.5],
-        "gamma": [*_DATA["gamma"], 0.5],
-    }
-    assert len(omnibus_test(data).complete) == 8
-    payload = _payload(data)
-    assert payload.n_documents == 8  # le 9ᵉ document (None chez alpha) est exclu
-    # L'IC marginal de beta utilise, lui, ses 9 valeurs valides.
-    intervals = {i.pipeline: i for i in payload.intervals}
-    assert intervals["beta"].n_documents == 9
-    assert intervals["alpha"].n_documents == 8
+def test_a_hypothesis_denominator_micro_is_not_estimable_but_keeps_its_place() -> None:
+    f1 = _series(
+        "ner_f1",
+        A=[MatchCounts(tp=2, fp=4, fn=0)] * 8,
+        B=[MatchCounts(tp=2, fp=0, fn=0)] * 8,
+    )
+    declared = InferenceFamilies(primary=(_hyp("A", "B", metric="ner_f1"),))
+    (micro,) = _rows([f1], declared)
+    assert micro.status == "not_estimable" and micro.reason == "hypothesis_denominator"
+    assert micro.p is None and micro.ci_low is None and micro.p_holm is None
+    assert micro.delta == pytest.approx(2 * 2 / (4 + 4) - 1.0)  # F1 micro A − B
+    assert micro.n_eff_ref == pytest.approx(8.0)  # levier lu sur tp + fn
+    macro_family = InferenceFamilies(primary=(_hyp("A", "B", "macro", "ner_f1"),))
+    (macro,) = _rows([f1], macro_family)
+    assert macro.status == "confirmatory" and macro.p is not None
 
 
-def test_intervals_only_when_asked() -> None:
-    assert _payload(_DATA, with_intervals=False).intervals == ()
+def test_a_metric_without_macro_has_no_macro_row() -> None:
+    precision = _series(
+        "bow_precision",
+        A=[MatchCounts(tp=2, fp=1, fn=0)] * 8,
+        B=[MatchCounts(tp=2, fp=0, fn=0)] * 8,
+    )
+    declared = InferenceFamilies(primary=(_hyp("A", "B", "macro", "bow_precision"),))
+    (row,) = _rows([precision], declared)
+    assert (row.status, row.reason, row.delta) == ("not_estimable", "no_macro", None)
 
 
-def test_payload_refuses_incoherent_states() -> None:
-    with pytest.raises(ValidationError):  # ni test ni motif
-        InferencePayload(metric="cer", alpha=0.05, n_documents=6)
-    with pytest.raises(ValidationError):  # post-hoc sans rejet
-        InferencePayload(
-            metric="cer", alpha=0.05, n_documents=6, test="friedman",
-            p_value=0.2, p_holm=0.2, family_size=1, critical_distance=1.0,
-        )
+def test_a_pipeline_outside_the_view_or_without_common_unit_says_why() -> None:
+    series = _series(
+        "cer",
+        A=[_edit(1, 10)] * 4 + [None] * 4,
+        B=[None] * 4 + [_edit(2, 10)] * 4,
+    )
+    outside = InferenceFamilies(primary=(_hyp("A", "Z"), _hyp("A", "B")))
+    unknown, empty = _rows([series], outside)
+    assert unknown.reason == "not_in_view" and unknown.n_units == 0
+    assert empty.reason == "empty_support" and empty.p_holm is None
+
+
+def test_a_zero_reference_micro_has_no_denominator() -> None:
+    series = _series("cer", A=[_edit(0, 0)] * 3, B=[_edit(0, 0)] * 3)
+    declared = InferenceFamilies(primary=(_hyp("A", "B"),))
+    (row,) = _rows([series], declared, documents=3)
+    assert row.reason == "zero_reference" and row.n_informative == 0
+
+
+def test_clusters_are_the_units_and_come_in_the_order_of_their_first_id() -> None:
+    ids = IDS
+    clusters = [cluster_key("zz" if i < 4 else "aa", d) for i, d in enumerate(ids)]
+    corpus = CorpusUnits(ids, clusters, "cluster", True)
+    declared = InferenceFamilies(primary=(_hyp("A", "B"),))
+    (analysis,) = paired_inference_analyses(
+        [_cer_series()], corpus, plan_of(declared, exploratory=False)
+    )
+    (row,) = analysis.payload.rows  # type: ignore[union-attr]
+    assert (row.unit, row.n_units) == ("cluster", 2)
+    assert corpus.groups(range(8)) == [[0, 1, 2, 3], [4, 5, 6, 7]]  # d00 avant d04
 
 
 def test_payload_serialisation_is_deterministic() -> None:
-    (first,) = inference_analyses([_entry("cer", _DATA)])
-    (second,) = inference_analyses([_entry("cer", _DATA)])
-    assert first.scope == "corpus"
-    assert first.model_dump_json() == second.model_dump_json()
+    declared = InferenceFamilies(primary=(_hyp("A", "B"),), seed=3)
+    first = paired_inference_analyses(
+        [_cer_series()], _corpus(), plan_of(declared, exploratory=True)
+    )
+    second = paired_inference_analyses(
+        [_cer_series()], _corpus(), plan_of(declared, exploratory=True)
+    )
+    assert [a.model_dump_json() for a in first] == [a.model_dump_json() for a in second]
+
+
+def test_rows_refuse_incoherent_states() -> None:
+    base = {
+        "metric": "cer", "estimand": "micro", "pair": ("a", "b"), "unit": "document",
+        "n_units": 3, "n_informative": 3,
+    }
+    with pytest.raises(ValidationError):  # confirmatoire sans p corrigée
+        PairedInferenceRow(**base, status="confirmatory", p=0.2, family="primary")
+    with pytest.raises(ValidationError):  # p corrigée hors famille déclarée
+        PairedInferenceRow(**base, status="exploratory", p=0.2, p_holm=0.2)
+    with pytest.raises(ValidationError):  # non estimable avec une p
+        PairedInferenceRow(**base, status="not_estimable", p=0.2, reason="no_macro")
+    with pytest.raises(ValidationError):  # tirages sans graine
+        PairedInferenceRow(**base, status="exploratory", p=0.2, n_draws=9999)
+    with pytest.raises(ValidationError):  # Friedman à deux pipelines
+        RankAnalysisRow(
+            metric="cer", test="friedman", pipelines=("a", "b"), p=0.5, n_documents=4
+        )
+    with pytest.raises(ValidationError):  # ni p ni motif
+        RankAnalysisRow(
+            metric="cer", test="wilcoxon", pipelines=("a", "b"), n_documents=4,
+            n_nonzero=2,
+        )
+
+
+#: § 2.1 d, table « famille de métriques → dénominateur » : le Δ micro n'est estimable
+#: (SF) que pour un dénominateur fixé par la référence ; ``DocumentMetric.terms``
+#: est cette déclaration.
+_REFERENCE_DENOMINATOR = {
+    "cer", "cer_diplo", "wer", "ins_rate", "del_rate",  # taux d'édition
+    "region_cer", "line_identity_cer",  # texte par région
+    "bow_recall",  # rappel (aucune métrique « rappel NER » n'est enregistrée)
+    "searchability", "diacritic_err", "mufi_err", "hcpr", "numseq_strict",
+    "numseq_value", "line_identity_coverage", "reading_order_coverage",  # proportions
+    # fusions, scissions, recouvrements : (k, n) sur les régions de la référence
+    "region_ref_overlap", "region_merge_rate", "region_split_rate",
+}  # fmt: skip
+_HYPOTHESIS_DENOMINATOR = {
+    "mer", "cmer",  # finalisation non linéaire
+    "char_accuracy", "word_accuracy", "fca",  # exactitudes
+    "ner_f1", "ner_f1_exact", "bow_f1", "region_detection",  # F1
+    "bow_precision", "unanchored_trigrams", "air", "reading_order_tau",
+}  # fmt: skip
+
+
+def test_terms_are_declared_exactly_for_reference_denominators() -> None:
+    from cinoc.evaluation.archaic import DEFAULT_ARCHAIC_LIST, resolve_archaic_list
+    from cinoc.evaluation.metrics.archaic import make_hcpr_metric
+
+    registry = _registry()
+    registry.register_document_metric(
+        make_hcpr_metric(resolve_archaic_list(DEFAULT_ARCHAIC_LIST).chars)
+    )
+    metrics = {n: registry.document_metric(n) for n in registry.names()}
+    assert set(metrics) == _REFERENCE_DENOMINATOR | _HYPOTHESIS_DENOMINATOR
+    with_terms = {n for n, m in metrics.items() if m is not None and m.terms}
+    assert with_terms == _REFERENCE_DENOMINATOR
+    # Pas de macro : le scalaire dépend de la sortie (précisions, trigrammes, air, τ).
+    no_macro = {n for n, m in metrics.items() if m is not None and not m.macro}
+    assert no_macro == {
+        "bow_precision", "unanchored_trigrams", "air", "reading_order_tau",
+    }

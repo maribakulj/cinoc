@@ -4,7 +4,7 @@
 pydantic>=2.10,<3
 lxml>=5
 pyyaml>=6
-scipy>=1.11
+scipy>=1.15
 # numpy : dépendance directe de evaluation/. Plafond <2.5 (stubs PEP 695
 # incompatibles avec mypy ciblant 3.11) — cohérent avec pyproject.
 numpy<2.5

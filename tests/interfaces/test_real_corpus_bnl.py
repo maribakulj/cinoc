@@ -211,48 +211,42 @@ def test_bnl_cer_diplomatic_isolates_long_s(bnl_result: RunResult) -> None:
         assert gap < 1e-6, f"{antiqua} : pas de ſ → aucun écart, vu {gap}"
 
 
-def test_bnl_cross_engine_significance_is_live(bnl_result: RunResult) -> None:
-    # n≈30 ≥ _MIN_SUPPORT=6 → le test omnibus CALCULE un p (≠ démo n=3 → tout None).
-    sig = [s for s in bnl_result.cross_engine if s.metric.endswith("significance_p")]
-    assert sig, "significativité inter-moteurs attendue dans cross_engine"
-    assert any(s.value is not None for s in sig), (
-        "n≈30 ≥ plancher 6 → au moins un p-value calculé (pas uniquement None)"
-    )
+@pytest.mark.tranche("I")
+def test_bnl_nemenyi_shows_the_pair_that_differs(bnl_result: RunResult) -> None:
+    """S11 (D-283), tranche I : 5 moteurs, mode rapide — l'analyse de rangs est un
+    **Friedman** par permutation, il tourne sans qu'on le demande, et le Nemenyi par
+    permutation nomme la **seule** paire séparée en MER (p < 0,05) : la même que la
+    distance critique paramétrique d'avant. Aucun IC marginal, aucune p corrigée
+    (rien n'est déclaré : aucune inférence confirmatoire)."""
+    from cinoc.evaluation.analysis import PairedInferencePayload, RankAnalysesPayload
 
-
-@pytest.mark.tranche("1b")
-def test_bnl_posthoc_shows_the_pair_that_differs(bnl_result: RunResult) -> None:
-    """S11 (D-283) : 5 moteurs, mode rapide — le test est un **Friedman**, il
-    tourne sans qu'on le demande, et le post-hoc nomme la **seule** paire que
-    Nemenyi sépare en MER. Les anciens groupes disjoints ({fra, deu, frk,
-    deu_latf} · {easyocr}) faisaient lire quatre paires là où il y en a une."""
-    from cinoc.evaluation.analysis import InferencePayload
-
-    payloads = {
-        (a.view, a.payload.metric): a.payload
+    rows = {
+        (a.view, r.metric): r
         for a in bnl_result.analyses
-        if isinstance(a.payload, InferencePayload)
+        if isinstance(a.payload, RankAnalysesPayload)
+        for r in a.payload.rows
+        if r.test == "friedman"
     }
-    mer = payloads[("text", "mer")]
-    assert mer.test == "friedman" and mer.family_size == 6
-    assert mer.p_holm is not None and mer.p_holm < 0.05
-    assert mer.critical_distance is not None
-    assert [
-        (p.a, p.b) for p in mer.pairwise if p.rank_gap > mer.critical_distance
-    ] == [("easyocr", "fra")]
-    assert len(mer.cd_groups) == 2 and set(mer.cd_groups[0]) & set(mer.cd_groups[1])
-    assert all(payload.intervals == () for payload in payloads.values())
+    mer = rows[("text", "mer")]
+    assert mer.p is not None and mer.p < 0.05
+    assert [(p.a, p.b) for p in mer.pairwise if p.p < 0.05] == [("fra", "easyocr")]
+    assert mer.n_draws == 9999 and mer.seed == 0  # 5^30 permutations : tirées
+    assert not [
+        a
+        for a in bnl_result.analyses
+        if isinstance(a.payload, PairedInferencePayload)
+        and any(r.status == "confirmatory" for r in a.payload.rows)
+    ]
     html = default_report_renderer().render(bnl_result, title="Cinoc — BNL")
     assert "Friedman : p = " in html and "Wilcoxon :" not in html
-    # Rév. 7 : la paire reste nommée, sans verdict « significative », et le
-    # test est étiqueté exploratoire dans le rapport.
-    assert "easyocr – fra" in html and "paires significatives" not in html
+    # Rév. 7 : la paire reste nommée, sans verdict « significative », et l'analyse
+    # est étiquetée exploratoire (une analyse de rangs n'est pas déclarée).
+    assert "fra − " in html and "paires significatives" not in html
     section = html.split(
-        "<h2>Tests inter-moteurs (exploratoires)</h2>", 1
-    )[1].split(
-        "<h2>", 1
-    )[0]
-    assert etiquette_exploratoire(section)
+        "<h2>Inférence appariée et analyses de rangs</h2>", 1
+    )[1].split("<h2>", 1)[0]
+    assert "Nemenyi" in section
+    assert etiquette_exploratoire(html.split("<h2>Mesures clés</h2>", 1)[1])
 
 
 def test_bnl_report_is_octet_stable(bnl_result: RunResult) -> None:

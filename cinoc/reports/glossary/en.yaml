@@ -448,26 +448,6 @@ region_split_rate:
     Reference: none — a Cinoc construction. Checked against: an enumeration
     in Fraction in the tests.
 
-significance_p:
-  title: "p-value (statistical test)"
-  definition: >-
-    Probability of observing gaps at least as large between the pipelines
-    if they were in fact equivalent (null hypothesis) — Wilcoxon signed-rank
-    for 2 pipelines, Friedman for 3 or more, over the documents scored for
-    all of them.
-  measures: >-
-    How surprising a performance gap is. The test result (exploratory)
-    rests on the p-value corrected by Holm over all the run's computed
-    tests, compared with the reference threshold α = 0.05.
-  limits: >-
-    Measures neither the magnitude nor the practical importance of the gap;
-    sensitive to corpus size. A Friedman test says at least one pipeline
-    differs: which ones, only the Nemenyi post-hoc says.
-  oracle: >-
-    Reference: scipy's Wilcoxon signed-rank and Friedman tests. Checked
-    against: 5,005 randomly drawn tests, recomputed without Cinoc's code
-    (test, p, Holm correction, post-hoc).
-
 ece:
   title: "ECE — expected calibration error"
   definition: >-

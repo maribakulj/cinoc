@@ -365,12 +365,13 @@ def test_failure_message_carries_no_secret_and_no_temporary_path(
     assert first.usage == second.usage
 
 
-def test_statistical_tests_use_complete_cases_and_say_so(tmp_path: Path) -> None:
+def test_paired_inference_uses_the_paired_support_and_says_so(tmp_path: Path) -> None:
     """Le support d'un test apparié n'est pas celui d'un agrégat : sous
-    ``exclude``, le document en échec d'un moteur sort des **cas complets** de
-    tous (7 → 6), alors que l'autre moteur reste noté sur 7. Les trois nombres
-    sont dans le résultat, chacun à sa place."""
-    from cinoc.evaluation.analysis import InferencePayload
+    ``exclude``, le document en échec d'un moteur sort du **support apparié** de la
+    paire (7 → 6), alors que l'autre moteur reste noté sur 7. Les nombres sont dans
+    le résultat, chacun à sa place ; aucun IC marginal n'est publié (§ 6.3, R4)."""
+    from cinoc.domain.evaluation import Hypothesis, InferenceFamilies
+    from cinoc.evaluation.analysis import PairedInferencePayload, RankAnalysesPayload
 
     documents = []
     for i in range(7):
@@ -413,7 +414,13 @@ def test_statistical_tests_use_complete_cases_and_say_so(tmp_path: Path) -> None
                     metric_names=("cer",),
                 ),
             ),
-            analyses=("inference",),
+            hypotheses=InferenceFamilies(
+                primary=(
+                    Hypothesis(
+                        view="text", metric="cer", estimand="micro", pair=("a", "b")
+                    ),
+                )
+            ),
         ),
         adapter_kwargs={
             "precomputed:a": {"source_label": "a"},
@@ -427,13 +434,17 @@ def test_statistical_tests_use_complete_cases_and_say_so(tmp_path: Path) -> None
     }
     assert (by_name["a"].support, by_name["a"].expected) == (7, 7)
     assert (by_name["b"].support, by_name["b"].expected) == (6, 7)
-    (payload,) = [
-        a.payload for a in result.analyses if isinstance(a.payload, InferencePayload)
+    (paired,) = [
+        a.payload
+        for a in result.analyses
+        if isinstance(a.payload, PairedInferencePayload)
     ]
-    assert payload.n_documents == 6  # cas complets
-    assert {i.pipeline: i.n_documents for i in payload.intervals} == {"a": 7, "b": 6}
-    (significance,) = result.cross_engine
-    assert significance.support == 6
+    (row,) = paired.rows
+    assert (row.n_units, row.status, row.family) == (6, "confirmatory", "primary")
+    (ranks,) = [
+        a.payload for a in result.analyses if isinstance(a.payload, RankAnalysesPayload)
+    ]
+    assert [r.n_documents for r in ranks.rows] == [6]  # support apparié
 
 
 def test_redacted_workspace_path_is_the_same_on_every_platform() -> None:

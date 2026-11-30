@@ -6,12 +6,12 @@ Unique et **instanciable** : il ne s'auto-peuple pas à l'import —
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from functools import cache
 
 from cinoc.domain.artifacts import ArtifactType
-from cinoc.domain.evaluation import MetricCategory, MetricSpec
-from cinoc.evaluation.metric import CrossEngineMetric, DocumentMetric
+from cinoc.domain.evaluation import MetricSpec
+from cinoc.evaluation.metric import DocumentMetric
 
 
 class MetricRegistry:
@@ -19,15 +19,10 @@ class MetricRegistry:
 
     def __init__(self) -> None:
         self._document: dict[str, DocumentMetric] = {}
-        self._cross_engine: dict[str, CrossEngineMetric] = {}
 
     def register_document_metric(self, metric: DocumentMetric) -> None:
         """Enregistre (ou remplace) une métrique par-document. Idempotent."""
         self._document[metric.name] = metric
-
-    def register_cross_engine_metric(self, metric: CrossEngineMetric) -> None:
-        """Enregistre (ou remplace) une métrique inter-moteurs. Idempotent."""
-        self._cross_engine[metric.name] = metric
 
     def document_metric(self, name: str) -> DocumentMetric | None:
         return self._document.get(name)
@@ -42,26 +37,8 @@ class MetricRegistry:
             if metric.input_types == (reference, hypothesis)
         )
 
-    def cross_engine_metrics(self) -> tuple[CrossEngineMetric, ...]:
-        """Métriques inter-moteurs enregistrées, triées par nom (déterministe)."""
-        return tuple(self._cross_engine[name] for name in sorted(self._cross_engine))
-
     def names(self) -> tuple[str, ...]:
         return tuple(sorted(self._document))
-
-    def established(self, names: Iterable[str]) -> tuple[str, ...]:
-        """Ceux de ``names`` dont la métrique est **établie**, dans leur ordre.
-
-        Seules celles-là entrent dans les tests de significativité et donc
-        dans la famille de Holm (D-289) : une métrique adaptée ou exploratoire
-        reste au diagnostic. Un nom inconnu du registre n'est pas établi.
-        """
-        return tuple(
-            name
-            for name in names
-            if (metric := self._document.get(name)) is not None
-            and metric.spec.category is MetricCategory.ESTABLISHED
-        )
 
 
 def register_default_metrics(registry: MetricRegistry) -> None:
@@ -75,7 +52,6 @@ def register_default_metrics(registry: MetricRegistry) -> None:
     from cinoc.evaluation.metrics.layout import LAYOUT_METRICS
     from cinoc.evaluation.metrics.ner import NER_METRICS
     from cinoc.evaluation.metrics.philology import PHILOLOGY_METRICS
-    from cinoc.evaluation.metrics.stats import CROSS_ENGINE_METRICS
     from cinoc.evaluation.metrics.structured_data import STRUCTURED_DATA_METRICS
     from cinoc.evaluation.metrics.text import TEXT_METRICS
 
@@ -93,8 +69,6 @@ def register_default_metrics(registry: MetricRegistry) -> None:
         *NER_METRICS,
     ):
         registry.register_document_metric(document)
-    for cross in CROSS_ENGINE_METRICS:
-        registry.register_cross_engine_metric(cross)
 
 
 @cache

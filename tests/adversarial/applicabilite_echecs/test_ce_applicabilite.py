@@ -35,7 +35,8 @@ from cinoc.domain.errors import CinocError
 from cinoc.domain.evaluation import EvaluationView
 from cinoc.domain.layout import BBox, Geometry, LayoutPage, Line, Region
 from cinoc.domain.pipeline import PipelineSpec, PipelineStep
-from cinoc.evaluation.analysis import InferencePayload
+from cinoc.evaluation.analysis import RankAnalysesPayload
+from cinoc.evaluation.inference_payloads import RankAnalysisRow
 from cinoc.evaluation.result import RunResult
 from tests.adversarial._contrat import (
     axes,
@@ -69,15 +70,17 @@ REF = "abcdefghij"
 
 def _inference(
     result: RunResult, view: str = "texte", metric: str = "cer"
-) -> InferencePayload:
-    (payload,) = [
-        a.payload
+) -> RankAnalysisRow:
+    """L'analyse de rangs globale de (vue, métrique) : le payload ``inference``
+    d'avant est remplacé par ``rank_analyses`` (tranche I, B5)."""
+    (row,) = [
+        r
         for a in result.analyses
-        if isinstance(a.payload, InferencePayload)
-        and a.view == view
-        and a.payload.metric == metric
+        if isinstance(a.payload, RankAnalysesPayload) and a.view == view
+        for r in a.payload.rows
+        if r.metric == metric
     ]
-    return payload
+    return row
 
 
 # --------------------------------------------------------------------------
@@ -474,7 +477,7 @@ def test_applicabilite__reference_vide_nentre_pas_dans_le_test_apparie(
     """Partie support (1b) : le CER d'une GT vide est indéfini (x/0) ; les 6
     pages blanches sont hors de D^M, donc hors de toute analyse par document —
     l'analyse de rangs comprise (6 documents, pas 12 dont 6 valeurs fabriquées
-    1,0 contre 0,0). La p (0,031 par scipy) relève de la tranche I."""
+    1,0 contre 0,0). La p (0,031 par scipy) est celle de la permutation exacte."""
     result, _, _ = _blank_pages_run(tmp_path)
     texte = tuple(f"t{i}" for i in range(6))
     payload = _inference(result)

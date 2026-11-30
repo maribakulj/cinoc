@@ -4,8 +4,6 @@
   **statistique suffisante** de sa famille (``evaluation.statistics``) et
   déclare sa **finalisation** ; la valeur du document et l'agrégat micro du
   corpus passent par cette même finalisation (K1, ``CONTRATS.md`` § 2.1 a).
-- ``CrossEngineMetric`` (inter-moteurs) : opère sur un ``CrossEngineContext`` et
-  renvoie ``(valeur, support)``.
 
 Les décorateurs **construisent** l'objet sans muter de registre global (→ import
 sans effet de bord, CLAUDE.md §7) ; la collecte est explicite.
@@ -19,7 +17,7 @@ from typing import Any
 
 from cinoc.domain.artifacts import ArtifactType
 from cinoc.domain.evaluation import MetricCategory, MetricSpec, MetricUnit
-from cinoc.evaluation.context import CrossEngineContext, DocContext
+from cinoc.evaluation.context import DocContext
 from cinoc.evaluation.statistics import Counts, Scalar, ScalarReason
 
 
@@ -51,10 +49,6 @@ def observe(stat: Counts, finalize: Callable[[Any], Scalar]) -> Observation:
 
 #: Une métrique par-document rend sa statistique (``None`` si non applicable).
 StatisticFn = Callable[[DocContext], Counts | None]
-
-#: Une métrique inter-moteurs renvoie ``(valeur, support)`` (``None`` si N/A).
-CrossEngineFn = Callable[[CrossEngineContext], tuple[float | None, int]]
-
 
 @dataclass(frozen=True)
 class DocumentMetric:
@@ -97,15 +91,6 @@ class DocumentMetric:
         """Observation du document, ou ``None`` si la métrique ne s'y applique pas."""
         stat = self.statistic(ctx)
         return None if stat is None else observe(stat, self.finalize)
-
-
-@dataclass(frozen=True)
-class CrossEngineMetric:
-    """Métrique inter-moteurs : compare les pipelines entre eux sur une métrique."""
-
-    name: str
-    description: str
-    fn: CrossEngineFn
 
 
 def document_metric(
@@ -153,24 +138,10 @@ def document_metric(
     return decorate
 
 
-def cross_engine_metric(
-    *, name: str, description: str = ""
-) -> Callable[[CrossEngineFn], CrossEngineMetric]:
-    """Construit une ``CrossEngineMetric`` depuis une fonction (pur, sans effet)."""
-
-    def decorate(fn: CrossEngineFn) -> CrossEngineMetric:
-        return CrossEngineMetric(name=name, description=description, fn=fn)
-
-    return decorate
-
-
 __all__ = [
-    "CrossEngineFn",
-    "CrossEngineMetric",
     "DocumentMetric",
     "Observation",
     "StatisticFn",
-    "cross_engine_metric",
     "document_metric",
     "observe",
 ]

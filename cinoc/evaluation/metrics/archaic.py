@@ -70,6 +70,7 @@ def make_hcpr_metric(chars: frozenset[str]) -> DocumentMetric:
     @document_metric(
         name="hcpr",
         finalize=st.proportion,
+        terms=st.proportion_terms,
         input_types=(ArtifactType.RAW_TEXT, ArtifactType.RAW_TEXT),
         category=MetricCategory.EXPLORATORY,
         unit=MetricUnit.CHARACTER,

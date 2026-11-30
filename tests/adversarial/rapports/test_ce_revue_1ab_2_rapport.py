@@ -320,7 +320,7 @@ def _sans_test(tmp_path: Path, politique: str, cas: str) -> RunResult:
 
 @pytest.mark.parametrize("lang", LANGUES)
 @pytest.mark.parametrize("politique", POLITIQUES)
-@pytest.mark.parametrize("cas", ["insuffisant", "identiques"])
+@pytest.mark.parametrize("cas", ["identiques"])
 def test_n4__les_motifs_de_non_calcul_ne_parlent_plus_de_cas_complets(
     tmp_path: Path, cas: str, politique: str, lang: str
 ) -> None:
@@ -329,7 +329,13 @@ def test_n4__les_motifs_de_non_calcul_ne_parlent_plus_de_cas_complets(
     pipelines sur les n cas complets ») suivent le même support que le test : elles
     nomment des observations, complètes (``exclude``) ou opérationnelles
     (``empty_page``), et ne disent plus « cas complets » / « complete cases ». La
-    taille n du support reste écrite."""
+    taille n du support reste écrite.
+
+    Tranche I : le cas ``insuffisant`` (quatre documents, « il en faut au moins 6 »)
+    est retiré — ``MIN_SUPPORT`` est supprimé (§ 2.1 d, Précisions) : quatre
+    documents suffisent à calculer le Wilcoxon (p exacte 0,125), le diagnostic n₀
+    disant seulement qu'aucun rejet n'y est possible. Il n'y a plus de motif
+    « support insuffisant » à relire."""
     result = _sans_test(tmp_path, politique, cas)
     texte = _section(KeyMeasuresSection(), result, lang)
     assert re.search(r"non calculé|not computed", texte), (
@@ -706,12 +712,16 @@ _ANCIENS_TITRES = (
     "Inter-engine significance",
     "Significance & overlap",
 )
+#: Tranche I : « (exploratoires) » était le libellé provisoire de l'ancienne
+#: inférence (rév. 7, « jusqu'à la livraison de la tranche I ») ; la section porte
+#: désormais des lignes confirmatoires (famille déclarée), exploratoires et des
+#: analyses de rangs : ses titres ne qualifient plus rien d'exploratoire.
 _NOUVEAUX_TITRES = {
     "fr": (
-        "Tests inter-moteurs (exploratoires)",
-        "Tests et recouvrement (exploratoires)",
+        "Inférence appariée et analyses de rangs",
+        "Inférence et recouvrement",
     ),
-    "en": ("Inter-engine tests (exploratory)", "Tests and overlap (exploratory)"),
+    "en": ("Paired inference and rank analyses", "Inference and overlap"),
 }
 _TEXTES_LIVRES = {
     ".py",

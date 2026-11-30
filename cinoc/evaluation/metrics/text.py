@@ -108,6 +108,7 @@ def cer(ctx: DocContext) -> EditCounts:
 @document_metric(
     name="cer_diplo",
     finalize=st.edit_rate,
+    terms=st.edit_terms,
     input_types=(ArtifactType.RAW_TEXT, ArtifactType.RAW_TEXT),
     category=MetricCategory.ADAPTED,
     unit=MetricUnit.CHARACTER,
@@ -154,6 +155,7 @@ def mer(ctx: DocContext) -> EditCounts:
 @document_metric(
     name="del_rate",
     finalize=st.deletion_rate,
+    terms=st.deletion_terms,
     input_types=(ArtifactType.RAW_TEXT, ArtifactType.RAW_TEXT),
     category=MetricCategory.ADAPTED,
     unit=MetricUnit.WORD,
@@ -168,6 +170,7 @@ def deletion_rate(ctx: DocContext) -> EditCounts:
 @document_metric(
     name="ins_rate",
     finalize=st.insertion_rate,
+    terms=st.insertion_terms,
     input_types=(ArtifactType.RAW_TEXT, ArtifactType.RAW_TEXT),
     category=MetricCategory.ADAPTED,
     unit=MetricUnit.WORD,

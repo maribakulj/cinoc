@@ -53,7 +53,7 @@ dependencies = [
     "bagit>=1.8.1",
     "lxml>=5",
     "pyyaml>=6",
-    "scipy>=1.11",
+    "scipy>=1.15",
     "rapidfuzz>=3",
     # Transport HTTP unique (importeurs de corpus, OCR cloud REST, ollama,
     # segmenteur distant). En base : la CLI importe les importeurs au

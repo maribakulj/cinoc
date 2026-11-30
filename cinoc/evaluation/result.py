@@ -144,10 +144,6 @@ class MetricScore(BaseModel):
     #: **Par document** : les étiquettes de l'observation (triées, sans doublon,
     #: vides par défaut) ; rien sur un agrégat.
     qualifiers: tuple[Qualifier, ...] = ()
-    #: **Inter-moteurs** : ``exploratory`` pour tout scalaire issu de l'ancienne
-    #: inférence (``significance_p``) — jusqu'à la tranche I, aucun résultat de
-    #: test n'est confirmatoire (§ 2.1 d, rév. 7). ``None`` ailleurs.
-    status: Literal["exploratory"] | None = None
     #: **Par document** : l'identité de l'observation (K4, § 2.3 d) — ce qui a été
     #: noté (empreinte de la sortie), contre quoi (empreinte de la vérité terrain
     #: **de ce document**), sous quel protocole (``ProtocolDefinition``), vue et
@@ -452,8 +448,6 @@ class RunResult(BaseModel):
     manifest: RunManifest
     pipelines: tuple[PipelineResult, ...] = Field(default_factory=tuple)
     documents: tuple[RunDocumentResult, ...] = Field(default_factory=tuple)
-    #: Écrit par la passe inter-moteurs ; vide tant qu'un seul pipeline court.
-    cross_engine: tuple[MetricScore, ...] = Field(default_factory=tuple)
     #: Une entrée par unité (pipeline × document) exécutée, **en échec compris**,
     #: triée (pipeline, document_id) — ordre déterministe. Vide pour un résultat
     #: reconstruit sans exécution (ex. chargement d'un JSON v1).

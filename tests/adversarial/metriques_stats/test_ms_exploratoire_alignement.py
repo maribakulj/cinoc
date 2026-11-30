@@ -6,7 +6,7 @@ inférence est étiqueté **exploratoire** dans le rapport et dans le ``RunResul
 et le mot « significatif » n'est plus employé comme verdict. Les p brutes et
 corrigées restent publiées **comme nombres**. Périmètre (inventaire du 28/11) :
 tests inter-moteurs (sections ``cross_engine`` et ``key_measures``,
-``_inference_text``) ; scalaire ``significance_p`` ; tendances de l'historique
+``_inference_text``) ; tendances de l'historique
 web (couvertes par ``tests/interfaces/web/test_history_trends.py``).
 
 **Chemins d'alignement** (§ 2.1 a, § 6.2). Les confusions et la taxonomie
@@ -22,6 +22,7 @@ Formes d'API fixées dans ``tests/adversarial/_contrat.py`` : ``status``,
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -31,10 +32,15 @@ from cinoc.domain.run import RunManifest
 from cinoc.evaluation.analysis import (
     Analysis,
     DiagnosticsPayload,
-    InferencePayload,
-    PairwiseDifference,
-    PipelineRank,
+    PairedInferencePayload,
+    RankAnalysesPayload,
     TaxonomyPayload,
+)
+from cinoc.evaluation.inference_payloads import (
+    NemenyiPair,
+    PairedInferenceRow,
+    PipelineMeanRank,
+    RankAnalysisRow,
 )
 from cinoc.evaluation.result import MetricScore, PipelineResult, RunResult
 from cinoc.reports.section import SectionContext
@@ -46,12 +52,10 @@ from tests.adversarial._contrat import (
     concordance_canonique,
     etiquette_exploratoire,
     statistique,
-    statut_inference,
     verdicts,
 )
 from tests.adversarial.metriques_stats.ms_support import (
     Bench,
-    inference,
     letters,
     observation,
     substitute,
@@ -64,8 +68,14 @@ pytestmark = [pytest.mark.tranche("1b"), pytest.mark.valide]
 FIXED = datetime(2026, 1, 1, tzinfo=UTC)
 
 # --------------------------------------------------------------------------
-# Le payload d'inférence porte le statut ``exploratory`` (RunResult).
+# Tranche I : plus de verdict ; chaque ligne porte son statut (RunResult).
 # --------------------------------------------------------------------------
+#
+# Révision n° 7 : « tout résultat de test de l'ancienne inférence est étiqueté
+# exploratoire ». La tranche I remplace le payload ``inference`` par
+# ``paired_inference`` (statut par ligne : confirmatoire, exploratoire, non
+# estimable) et ``rank_analyses`` ; ce qui demeure est l'interdit de tout libellé
+# de verdict, et la p publiée comme nombre.
 
 
 def _inference_bench(tmp_path: Path, errors: dict[str, list[int]]) -> Bench:
@@ -84,6 +94,16 @@ B = [0, 1, 0, 2, 1, 0, 1, 2]  # B fait une erreur de moins que A, partout
 C = [2, 3, 2, 4, 3, 2, 3, 4]
 
 
+def _lignes_exploratoires(result: RunResult) -> list[dict[str, object]]:
+    brut = json.loads(result.model_dump_json())
+    return [
+        row
+        for a in brut["analyses"]
+        if a["payload"]["kind"] == "paired_inference"
+        for row in a["payload"]["rows"]
+    ]
+
+
 @pytest.mark.parametrize(
     ("errors", "test"),
     [
@@ -91,23 +111,30 @@ C = [2, 3, 2, 4, 3, 2, 3, 4]
         pytest.param({"A": A, "B": B, "C": C}, "friedman", id="friedman"),
     ],
 )
-def test_exploratoire__le_payload_dinference_porte_son_statut(
+def test_exploratoire__les_lignes_hors_famille_portent_leur_statut(
     tmp_path: Path, errors: dict[str, list[int]], test: str
 ) -> None:
-    """Rév. 7, § 2.1 d : tout résultat de test de l'ancienne inférence est
-    étiqueté ``exploratory`` dans le ``RunResult`` (payload ``inference``). Les
-    p brute et corrigée restent publiées comme **nombres** (ici A et B diffèrent
-    du même signe sur les 8 documents : Wilcoxon exact p = 2/2⁸ = 0,0078125), et
-    le statut survit à l'aller-retour JSON."""
-    result = _inference_bench(tmp_path, errors).run(view(["cer"]))
-    payload = inference(result, "cer")
-    assert payload.test == test, "le contre-exemple doit produire un test calculé"
-    assert payload.p_value is not None and payload.p_holm is not None
+    """Rév. 7 puis tranche I, § 2.1 d : sans famille déclarée, toute ligne
+    d'inférence demandée est ``exploratory`` dans le ``RunResult`` (jamais
+    ``confirmatory``, aucune p corrigée) ; l'analyse de rangs garde sa p comme
+    **nombre** (ici A et B diffèrent du même signe sur les 8 documents : Wilcoxon
+    exact p = 2/2⁸ = 0,0078125) ; le statut survit à l'aller-retour JSON."""
+    result = _inference_bench(tmp_path, errors).run(view(["cer"]), analyses="toutes")
+    lignes = _lignes_exploratoires(result)
+    assert lignes and {ligne["status"] for ligne in lignes} == {"exploratory"}
+    assert all(ligne["p_holm"] is None for ligne in lignes)
+    rangs = [
+        r
+        for a in result.analyses
+        if a.payload.kind == "rank_analyses"
+        for r in a.payload.rows
+        if r.test == test
+    ]
+    assert rangs and rangs[0].p is not None
     if test == "wilcoxon":
-        assert payload.p_value == pytest.approx(2 / 2**8)
-    assert statut_inference(payload) == "exploratory"
+        assert rangs[0].p == pytest.approx(2 / 2**8)
     reloaded = RunResult.model_validate_json(result.model_dump_json())
-    assert statut_inference(inference(reloaded, "cer")) == "exploratory"
+    assert _lignes_exploratoires(reloaded) == lignes
 
 
 # --------------------------------------------------------------------------
@@ -115,68 +142,59 @@ def test_exploratoire__le_payload_dinference_porte_son_statut(
 # --------------------------------------------------------------------------
 
 
-def _wilcoxon(p: float, p_holm: float, family: int) -> InferencePayload:
-    return InferencePayload(
-        metric="cer",
-        alpha=0.05,
-        n_documents=10,
-        test="wilcoxon",
-        p_value=p,
-        p_holm=p_holm,
-        family_size=family,
+def _row(status: str, **update: object) -> PairedInferenceRow:
+    base: dict[str, object] = {
+        "metric": "cer", "estimand": "micro", "pair": ("alpha", "beta"),
+        "delta": -0.01, "status": status, "p": 0.03, "p_holm": None,
+        "ci_low": -0.02, "ci_high": 0.0, "unit": "document", "n_units": 10,
+        "n_informative": 10, "n_eff_ref": 9.0, "family": None,
+    }
+    if status == "confirmatory":
+        base |= {"p_holm": 0.06, "family": "primary"}
+    if status == "not_estimable":
+        base |= {
+            "reason": "hypothesis_denominator", "p": None, "ci_low": None,
+            "ci_high": None,
+        }
+    return PairedInferenceRow(**(base | update))  # type: ignore[arg-type]
+
+
+def _wilcoxon(p: float | None) -> RankAnalysisRow:
+    return RankAnalysisRow(
+        metric="cer", test="wilcoxon", pipelines=("alpha", "beta"), p=p,
+        reason=None if p is not None else "no_difference", n_documents=10,
+        n_nonzero=10 if p is not None else 0,
         mean_ranks=(
-            PipelineRank(pipeline="alpha", mean_rank=1.2),
-            PipelineRank(pipeline="beta", mean_rank=1.8),
+            PipelineMeanRank(pipeline="alpha", mean_rank=1.2),
+            PipelineMeanRank(pipeline="beta", mean_rank=1.8),
         ),
     )
 
 
-def _friedman(**update: object) -> InferencePayload:
-    payload = InferencePayload(
-        metric="cer",
-        alpha=0.05,
-        n_documents=10,
-        test="friedman",
-        p_value=0.0017,
-        p_holm=0.0017,
-        family_size=1,
-        critical_distance=1.0482,
-        q_alpha=2.3437,
+def _friedman(p: float | None) -> RankAnalysisRow:
+    return RankAnalysisRow(
+        metric="cer", test="friedman", pipelines=("alpha", "beta", "gamma"), p=p,
+        reason=None if p is not None else "no_difference", n_documents=10,
         mean_ranks=(
-            PipelineRank(pipeline="alpha", mean_rank=1.2),
-            PipelineRank(pipeline="beta", mean_rank=2.0),
-            PipelineRank(pipeline="gamma", mean_rank=2.8),
+            PipelineMeanRank(pipeline="alpha", mean_rank=1.2),
+            PipelineMeanRank(pipeline="beta", mean_rank=2.0),
+            PipelineMeanRank(pipeline="gamma", mean_rank=2.8),
         ),
-        cd_groups=(("alpha", "beta"), ("beta", "gamma")),
         pairwise=(
-            PairwiseDifference(a="alpha", b="beta", rank_gap=0.8),
-            PairwiseDifference(a="alpha", b="gamma", rank_gap=1.6),
-            PairwiseDifference(a="beta", b="gamma", rank_gap=0.8),
+            NemenyiPair(a="alpha", b="beta", p=0.31),
+            NemenyiPair(a="alpha", b="gamma", p=0.004),
+            NemenyiPair(a="beta", b="gamma", p=0.29),
         ),
     )
-    return payload.model_copy(update=update)
 
 
-#: nom → (payload, p brute, p corrigée, test calculé ?). Un test non calculé
-#: n'a jamais porté de verdict : il n'entre pas dans ces contre-exemples.
-CASES: dict[str, tuple[InferencePayload, float, float, bool]] = {
-    "wilcoxon_corrigee_sous_alpha": (_wilcoxon(0.03, 0.03, 1), 0.03, 0.03, True),
-    "wilcoxon_corrigee_au_dessus": (_wilcoxon(0.03, 0.21, 7), 0.03, 0.21, True),
-    "friedman_rejete_avec_paires": (_friedman(), 0.0017, 0.0017, True),
-    "friedman_non_rejete": (
-        _friedman(
-            p_value=0.0572,
-            p_holm=0.343,
-            family_size=7,
-            critical_distance=None,
-            q_alpha=None,
-            cd_groups=(),
-            pairwise=(),
-        ),
-        0.0572,
-        0.343,
-        True,
-    ),
+#: nom → (lignes appariées, ligne de rangs, p brute de rangs). Chaque cas couvre un
+#: statut (confirmatoire, exploratoire, non estimable) ou un test de rangs.
+CASES: dict[str, tuple[tuple[PairedInferenceRow, ...], RankAnalysisRow, float]] = {
+    "confirmatoire": ((_row("confirmatory"),), _wilcoxon(0.03), 0.03),
+    "exploratoire": ((_row("exploratory"),), _wilcoxon(0.03), 0.03),
+    "non_estimable": ((_row("not_estimable"),), _wilcoxon(0.03), 0.03),
+    "friedman_avec_paires": ((_row("exploratory"),), _friedman(0.0017), 0.0017),
 }
 
 
@@ -192,18 +210,11 @@ def _pipe(name: str, cer: float) -> PipelineResult:
     )
 
 
-def _run_result(payload: InferencePayload) -> RunResult:
-    """Un run dont l'inférence est ``payload`` : les deux sections la lisent."""
-    names = [r.pipeline for r in payload.mean_ranks] or ["alpha", "beta"]
-    cross = (
-        (
-            MetricScore(
-                metric="text:cer:significance_p", value=payload.p_value, support=10
-            ),
-        )
-        if payload.p_value is not None
-        else (MetricScore(metric="text:cer:significance_p", value=None, support=3),)
-    )
+def _run_result(
+    rows: tuple[PairedInferenceRow, ...], rank: RankAnalysisRow
+) -> RunResult:
+    """Un run dont l'inférence est ``rows`` et ``rank`` : les sections la lisent."""
+    names = list(rank.pipelines)
     return RunResult(
         manifest=RunManifest(
             run_id="r",
@@ -214,8 +225,16 @@ def _run_result(payload: InferencePayload) -> RunResult:
             completed_at=FIXED,
         ),
         pipelines=tuple(_pipe(n, 0.05 + 0.01 * i) for i, n in enumerate(names)),
-        cross_engine=cross,
-        analyses=(Analysis(scope="corpus", view="text", payload=payload),),
+        analyses=(
+            Analysis(
+                scope="corpus",
+                view="text",
+                payload=PairedInferencePayload(alpha=0.05, rows=rows),
+            ),
+            Analysis(
+                scope="corpus", view="text", payload=RankAnalysesPayload(rows=(rank,))
+            ),
+        ),
     )
 
 
@@ -230,45 +249,53 @@ def _decimal(value: float, lang: str) -> str:
 def test_exploratoire__aucun_libelle_de_verdict_dans_les_sections(
     section: type, case: str, lang: str
 ) -> None:
-    """Rév. 7, § 2.1 d : ni « significatif / significative(s) » (FR), ni
-    « significant » (EN) — ni « non sig. » — n'est employé comme verdict dans
-    ``cross_engine`` et ``key_measures``, quel que soit le résultat du test ; les
-    p brute et corrigée y restent écrites comme nombres, et un test calculé
-    porte l'étiquette « exploratoire » (FR) / « exploratory » (EN)."""
-    payload, p, p_holm, computed = CASES[case]
-    html = section().render(_run_result(payload), SectionContext(lang=lang))
+    """Rév. 7 puis tranche I, § 2.1 d : ni « significatif / significative(s) » (FR),
+    ni « significant » (EN) — ni « non sig. » — n'est employé comme verdict dans
+    ``cross_engine`` et ``key_measures``, quel que soit le statut de la ligne
+    (confirmatoire, exploratoire, non estimable) ou le test de rangs ; les p
+    (brute, corrigée de Holm d'une ligne confirmatoire) y restent écrites comme
+    nombres, et l'analyse de rangs porte l'étiquette « exploratoire » (FR) /
+    « exploratory » (EN) dans les mesures clés."""
+    rows, rank, p = CASES[case]
+    html = section().render(_run_result(rows, rank), SectionContext(lang=lang))
     assert html is not None
     employes = verdicts(html)
     assert not employes, f"libellé de verdict employé : {employes}"
-    if computed:
-        assert _decimal(p, lang) in html and _decimal(p_holm, lang) in html
+    assert _decimal(p, lang) in html
+    if section is KeyMeasuresSection:
         assert etiquette_exploratoire(html, lang)
+    if case == "confirmatoire" and section is CrossEngineSection:
+        assert _decimal(0.06, lang) in html  # p corrigée de Holm, publiée comme nombre
 
 
 @pytest.mark.parametrize("lang", ["fr", "en"])
-@pytest.mark.parametrize("case", ["friedman_rejete_avec_paires", "friedman_non_rejete"])
-def test_exploratoire__le_texte_dinference_n_emploie_aucun_verdict(
-    case: str, lang: str
-) -> None:
-    """Rév. 7 : le texte partagé (``_inference_text``) — étiquette du test, motif
-    d'absence, phrase du post-hoc (propre au Friedman) — n'emploie aucun libellé
-    de verdict, FR et EN.
-    Le post-hoc de Nemenyi nomme toujours la paire que la distance critique
-    sépare (alpha – gamma), comme paire, sans la dire « significative »."""
-    payload, _, _, _ = CASES[case]
-    texts = [
-        inference_text.omnibus_label(payload, lang),
-        inference_text.reason_text(payload, lang, "exclude"),
-        inference_text.posthoc_text(payload, lang),
+def test_exploratoire__le_texte_dinference_n_emploie_aucun_verdict(lang: str) -> None:
+    """Rév. 7 : le texte partagé (``_inference_text``) — statut d'une ligne, motif
+    de non-estimabilité, motif d'absence d'une analyse de rangs, phrase de famille —
+    n'emploie aucun libellé de verdict, FR et EN. Le Nemenyi nomme la paire
+    (alpha − gamma) avec sa p, sans la dire « significative »."""
+    textes = [
+        inference_text.status_label(_row(s), lang)
+        for s in ("confirmatory", "exploratory", "not_estimable")
     ]
-    for text in texts:
-        assert not verdicts(text), text
-    if case == "friedman_rejete_avec_paires":
-        assert "alpha – gamma" in texts[2]
-    if case == "friedman_non_rejete":
-        # Le motif de l'absence de post-hoc reste dit, sans verdict.
-        assert texts[2] != ""
-        assert ("Nemenyi" in texts[2]) is True
+    textes += [
+        inference_text.reason_text(reason, lang)
+        for reason in (
+            "hypothesis_denominator", "no_macro", "empty_support",
+            "zero_reference", "not_in_view",
+        )
+    ]
+    textes += [
+        inference_text.rank_reason_text(reason, lang)
+        for reason in ("no_difference", "empty_support")
+    ]
+    for texte in textes:
+        assert texte and not verdicts(texte), texte
+    html = CrossEngineSection().render(
+        _run_result((_row("exploratory"),), _friedman(0.0017)),
+        SectionContext(lang=lang),
+    )
+    assert html is not None and "alpha − gamma" in html and not verdicts(html)
 
 
 # --------------------------------------------------------------------------

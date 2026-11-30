@@ -54,6 +54,7 @@ def _search_tolerance(word: str) -> int:
 @document_metric(
     name="searchability",
     finalize=st.proportion,
+    terms=st.proportion_terms,
     input_types=(ArtifactType.RAW_TEXT, ArtifactType.RAW_TEXT),
     category=MetricCategory.ADAPTED,
     unit=MetricUnit.WORD,
