@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 
 from rapidfuzz.distance import Levenshtein
 
@@ -184,16 +184,34 @@ class NerCounts:
     #: Appariés dont la **forme écrite** dans la sortie est celle de la GT,
     #: caractère pour caractère (``ner_f1_exact``) ; ``≤ tp``.
     tp_exact: int = 0
+    #: Les graphies de label des entités de la GT et de la sortie : de quoi choisir
+    #: l'étiquette **affichée** d'une catégorie (``display_labels``).
+    ref_spellings: Counter[str] = field(default_factory=Counter)
+    hyp_spellings: Counter[str] = field(default_factory=Counter)
+
+
+def display_labels(
+    ref_spellings: Counter[str], hyp_spellings: Counter[str]
+) -> dict[str, str]:
+    """L'étiquette affichée de chaque catégorie, indexée par son label ``casefold`` :
+    la graphie la plus fréquente parmi les entités de la **GT** de la catégorie (ex
+    æquo : l'ordre des points de code), ou, si la GT n'en a aucune, parmi celles de la
+    sortie. Une fonction des données — jamais de l'ordre de lecture — et stable d'un
+    pipeline à l'autre pour toute catégorie présente dans la GT. Les comptes, eux,
+    restent indexés par le label ``casefold``, la clé de l'appariement."""
+    shown: dict[str, str] = {}
+    for spellings in (hyp_spellings, ref_spellings):  # la GT l'emporte, écrite après
+        by_key: dict[str, list[tuple[int, str]]] = {}
+        for spelling, count in spellings.items():
+            by_key.setdefault(spelling.casefold(), []).append((count, spelling))
+        for key, candidates in by_key.items():
+            shown[key] = min(candidates, key=lambda c: (-c[0], c[1]))[1]
+    return shown
 
 
 def _surface(entity_set: EntitySet, entity: Entity) -> str:
     """Forme écrite d'une entité, lue à ses offsets dans **son** texte."""
     return entity_set.text[entity.start : entity.end]
-
-
-def _folded(entity: Entity) -> Entity:
-    """L'entité sous son label ``casefold`` : la même clé que les catégories."""
-    return replace(entity, label=entity.label.casefold())
 
 
 def compute_ner(reference: EntitySet, hypothesis: EntitySet) -> NerCounts:
@@ -248,9 +266,11 @@ def compute_ner(reference: EntitySet, hypothesis: EntitySet) -> NerCounts:
         cat_tp=cat_tp,
         cat_fp=cat_fp,
         cat_fn=cat_fn,
-        missed=[_folded(refs[i]) for i in sorted(unmatched_refs)],
-        hallucinated=[_folded(hyps[j]) for j in sorted(unmatched_hyps)],
+        missed=[refs[i] for i in sorted(unmatched_refs)],
+        hallucinated=[hyps[j] for j in sorted(unmatched_hyps)],
         tp_exact=tp_exact,
+        ref_spellings=Counter(e.label for e in refs),
+        hyp_spellings=Counter(e.label for e in hypothesis.entities),
     )
 
 
@@ -266,6 +286,8 @@ class _PipelineAccumulator:
     cat_fn: Counter[str] = field(default_factory=Counter)
     missed: list[Entity] = field(default_factory=list)
     hallucinated: list[Entity] = field(default_factory=list)
+    ref_spellings: Counter[str] = field(default_factory=Counter)
+    hyp_spellings: Counter[str] = field(default_factory=Counter)
 
 
 class EntitiesCollector:
@@ -285,6 +307,8 @@ class EntitiesCollector:
         acc.cat_tp.update(counts.cat_tp)
         acc.cat_fp.update(counts.cat_fp)
         acc.cat_fn.update(counts.cat_fn)
+        acc.ref_spellings.update(counts.ref_spellings)
+        acc.hyp_spellings.update(counts.hyp_spellings)
         acc.missed.extend(counts.missed[: _MAX_MISSED - len(acc.missed)])
         acc.hallucinated.extend(
             counts.hallucinated[: _MAX_HALLUCINATED - len(acc.hallucinated)]
@@ -311,6 +335,7 @@ class EntitiesCollector:
         acc = self._pipelines[pipeline]
         total = MatchCounts(tp=acc.tp, fp=acc.fp, fn=acc.fn)
         categories = sorted(set(acc.cat_tp) | set(acc.cat_fp) | set(acc.cat_fn))
+        shown = display_labels(acc.ref_spellings, acc.hyp_spellings)
         per_category: list[EntityCategoryScore] = []
         for label in categories:
             # Une catégorie seulement prédite (support 0) : P = 0, R indéfini —
@@ -321,7 +346,7 @@ class EntitiesCollector:
             )
             per_category.append(
                 EntityCategoryScore(
-                    label=label,
+                    label=shown.get(label, label),
                     precision=precision(counts).value,
                     recall=recall(counts).value,
                     f1=f1(counts).value,
@@ -341,10 +366,15 @@ class EntitiesCollector:
             f1=2 * acc.tp / (2 * acc.tp + acc.fp + acc.fn),
             per_category=tuple(per_category),
             missed=tuple(
-                EntityMention(label=e.label, text=e.text[:128]) for e in acc.missed
+                EntityMention(
+                    label=shown.get(e.label.casefold(), e.label), text=e.text[:128]
+                )
+                for e in acc.missed
             ),
             hallucinated=tuple(
-                EntityMention(label=e.label, text=e.text[:128])
+                EntityMention(
+                    label=shown.get(e.label.casefold(), e.label), text=e.text[:128]
+                )
                 for e in acc.hallucinated
             ),
         )
@@ -357,6 +387,7 @@ __all__ = [
     "EntitySet",
     "NerCounts",
     "build_position_map",
+    "display_labels",
     "compute_ner",
     "parse_entities",
     "remap_entities",

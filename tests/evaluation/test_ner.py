@@ -102,8 +102,9 @@ class TestAlignAndCompute:
         hyps = EntitySet(text, (Entity("per", 1, 9), Entity("ORG", 20, 30)))
         counts = compute_ner(refs, hyps)
         assert (counts.tp, counts.fp, counts.fn) == (1, 1, 1)
-        assert [e.label for e in counts.missed] == ["loc"]
-        assert [e.label for e in counts.hallucinated] == ["org"]
+        # Les entités gardent leur graphie ; les comptes sont sous le label casefold.
+        assert [e.label for e in counts.missed] == ["LOC"]
+        assert [e.label for e in counts.hallucinated] == ["ORG"]
 
     def test_r14_turns_a_miss_into_a_true_positive(self) -> None:
         # GT entity "Bourgogne" [9,18) ; hyp entity on OCR text [14,23). Raw IoU
@@ -145,7 +146,7 @@ class TestAlignAndCompute:
         counts = compute_ner(gt, hyp)
         assert counts.cat_tp["per"] == 1
         assert counts.cat_fn["loc"] == 1
-        assert [e.label for e in counts.missed] == ["loc"]
+        assert [e.label for e in counts.missed] == ["LOC"]
 
     def test_empty_gt_has_no_tp_or_fn(self) -> None:
         gt = _es("aaaa")  # no entities
@@ -184,10 +185,11 @@ class TestEntitiesCollector:
         ) == (2, 0, 1)
         assert row.precision == pytest.approx(1.0)
         assert row.recall == pytest.approx(2 / 3)
+        # L'étiquette affichée est la graphie de la GT (« PER », « LOC »).
         cats = {c.label: c for c in row.per_category}
-        assert cats["per"].recall == 1.0 and cats["per"].support == 2
-        assert cats["loc"].recall == 0.0 and cats["loc"].support == 1
-        assert [m.label for m in row.missed] == ["loc"]
+        assert cats["PER"].recall == 1.0 and cats["PER"].support == 2
+        assert cats["LOC"].recall == 0.0 and cats["LOC"].support == 1
+        assert [m.label for m in row.missed] == ["LOC"]
 
     def test_pipeline_without_gt_entities_excluded(self) -> None:
         collector = EntitiesCollector()
@@ -249,3 +251,41 @@ class TestExactName:
         hyp = _es("Jehan de Montfert et Marie", ("PER", 0, 17), ("PER", 21, 26))
         ctx = DocContext(document_id="d", reference=gt, hypothesis=hyp)
         assert ner_f1_exact.fn(ctx).value == pytest.approx(0.5)  # type: ignore[union-attr]
+
+
+class TestDisplayedLabel:
+    """§ 2.4 d : les comptes se font sous le label ``casefold`` ; l'étiquette
+    **affichée** d'une catégorie est la graphie la plus fréquente parmi les entités
+    de la GT (ex æquo : ordre des points de code), sinon parmi celles de la sortie."""
+
+    def test_the_most_frequent_ground_truth_spelling_is_shown(self) -> None:
+        collector = EntitiesCollector()
+        gt = _es("aa bb cc dd", ("Per", 0, 2), ("PER", 3, 5), ("PER", 6, 8))
+        hyp = _es("aa bb cc dd", ("per", 0, 2), ("per", 3, 5), ("per", 6, 8))
+        collector.observe("alpha", gt, hyp)
+        analysis = collector.build("text")
+        assert analysis is not None
+        (row,) = analysis.payload.pipelines  # type: ignore[union-attr]
+        assert [c.label for c in row.per_category] == ["PER"]  # 2 « PER » > 1 « Per »
+
+    def test_a_tie_goes_to_the_smallest_code_points(self) -> None:
+        collector = EntitiesCollector()
+        gt = _es("aa bb", ("PER", 0, 2), ("Per", 3, 5))
+        collector.observe("alpha", gt, gt)
+        analysis = collector.build("text")
+        assert analysis is not None
+        (row,) = analysis.payload.pipelines  # type: ignore[union-attr]
+        assert [c.label for c in row.per_category] == ["PER"]  # « PER » < « Per »
+
+    def test_a_category_absent_from_the_ground_truth_takes_the_output_spelling(
+        self,
+    ) -> None:
+        collector = EntitiesCollector()
+        gt = _es("aa bb", ("PER", 0, 2))
+        hyp = _es("aa bb", ("PER", 0, 2), ("Loc", 3, 5), ("LOC", 3, 5))
+        collector.observe("alpha", gt, hyp)
+        analysis = collector.build("text")
+        assert analysis is not None
+        (row,) = analysis.payload.pipelines  # type: ignore[union-attr]
+        labels = {c.label for c in row.per_category}
+        assert labels == {"PER", "LOC"}  # égalité de fréquence : « LOC » < « Loc »
