@@ -7,6 +7,8 @@ d'unités/résolution est une affaire de couche 3.
 
 from __future__ import annotations
 
+from cinoc.domain.layout import Geometry
+
 Point = tuple[int, int]
 
 
@@ -60,3 +62,23 @@ def _paire(jeton: str) -> Point:
 def format_points(points: tuple[Point, ...]) -> str:
     """Sérialise des points en ``"x1,y1 x2,y2 ..."`` (déterministe)."""
     return " ".join(f"{x},{y}" for x, y in points)
+
+
+#: Boîte ``(x0, y0, x1, y1)`` en entiers, dans le repère de **sa** page.
+Box = tuple[int, int, int, int]
+
+
+def geometry_box(geometry: Geometry | None) -> Box | None:
+    """La boîte d'une géométrie : sa ``bbox``, sinon la boîte englobante de son
+    polygone ; ``None`` quand elle n'en porte aucune (O6 : les boîtes, pas les
+    polygones, servent à l'IoU)."""
+    if geometry is None:
+        return None
+    if geometry.bbox is not None:
+        b = geometry.bbox
+        return b.x, b.y, b.x + b.width, b.y + b.height
+    if geometry.polygon:
+        xs = [p[0] for p in geometry.polygon]
+        ys = [p[1] for p in geometry.polygon]
+        return min(xs), min(ys), max(xs), max(ys)
+    return None

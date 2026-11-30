@@ -56,10 +56,22 @@ RENOTATION = (
 #: l'importeur, P7 — ≠ une page blanche, applicable) ; ``not_in_view`` : la vue
 #: ne voit pas ce que le pipeline produit (aucune étape ne rend un type
 #: candidat de la vue), ou la métrique n'a pas de niveau à lire (« niveau absent
-#: → non applicable », ``CLAUDE.md`` §3).
+#: → non applicable », ``CLAUDE.md`` §3) ; ``regions_inherited`` : les régions
+#: de l'hypothèse viennent de la vérité terrain (filiation vérifiée de la chaîne,
+#: § 2.4 d) — les mesurer contre elle ne mesure aucune segmentation.
 Applicability = Literal[
-    "applicable", "no_ground_truth", "not_transcribed", "not_in_view"
+    "applicable",
+    "no_ground_truth",
+    "not_transcribed",
+    "not_in_view",
+    "regions_inherited",
 ]
+
+#: Étiquette d'une observation : ``order_by_id`` — la projection texte (de la
+#: référence ou de l'hypothèse) a rangé par identifiant un membre sans géométrie
+#: d'un groupe non ordonné (N7) ; la valeur dépend alors d'un ordre qui n'est
+#: pas géométrique, et le dit.
+Qualifier = Literal["order_by_id"]
 
 #: Axe 2 — la sortie à noter existe-t-elle ? ``output_unreadable`` : une sortie
 #: existe, mais ne se lit pas dans le type de la métrique (aucune projection) ;
@@ -126,6 +138,9 @@ class MetricScore(BaseModel):
     #: place de la sortie (§ 2.1 c, D3) : l'archive porte tout ce qui permet de
     #: recalculer chaque agrégat. ``None`` pour une sortie lisible.
     stat_vide: Statistic | None = None
+    #: **Par document** : les étiquettes de l'observation (trié, sans doublon,
+    #: vide par défaut) ; rien sur un agrégat.
+    qualifiers: tuple[Qualifier, ...] = ()
     #: **Inter-moteurs** : ``exploratory`` pour tout scalaire issu de l'ancienne
     #: inférence (``significance_p``) — jusqu'à la tranche I, aucun résultat de
     #: test n'est confirmatoire (§ 2.1 d, rév. 7). ``None`` ailleurs.
@@ -311,6 +326,10 @@ class StepLine(BaseModel):
     #: L'empreinte canonique du record que le run a produit ou relu (D2-bis) : ce que
     #: ``seal`` compare à celui du cache ; ``None`` pour une ligne sans record.
     record_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    #: La mise en page de cette étape **descend de la vérité terrain** du document
+    #: (filiation vérifiée sur les records de sa chaîne, ``app.filiation``, § 2.4 d) :
+    #: ses régions sont celles de la VT. L'évaluation le lit ; elle ne le déduit pas.
+    layout_inherited: bool = False
 
     @model_validator(mode="after")
     def _coherent(self) -> Self:

@@ -39,10 +39,10 @@ from typing import Any, ClassVar
 from cinoc.adapters._native import native_artifact, served_model, validate_endpoint
 from cinoc.adapters._params import label_param
 from cinoc.adapters._workspace import workspace_artifact_path
-from cinoc.adapters.layout.to_text import _page_text
 from cinoc.domain.artifacts import Artifact, ArtifactType, compute_content_hash
 from cinoc.domain.errors import AdapterStepError
 from cinoc.domain.layout import CanonicalLayout
+from cinoc.formats.layout_text import layout_text
 from cinoc.pipeline.params import Param
 from cinoc.pipeline.protocols import ParamValue
 from cinoc.pipeline.run_control import RunControl
@@ -96,6 +96,10 @@ class SaknussemmCorrector:
     """Corrige un ``CanonicalLayout`` ligne à ligne, identités préservées."""
 
     #: Réglages acceptés (``pipeline.params``) : tout autre est refusé, nommé.
+    #: Ne corrige que le texte des lignes : régions, identifiants et géométrie
+    #: restent ceux de l'entrée (``Module.preserves_region_ids``).
+    preserves_region_ids: ClassVar[bool] = True
+
     PARAMS: ClassVar[tuple[Param, ...]] = (
         label_param(),
         Param("producer", "str", "Producteur", "Producer", "rules", choices=PRODUCERS),
@@ -522,7 +526,7 @@ class SaknussemmCorrector:
         self, layout: CanonicalLayout, decisions: bytes, context: RunContext
     ) -> StepOutput:
         payload = layout.model_dump_json().encode("utf-8")
-        text = _flatten(layout).encode("utf-8")
+        text = layout_text(layout).encode("utf-8")
         layout_path = self._out(context, "layout.json")
         text_path = self._out(context, "corrected.txt")
         decisions_path = self._out(context, "decisions.json")
@@ -562,19 +566,6 @@ class SaknussemmCorrector:
                 context.workspace_uri, context.document_id, self._label, suffix
             )
         return Path(f"{context.document_id.replace('/', '_')}.{self._label}.{suffix}")
-
-
-def _flatten(layout: CanonicalLayout) -> str:
-    """Aplatit **avec la fonction de ``to_text``**, pas avec une copie.
-
-    Le bilan de correction compare le ``RAW_TEXT`` produit par ``to_text`` au
-    ``CORRECTED_TEXT`` produit ici : deux conventions d'aplatissement
-    différentes fausseraient la comparaison sans rien casser de visible. Une
-    première version réécrivait la boucle et ajoutait 41 lignes vides sur le
-    corpus BnF — les régions sans texte — ce qui aurait décalé tout
-    l'appariement de lignes.
-    """
-    return "\n".join(_page_text(page) for page in layout.pages)
 
 
 __all__ = [

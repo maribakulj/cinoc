@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from cinoc.adapters.layout.saknussemm_correct import SaknussemmCorrector, _flatten
+from cinoc.adapters.layout.saknussemm_correct import SaknussemmCorrector
 from cinoc.adapters.layout.to_text import LayoutToTextExtractor
 from cinoc.domain.artifacts import Artifact, ArtifactType
 from cinoc.domain.errors import AdapterStepError
@@ -28,6 +28,7 @@ from cinoc.domain.layout import (
     Line,
     Region,
 )
+from cinoc.formats.layout_text import layout_text
 from cinoc.pipeline.run_control import RunControl
 from cinoc.pipeline.types import RunContext
 
@@ -203,7 +204,7 @@ def test_flattening_matches_to_text_exactly(tmp_path: Path) -> None:
         RunControl(),
     )
     attendu = Path(ref.artifacts[ArtifactType.RAW_TEXT].uri).read_text(encoding="utf-8")
-    assert _flatten(layout) == attendu
+    assert layout_text(layout) == attendu
 
 
 def test_a_line_without_id_is_refused(tmp_path: Path) -> None:

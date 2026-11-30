@@ -49,12 +49,14 @@ def _region(rid: str, *lines: str) -> Region:
 
 def test_layout_to_text_joins_lines_and_regions() -> None:
     layout = _layout(_region("r1", "hello", "world"), _region("r2", "second"))
-    assert layout_to_text(layout, {}) == "hello\nworld\n\nsecond"
+    # Une ligne par ligne, aucune ligne vide entre blocs : l'unique projection
+    # (``formats.layout_text``, O12 — ``\n``, et non ``\n\n``).
+    assert layout_to_text(layout, {}) == "hello\nworld\nsecond"
 
 
 def test_layout_to_text_honors_reading_order() -> None:
     layout = _layout(_region("r1", "A"), _region("r2", "B"), reading_order=("r2", "r1"))
-    assert layout_to_text(layout, {}) == "B\n\nA"
+    assert layout_to_text(layout, {}) == "B\nA"
 
 
 def test_layout_to_text_flattens_nested_regions() -> None:

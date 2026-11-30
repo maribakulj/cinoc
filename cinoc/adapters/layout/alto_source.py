@@ -97,6 +97,11 @@ class AltoLayoutSource:
     moteur d'une ligne qu'il n'a pas lue.
     """
 
+    #: Lit l'ALTO de la vérité terrain sans en changer ni l'identité ni la
+    #: géométrie des régions : une chaîne qui part de lui peut hériter de la VT
+    #: (``Module.preserves_region_ids``, § 2.4 d).
+    preserves_region_ids: ClassVar[bool] = True
+
     #: Réglages acceptés (``pipeline.params``) : tout autre est refusé, nommé.
     PARAMS: ClassVar[tuple[Param, ...]] = (
         Param("ocr_sidecar", "str", "Sidecar d'OCR du corpus (suffixe)",

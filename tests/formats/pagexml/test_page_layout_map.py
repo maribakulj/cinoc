@@ -13,7 +13,14 @@ from pathlib import Path
 import pytest
 
 from cinoc.domain.artifacts import ArtifactType
-from cinoc.domain.layout import CanonicalLayout, LayoutPage, Line, Region
+from cinoc.domain.layout import (
+    CanonicalLayout,
+    Geometry,
+    LayoutPage,
+    Line,
+    OrderGroup,
+    Region,
+)
 from cinoc.evaluation.context import DocContext
 from cinoc.evaluation.metrics.layout import region_cer
 from cinoc.evaluation.representations import load_representation
@@ -65,7 +72,9 @@ def test_maps_text_region_line_and_polygon_geometry() -> None:
     assert r1.lines[0].geometry.polygon == ((0, 0), (100, 0), (100, 30))
 
 
-def test_reading_order_tree_flattened() -> None:
+def test_reading_order_tree_is_kept() -> None:
+    """L'arbre de l'ordre de lecture n'est plus aplati (tranche 4, § 2.4 b) : un
+    sous-groupe reste un ``OrderGroup``, la suite racine ordonnée reste à plat."""
     ro = ReadingOrderGroup(
         children=(
             ReadingOrderRef(region_ref="r2"),
@@ -78,7 +87,7 @@ def test_reading_order_tree_flattened() -> None:
     )
     assert page_to_layout(PageDocument(pages=(page,))).pages[0].reading_order == (
         "r2",
-        "r1",
+        OrderGroup(ordered=True, members=("r1",)),
     )
 
 
@@ -126,12 +135,19 @@ def _gt_via_page(tmp_path: Path) -> str:
 
 def test_region_cer_end_to_end_over_page_gt(tmp_path: Path) -> None:
     gt = load_representation(_gt_via_page(tmp_path), ArtifactType.LAYOUT)
+    # Les boîtes de la vérité terrain (``_text_region``) : l'appariement lit la
+    # géométrie (tranche 4), jamais l'identifiant.
+    boite = Geometry(polygon=((0, 0), (100, 0), (100, 30)))
     hyp = CanonicalLayout(
         pages=(
             LayoutPage(
+                width=100,
+                height=50,
                 regions=(
-                    Region(id="r1", lines=(Line(text="hello world"),)),
-                    Region(id="r2", lines=(Line(text="second blocX"),)),
+                    Region(id="r1", geometry=boite, lines=(Line(text="hello world"),)),
+                    Region(
+                        id="r2", geometry=boite, lines=(Line(text="second blocX"),)
+                    ),
                 ),
             ),
         )

@@ -105,18 +105,31 @@ class Region(BaseModel):
     )
 
 
+class OrderGroup(BaseModel):
+    """Groupe de l'ordre de lecture : ses ``members`` (un ``id`` de région ou un
+    sous-groupe) sont ordonnés entre eux (``ordered``) ou non (PAGE
+    ``UnorderedGroup`` : marginalia, notes). ALTO ne sait écrire que des groupes
+    ordonnés."""
+
+    model_config = _FROZEN
+    ordered: bool
+    members: tuple[str | OrderGroup, ...] = ()
+
+
 class LayoutPage(BaseModel):
     """Page : dimensions, régions de premier niveau, ordre de lecture.
 
-    ``reading_order`` = liste **plate** d'``id`` de région (parcours profondeur
-    d'abord côté PAGE) ; vide → ordre des ``regions``.
+    ``reading_order`` : la suite **racine**, toujours ordonnée (l'ancienne liste
+    plate d'``id`` de région), dont chaque élément est un ``id`` ou un
+    :class:`OrderGroup` (ordonné ou non, imbriqué). La référence n'ordonne (a, b)
+    qu'à travers un groupe ordonné. Vide → ordre des ``regions``.
     """
 
     model_config = _FROZEN
     width: int | None = None
     height: int | None = None
     regions: tuple[Region, ...] = ()
-    reading_order: tuple[str, ...] = ()
+    reading_order: tuple[str | OrderGroup, ...] = ()
 
     def leaf_regions(self) -> tuple[Region, ...]:
         """Régions **atomiques**, imbrication aplatie.
@@ -158,6 +171,7 @@ class CanonicalLayout(BaseModel):
     coordinate_unit: CoordinateUnit = "pixel"
 
 
+OrderGroup.model_rebuild()
 Region.model_rebuild()
 LayoutPage.model_rebuild()
 CanonicalLayout.model_rebuild()
@@ -169,6 +183,7 @@ __all__ = [
     "Geometry",
     "Line",
     "LayoutPage",
+    "OrderGroup",
     "Point",
     "Region",
     "Word",

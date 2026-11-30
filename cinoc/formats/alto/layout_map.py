@@ -47,6 +47,7 @@ from cinoc.formats.alto.types import (
     AltoString,
     AltoTextBlock,
 )
+from cinoc.formats.layout_text import reading_sequence, region_units
 
 logger = logging.getLogger(__name__)
 
@@ -235,13 +236,16 @@ def _alto_block(region: Region) -> AltoBlock:
 
 
 def _ordered_regions(page: LayoutPage) -> tuple[Region, ...]:
-    """Régions dans l'ordre de lecture (sinon ordre des régions)."""
-    if not page.reading_order:
-        return page.regions
-    by_id = {region.id: region for region in page.regions}
-    ordered = [by_id[rid] for rid in page.reading_order if rid in by_id]
-    ordered.extend(r for r in page.regions if r.id not in set(page.reading_order))
-    return tuple(ordered)
+    """Régions de premier niveau dans l'ordre de lecture (ALTO n'a que cet ordre,
+    implicite : celui des blocs). Un bloc se place où se lit sa première feuille
+    (``layout_text.reading_sequence`` : groupes non ordonnés compris)."""
+    sequence, _ = reading_sequence(page)
+    rank = {id(leaf): index for index, leaf in enumerate(sequence)}
+
+    def first(region: Region) -> int:
+        return min(rank[id(unit)] for unit in region_units(region))
+
+    return tuple(sorted(page.regions, key=first))
 
 
 def _alto_page(page: LayoutPage) -> AltoPage:

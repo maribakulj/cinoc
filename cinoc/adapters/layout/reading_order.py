@@ -162,6 +162,10 @@ class ReadingOrderModule:
     """Calcule l'ordre de lecture d'une mise en page, sans la modifier autrement."""
 
     #: Réglages acceptés (``pipeline.params``) : tout autre est refusé, nommé.
+    #: Ne change que l'ordre de lecture : régions, identifiants et géométrie
+    #: restent ceux de l'entrée (``Module.preserves_region_ids``).
+    preserves_region_ids: ClassVar[bool] = True
+
     PARAMS: ClassVar[tuple[Param, ...]] = (
         label_param(),
         Param("strategy", "str", "Stratégie", "Strategy", default="columns",
