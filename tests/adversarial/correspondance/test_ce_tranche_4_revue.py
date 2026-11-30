@@ -160,6 +160,13 @@ def test_critere4__instances_denses_egales_a_l_enumeration_canonique(donnees) ->
     attendu, erreurs, longueur = attendu_page(ref, hyp, taille, taille)
     mep_ref, mep_hyp = une_page(ref, taille, taille), une_page(hyp, taille, taille)
     assert detection(mep_ref, mep_hyp) == attendu
+    if all(t is None for _, _, t in hyp) or all(t is None for _, _, t in ref):
+        # Aucune région de l'hypothèse (ou de la VT) ne porte de ligne : segmentation
+        # seule, niveau texte absent (CLAUDE.md § 3) — ``region_cer`` n'est pas
+        # applicable. « Texte absent = "" » vaut région par région quand le
+        # niveau existe (une ligne vide est une ligne).
+        assert observer("region_cer", mep_ref, mep_hyp) is None, f"ref={ref}"
+        return
     assert erreurs_region_cer(mep_ref, mep_hyp) == (next(iter(erreurs)), longueur), (
         f"ref={ref}, hyp={hyp}"
     )
@@ -736,3 +743,74 @@ def test_o3__le_chemin_est_celui_de_la_dp_lexicographique_retracee_depuis_la_fin
     assert not ecarts, (
         f"{len(ecarts)} écarts, p. ex. (VT, sortie, produit, DP) {ecarts[:3]}"
     )
+
+
+# --------------------------------------------------------------------------
+# Boîte inversée = côté non positif = aire nulle = non localisée
+# --------------------------------------------------------------------------
+
+INVERSEES = {
+    "x_inverse": (100, 60, 0, 100),
+    "y_inverse": (0, 100, 100, 60),
+    "dimension_nulle": (0, 60, 0, 100),
+}
+
+
+@pytest.mark.parametrize("genre", sorted(INVERSEES))
+def test_non_localisee__une_boite_inversee_est_hors_des_metriques(genre: str) -> None:
+    """§ 2.4 d (niveau texte absent, boîtes dégénérées) : une boîte de largeur ou de
+    hauteur **non positive** est d'aire nulle, donc non localisée — côté VT comme
+    côté hypothèse : ni paire, ni fp, ni fn, ni texte perdu ou inséré. VT = {a
+    localisée « alpha », b inversée « beta »} ; hypothèse = {a, et une région
+    inversée « inventé »} : ``region_detection`` (1, 0, 0), ``region_cer`` 0
+    édition sur la seule « alpha »."""
+    inversee = INVERSEES[genre]
+    ref = une_page([("a", (0, 0, 100, 50), "alpha"), ("b", inversee, "beta")])
+    hyp = une_page([("a", (0, 0, 100, 50), "alpha"), ("x", inversee, "inventé")])
+    assert detection(ref, hyp) == (1, 0, 0)
+    assert erreurs_region_cer(ref, hyp) == (0, 5)
+
+
+@pytest.mark.parametrize(
+    ("cote", "attendu"),
+    [
+        ("vt", ("unlocalized_reference",)),
+        ("hypothese", ("unlocalized_hypothesis",)),
+    ],
+)
+def test_non_localisee__la_boite_inversee_porte_le_qualificatif(
+    tmp_path: Path, cote: str, attendu: tuple[str, ...]
+) -> None:
+    """Une boîte inversée côté VT (resp. hypothèse) donne au document le
+    qualificatif ``unlocalized_reference`` (resp. ``unlocalized_hypothesis``), sur le
+    ``MetricScore`` de ``region_cer`` comme de ``region_detection``."""
+    inversee = INVERSEES["y_inverse"]
+    vt = mise_en_page(
+        page(
+            [
+                region("r1", (0, 0, 100, 40), "alpha"),
+                region("r2", inversee if cote == "vt" else (0, 60, 100, 100), "beta"),
+            ]
+        )
+    )
+    hyp = mise_en_page(
+        page(
+            [
+                region("h1", (0, 0, 100, 40), "alpha"),
+                region(
+                    "h2", inversee if cote == "hypothese" else (0, 60, 100, 100), "beta"
+                ),
+            ]
+        )
+    )
+    brique = brique_layout("ce_hyp", lambda _a: mise_en_page_json(hyp), entree=T.IMAGE)
+    campagne = monter(
+        tmp_path,
+        verite=mise_en_page_json(vt),
+        pipeline_=chaine_independante(brique),
+        briques=[brique],
+        metriques=("region_cer", "region_detection"),
+        nom_vt="d1.gt.json",
+    )
+    for nom in ("region_cer", "region_detection"):
+        assert _qualificatifs(campagne.score(nom)) == attendu, nom

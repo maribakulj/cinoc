@@ -92,13 +92,16 @@ def _page_aleatoire(n: int, graine: int) -> tuple[list[Boite], list[Boite]]:
         w, h = hasard.randint(100, 2000), hasard.randint(30, 600)
         x, y = hasard.randint(0, 3000 - w), hasard.randint(0, 4000 - h)
         refs.append((x, y, x + w, y + h))
-        dx0, dy0, dx1, dy1 = (hasard.randint(-w // 4, w // 4) for _ in range(4))
+        # Écarts **proportionnels à chaque dimension** : la boîte reste à côtés
+        # positifs (une boîte inversée est d'aire nulle, donc non localisée).
+        dx0, dx1 = (hasard.randint(-w // 4, w // 4) for _ in range(2))
+        dy0, dy1 = (hasard.randint(-h // 4, h // 4) for _ in range(2))
         hyps.append(
             (
                 max(0, x + dx0),
-                max(0, y + dy0 // 2),
+                max(0, y + dy0),
                 min(3000, x + w + dx1),
-                min(4000, y + h + dy1 // 2),
+                min(4000, y + h + dy1),
             )
         )
     return refs, hyps
