@@ -86,7 +86,7 @@ def test_c05_p_du_ratio_micro_par_permutation_appariee(tmp_path: Path) -> None:
     micro est égale au changement de signe exact (1,0) ; elle est corrigée par
     Holm **seulement si la comparaison est déclarée**. » Mêmes treize pages ;
     oracle : les 2^13 échanges énumérés (p = 1,0). Non déclarée (ligne demandée
-    par ``analyses="toutes"`` : hypothèse du test) : p brute, ``exploratory``,
+    par ``analyses="toutes"``) : p brute, ``exploratory``,
     aucune p corrigée. Déclarée (m = 1) : p corrigée 1,0."""
     docs = _simpson()
     e = [float(d.err["A"] - d.err["B"]) for d in docs]  # type: ignore[operator]

@@ -30,7 +30,6 @@ from tests.adversarial.inference._inference import (
     Banc,
     DocNer,
     Hyp,
-    _dicts,
     charges,
     doc_texte,
     enregistrement,
@@ -227,6 +226,6 @@ def test_ece_mce__aucune_ligne_d_inference(tmp_path: Path) -> None:
         n
         for _, b in charges(resultat)
         if b.get("kind") == "paired_inference"
-        for n in _dicts(b)
+        for n in b.get("rows", ())
         if {"ece", "mce"} & {str(v).lower() for v in n.values()}
     ]

@@ -20,7 +20,7 @@ principale et secondaire, chacune corrigée par Holm au niveau α ; ``p_holm``
 n'existe que pour une ligne ``confirmatory`` (dans une famille déclarée) ;
 ``families`` publie ``role``, ``m``, ``n0_required``, ``members``. Aucune ligne
 hors famille n'est calculée par défaut : celles que l'utilisateur demande
-(``analyses``) sont ``exploratory``.
+(``analyses="toutes"``) sont ``exploratory``.
 
 Oracles : SF énuméré (``p_sf``), Holm écrit à la main (``holm``), n₀ requis
 (``n0_requis``). Revue portée : ``r4_sf_holm_dresden.py``,
@@ -112,8 +112,7 @@ def test_sans_declaration__aucune_p_corrigee_et_rien_de_confirmatoire(
         Ligne(vue, "paired_inference", n)
         for vue, brut in charges(resultat)
         if brut.get("kind") == "paired_inference"
-        for n in _dicts(brut)
-        if {"estimand", "pair"} <= set(n)
+        for n in brut.get("rows", ())
     ]
     assert not [x for x in lignes if x.confirmatoire() or x.famille() is not None]
 
@@ -160,8 +159,8 @@ def test_hors_famille__ligne_exploratoire_seulement_si_demandee(tmp_path: Path) 
     n'est calculée par défaut hors famille ». Une seule hypothèse déclarée
     ((A, B), micro) : en mode par défaut (``analyses=None``), la seule ligne est la
     sienne. Avec ``analyses="toutes"``, (B, C) est ajoutée : ``exploratory``,
-    p brute (SF énuméré), sans ``p_holm``, hors famille. **Hypothèse du test** :
-    ``"toutes"`` demande les comparaisons hors famille (question remontée)."""
+    p brute (SF énuméré), sans ``p_holm``, hors famille. ``analyses="toutes"``
+    demande les comparaisons hors famille (§ 2.1 d, Complément)."""
     defaut = monter(tmp_path / "a", DOCS_8, TROIS).executer(
         vue_texte("cer"), hypotheses=[H_AB], analyses=None
     )

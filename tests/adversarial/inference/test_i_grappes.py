@@ -10,9 +10,8 @@ id de grappe, « c10 » < « c2 » change les tirages). Avec au plus 5 grappes
 
 Oracle : énumération des 2^n échanges sur les sommes par grappe (``p_sf``,
 ``ic_sf``). Une répétition n'est jamais une unité d'inférence (A8 ; § 2.1 d,
-Précisions : la statistique du document est la moyenne exacte de ses
-répétitions, ``n_repetitions`` publié) : **aucun test**, le contrat ne dit pas
-comment des répétitions entrent dans une évaluation (question remontée).
+Complément : des répétitions sont des ``RunResult`` distincts, aucune inférence
+ne les combine en 1.0) : rien à tester.
 """
 
 from __future__ import annotations
@@ -270,11 +269,9 @@ def test_sf_macro__unite_grappe_moyenne_ponderee_des_differences(
 ) -> None:
     """§ 2.1 d, Précisions (« Grappes ») : pour le macro, l'unité de SF est la
     grappe, avec d_g = moyenne pondérée (B3) des r_A,d − r_B,d de ses documents
-    dans D^M_AB. Pondération déclarée par ``Banc`` : ``cluster`` (moyenne des
-    moyennes par grappe) : d_g est la moyenne simple de ses documents. Six
-    documents de longueurs différentes en trois grappes : p = énumération sur
-    (d_g), Δ = moyenne des d_g. La pondération ``document`` n'est pas testée
-    (question remontée)."""
+    dans D^M_AB. Pondération ``cluster`` (moyenne des moyennes par grappe) : d_g est
+    la moyenne simple de ses documents. Six documents de longueurs différentes en
+    trois grappes : p = énumération sur (d_g), Δ = moyenne des d_g."""
     longueurs = (50, 100, 80, 120, 60, 90)
     erreurs_a = (6, 9, 12, 7, 11, 3)
     erreurs_b = (2, 4, 3, 8, 1, 1)
@@ -292,3 +289,30 @@ def test_sf_macro__unite_grappe_moyenne_ponderee_des_differences(
     assert (rec.unite(), rec.n_units()) == ("cluster", 3)
     assert rec.p() == pytest.approx(p_sf(d_g), abs=1e-12)
     assert rec.delta() == pytest.approx(sum(d_g) / 3, abs=1e-12)
+
+
+def test_sf_macro__ponderation_document_d_g_est_la_somme(tmp_path: Path) -> None:
+    """§ 2.1 d, Complément : sous la pondération ``document``, d_g est la **somme**
+    des r_A,d − r_B,d des documents de la grappe (la statistique de SF reste
+    Σ_g ε_g·d_g), non leur moyenne. Dix documents en six grappes de tailles
+    inégales : p = énumération des 2⁶ échanges sur les sommes (1,0), qui diffère de
+    celle des moyennes (0,8125, précondition) ; la grappe est l'unité."""
+    longueurs = (52, 85, 137, 53, 78, 80, 130, 60, 90, 66)
+    erreurs_a = (0, 11, 0, 4, 7, 7, 1, 14, 11, 14)
+    erreurs_b = (1, 10, 4, 8, 13, 4, 10, 2, 4, 14)
+    grappes = ("g0", "g0", "g0", "g1", "g2", "g2", "g3", "g4", "g4", "g5")
+    docs = [
+        doc_texte(i, n, A=a, B=b)
+        for i, (n, a, b) in enumerate(zip(longueurs, erreurs_a, erreurs_b, strict=True))
+    ]
+    r = [a / n - b / n for n, a, b in zip(longueurs, erreurs_a, erreurs_b, strict=True)]
+    noms = sorted(set(grappes))
+    sommes = [sum(x for x, g in zip(r, grappes, strict=True) if g == c) for c in noms]
+    moyennes = [s / grappes.count(c) for s, c in zip(sommes, noms, strict=True)]
+    assert p_sf(sommes) != pytest.approx(p_sf(moyennes), abs=0.05), "précondition"
+    resultat = monter(tmp_path, _en_grappes(docs, grappes), PAIRE).executer(
+        vue_texte("cer"), tout_declarer=MM, ponderation="document"
+    )
+    rec = enregistrement(resultat, "v", "cer", "macro", *PAIRE)
+    assert (rec.unite(), rec.n_units()) == ("cluster", 6)
+    assert rec.p() == pytest.approx(p_sf(sommes), abs=1e-12)

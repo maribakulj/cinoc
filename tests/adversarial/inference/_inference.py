@@ -21,16 +21,14 @@ Clopper-Pearson, scipy) n'appellent pas ``cinoc.evaluation``.
   ``PCG64(seed)`` sur les unités triées par id, p = (k + 1)/(B + 1) ; Friedman
   jamais χ² ; Wilcoxon : ``zero_method="wilcox"``, énumération si
   2^n_nonnulles ≤ 2^16, sinon ``PermutationMethod(n_resamples=B,
-  random_state=seed)`` ; ``MIN_SUPPORT`` supprimé.
+  rng=Generator(PCG64(seed)))`` ; ``MIN_SUPPORT`` supprimé.
 
-**Ce que le contrat ne nomme toujours pas**, centralisé ici (**une question par
-point, remontée dans le rapport**) : le conteneur des lignes dans le payload
-(``paired_inference`` est parcouru en profondeur : un nœud qui porte ``estimand``
-et ``pair`` est une ligne), les champs des lignes de ``rank_analyses`` (``test``,
-``pipelines``, ``p``, ``reason``, ``n_documents``, ``n_nonzero``, ``n_draws``,
-``seed``, ``pairwise`` de ``{a, b, p}``), le module de ``InferenceFamilies`` (la
-déclaration passe par des dictionnaires validés par ``EvaluationSpec``), le tirage
-exact des signes (``tirages_signes``).
+Lignes sous ``rows`` (``paired_inference`` et ``rank_analyses``), familles sous
+``families`` ; champs de ``rank_analyses`` : ``test``, ``pipelines``, ``p``,
+``reason``, ``n_documents``, ``n_nonzero``, ``n_draws``, ``seed``, ``pairwise``
+(``a``, ``b``, ``p``) ; ``analyses="toutes"`` demande les lignes hors famille.
+Seul le module de ``InferenceFamilies`` n'est pas nommé : la déclaration passe
+par des dictionnaires validés par ``EvaluationSpec``.
 """
 
 from __future__ import annotations
@@ -139,6 +137,7 @@ class Banc(Bench):
         hypotheses: Sequence[Hyp] | None = None,
         tout_declarer: Sequence[str] | None = None,
         graine: int = 0,
+        ponderation: str = "cluster",
         analyses: object = "toutes",
         failure_policy: str = "exclude",
     ) -> RunResult:
@@ -197,7 +196,7 @@ class Banc(Bench):
                 name="c",
                 documents=tuple(self.documents),
                 target_population="pages de la collection",
-                cluster_weighting="cluster",
+                cluster_weighting=ponderation,
             )
             if grappes
             else CorpusSpec(name="c", documents=tuple(self.documents))
@@ -507,10 +506,8 @@ def _lignes(source: Source, genre: str, vue: str, metrique: str) -> list[Ligne]:
     for vue_analyse, brut in charges(source):
         if brut.get("kind") != genre or vue_analyse != vue:
             continue
-        for noeud in _dicts(brut):
-            sf = genre == "paired_inference" and {"estimand", "pair"} <= set(noeud)
-            rang = genre == "rank_analyses" and "test" in noeud
-            if (sf or rang) and noeud.get("metric", brut.get("metric")) == metrique:
+        for noeud in brut.get("rows", ()):
+            if noeud.get("metric", brut.get("metric")) == metrique:
                 trouvees.append(Ligne(vue_analyse, genre, noeud))
     return trouvees
 
@@ -550,8 +547,7 @@ def toutes_les_lignes(resultat: Source) -> list[Ligne]:
         Ligne(vue, "paired_inference", noeud)
         for vue, brut in charges(resultat)
         if brut.get("kind") == "paired_inference"
-        for noeud in _dicts(brut)
-        if {"estimand", "pair"} <= set(noeud)
+        for noeud in brut.get("rows", ())
     ]
     if not lignes:
         raise ContratNonImplemente(
@@ -728,10 +724,9 @@ def p_sf_entiers(e: Sequence[int]) -> Fraction:
 
 
 def tirages_signes(n: int, graine: int, b: int) -> np.ndarray:
-    """Les B vecteurs de signes de SF en tirages : ``Generator(PCG64(graine))``,
-    ``integers(0, 2, (B, n))``, signe = 1 − 2·bit. **Convention du test** : le
-    contrat nomme le générateur et la graine, pas l'appel de tirage (question
-    remontée)."""
+    """Les B vecteurs de signes de SF en tirages (§ 2.1 d, Complément) : un seul
+    appel ``Generator(PCG64(graine)).integers(0, 2, size=(B, n))``, signe =
+    1 − 2·bit, pour le micro comme pour le macro."""
     rng = np.random.Generator(np.random.PCG64(graine))
     return 1 - 2 * rng.integers(0, 2, size=(b, n))
 

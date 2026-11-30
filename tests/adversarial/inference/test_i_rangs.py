@@ -7,8 +7,9 @@ est publiée dans son **propre payload**, ``rank_analyses``, jamais dans
 ``paired_inference`` (B5). Rangs sur ``Fraction`` : les ex æquo exacts sont
 préservés. Variance nulle → « non calculé », avec son motif. Précisions
 (§ 2.1 d, tranche I) : énumération si 2^n_nonnulles ≤ 2^16, sinon
-``PermutationMethod(n_resamples=B, random_state=seed)`` ; |D^M_AB| et le nombre de
-différences non nulles sont publiés ; ``MIN_SUPPORT`` est supprimé ; Friedman :
+``PermutationMethod(n_resamples=B, rng=Generator(PCG64(seed)))`` ;
+|D^M_AB| et le nombre de différences non nulles sont publiés ;
+``MIN_SUPPORT`` est supprimé ; Friedman :
 permutation des rangs par document (énumérée si (k!)^n ≤ 2^16, sinon tirée),
 **jamais** le χ² ; Nemenyi : loi de permutation de max |R_a − R_b|.
 
@@ -226,7 +227,7 @@ def test_nemenyi__p_par_permutation_du_maximum(tmp_path: Path) -> None:
     R_b| sous la même permutation des rangs ; la p de la paire (a, b) est
     P(max ≥ |R_a − R_b| observé). Oracle : énumération (3 pipelines, 6
     documents). Le champ ``pairwise`` (``a``, ``b``, ``p``) est une forme choisie
-    par le test (question remontée)."""
+    par le contrat (Complément)."""
     docs = _trois([1, 2, -1, 3, 2, 4], [2, -1, 3, 1, 4, -2])
     _, lignes = _colonnes_lignes(docs, ("A", "B", "C"))
     attendu = nemenyi_exact(lignes)
@@ -309,14 +310,13 @@ def test_wilcoxon__plus_de_min_support(tmp_path: Path) -> None:
     assert rangs.p() == pytest.approx(0.125) and rangs.motif() == ""
 
 
-def test_wilcoxon__tire_par_permutation_method_n_resamples_b_random_state_seed(
+def test_wilcoxon__tire_par_permutation_method_n_resamples_b_rng_pcg64_seed(
     tmp_path: Path,
 ) -> None:
     """§ 2.1 d, Précisions : plus de 16 différences non nulles : ``PermutationMethod(
-    n_resamples=B, random_state=seed)``, B = 9 999. L'oracle est l'appel de scipy
-    lui-même, la p publiée lui est égale ; ``n_draws`` et ``seed`` sont publiés.
-    Le contrat écrit ``random_state`` : scipy 1.18 accepte aussi ``rng``, qui
-    tire un autre flux (question remontée)."""
+    n_resamples=B, rng=Generator(PCG64(seed)))``, B = 9 999. L'oracle est l'appel de
+    scipy lui-même, la p publiée lui est égale ; ``n_draws`` et ``seed`` sont
+    publiés."""
     differences = [1, -1, 2, 1, 3, -2, 1, 2, 1, -1, 2, 3, 1, 2, 4, 1, -3, 2, 1, 2]
     assert 2 ** len(differences) > 2**16
     resultat = monter(tmp_path, _docs_differences(differences), ("A", "B")).executer(
@@ -325,7 +325,9 @@ def test_wilcoxon__tire_par_permutation_method_n_resamples_b_random_state_seed(
     attendu = stats.wilcoxon(
         np.array(differences) / LONGUEUR,
         zero_method="wilcox",
-        method=stats.PermutationMethod(n_resamples=9999, random_state=7),
+        method=stats.PermutationMethod(
+            n_resamples=9999, rng=np.random.Generator(np.random.PCG64(7))
+        ),
     ).pvalue
     rangs = analyse_de_rangs(resultat, "v", "cer", ("A", "B"))
     assert (rangs.n_draws(), rangs.graine()) == (9999, 7)

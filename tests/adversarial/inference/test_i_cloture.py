@@ -18,7 +18,7 @@ par document de la réévaluation v7 commitée (``stat`` : comptes d'édition,
   sur les sommes par grappe (grappes lues dans ``documents[].cluster`` de v8).
 
 La ligne par document n'est pas vérifiable dans v8 : un corpus à grappes déclarées
-rééchantillonne la grappe (question remontée). Chemin explicite : ``v8``.
+rééchantillonne la grappe. Chemin explicite : ``v8``.
 """
 
 from __future__ import annotations

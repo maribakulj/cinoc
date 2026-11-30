@@ -346,10 +346,9 @@ def test_sf_tirages__p_reproduite_bit_a_bit(tmp_path: Path) -> None:
     """§ 2.1 d, Précisions : vecteurs de signes tirés par
     ``Generator(PCG64(seed))`` sur les unités **triées par id**, p = (k + 1)/(B +
     1), k = nombre de tirages avec |T*| ≥ |T|. L'oracle (``p_tirages``) refait le
-    tirage : la p publiée lui est **égale**, bit à bit. **Dépend d'une
-    convention** que le contrat ne nomme pas : l'appel de tirage (ici
-    ``integers(0, 2, (B, n))``, signe = 1 − 2·bit, matrice B×n d'un seul appel) —
-    question remontée."""
+    tirage : la p publiée lui est **égale**, bit à bit (§ 2.1 d, Complément : un
+    seul appel ``integers(0, 2, size=(B, n))``, signe = 1 − 2·bit). Micro (e_d
+    entiers) et macro (d_d = r_A,d − r_B,d, unités triées par id)."""
     docs = _vingt_documents()
     for graine in (0, 7):
         resultat = monter(tmp_path / str(graine), docs, PAIRE).executer(
@@ -358,3 +357,6 @@ def test_sf_tirages__p_reproduite_bit_a_bit(tmp_path: Path) -> None:
         e, _ = _e_n(sorted(docs, key=lambda d: d.id))
         rec = enregistrement(resultat, "v", "cer", "micro", *PAIRE)
         assert rec.p() == p_tirages([float(x) for x in e], graine, B_MIN), graine
+        macro = enregistrement(resultat, "v", "cer", "macro", *PAIRE)
+        d = _d_macro(sorted(docs, key=lambda d: d.id))
+        assert macro.p() == p_tirages(d, graine, B_MIN), ("macro", graine)
