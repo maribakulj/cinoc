@@ -292,7 +292,6 @@ def _scores(result: RunResult) -> dict[str, Any]:
             ]
             for d in result.documents
         },
-        "cross_engine": [s.model_dump() for s in result.cross_engine],
     }
 
 

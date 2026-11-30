@@ -24,7 +24,6 @@ REAL_METRICS = (
     "ner_f1",
     "ner_f1_exact",
     "fca",
-    "significance_p",
     "ece",
     "mce",
 )
@@ -102,6 +101,6 @@ def test_card_shows_declared_category_and_unit_and_oracle() -> None:
 
 
 def test_a_term_outside_the_registry_has_no_declared_category() -> None:
-    # ``significance_p`` est un test, pas une métrique notée : pas de catégorie.
-    html = glossary_dialog({"significance_p"}, "fr")
+    # ``ece`` est une analyse de calibration, pas une métrique notée : pas de catégorie.
+    html = glossary_dialog({"ece"}, "fr")
     assert "Catégorie" not in html and "Oracle</dt>" in html

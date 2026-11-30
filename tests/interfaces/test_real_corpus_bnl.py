@@ -211,15 +211,6 @@ def test_bnl_cer_diplomatic_isolates_long_s(bnl_result: RunResult) -> None:
         assert gap < 1e-6, f"{antiqua} : pas de ſ → aucun écart, vu {gap}"
 
 
-def test_bnl_cross_engine_significance_is_live(bnl_result: RunResult) -> None:
-    # n≈30 → l'analyse de rangs CALCULE un p (≠ démo n=3 : p exacte à 5 documents).
-    sig = [s for s in bnl_result.cross_engine if s.metric.endswith("significance_p")]
-    assert sig, "significativité inter-moteurs attendue dans cross_engine"
-    assert any(s.value is not None for s in sig), (
-        "n≈30 → au moins une p calculée (pas uniquement None)"
-    )
-
-
 @pytest.mark.tranche("I")
 def test_bnl_nemenyi_shows_the_pair_that_differs(bnl_result: RunResult) -> None:
     """S11 (D-283), tranche I : 5 moteurs, mode rapide — l'analyse de rangs est un

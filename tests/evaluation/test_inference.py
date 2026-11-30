@@ -214,3 +214,40 @@ def test_rows_refuse_incoherent_states() -> None:
             metric="cer", test="wilcoxon", pipelines=("a", "b"), n_documents=4,
             n_nonzero=2,
         )
+
+
+#: § 2.1 d, table « famille de métriques → dénominateur » : le Δ micro n'est estimable
+#: (SF) que pour un dénominateur fixé par la référence ; ``DocumentMetric.terms``
+#: est cette déclaration.
+_REFERENCE_DENOMINATOR = {
+    "cer", "cer_diplo", "wer", "ins_rate", "del_rate",  # taux d'édition
+    "region_cer", "line_identity_cer",  # texte par région
+    "bow_recall",  # rappel (aucune métrique « rappel NER » n'est enregistrée)
+    "searchability", "diacritic_err", "mufi_err", "hcpr", "numseq_strict",
+    "numseq_value", "line_identity_coverage", "reading_order_coverage",  # proportions
+}  # fmt: skip
+_HYPOTHESIS_DENOMINATOR = {
+    "mer", "cmer",  # finalisation non linéaire
+    "char_accuracy", "word_accuracy", "fca",  # exactitudes
+    "ner_f1", "ner_f1_exact", "bow_f1", "region_detection",  # F1
+    "bow_precision", "unanchored_trigrams", "air", "reading_order_tau",
+}  # fmt: skip
+
+
+def test_terms_are_declared_exactly_for_reference_denominators() -> None:
+    from cinoc.evaluation.archaic import DEFAULT_ARCHAIC_LIST, resolve_archaic_list
+    from cinoc.evaluation.metrics.archaic import make_hcpr_metric
+
+    registry = _registry()
+    registry.register_document_metric(
+        make_hcpr_metric(resolve_archaic_list(DEFAULT_ARCHAIC_LIST).chars)
+    )
+    metrics = {n: registry.document_metric(n) for n in registry.names()}
+    assert set(metrics) == _REFERENCE_DENOMINATOR | _HYPOTHESIS_DENOMINATOR
+    with_terms = {n for n, m in metrics.items() if m is not None and m.terms}
+    assert with_terms == _REFERENCE_DENOMINATOR
+    # Pas de macro : le scalaire dépend de la sortie (précisions, trigrammes, air, τ).
+    no_macro = {n for n, m in metrics.items() if m is not None and not m.macro}
+    assert no_macro == {
+        "bow_precision", "unanchored_trigrams", "air", "reading_order_tau",
+    }

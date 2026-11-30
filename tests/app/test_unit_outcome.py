@@ -445,8 +445,6 @@ def test_paired_inference_uses_the_paired_support_and_says_so(tmp_path: Path) ->
         a.payload for a in result.analyses if isinstance(a.payload, RankAnalysesPayload)
     ]
     assert [r.n_documents for r in ranks.rows] == [6]  # support apparié
-    (significance,) = result.cross_engine
-    assert significance.support == 6
 
 
 def test_redacted_workspace_path_is_the_same_on_every_platform() -> None:

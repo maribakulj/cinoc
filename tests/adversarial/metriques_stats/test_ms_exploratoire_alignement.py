@@ -6,7 +6,7 @@ inférence est étiqueté **exploratoire** dans le rapport et dans le ``RunResul
 et le mot « significatif » n'est plus employé comme verdict. Les p brutes et
 corrigées restent publiées **comme nombres**. Périmètre (inventaire du 28/11) :
 tests inter-moteurs (sections ``cross_engine`` et ``key_measures``,
-``_inference_text``) ; scalaire ``significance_p`` ; tendances de l'historique
+``_inference_text``) ; tendances de l'historique
 web (couvertes par ``tests/interfaces/web/test_history_trends.py``).
 
 **Chemins d'alignement** (§ 2.1 a, § 6.2). Les confusions et la taxonomie
@@ -215,9 +215,6 @@ def _run_result(
 ) -> RunResult:
     """Un run dont l'inférence est ``rows`` et ``rank`` : les sections la lisent."""
     names = list(rank.pipelines)
-    cross = (
-        MetricScore(metric="text:cer:significance_p", value=rank.p, support=10),
-    )
     return RunResult(
         manifest=RunManifest(
             run_id="r",
@@ -228,7 +225,6 @@ def _run_result(
             completed_at=FIXED,
         ),
         pipelines=tuple(_pipe(n, 0.05 + 0.01 * i) for i, n in enumerate(names)),
-        cross_engine=cross,
         analyses=(
             Analysis(
                 scope="corpus",

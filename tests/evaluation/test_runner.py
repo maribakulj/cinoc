@@ -302,48 +302,6 @@ def test_one_step_publishing_two_candidate_types_is_refused(tmp_path: Path) -> N
         )
 
 
-def test_cross_engine_significance_written(tmp_path: Path) -> None:
-    # 2 pipelines (a parfait, b avec erreurs) → RunResult.cross_engine peuplé
-    gt1 = _write(tmp_path / "d1.gt.txt", "abcd")
-    gt2 = _write(tmp_path / "d2.gt.txt", "abcd")
-    a1 = _write(tmp_path / "d1.a.txt", "abcd")
-    a2 = _write(tmp_path / "d2.a.txt", "abcd")
-    b1 = _write(tmp_path / "d1.b.txt", "xbcd")
-    b2 = _write(tmp_path / "d2.b.txt", "xycd")
-    corpus = CorpusSpec(name="c", documents=(_doc("d1", gt1), _doc("d2", gt2)))
-    manifest = RunManifest(
-        run_id="r",
-        corpus_name="c",
-        n_documents=2,
-        pipeline_specs=(
-            declared_pipeline("a"),
-            declared_pipeline("b"),
-        ),
-        code_version="1.0",
-        started_at=FIXED,
-        completed_at=FIXED,
-    )
-    outputs = {
-        "a": {
-            "d1": {"ocr": {ArtifactType.RAW_TEXT: _candidate("d1", a1)}},
-            "d2": {"ocr": {ArtifactType.RAW_TEXT: _candidate("d2", a2)}},
-        },
-        "b": {
-            "d1": {"ocr": {ArtifactType.RAW_TEXT: _candidate("d1", b1)}},
-            "d2": {"ocr": {ArtifactType.RAW_TEXT: _candidate("d2", b2)}},
-        },
-    }
-    result = evaluate_run(
-        corpus=corpus,
-        evaluation=EvaluationSpec(views=(TEXT_VIEW,), analyses="toutes"),
-        pipeline_outputs=outputs,
-        registry=_registry(),
-        manifest=manifest,
-    )
-    keys = {score.metric for score in result.cross_engine}
-    assert "text:cer:significance_p" in keys
-
-
 def test_inference_analyses_through_evaluate_run(tmp_path: Path) -> None:
     """6 docs × 3 pipelines → le runner produit le payload ``rank_analyses`` ;
     sans hypothèse déclarée, aucune ligne appariée n'est publiée (``analyses`` =
@@ -521,9 +479,6 @@ def test_only_established_metrics_are_tested(tmp_path: Path) -> None:
         a.payload for a in result.analyses if isinstance(a.payload, RankAnalysesPayload)
     )
     assert {row.metric for row in ranks.rows} == {"cer", "wer"}
-    assert {s.metric for s in result.cross_engine} == {
-        "text:cer:significance_p", "text:wer:significance_p",
-    }
     # Toutes restent notées : le diagnostic ne perd rien.
     aggregate = {s.metric for s in result.principal_aggregate(result.pipelines[0])}
     assert aggregate == set(view.metric_names)

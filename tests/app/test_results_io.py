@@ -47,9 +47,6 @@ def _sample() -> RunResult:
                 ),
             ),
         ),
-        cross_engine=(
-            MetricScore(metric="text:cer:significance_p", value=0.5, support=1),
-        ),
     )
 
 

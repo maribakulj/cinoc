@@ -175,15 +175,14 @@ nomme que des pipelines de la partie sans clé :
 | famille | vue · métrique · estimande | paire (A − B) | question du protocole |
 |---|---|---|---|
 | principale (m = 1) | `texte` · `cer` · micro | `E5 · qwen2.5vl:3b (local)` − `E0 · tesseract` | le VLM direct bat-il l'OCR ? (la comparaison de tête) |
-| secondaire (m = 1) | `texte` · `cer` · micro | `E1 · segmentation → tesseract` − `E0 · tesseract` | la segmentation explicite aide-t-elle l'OCR ? |
 
 Le n₀ requis d'une famille d'une hypothèse est 6 : BNL (37 pages) le dépasse, Dresden
 (10 pages, E5 notée sur 4) ne laisse **aucun rejet possible** à E5 — le rapport le
-dit. Ne sont **pas** déclarées : les comparaisons avec les chaînes qui n'existent que
+dit. **Aucune hypothèse secondaire déclarée** : le protocole ne justifie que la comparaison de tête. Ne sont **pas** déclarées : les comparaisons avec les chaînes qui n'existent que
 dans la spec complète ou locale (E2, E1 VLM, E3/E4 à producteur réel, Mistral) — leur
 contraste avec E0 ou E5 est dans les analyses de rangs et, sur demande
 (`--analyses toutes`), les lignes exploratoires — ni E3/E4 « règles », qui valident la
-chaîne sans mesurer une correction, ni la vue `lecture` (une ablation de **cible
+chaîne sans mesurer une correction, ni E1 − E0 (la segmentation pour l'OCR), ni la vue `lecture` (une ablation de **cible
 d'étape**, deux vues d'un même pipeline, pas une paire de pipelines). Déclarer l'une
 d'elles est un changement de spec avant l'exécution, au mainteneur (S31).
 

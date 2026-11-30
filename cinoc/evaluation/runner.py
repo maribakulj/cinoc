@@ -1,15 +1,15 @@
-"""``evaluate_run`` — le runner (par-document → agrégat → inter-moteurs).
+"""``evaluate_run`` — le runner (par-document → agrégat → inférence).
 
 Reçoit des **artefacts déjà produits** (couche 4, via l'app) : il n'exécute aucun
 moteur et n'importe pas ``pipeline``. **Trois passes** par vue : (1) par-document
 — la **statistique suffisante** de chaque métrique, son scalaire et ses axes ;
 (2) agrégat par pipeline — la finalisation de la **somme** des statistiques
-(micro exact, K1), **support** exposé ; (3) **inter-moteurs** — chaque
-``CrossEngineMetric`` compare les pipelines et écrit dans
-``RunResult.cross_engine``. La notation par document (statistique, scalaire,
-axes, normalisation de la vue) vit dans ``evaluation.scoring`` ; les agrégats
-(deux qualités, couverture, macro) et les supports apparié et global, dans
-``evaluation.aggregation``.
+(micro exact, K1), **support** exposé ; (3) **inférence** — les hypothèses
+déclarées par la spec et les analyses de rangs, calculées sur les observations de
+l'agrégat principal (``evaluation.inference``, ``evaluation.rank_analyses``). La
+notation par document (statistique, scalaire, axes, normalisation de la vue)
+vit dans ``evaluation.scoring`` ; les agrégats (deux qualités, couverture, macro)
+et les supports apparié et global, dans ``evaluation.aggregation``.
 """
 
 from __future__ import annotations
@@ -32,7 +32,6 @@ from cinoc.evaluation.aggregation import (
 )
 from cinoc.evaluation.calibration import calibration_analysis
 from cinoc.evaluation.conformity import conformity_analysis
-from cinoc.evaluation.context import CrossEngineContext
 from cinoc.evaluation.correction import correction_analysis
 from cinoc.evaluation.decisions import decisions_analysis, declared_line_outcomes
 from cinoc.evaluation.economics import economics_analysis
@@ -46,7 +45,7 @@ from cinoc.evaluation.inference import (
 from cinoc.evaluation.metric import DocumentMetric
 from cinoc.evaluation.observation import ObservationIdentifier
 from cinoc.evaluation.protocol import ProtocolDefinition, ProtocolEnvironment
-from cinoc.evaluation.rank_analyses import exact_values, rank_analyses
+from cinoc.evaluation.rank_analyses import rank_analyses
 from cinoc.evaluation.registry import MetricRegistry
 from cinoc.evaluation.result import (
     Analysis,
@@ -137,7 +136,6 @@ def evaluate_run(
     identifier = ObservationIdentifier(protocol.digest, registry)
     pipelines: list[PipelineResult] = []
     documents: list[RunDocumentResult] = []
-    cross_engine: list[MetricScore] = []
     analyses: list[Analysis] = []
     #: Les observations de l'agrégat principal de chaque (vue × métrique) : ce que
     #: lit l'inférence appariée (déclarée par la spec) et les analyses de rangs.
@@ -260,11 +258,6 @@ def evaluate_run(
             empty_page,
         )
         observed.extend(metric_series)
-        cross_engine.extend(
-            _cross_engine_scores(
-                metric_series, len(document_ids), plan.seed, plan.draws, registry
-            )
-        )
         analyses.extend(
             _support_analyses(
                 view.name,
@@ -362,7 +355,6 @@ def evaluate_run(
         manifest=manifest.model_copy(update=published),
         pipelines=tuple(pipelines),
         documents=tuple(documents),
-        cross_engine=tuple(cross_engine),
         usage=tuple(sorted(usage, key=lambda u: (u.pipeline, u.document_id))),
         analyses=tuple(
             sorted(
@@ -553,43 +545,6 @@ def _without_reference(
     if found is None:
         found = probe.empty_statistic(metric)
     return found is not None and not reference_defines(found)
-
-
-def _cross_engine_scores(
-    observed: list[MetricSeries],
-    n_documents: int,
-    seed: int,
-    draws: int,
-    registry: MetricRegistry,
-) -> list[MetricScore]:
-    metrics = registry.cross_engine_metrics()
-    if not metrics:
-        return []
-    scores: list[MetricScore] = []
-    # Le scalaire ``significance_p`` est la p de l'analyse de rangs : établies seules.
-    for item in observed:
-        if not item.established:
-            continue
-        context = CrossEngineContext(
-            metric=item.metric.name,
-            per_pipeline={
-                pipeline: tuple(exact_values(item, pipeline, n_documents))
-                for pipeline in item.pipelines
-            },
-            seed=seed,
-            draws=draws,
-        )
-        for metric in metrics:
-            value, support = metric.fn(context)
-            scores.append(
-                MetricScore(
-                    metric=f"{item.view}:{item.metric.name}:{metric.name}",
-                    value=value,
-                    support=support,
-                    status="exploratory",
-                )
-            )
-    return scores
 
 
 __all__ = ["PipelineOutputs", "evaluate_run"]

@@ -381,28 +381,6 @@ region_detection:
     Checked against: values worked out by hand in the tests. Plus a real
     ABBYY excerpt (BnL).
 
-significance_p:
-  title: "p-value (rank analysis)"
-  definition: >-
-    Probability of observing ranks at least as far apart between the
-    pipelines if they were exchangeable within each document — Wilcoxon
-    signed-rank for 2 pipelines, Friedman for 3 or more, over the D^M
-    documents scored for all of them. Exact permutation law (sampled beyond
-    2^16 permutations), never the χ² approximation.
-  measures: >-
-    How surprising a per-document rank gap is. It is a rank analysis,
-    exploratory: neither the micro test nor the macro one, and
-    uncorrected (the Holm correction covers only the hypotheses the spec
-    declares: “Paired inference” section).
-  limits: >-
-    Measures neither the magnitude nor the practical importance of the gap;
-    sensitive to corpus size. A Friedman test says at least one pipeline
-    differs: which ones, only the permutation Nemenyi says.
-  oracle: >-
-    Reference: scipy's Wilcoxon signed-rank test (explicit
-    ``PermutationMethod``); Friedman and Nemenyi by enumeration of the
-    permutations, recomputed without Cinoc's code.
-
 ece:
   title: "ECE — expected calibration error"
   definition: >-

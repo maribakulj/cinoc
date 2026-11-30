@@ -77,7 +77,6 @@ et le statut ``exploratory`` ; le reste est la forme choisie par le test) :
     ``refused`` et ``fallback`` ({code : nombre}) — ``Mapping`` ou attributs
 
 Verdicts exploratoires et chemins d'alignement (révision n° 7) :
-    ``MetricScore.status == "exploratory"`` sur ``significance_p`` ; tranche I :
     ``PairedInferenceRow.status`` ∈ {confirmatory, exploratory, not_estimable} ;
     ``DiagnosticsPayload.alignment_path`` et ``TaxonomyPayload.alignment_path``
     ``== "rapidfuzz"`` ; ``EditCounts.alignment_path == "canonical"`` ;

@@ -4,14 +4,13 @@ Assemble le payload ``rank_analyses`` (``CONTRATS.md`` § 2.1 d, B5) depuis les
 observations de l'agrégat **principal** que lit aussi l'inférence appariée
 (``evaluation.inference.MetricSeries``) : Wilcoxon par paire sur D^M_AB, Friedman
 et Nemenyi à partir de trois pipelines sur D^M_F, pour chaque métrique **établie**
-qui a un macro. Les lois de permutation sont dans ``evaluation.rank_tests`` ; le
-scalaire ``significance_p`` est la lecture de l'analyse **globale** (``omnibus``).
+qui a un macro. Les lois de permutation sont dans ``evaluation.rank_tests``.
 """
 
 from __future__ import annotations
 
 import itertools
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import replace
 from fractions import Fraction
 
@@ -142,28 +141,4 @@ def _rank_row(
     )
 
 
-def omnibus(
-    per_pipeline: Mapping[str, Sequence[Fraction | None]], *, seed: int, draws: int
-) -> RankResult | None:
-    """Le test de rangs **global** sur les observations communes à tous les
-    pipelines : Wilcoxon à deux, Friedman au-delà ; ``None`` sous deux pipelines.
-    La lecture scalaire (``significance_p``) de ``rank_analyses``."""
-    names = sorted(per_pipeline)
-    if len(names) < 2:
-        return None
-    rows = [
-        row
-        for row in zip(*(per_pipeline[n] for n in names), strict=False)
-        if all(x is not None for x in row)
-    ]
-    if len(names) == 2:
-        return wilcoxon_test(
-            [r[0] - r[1] for r in rows],  # type: ignore[operator]
-            seed=seed,
-            draws=draws,
-        )
-    return friedman_test(rows, seed=seed, draws=draws)  # type: ignore[arg-type]
-
-
-
-__all__ = ["exact_values", "omnibus", "rank_analyses"]
+__all__ = ["exact_values", "rank_analyses"]

@@ -712,8 +712,6 @@ def test_d10__test_delta_et_tri_portent_sur_les_memes_observations(
             f"{etape} support du test exploratoire : {inference.n_documents} pages, "
             f"le Δ en porte {len(documents)}"
         )
-        (p,) = [s for s in result.cross_engine if s.metric.endswith("significance_p")]
-        assert p.support == len(documents), f"{etape} support de la p publiée"
         if politique == "empty_page":
             # Le Δ est celui des agrégats opérationnels, sur les mêmes dix pages.
             for nom in ("A", "B"):
@@ -977,25 +975,6 @@ def _trois_pipelines(tmp_path: Path) -> RunResult:
         ),
         registry_with(*briques),
     )
-
-
-def test_d11__significance_p_porte_le_statut_exploratoire_dans_le_json(
-    tmp_path: Path,
-) -> None:
-    """D11 (« tout scalaire issu de l'ancienne inférence, ``significance_p``
-    compris, porte le statut exploratoire ») : chaque ``significance_p`` de
-    ``cross_engine`` dit, dans le JSON, qu'il est ``exploratory``. Le nom du champ
-    n'est pas fixé : on cherche la valeur dans l'entrée sérialisée. ``c11`` :
-    seul le payload ``inference`` portait le statut."""
-    data = _json(_trois_pipelines(tmp_path))
-    entrees = [
-        e for e in data["cross_engine"] if e["metric"].endswith("significance_p")
-    ]
-    assert entrees, "contrôle : le run publie des significance_p"
-    for entree in entrees:
-        assert "exploratory" in json.dumps(entree), (
-            f"{entree['metric']} ne porte pas le statut exploratoire : {entree}"
-        )
 
 
 def test_d11__une_paire_n_a_plus_de_verdict_booleen(tmp_path: Path) -> None:

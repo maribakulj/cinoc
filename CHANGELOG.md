@@ -48,7 +48,10 @@ suivantes ne les répètent pas.
   rangs (Wilcoxon par paire, Friedman, Nemenyi par permutation exacte, `rank_analyses`)
   ont leur payload propre. **Supprimés** : l'ancien payload `inference`, les IC
   bootstrap par pipeline (`micro_ratio_ci`, `PipelineInterval`), `MIN_SUPPORT`, la
-  famille de Holm « tests calculés », le dot plot du CER. Les campagnes déclarent
+  famille de Holm « tests calculés », le dot plot du CER, et le scalaire
+  `significance_p` avec `RunResult.cross_engine` et `MetricScore.status` (aucun
+  lecteur dans le produit : la p de l'analyse globale est celle de la ligne
+  `rank_analyses`). Les campagnes déclarent
   leur famille. `scipy>=1.15`. Un `RunResult` v7 qui porte l'ancien payload
   `inference` ne se relit plus : on le re-note depuis son archive.
 - Le banc est **rapide par défaut** : seules les métriques déclarées sont
