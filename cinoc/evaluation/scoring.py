@@ -53,7 +53,7 @@ from cinoc.evaluation.context import DocContext
 from cinoc.evaluation.errors import EvaluationError
 from cinoc.evaluation.metric import DocumentMetric, Observation, observe
 from cinoc.evaluation.ner import EntitySet
-from cinoc.evaluation.projectors import get_projector
+from cinoc.evaluation.projectors import get_projector, projection_qualifiers
 from cinoc.evaluation.registry import MetricRegistry
 from cinoc.evaluation.representations import load_representation, prepare_text
 from cinoc.evaluation.result import (
@@ -61,6 +61,7 @@ from cinoc.evaluation.result import (
     Availability,
     DocumentUsage,
     MetricScore,
+    Qualifier,
     Validity,
 )
 from cinoc.evaluation.statistics import Counts
@@ -91,6 +92,7 @@ def _observed(
     *,
     noted: bool,
     empty: Counts | None,
+    qualifiers: tuple[Qualifier, ...] = (),
 ) -> MetricScore:
     """``MetricScore`` par document : l'observation et ses trois axes.
 
@@ -109,6 +111,7 @@ def _observed(
         availability=availability,
         validity=validity,
         stat_vide=empty,
+        qualifiers=qualifiers,
     )
     if observation is None:
         return base
@@ -160,6 +163,7 @@ class ReferenceProbe:
         self.document = document
         self._registry = registry
         self._references: dict[ArtifactType, object | None] = {}
+        self._qualifiers: dict[ArtifactType, tuple[Qualifier, ...]] = {}
         self._empties: dict[str, Counts | None] = {}
 
     def applicability(self, metric: DocumentMetric) -> Applicability:
@@ -198,7 +202,7 @@ class ReferenceProbe:
             return None
         ground_truth, native_type = resolved
         try:
-            projected = _project_side(
+            projected, self._qualifiers[reference_type] = _project_side(
                 ground_truth.uri, native_type, reference_type, self.view
             )
         except EvaluationError as exc:
@@ -211,6 +215,11 @@ class ReferenceProbe:
             )
             return None
         return None if projected is None else _prepare(projected, self.view)
+
+    def qualifiers(self, reference_type: ArtifactType) -> tuple[Qualifier, ...]:
+        """Les étiquettes de la projection de la référence chargée (``reference``
+        d'abord) : ``order_by_id`` quand elle a rangé un membre sans géométrie."""
+        return self._qualifiers.get(reference_type, ())
 
     def empty_statistic(self, metric: DocumentMetric) -> Counts | None:
         """La statistique de la référence face à une sortie **vide** du type
@@ -266,6 +275,7 @@ def score_unit(
     lost: Availability | None,
     registry: MetricRegistry,
     empty_page: bool,
+    inherited: bool = False,
 ) -> UnitScores:
     """Note une unité : statistique, axes, et statistique opérationnelle.
 
@@ -276,6 +286,9 @@ def score_unit(
     faux quand le **pipeline** ne déclare aucun type candidat de la vue
     (``declares_view``) — ``not_in_view`` est une propriété du pipeline, jamais
     de ce qu'une unité a produit ou non : ses échecs n'y changent rien (D1).
+    ``inherited`` : la mise en page de l'étape notée descend de la vérité terrain
+    (``StepLine.layout_inherited``) : les métriques de segmentation y sont
+    ``regions_inherited``, et les autres le savent (``DocContext.inherited``).
     """
     failed = lost is not None
     validity: Validity = (
@@ -289,7 +302,9 @@ def score_unit(
     # par toutes les métriques qui la consomment (CER/WER/MER). Les contextes
     # **texte** et **entités** sont aussi renvoyés : les collecteurs (confusions,
     # pires lignes, NER) les consomment sans recharger ni renormaliser.
-    contexts: dict[_Signature, tuple[DocContext | None, Availability]] = {}
+    contexts: dict[
+        _Signature, tuple[DocContext | None, Availability, tuple[Qualifier, ...]]
+    ] = {}
     scores: list[MetricScore] = []
     operational: list[Counts | None] = []
     for name in view.metric_names:
@@ -297,8 +312,11 @@ def score_unit(
         applicability = probe.applicability(metric)
         if not in_view:
             applicability = "not_in_view"
+        elif inherited and metric.segmentation and applicability == "applicable":
+            applicability = "regions_inherited"
         availability: Availability
         observation: Observation | None = None
+        qualifiers: tuple[Qualifier, ...] = ()
         if lost is not None:
             availability = lost
         elif candidate is None:
@@ -311,9 +329,13 @@ def score_unit(
             signature = metric.input_types
             if signature not in contexts:
                 contexts[signature] = _context_for(
-                    probe, candidate, signature, partial=validity != "valid"
+                    probe,
+                    candidate,
+                    signature,
+                    partial=validity != "valid",
+                    inherited=inherited,
                 )
-            context, availability = contexts[signature]
+            context, availability, qualifiers = contexts[signature]
             observation = None if context is None else metric.fn(context)
             if context is not None and observation is None:
                 # Niveau absent (``CLAUDE.md`` §3) : la métrique n'a rien à lire.
@@ -347,6 +369,7 @@ def score_unit(
                 (applicability, availability, validity),
                 noted=validity == "valid" or empty_page,
                 empty=empty,
+                qualifiers=qualifiers,
             )
         )
     analyse = not failed and (validity == "valid" or empty_page)
@@ -370,16 +393,18 @@ def _context_for(
     signature: _Signature,
     *,
     partial: bool,
-) -> tuple[DocContext | None, Availability]:
-    """Le contexte de la signature, et l'axe « disponibilité » qui le dit."""
+    inherited: bool,
+) -> tuple[DocContext | None, Availability, tuple[Qualifier, ...]]:
+    """Le contexte de la signature, l'axe « disponibilité » qui le dit, et les
+    étiquettes des projections qui l'ont produit (référence et hypothèse)."""
     reference_type, hypothesis_type = signature
     if candidate.uri is None:
-        return None, "output_missing"
+        return None, "output_missing", ()
     reference = probe.reference(reference_type)
     if reference is None:
-        return None, "gt_unreadable"
+        return None, "gt_unreadable", ()
     try:
-        hypothesis = _project_side(
+        hypothesis, hypothesis_qualifiers = _project_side(
             candidate.uri, candidate.type, hypothesis_type, probe.view
         )
     except EvaluationError as exc:
@@ -389,17 +414,21 @@ def _context_for(
             "[scoring] sortie illisible (%s) : %s", probe.document.id, exc
         )
         found = Path(candidate.uri).is_file()
-        return None, ("output_unreadable" if found else "output_missing")
+        return None, ("output_unreadable" if found else "output_missing"), ()
     if hypothesis is None:
-        return None, "output_unreadable"
+        return None, "output_unreadable", ()
     return (
         DocContext(
             document_id=probe.document.id,
             reference=reference,
             hypothesis=_prepare(hypothesis, probe.view),
             partial=partial,
+            inherited=inherited,
         ),
         "available",
+        tuple(
+            sorted({*probe.qualifiers(reference_type), *hypothesis_qualifiers})
+        ),
     )
 
 
@@ -440,6 +469,16 @@ def view_outcome(
     if "partial" in issues:
         return "partial"
     return "truncated" if "truncated" in issues else "ok"
+
+
+def layout_inherited(unit: DocumentUsage | None, scored_step: str | None) -> bool:
+    """La mise en page de l'étape notée descend-elle de la vérité terrain ? Lu sur
+    la ligne de l'étape (``StepLine.layout_inherited``), jamais déduit."""
+    if unit is None or scored_step is None:
+        return False
+    return any(
+        line.step_id == scored_step and line.layout_inherited for line in unit.steps
+    )
 
 
 def lost_availability(
@@ -548,8 +587,9 @@ def _project_side(
     native_type: ArtifactType,
     target_type: ArtifactType,
     view: EvaluationView,
-) -> object | None:
-    """Charge ``uri`` dans son type natif, projette vers ``target_type`` si besoin.
+) -> tuple[object | None, tuple[Qualifier, ...]]:
+    """Charge ``uri`` dans son type natif, projette vers ``target_type`` si besoin ;
+    rend aussi les étiquettes de la projection (``order_by_id``).
 
     Identité si types égaux ou tous deux *text-like* (même représentation ``str``).
     Sinon une ``ProjectionSpec`` de la vue doit pont(er) ``native → target`` ; à
@@ -559,11 +599,12 @@ def _project_side(
     if native_type == target_type or (
         native_type in _TEXT_LIKE and target_type in _TEXT_LIKE
     ):
-        return representation
+        return representation, ()
     spec = view.projection_for(native_type)
     if spec is None or spec.target_type != target_type:
-        return None
-    return get_projector(spec.projector_name)(representation, spec.params)
+        return None, ()
+    projected = get_projector(spec.projector_name)(representation, spec.params)
+    return projected, projection_qualifiers(spec.projector_name, representation)
 
 
 def _prepare(representation: object, view: EvaluationView) -> object:
@@ -580,6 +621,7 @@ __all__ = [
     "metric_of",
     "score_unit",
     "unusable_ground_truths",
+    "layout_inherited",
     "lost_availability",
     "view_outcome",
 ]

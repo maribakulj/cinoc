@@ -106,6 +106,9 @@ METRIC_PROFILES: dict[str, tuple[str, ...]] = {
 #: deux côtés donne « non applicable », pas un zéro.
 _STRUCTURE_METRICS = (
     "region_detection",
+    "region_ref_overlap",
+    "region_merge_rate",
+    "region_split_rate",
     "region_cer",
     "line_identity_cer",
     "line_identity_coverage",

@@ -37,7 +37,7 @@ from cinoc.adapters.extension import (
 from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.documents import DocumentRef, GroundTruthRef
 from cinoc.domain.evaluation import EvaluationView
-from cinoc.domain.layout import LayoutPage, Line, Region
+from cinoc.domain.layout import BBox, Geometry, LayoutPage, Line, Region
 from cinoc.domain.pipeline import PipelineSpec, PipelineStep
 from cinoc.evaluation.result import RunResult
 from tests.adversarial._contrat import (
@@ -96,6 +96,27 @@ REF = "abcdefghij"
 # --------------------------------------------------------------------------
 
 
+def _deux_regions(*, textes: tuple[str, str] | None = None) -> LayoutPage:
+    """Deux régions, ``r1`` (haut) et ``r2`` (bas), **géolocalisées** : depuis la
+    tranche 4, l'appariement lit la géométrie, jamais l'identifiant."""
+    haut = Geometry(bbox=BBox(x=0, y=0, width=100, height=40))
+    bas = Geometry(bbox=BBox(x=0, y=60, width=100, height=40))
+    lignes = (
+        ((), ())
+        if textes is None
+        else ((Line(text=textes[0]),), (Line(text=textes[1]),))
+    )
+    return LayoutPage(
+        width=100,
+        height=100,
+        regions=(
+            Region(id="r1", geometry=haut, lines=lignes[0]),
+            Region(id="r2", geometry=bas, lines=lignes[1]),
+        ),
+        reading_order=("r1", "r2"),
+    )
+
+
 class _Segmenter:
     """Deux régions sans texte, ``r1`` et ``r2``, sur chaque page."""
 
@@ -107,14 +128,7 @@ class _Segmenter:
     def execute(
         self, inputs: object, params: object, context: RunContext, control: RunControl
     ) -> StepOutput:
-        layout = CanonicalLayout(
-            pages=(
-                LayoutPage(
-                    regions=(Region(id="r1"), Region(id="r2")),
-                    reading_order=("r1", "r2"),
-                ),
-            )
-        )
+        layout = CanonicalLayout(pages=(_deux_regions(),))
         return layout_step_output(layout, context, self.name)
 
 
@@ -181,16 +195,7 @@ def _partial_run(tmp_path: Path, **evaluation: Any) -> RunResult:
     for page, (first, second) in PAGES.items():
         (tmp_path / f"{page}.png").write_bytes(b"\x89PNG stub")
         gt = tmp_path / f"{page}.gt.layout.json"
-        truth = CanonicalLayout(
-            pages=(
-                LayoutPage(
-                    regions=(
-                        Region(id="r1", lines=(Line(text=first),)),
-                        Region(id="r2", lines=(Line(text=second),)),
-                    ),
-                ),
-            )
-        )
+        truth = CanonicalLayout(pages=(_deux_regions(textes=(first, second)),))
         gt.write_bytes(truth.model_dump_json().encode("utf-8"))
         documents.append(
             DocumentRef(

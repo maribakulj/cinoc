@@ -252,7 +252,10 @@ ner_f1:
     Moyenne harmonique précision/rappel des entités (personnes, lieux, dates)
     retrouvées dans la sortie : une entité de la sortie compte si son empan,
     reprojeté en coordonnées vérité terrain, recouvre celui d'une entité de
-    même étiquette avec un IoU ≥ 0,5. La forme écrite n'est pas comparée.
+    même étiquette avec un IoU ≥ 0,5 (2·|∩| ≥ |∪|, exact). L'appariement est
+    optimal — nombre de paires, puis Σ IoU, puis distance d'édition des
+    formes écrites — et **le même que celui des régions** ; la forme écrite
+    ne décide d'aucune paire par elle-même.
   measures: >-
     L'**utilité aval** pour l'indexation prosopographique : un CER flatteur
     peut masquer la perte des noms propres, décisifs pour la recherche.
@@ -330,22 +333,27 @@ region_cer:
   definition: >-
     CER agrégé au niveau des régions de mise en page (bloc, colonne), quand
     la segmentation fournit un découpage : Σ erreurs / Σ caractères de
-    référence, régions appariées par identifiant, sinon par géométrie. Une
-    région de référence sans vis-à-vis compte tout son texte en suppressions ;
-    une région **fantôme** (de la sortie, sans vis-à-vis) compte tout le sien
-    en insertions.
+    référence. Les régions (feuilles) s'apparient page par page, par un
+    appariement optimal unique — nombre de paires d'IoU ≥ 1/2, puis Σ IoU,
+    puis distance d'édition des textes —, sans jamais lire un identifiant.
+    Le numérateur compte les éditions des régions appariées, **plus** le
+    texte de la sortie sans vis-à-vis (région **fantôme**, inventée ou
+    déplacée), **plus** le texte de la référence sans vis-à-vis (région perdue) : perdre une
+    région n'est jamais mieux noté qu'une coquille.
   measures: >-
     La qualité de transcription localisée, pour repérer les zones d'une
     page où le moteur décroche.
   limits: >-
     Dépend de la qualité de la segmentation amont ; non applicable sans
     couche structurelle. Dépasse 1 quand la sortie invente plus de texte
-    que la référence n'en porte.
+    que la référence n'en porte. Sous filiation vérifiée (la mise en page
+    descend de la vérité terrain), les régions qui portent le même
+    identifiant et la même géométrie sont appariées d'avance.
   oracle: >-
-    Référence : le CER, par région appariée. Variante : appariement par
-    identifiant sinon par géométrie, régions fantômes comptées en
-    insertions — propres à Cinoc. Vérifié contre : valeurs calculées à
-    la main dans les tests.
+    Référence : le CER, par région appariée. Variante : appariement unique
+    optimal (énumération exhaustive en test), régions non appariées comptées
+    en suppressions et en insertions — propres à Cinoc. Vérifié contre :
+    valeurs calculées à la main dans les tests.
 
 fca:
   title: "FCA — exactitude flexible (limitée : lignes fusionnées → 0)"
@@ -376,22 +384,79 @@ fca:
 region_detection:
   title: "Détection de régions"
   definition: >-
-    F1 des régions : une région détectée et une région de la vérité
-    terrain de mise en page sont appariées (glouton, chacune au plus une
-    fois) quand l'IoU de leurs boîtes englobantes, en coordonnées
+    F1 des régions (feuilles) : une région détectée et une région de la
+    vérité terrain de mise en page sont appariées, page par page, par un
+    appariement optimal unique — le plus grand nombre de paires dont l'IoU
+    des boîtes atteint 1/2 (2·|∩| ≥ |∪|, exact, en entiers), puis la plus
+    grande Σ IoU — quand l'IoU de leurs boîtes englobantes, en coordonnées
     relatives à la page, atteint 0,5 ; précision = appariées / régions
-    détectées, rappel = appariées / régions de référence.
+    détectées, rappel = appariées / régions de référence. Une région sans
+    géométrie, ou d'aire nulle, ne s'apparie jamais.
   measures: >-
     La justesse de la segmentation (a-t-on trouvé les bons blocs, au bon
     endroit) indépendamment du texte.
   limits: >-
-    Non applicable sans vérité terrain de mise en page ; sensible au seuil
-    de recouvrement choisi.
+    Non applicable sans vérité terrain de mise en page, et **non applicable
+    sous filiation** (``regions_inherited``) : une mise en page qui descend
+    de la vérité terrain ne mesure aucune segmentation. Sensible au seuil de
+    recouvrement choisi. Les fusions et scissions se lisent à part
+    (region_merge_rate, region_split_rate).
   oracle: >-
     Référence : F1 de détection à IoU ≥ 0,5 (convention PASCAL VOC).
-    Variante : appariement glouton sur boîtes englobantes en coordonnées
-    relatives. Vérifié contre : valeurs calculées à la main dans les
-    tests. Plus un extrait ABBYY réel (BnL).
+    Variante : appariement optimal (énumération exhaustive en test),
+    seuil inclusif exact. Vérifié contre : valeurs calculées à la main dans
+    les tests. Plus un extrait ABBYY réel (BnL).
+
+region_ref_overlap:
+  title: "Régions de référence qui se recouvrent"
+  definition: >-
+    Part des régions (feuilles) de la vérité terrain qui en recouvrent une
+    autre de la même page (aire d'intersection > 0, en entiers). Dénominateur :
+    les régions de la vérité terrain.
+  measures: >-
+    Où la vérité terrain elle-même est ambiguë (PAGE autorise l'imbrication) :
+    ces régions sortent des fusions et des scissions, qu'on ne saurait y juger.
+  limits: >-
+    Un simple comptage de la vérité terrain, insensible à la sortie par
+    construction. Une région sans géométrie ou d'aire nulle n'y compte ni au
+    numérateur ni au dénominateur. Non applicable sous filiation.
+  oracle: >-
+    Référence : aucune — construction de Cinoc. Vérifié contre : une
+    énumération en Fraction dans les tests.
+
+region_merge_rate:
+  title: "Fusions de régions"
+  definition: >-
+    Part des régions de la vérité terrain (hors recouvrement) couvertes à moitié
+    au moins (IoGT ≥ 1/2) par une région de la sortie qui en couvre au moins
+    deux : la sortie les a fusionnées. Dénominateur : les régions de la vérité
+    terrain sans recouvrement.
+  measures: >-
+    Les blocs que la sortie a réunis (deux colonnes en une), ce que le F1 de
+    détection compte comme deux manques et un ajout sans le dire.
+  limits: >-
+    Hors de la bijection : elle ne modifie ni tp, ni fp, ni fn de la détection.
+    Non applicable sous filiation. Seuil θ = 1/2, inclusif, de Cinoc.
+  oracle: >-
+    Référence : aucune — la justification par les fusions de Kirillov et al.
+    est retirée. Vérifié contre : une énumération en Fraction dans les tests.
+
+region_split_rate:
+  title: "Scissions de régions"
+  definition: >-
+    Part des régions de la vérité terrain (hors recouvrement) dont au moins deux
+    régions de la sortie recouvrent, chacune, la moitié au moins de sa propre
+    aire (IoDT ≥ 1/2) : la sortie les a scindées. Dénominateur : les régions de
+    la vérité terrain sans recouvrement.
+  measures: >-
+    Les blocs que la sortie a découpés (une colonne en deux), invisibles dans un
+    CER qui ne voit que le texte.
+  limits: >-
+    Hors de la bijection : elle ne modifie ni tp, ni fp, ni fn de la détection.
+    Non applicable sous filiation. Seuil θ = 1/2, inclusif, de Cinoc.
+  oracle: >-
+    Référence : aucune — construction de Cinoc. Vérifié contre : une
+    énumération en Fraction dans les tests.
 
 significance_p:
   title: "p-valeur (test statistique)"
@@ -424,8 +489,11 @@ ece:
   limits: >-
     Mesure les confiances de l'étape que la vue note (celles d'un OCR ne
     disent rien du texte qu'un LLM a corrigé derrière lui) ; non applicable
-    à une étape sans score de confiance. Dépend du découpage : dix bins
-    [b/10 ; (b+1)/10[, le dernier fermé à 1,0.
+    à une étape sans score de confiance. Un jeton est juste quand chacun de
+    ses mots est aligné **en égalité** sur la vérité terrain par l'alignement
+    canonique au niveau du mot : un mot déplacé ou répété hors de sa place
+    n'est pas juste. Dépend du découpage : dix bins [b/10 ; (b+1)/10[, le
+    dernier fermé à 1,0.
   oracle: >-
     Référence : ECE à dix bins de Guo et al. (2017). Vérifié contre :
     valeurs calculées à la main dans les tests.
@@ -532,15 +600,19 @@ bow_f1:
 line_identity_cer:
   title: "CER par ligne (appariement par identifiant)"
   definition: >-
-    Distance d'édition des lignes appariées par leur identifiant,
-    rapportée au nombre de caractères de référence de ces lignes ; une
-    ligne de référence absente de la sortie compte entièrement fausse.
+    Distance d'édition des lignes appariées par leur identifiant, rapportée au
+    nombre de caractères de référence, **sous filiation vérifiée** : une ligne
+    de référence et une ligne de sortie de même identifiant ne sont homologues
+    que si leurs géométries sont identiques. Sinon la ligne de référence est
+    **perdue** (toute sa longueur au numérateur) et la ligne de sortie
+    **insérée** (ses insertions comptent).
   measures: >-
     La qualité de transcription ligne à ligne quand l'appariement est
     connu, sans la devinette d'un alignement de lignes.
   limits: >-
-    Non applicable si un côté ne porte aucun identifiant de ligne ; une
-    ligne sans identifiant est ignorée. Lire avec la couverture.
+    Non applicable sans filiation : des lignes de même identifiant ne prouvent
+    aucune homologie entre deux systèmes. Une ligne sans identifiant est
+    ignorée. Lire avec la couverture.
   oracle: >-
     Référence : le CER, sur des lignes appariées par identité. Vérifié
     contre : valeurs calculées à la main dans les tests.
@@ -549,12 +621,13 @@ line_identity_coverage:
   title: "Couverture des lignes (par identifiant)"
   definition: >-
     Part des lignes de la référence que la sortie porte sous le même
-    identifiant.
+    identifiant et la même géométrie, sous filiation vérifiée.
   measures: >-
     Les lignes perdues, fusionnées ou renommées — invisibles dans un
     CER, qui ne distingue pas une ligne disparue d'une ligne mal lue.
   limits: >-
     Un simple comptage : une ligne présente mais fausse y compte juste.
+    Non applicable sans filiation.
   oracle: >-
     Référence : aucune — construction de Cinoc. Vérifié contre : valeurs
     calculées à la main dans les tests.
@@ -562,26 +635,30 @@ line_identity_coverage:
 reading_order_tau:
   title: "Désaccord d'ordre de lecture"
   definition: >-
-    Distance de Kendall normalisée entre les ordres de lecture : part
-    des paires de blocs (régions) présents des deux côtés que la sortie
-    range dans l'ordre inverse de la référence ; au corpus, paires de
-    régions discordantes cumulées sur paires cumulées.
+    Distance de Kendall normalisée entre les ordres de lecture : part des
+    paires de régions que la **référence ordonne** — à travers un groupe
+    ordonné ; un groupe non ordonné (marginalia) n'ordonne rien — et que la
+    sortie a retrouvées, qu'elle range dans l'ordre inverse. La position d'une
+    région de la sortie se lit dans la linéarisation canonique de la sortie ;
+    au corpus, paires discordantes cumulées sur paires cumulées.
   measures: >-
     L'ordonnancement seul, que le CER confond avec la lecture.
   limits: >-
-    Ne regarde que les régions communes : à lire avec la couverture
-    d'ordre, sans quoi deux régions bien ordonnées sur trente paraissent
-    excellentes.
+    Ne regarde que les régions appariées (page par page) : à lire avec la
+    couverture d'ordre, sans quoi deux régions bien ordonnées sur trente
+    paraissent excellentes. Indéfini (aucune paire) quand la référence
+    n'ordonne rien.
   oracle: >-
-    Référence : distance de Kendall (1938). Variante : restreinte aux
-    régions appariées, propre à Cinoc. Vérifié contre : valeurs
-    calculées à la main dans les tests.
+    Référence : distance de Kendall (1938) ; avec un ordre total sans ex æquo,
+    (1 − τ)/2 de scipy. Variante : restreinte aux paires que la référence
+    ordonne, propre à Cinoc. Vérifié contre : valeurs calculées à la main
+    dans les tests.
 
 reading_order_coverage:
   title: "Couverture d'ordre de lecture"
   definition: >-
-    Part des régions de l'ordre de lecture de la référence que la sortie
-    a ordonnées.
+    Part des régions de la référence que la sortie a retrouvées (appariées) et
+    donc pu ordonner.
   measures: >-
     Le compagnon obligatoire du désaccord d'ordre : combien de régions
     il a pu juger.

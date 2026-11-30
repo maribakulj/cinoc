@@ -18,7 +18,6 @@ from cinoc.evaluation.ner import (
     EntitiesCollector,
     Entity,
     EntitySet,
-    align_entities,
     build_position_map,
     compute_ner,
     parse_entities,
@@ -92,18 +91,19 @@ class TestPositionMapAndRemap:
 
 
 class TestAlignAndCompute:
-    """**Appariement** (glouton par IoU, reprojection R14) : objet de la tranche
-    4 (M8, appariement unique) — **non modifié** par la tranche 1a, qui ne
-    touche que l'agrégation des comptes. Seul ``test_prf_hand_derived`` lit la
-    finalisation (P/R/F de 1a) sur les comptes qu'il produit."""
+    """**Appariement** (l'appariement unique de la tranche 4, M8, après
+    reprojection R14). ``test_prf_hand_derived`` lit la finalisation (P/R/F de
+    1a) sur les comptes qu'il produit."""
 
     def test_iou_threshold_and_label_casefold(self) -> None:
-        refs = [Entity("PER", 0, 10), Entity("LOC", 20, 30)]
+        text = "x" * 30
+        refs = EntitySet(text, (Entity("PER", 0, 10), Entity("LOC", 20, 30)))
         # hyp 0 overlaps ref0 at IoU 0.8 (label 'per' casefold) ; hyp 1 wrong label.
-        hyps = [Entity("per", 1, 9), Entity("ORG", 20, 30)]
-        matches, unmatched_refs, unmatched_hyps = align_entities(refs, hyps, 0.5)
-        assert matches == [(0, 0)]
-        assert unmatched_refs == {1} and unmatched_hyps == {1}
+        hyps = EntitySet(text, (Entity("per", 1, 9), Entity("ORG", 20, 30)))
+        counts = compute_ner(refs, hyps)
+        assert (counts.tp, counts.fp, counts.fn) == (1, 1, 1)
+        assert [e.label for e in counts.missed] == ["LOC"]
+        assert [e.label for e in counts.hallucinated] == ["ORG"]
 
     def test_r14_turns_a_miss_into_a_true_positive(self) -> None:
         # GT entity "Bourgogne" [9,18) ; hyp entity on OCR text [14,23). Raw IoU
@@ -112,9 +112,9 @@ class TestAlignAndCompute:
         ocr = "XXXXXMarie de Bourgogne"
         hyp = EntitySet(text=ocr, entities=(Entity("LOC", 14, 23, "Bourgogne"),))
         # Raw (no remap) would fail:
-        from cinoc.evaluation.ner import _iou
-
-        assert _iou(gt.entities[0], hyp.entities[0]) == pytest.approx(4 / 14)
+        raw = gt.entities[0], hyp.entities[0]
+        inter = min(raw[0].end, raw[1].end) - max(raw[0].start, raw[1].start)
+        assert inter / (raw[0].length + raw[1].length - inter) == pytest.approx(4 / 14)
         # With remap (compute_ner) → TP.
         counts = compute_ner(gt, hyp)
         assert (counts.tp, counts.fp, counts.fn) == (1, 0, 0)

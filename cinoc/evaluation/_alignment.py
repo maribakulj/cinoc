@@ -301,6 +301,57 @@ def canonical_counts(
     return _canonical(tuple(ref), tuple(hyp))
 
 
+def _lexicographic_equal(
+    reference: Sequence[Hashable], hypothesis: Sequence[Hashable]
+) -> frozenset[int]:
+    """Les rangs de ``hypothesis`` alignés en égalité par la DP **lexicographique**
+    de P1 : coût minimal, puis S maximal — poids (suppression, insertion) = K,
+    substitution = K − 1, K = |r| + |h| + 1. Au retour, la diagonale (égalité ou
+    substitution) l'emporte sur la suppression, qui l'emporte sur l'insertion."""
+    n, m = len(reference), len(hypothesis)
+    k = n + m + 1
+    table = [[j * k for j in range(m + 1)]]
+    for i in range(1, n + 1):
+        above, row = table[-1], [i * k]
+        for j in range(1, m + 1):
+            same_item = reference[i - 1] == hypothesis[j - 1]
+            diagonal = above[j - 1] + (0 if same_item else k - 1)
+            row.append(min(diagonal, above[j] + k, row[j - 1] + k))
+        table.append(row)
+    i, j, equal = n, m, set()
+    while i > 0 and j > 0:
+        here, same = table[i][j], reference[i - 1] == hypothesis[j - 1]
+        if same and here == table[i - 1][j - 1]:
+            equal.add(j - 1)
+            i, j = i - 1, j - 1
+        elif not same and here == table[i - 1][j - 1] + k - 1:
+            i, j = i - 1, j - 1
+        elif here == table[i - 1][j] + k:
+            i -= 1
+        else:
+            j -= 1
+    return frozenset(equal)
+
+
+def canonical_equal(
+    reference: Sequence[Hashable], hypothesis: Sequence[Hashable]
+) -> frozenset[int]:
+    """Les rangs de ``hypothesis`` **alignés en égalité** par l'alignement
+    canonique de M1 (O3). Quand l'alignement de :func:`opcodes` a déjà les comptes
+    canoniques (le cas ordinaire), c'est le sien ; sinon, la DP lexicographique de
+    P1 (:func:`_lexicographic_equal`). Des alignements canoniques d'égal coût
+    peuvent aligner des éléments répétés différemment : celui-ci est le seul
+    déterministe, pas le seul possible."""
+    if not matches_canonical(reference, hypothesis):
+        return _lexicographic_equal(reference, hypothesis)
+    return frozenset(
+        op.dest_start + offset
+        for op in opcodes(reference, hypothesis)
+        if op.tag == "equal"
+        for offset in range(op.dest_end - op.dest_start)
+    )
+
+
 def char_mer(reference: str, hypothesis: str) -> tuple[float, int, int]:
     """``(cmer, edits, dénominateur)`` — Match Error Rate caractère (SPEC_HIPE §4.1).
 
@@ -320,6 +371,7 @@ def char_mer(reference: str, hypothesis: str) -> tuple[float, int, int]:
 __all__ = [
     "Pair",
     "canonical_counts",
+    "canonical_equal",
     "aligned_to_reference",
     "alignment",
     "char_counts",

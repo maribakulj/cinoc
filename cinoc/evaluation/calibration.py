@@ -30,15 +30,15 @@ est le même — et l'ECE identique bit à bit — quel que soit l'ordre des jet
 ou des documents. (Une moyenne flottante par bin, pondérée en flottants, rend
 0,36666666666666664 là où la valeur exacte s'arrondit à 0,3666666666666667.)
 
-« Correct » = le mot du jeton apparaît **exactement** dans le multi-ensemble
-des mots de la référence du document — proxy volontairement simple et
-auditable (pas d'alignement positionnel : un mot juste mais déplacé reste
-juste pour la recherche). Heuristique maison pour ce choix de proxy →
-valeurs de test dérivées à la main (règle D-068). **Mot et référence
-sont préparés comme au scoring** (``prepare_text`` de la vue) : sous le profil
-par défaut, un « é » décomposé du moteur et le « é » composé de la GT sont le
-même mot, comme pour le CER (D-285). Un jeton que la vue efface entièrement
-(``char_exclude``) n'est pas jugé.
+« Correct » (O3) = chacun des mots du jeton est **aligné en égalité** sur la
+référence du document par l'alignement canonique de M1 au niveau du mot (les mots
+des jetons, dans l'ordre des jetons, contre ceux de la VT). Le proxy précédent —
+la présence du mot dans le multi-ensemble de la VT — jugeait « juste » un mot
+déplacé ou répété hors de sa place, et la confiance du moteur semblait mieux
+calibrée qu'elle ne l'est. **Mot et référence sont préparés comme au scoring**
+(``prepare_text`` de la vue) : sous le profil par défaut, un « é » décomposé du
+moteur et le « é » composé de la GT sont le même mot, comme pour le CER (D-285).
+Un jeton que la vue efface entièrement (``char_exclude``) n'est pas jugé.
 
 **Quelle étape.** Les confiances sont celles de l'**étape que la vue note**
 (``target_step``, sinon la plus aval qui produit un type candidat) : sous une
@@ -55,7 +55,6 @@ d'analyse (``None``), jamais un score fabriqué.
 from __future__ import annotations
 
 from bisect import bisect_right
-from collections import Counter
 from collections.abc import Mapping
 from fractions import Fraction
 from pathlib import Path
@@ -66,6 +65,7 @@ from cinoc.domain.artifacts import Artifact, ArtifactType
 from cinoc.domain.confidence import ConfidenceToken
 from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.evaluation import EvaluationView
+from cinoc.evaluation._alignment import canonical_equal
 from cinoc.evaluation.analysis import (
     Analysis,
     CalibrationBin,
@@ -131,8 +131,8 @@ def calibration_from_pairs(
 
 def _reference_words(
     document_id: str, corpus: CorpusSpec, view: EvaluationView
-) -> Counter[str] | None:
-    """Multi-ensemble des mots de la GT ``RAW_TEXT`` préparée par la vue."""
+) -> list[str] | None:
+    """Les mots de la GT ``RAW_TEXT`` préparée par la vue, dans l'ordre."""
     for document in corpus.documents:
         if document.id != document_id:
             continue
@@ -142,22 +142,8 @@ def _reference_words(
                     text = read_plaintext(Path(truth.uri).read_bytes())
                 except (OSError, ValueError):
                     return None
-                return Counter(prepare_text(text, view).split())
+                return prepare_text(text, view).split()
     return None
-
-
-def _judge(words: list[str], remaining: Counter[str]) -> bool:
-    """Le jeton est juste si **tous** ses mots préparés restent dans la GT.
-
-    Un jeton tient presque toujours en un mot ; un profil qui remplace la
-    ponctuation par une espace peut en faire deux (« l'homme » → « l homme »).
-    Juste, il consomme ses mots du multi-ensemble.
-    """
-    needed = Counter(words)
-    if any(remaining[word] < count for word, count in needed.items()):
-        return False
-    remaining.subtract(needed)
-    return True
 
 
 def calibration_analysis(
@@ -181,13 +167,24 @@ def calibration_analysis(
             reference = _reference_words(document_id, corpus, view)
             if reference is None:
                 continue
-            remaining = reference.copy()
+            # Les mots préparés des jetons, dans l'ordre des jetons, alignés à ceux
+            # de la VT par l'alignement canonique de M1 au mot (O3) : un jeton est
+            # juste si chacun de ses mots est aligné **en égalité** — un mot
+            # déplacé ou répété hors de sa place n'est pas juste.
+            judged = [
+                (token.confidence, prepare_text(token.text, view).split())
+                for token in tokens
+            ]
+            spoken = [word for _, words in judged for word in words]
+            aligned = canonical_equal(reference, spoken)
             pairs = pairs_by_row.setdefault((pipeline, step), [])
-            for token in tokens:
-                words = prepare_text(token.text, view).split()
+            rank = 0
+            for confidence, words in judged:
                 if not words:
                     continue
-                pairs.append((token.confidence, _judge(words, remaining)))
+                span = range(rank, rank + len(words))
+                rank += len(words)
+                pairs.append((confidence, all(k in aligned for k in span)))
     rows: list[PipelineCalibration] = []
     for (pipeline, step), pairs in sorted(pairs_by_row.items()):
         if not pairs:

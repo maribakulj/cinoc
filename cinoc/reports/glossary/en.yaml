@@ -248,7 +248,10 @@ ner_f1:
     Harmonic mean of precision/recall over entities (people, places, dates)
     recovered in the output: an output entity counts if its span, projected
     into ground-truth coordinates, overlaps that of an entity with the same
-    label at IoU ≥ 0.5. The written form is not compared.
+    label at IoU ≥ 0.5 (2·|∩| ≥ |∪|, exact). The matching is optimal —
+    number of pairs, then Σ IoU, then edit distance of the written forms —
+    and **the same as the regions'**; the written form decides no pair by
+    itself.
   measures: >-
     Downstream usefulness for prosopographic indexing: a flattering CER can
     hide the loss of proper nouns, which are decisive for search.
@@ -321,22 +324,27 @@ region_cer:
   title: "Per-region CER"
   definition: >-
     CER aggregated over layout regions (block, column), when segmentation
-    provides a partition: Σ errors / Σ reference characters, regions matched
-    by identifier, otherwise by geometry. A reference region with no
-    counterpart counts all its text as deletions; a **phantom** region (in
-    the output, with no counterpart) counts all of its own as insertions.
+    provides a partition: Σ errors / Σ reference characters. (Leaf) regions
+    are matched page by page, by one optimal matching — number of pairs at
+    IoU ≥ 1/2, then Σ IoU, then the edit distance of the texts — never
+    reading an identifier. The numerator counts the edits of the matched
+    regions, **plus** the output text with no counterpart (a **phantom**
+    region, invented or displaced), **plus** the reference text with no counterpart (a
+    lost region): losing a region is never scored better than a typo.
   measures: >-
     Localized transcription quality, to spot the areas of a page where the
     engine breaks down.
   limits: >-
     Depends on upstream segmentation quality; not applicable without a
     structural layer. Exceeds 1 when the output invents more text than the
-    reference holds.
+    reference holds. Under verified filiation (the layout descends from the
+    ground truth), regions that carry the same identifier and the same
+    geometry are matched beforehand.
   oracle: >-
-    Reference: the CER, per matched region. Variant: matching by
-    identifier, else by geometry, phantom regions counted as insertions
-    — Cinoc's own. Checked against: values worked out by hand in the
-    tests.
+    Reference: the CER, per matched region. Variant: one optimal matching
+    (exhaustive enumeration in the tests), unmatched regions counted as
+    deletions and insertions — Cinoc's own. Checked against: values worked
+    out by hand in the tests.
 
 fca:
   title: "FCA — flexible accuracy (limited: merged lines → 0)"
@@ -365,21 +373,78 @@ fca:
 region_detection:
   title: "Region detection"
   definition: >-
-    Region F1: a detected region and a layout ground-truth region are
-    matched (greedily, each at most once) when the IoU of their bounding
-    boxes, in page-relative coordinates, reaches 0.5; precision =
-    matched / detected regions, recall = matched / reference regions.
+    Region F1 over (leaf) regions: a detected region and a layout
+    ground-truth region are matched, page by page, by one optimal matching —
+    the largest number of pairs whose box IoU reaches 1/2 (2·|∩| ≥ |∪|,
+    exact, in integers), then the largest Σ IoU — when the IoU of their
+    bounding boxes, in page-relative coordinates, reaches 0.5; precision =
+    matched / detected regions, recall = matched / reference regions. A
+    region with no geometry, or of zero area, is never matched.
   measures: >-
     The accuracy of segmentation (did we find the right blocks, in the right
     place) independently of text.
   limits: >-
-    Not applicable without layout ground truth; sensitive to the chosen
-    overlap threshold.
+    Not applicable without layout ground truth, and **not applicable under
+    filiation** (``regions_inherited``): a layout that descends from the
+    ground truth measures no segmentation. Sensitive to the chosen overlap
+    threshold. Merges and splits are read apart (region_merge_rate,
+    region_split_rate).
   oracle: >-
-    Reference: detection F1 at IoU ≥ 0.5 (PASCAL VOC convention).
-    Variant: greedy matching of bounding boxes in relative coordinates.
-    Checked against: values worked out by hand in the tests. Plus a real
-    ABBYY excerpt (BnL).
+    Reference: detection F1 at IoU ≥ 0.5 (PASCAL VOC convention). Variant:
+    optimal matching (exhaustive enumeration in the tests), exact inclusive
+    threshold. Checked against: values worked out by hand in the tests.
+    Plus a real ABBYY excerpt (BnL).
+
+region_ref_overlap:
+  title: "Overlapping reference regions"
+  definition: >-
+    Share of the ground-truth (leaf) regions that overlap another one of the
+    same page (intersection area > 0, in integers). Denominator: the
+    ground-truth regions.
+  measures: >-
+    Where the ground truth itself is ambiguous (PAGE allows nesting): these
+    regions leave the merges and splits, which cannot be judged on them.
+  limits: >-
+    A plain count over the ground truth, insensitive to the output by
+    construction. A region with no geometry or of zero area counts in neither
+    numerator nor denominator. Not applicable under filiation.
+  oracle: >-
+    Reference: none — a Cinoc construction. Checked against: an enumeration
+    in Fraction in the tests.
+
+region_merge_rate:
+  title: "Region merges"
+  definition: >-
+    Share of the ground-truth regions (non-overlapping) covered at least
+    half (IoGT ≥ 1/2) by an output region that covers at least two of them:
+    the output merged them. Denominator: the non-overlapping ground-truth
+    regions.
+  measures: >-
+    The blocks the output joined (two columns into one), which the detection
+    F1 counts as two misses and one extra without saying so.
+  limits: >-
+    Outside the bijection: it changes none of tp, fp, fn of the detection.
+    Not applicable under filiation. Threshold θ = 1/2, inclusive, Cinoc's own.
+  oracle: >-
+    Reference: none — the justification by Kirillov et al.'s merges is
+    withdrawn. Checked against: an enumeration in Fraction in the tests.
+
+region_split_rate:
+  title: "Region splits"
+  definition: >-
+    Share of the ground-truth regions (non-overlapping) for which at least
+    two output regions each cover at least half of their own area
+    (IoDT ≥ 1/2): the output split them. Denominator: the non-overlapping
+    ground-truth regions.
+  measures: >-
+    The blocks the output cut up (one column into two), invisible in a CER,
+    which sees only the text.
+  limits: >-
+    Outside the bijection: it changes none of tp, fp, fn of the detection.
+    Not applicable under filiation. Threshold θ = 1/2, inclusive, Cinoc's own.
+  oracle: >-
+    Reference: none — a Cinoc construction. Checked against: an enumeration
+    in Fraction in the tests.
 
 significance_p:
   title: "p-value (statistical test)"
@@ -412,8 +477,11 @@ ece:
   limits: >-
     Measures the confidences of the step the view scores (an OCR's
     confidences say nothing of the text an LLM corrected after it); not
-    applicable to a step without confidence scores. Depends on the binning:
-    ten bins [b/10, (b+1)/10), the last one closed at 1.0.
+    applicable to a step without confidence scores. A token is correct when
+    each of its words is aligned **in equality** with the ground truth by the
+    canonical word-level alignment: a word moved or repeated out of its place
+    is not correct. Depends on the binning: ten bins [b/10, (b+1)/10), the
+    last one closed at 1.0.
   oracle: >-
     Reference: the ten-bin ECE of Guo et al. (2017). Checked against:
     values worked out by hand in the tests.
@@ -519,14 +587,18 @@ line_identity_cer:
   title: "Per-line CER (matched by identifier)"
   definition: >-
     Edit distance of lines matched by their identifier, relative to the
-    number of reference characters of those lines; a reference line
-    missing from the output counts as entirely wrong.
+    number of reference characters, **under verified filiation**: a reference
+    line and an output line with the same identifier are homologous only if
+    their geometries are identical. Otherwise the reference line is **lost**
+    (all its length in the numerator) and the output line **inserted** (its
+    insertions count).
   measures: >-
     Line-by-line transcription quality when the pairing is known,
     without a line alignment's guesswork.
   limits: >-
-    Not applicable if one side carries no line identifier; a line
-    without an identifier is ignored. Read with the coverage.
+    Not applicable without filiation: lines sharing an identifier prove no
+    homology between two systems. A line without an identifier is ignored.
+    Read with the coverage.
   oracle: >-
     Reference: the CER, on lines matched by identity. Checked against:
     values worked out by hand in the tests.
@@ -534,13 +606,14 @@ line_identity_cer:
 line_identity_coverage:
   title: "Line coverage (by identifier)"
   definition: >-
-    Share of reference lines the output carries under the same
-    identifier.
+    Share of reference lines the output carries under the same identifier
+    and the same geometry, under verified filiation.
   measures: >-
     Lines lost, merged or renamed — invisible in a CER, which cannot
     tell a vanished line from a misread one.
   limits: >-
-    A plain count: a line present but wrong counts as found.
+    A plain count: a line present but wrong counts as found. Not applicable
+    without filiation.
   oracle: >-
     Reference: none — a Cinoc construction. Checked against: values
     worked out by hand in the tests.
@@ -548,25 +621,29 @@ line_identity_coverage:
 reading_order_tau:
   title: "Reading-order disagreement"
   definition: >-
-    Normalised Kendall distance between reading orders: share of the
-    pairs of blocks (regions) present on both sides that the output
-    places in the reverse order of the reference; on the corpus, summed
-    discordant pairs of regions over summed pairs.
+    Normalised Kendall distance between reading orders: share of the pairs of
+    regions that the **reference orders** — through an ordered group; an
+    unordered group (marginalia) orders nothing — and that the output found,
+    which it places in the reverse order. The position of an output region is
+    read in the output's canonical linearisation; on the corpus, summed
+    discordant pairs over summed pairs.
   measures: >-
     Ordering alone, which the CER confuses with reading.
   limits: >-
-    Only looks at common regions: read with the order coverage, or two
-    well-ordered regions out of thirty look excellent.
+    Only looks at matched regions (page by page): read with the order
+    coverage, or two well-ordered regions out of thirty look excellent.
+    Undefined (no pair) when the reference orders nothing.
   oracle: >-
-    Reference: Kendall distance (1938). Variant: restricted to matched
-    regions, Cinoc's own. Checked against: values worked out by hand in
-    the tests.
+    Reference: Kendall distance (1938); with a total order without ties,
+    scipy's (1 − τ)/2. Variant: restricted to the pairs the reference
+    orders, Cinoc's own. Checked against: values worked out by hand in the
+    tests.
 
 reading_order_coverage:
   title: "Reading-order coverage"
   definition: >-
-    Share of the regions of the reference reading order that the output
-    has ordered.
+    Share of the reference regions that the output found (matched) and could
+    therefore order.
   measures: >-
     The mandatory companion of the order disagreement: how many regions
     it could judge.

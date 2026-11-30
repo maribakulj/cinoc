@@ -25,6 +25,13 @@ class DocContext:
     #: part **manquante**, notée en suppressions, et non un « niveau absent »
     #: qui rendrait la métrique non applicable (``CLAUDE.md`` §3).
     partial: bool = False
+    #: Filiation **vérifiée** de la mise en page noté (§ 2.4 a, étape 1) : sa
+    #: chaîne a consommé les octets de la vérité terrain et chacune de ses étapes
+    #: déclare conserver les identifiants de région. Ce n'est lisible dans aucune
+    #: des deux mises en page — la même paire (référence, hypothèse) s'apparie
+    #: autrement selon qu'elle descend de la vérité terrain ou non —, l'exécution
+    #: le déclare (``StepLine.layout_inherited``) et le runner le pose ici.
+    inherited: bool = False
 
 
 @dataclass(frozen=True)

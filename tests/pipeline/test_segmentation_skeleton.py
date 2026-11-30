@@ -22,7 +22,14 @@ from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.documents import DocumentRef, GroundTruthRef
 from cinoc.domain.errors import AdapterStepError
 from cinoc.domain.evaluation import EvaluationSpec, EvaluationView
-from cinoc.domain.layout import CanonicalLayout, LayoutPage, Line, Region
+from cinoc.domain.layout import (
+    BBox,
+    CanonicalLayout,
+    Geometry,
+    LayoutPage,
+    Line,
+    Region,
+)
 from cinoc.domain.run import RunManifest
 from cinoc.evaluation.context import DocContext
 from cinoc.evaluation.metrics.layout import region_cer
@@ -42,14 +49,22 @@ LAYOUT_VIEW = EvaluationView(
 )
 
 
+def _box(rank: int) -> Geometry:
+    """Une région sur deux : l'appariement lit la **géométrie** (tranche 4), jamais
+    l'identifiant — la vérité terrain et la segmentation partagent donc les boîtes."""
+    return Geometry(bbox=BBox(x=0, y=60 * rank, width=100, height=40))
+
+
 def _segmentation_layout() -> CanonicalLayout:
     """Sortie de segmentation : 2 régions, **aucune ligne** (texte à remplir)."""
     return CanonicalLayout(
         pages=(
             LayoutPage(
+                width=100,
+                height=120,
                 regions=(
-                    Region(id="r1", region_type="text"),
-                    Region(id="r2", region_type="text"),
+                    Region(id="r1", region_type="text", geometry=_box(0)),
+                    Region(id="r2", region_type="text", geometry=_box(1)),
                 ),
                 reading_order=("r1", "r2"),
             ),
@@ -62,9 +77,15 @@ def _gt_layout() -> CanonicalLayout:
     return CanonicalLayout(
         pages=(
             LayoutPage(
+                width=100,
+                height=120,
                 regions=(
-                    Region(id="r1", lines=(Line(text="hello world"),)),
-                    Region(id="r2", lines=(Line(text="second block"),)),
+                    Region(
+                        id="r1", geometry=_box(0), lines=(Line(text="hello world"),)
+                    ),
+                    Region(
+                        id="r2", geometry=_box(1), lines=(Line(text="second block"),)
+                    ),
                 ),
             ),
         )

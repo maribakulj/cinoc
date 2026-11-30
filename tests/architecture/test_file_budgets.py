@@ -52,6 +52,16 @@ FILE_BUDGETS: dict[str, int] = {
     # lignes et états d'étape portés par l'unité (605 LOC). Tranche 2 : un
     # ledger par unité, les records d'étape et leur relecture par mode (643 LOC).
     "app/orchestrator.py": 700,
+    # Notation par document (couche 3) : la référence d'un document, lue une fois,
+    # les trois axes de chaque observation, les étiquettes des projections
+    # (``order_by_id``) et la filiation d'une mise en page y forment un seul flux
+    # (tranche 4 : 585 → 627 LOC). Éclater ``ReferenceProbe`` ou la lecture de l'état
+    # d'exécution par étape séparerait ce qui se lit ensemble.
+    "evaluation/scoring.py": 650,
+    # Exécuteur déclaratif (couche 4) : le record d'une étape, sa relecture, ses
+    # échecs et ce que le record garde (``reads``, tranche 4 : 599 → 616 LOC) sont
+    # un seul parcours ; le fan-out et la fermeture des sources vivent déjà à part.
+    "pipeline/executor.py": 650,
     # Helpers SVG **serveur** déterministes (un par type de graphe : dispersion,
     # Venn, barres, calibration, heatmap, radar, bulles, box plot, camembert,
     # haltère, colonnes groupées, bump). Cohésion d'un même contrat de rendu

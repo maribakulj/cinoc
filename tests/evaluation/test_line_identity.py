@@ -9,6 +9,12 @@ diverge de l'identité sur **57 lignes**, presque toujours dans le même sens �
 51 sur-notées contre 6 sous-notées — et pour **14** d'entre elles elle conclut
 « aucune correspondance » (CER 1,0) alors qu'un jumeau existe sous le même
 identifiant.
+
+**Sous filiation seulement** (tranche 4, P19, M4) : des lignes de même identifiant
+ne prouvent aucune homologie entre deux systèmes ; ``line_identity_*`` ne
+s'appliquent que lorsque la chaîne de l'hypothèse a hérité ses lignes de la vérité
+terrain (``DocContext.inherited``, posé par l'exécution). Ces tests posent donc la
+filiation ; le dernier dit ce qui se passe sans elle.
 """
 
 from __future__ import annotations
@@ -36,9 +42,14 @@ def _layout(*paires: tuple[str, str]) -> CanonicalLayout:
     )
 
 
-def _ctx(reference: CanonicalLayout, hypothesis: CanonicalLayout) -> DocContext:
+def _ctx(
+    reference: CanonicalLayout, hypothesis: CanonicalLayout, *, inherited: bool = True
+) -> DocContext:
     return DocContext(
-        document_id="doc1", reference=reference, hypothesis=hypothesis
+        document_id="doc1",
+        reference=reference,
+        hypothesis=hypothesis,
+        inherited=inherited,
     )
 
 
@@ -123,3 +134,11 @@ def test_a_renamed_line_is_a_lost_line() -> None:
     reference = _layout(("L1", "alpha"))
     renommee = _layout(("AUTRE", "alpha"))
     assert line_identity_coverage.fn(_ctx(reference, renommee)).value == 0.0
+
+
+def test_without_filiation_the_identity_of_a_line_proves_nothing() -> None:
+    """Deux systèmes qui nomment leurs lignes pareil (``L1``) par coïncidence : sans
+    filiation vérifiée, ni la CER ni la couverture par identité ne s'appliquent."""
+    layout = _layout(("L1", "alpha"), ("L2", "beta"))
+    assert line_identity_cer.fn(_ctx(layout, layout, inherited=False)) is None
+    assert line_identity_coverage.fn(_ctx(layout, layout, inherited=False)) is None

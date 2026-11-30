@@ -54,6 +54,7 @@ from cinoc.evaluation.result import (
 from cinoc.evaluation.scoring import (
     ReferenceProbe,
     declares_view,
+    layout_inherited,
     lost_availability,
     metric_of,
     score_unit,
@@ -179,9 +180,7 @@ def evaluate_run(
             for document in corpus.documents:
                 by_step = by_document.get(document.id, {})
                 candidate = scored_artifact(
-                    view,
-                    pipeline_name,
-                    {} if step_id is None else by_step.get(step_id, {}),
+                    view, pipeline_name, by_step.get(step_id or "", {})
                 )
                 unit = units.get((pipeline_name, document.id))
                 scored = score_unit(
@@ -193,6 +192,7 @@ def evaluate_run(
                     lost_availability(unit, step_id),
                     registry,
                     empty_page,
+                    layout_inherited(unit, step_id),
                 )
                 identified = identifier.identify(
                     scored.scores, view, document, candidate

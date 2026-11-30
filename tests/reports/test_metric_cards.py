@@ -53,6 +53,7 @@ CATEGORIES: dict[str, MetricCategory] = {
     "diacritic_err": X, "mufi_err": X, "air": X, "hcpr": X,
     "unanchored_trigrams": X, "numseq_strict": X, "numseq_value": X,
     "line_identity_coverage": X, "reading_order_coverage": X,
+    "region_ref_overlap": X, "region_merge_rate": X, "region_split_rate": X,
 }
 
 _FIELDS = ("title", "definition", "measures", "limits", "oracle")
@@ -172,6 +173,11 @@ SAMPLES: list[tuple[str, object, object, dict[MetricUnit, int]]] = [
      {**_LAYOUT_COUNTS, MetricUnit.CHARACTER: 14}),
     ("region_detection", _LAYOUT, _LAYOUT,
      {**_LAYOUT_COUNTS, MetricUnit.CHARACTER: 15}),
+    # Trois régions disjointes : aucune ne recouvre une autre, toutes comptent.
+    *(
+        (name, _LAYOUT, _LAYOUT, {**_LAYOUT_COUNTS, MetricUnit.CHARACTER: 15})
+        for name in ("region_ref_overlap", "region_merge_rate", "region_split_rate")
+    ),
     ("reading_order_tau", _LAYOUT, _LAYOUT,
      {**_LAYOUT_COUNTS, MetricUnit.CHARACTER: 15}),
     ("reading_order_coverage", _LAYOUT, _LAYOUT,
@@ -231,8 +237,12 @@ def test_the_declared_unit_is_what_the_statistic_counts(
     # d'aucune autre unité candidate — une unité mal déclarée échouerait.
     others = [n for u, n in counts.items() if u is not unit]
     assert counts[unit] not in others
+    # ``inherited`` : ``line_identity_*`` ne s'appliquent que sous filiation
+    # vérifiée de la mise en page ; les autres métriques l'ignorent.
     observation = _metric(name).fn(
-        DocContext(document_id="d", reference=reference, hypothesis=hypothesis)
+        DocContext(
+            document_id="d", reference=reference, hypothesis=hypothesis, inherited=True
+        )
     )
     assert observation is not None
     assert _counted(observation.stat) == counts[unit]

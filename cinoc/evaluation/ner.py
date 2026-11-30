@@ -40,9 +40,11 @@ from cinoc.evaluation.analysis import (
     PipelineNer,
 )
 from cinoc.evaluation.errors import EvaluationError
+from cinoc.evaluation.matching import Candidate, match
 from cinoc.evaluation.statistics import MatchCounts, f1, precision, recall
 
-#: Seuil d'IoU pour qu'un appariement compte. Convention **de Cinoc** — ni
+#: Seuil d'IoU (θ_m, **inclusif**) pour qu'un appariement compte : 2·|∩| ≥ |∪|
+#: (O2), le même que celui des boîtes. Convention **de Cinoc** — ni
 #: celle de CoNLL (empans exacts), ni celles de HIPE (strict : empans exacts ;
 #: fuzzy : tout recouvrement) : la mention « CoNLL/HIPE » qu'elle portait était
 #: inexacte (D-288).
@@ -167,44 +169,6 @@ def remap_entities(
     return remapped
 
 
-def _iou(a: Entity, b: Entity) -> float:
-    inter = max(0, min(a.end, b.end) - max(a.start, b.start))
-    union = a.length + b.length - inter
-    return inter / union if union > 0 else 0.0
-
-
-def align_entities(
-    references: list[Entity], hypotheses: list[Entity], iou_threshold: float
-) -> tuple[list[tuple[int, int]], set[int], set[int]]:
-    """Appariement glouton par IoU décroissant (chaque entité appariée ≤ 1 fois).
-
-    Renvoie ``(matches, unmatched_refs, unmatched_hyps)`` ; ``matches`` = paires
-    ``(ref_idx, hyp_idx)``. Labels comparés **casefold** ; tri déterministe
-    ``(−iou, ref_idx, hyp_idx)``.
-    """
-    candidates: list[tuple[float, int, int]] = []
-    for i, ref in enumerate(references):
-        for j, hyp in enumerate(hypotheses):
-            if ref.label.casefold() != hyp.label.casefold():
-                continue
-            score = _iou(ref, hyp)
-            if score >= iou_threshold:
-                candidates.append((score, i, j))
-    candidates.sort(key=lambda c: (-c[0], c[1], c[2]))
-    matched_refs: set[int] = set()
-    matched_hyps: set[int] = set()
-    matches: list[tuple[int, int]] = []
-    for _score, i, j in candidates:
-        if i in matched_refs or j in matched_hyps:
-            continue
-        matched_refs.add(i)
-        matched_hyps.add(j)
-        matches.append((i, j))
-    unmatched_refs = set(range(len(references))) - matched_refs
-    unmatched_hyps = set(range(len(hypotheses))) - matched_hyps
-    return matches, unmatched_refs, unmatched_hyps
-
-
 @dataclass(frozen=True)
 class NerCounts:
     """Comptes d'appariement d'un document (accumulables sur un corpus)."""
@@ -227,23 +191,43 @@ def _surface(entity_set: EntitySet, entity: Entity) -> str:
     return entity_set.text[entity.start : entity.end]
 
 
-def compute_ner(
-    reference: EntitySet,
-    hypothesis: EntitySet,
-    iou_threshold: float = DEFAULT_IOU_THRESHOLD,
-) -> NerCounts:
-    """Apparie les entités après reprojection R14 ; renvoie les comptes du doc."""
+def compute_ner(reference: EntitySet, hypothesis: EntitySet) -> NerCounts:
+    """Apparie les entités après reprojection R14 ; renvoie les comptes du doc.
+
+    L'appariement est **le même** que celui des boîtes de régions
+    (``evaluation.matching``, P20) : un empan est une boîte de hauteur 1, de même
+    label (``casefold``, règle de Cinoc) ; admissible quand 2·|∩| ≥ |∪| (IoU ≥ 1/2,
+    en entiers) ; l'optimum maximise le nombre de paires, puis Σ IoU, puis
+    minimise Σ distance d'édition des **formes** (le texte lu aux offsets, dans
+    **son** texte : ``_surface``), puis l'ordre canonique. Aucun glouton.
+    """
     position_map = build_position_map(reference.text, hypothesis.text)
     hyps = remap_entities(hypothesis.entities, position_map)
     refs = list(reference.entities)
-    matches, unmatched_refs, unmatched_hyps = align_entities(
-        refs, hyps, iou_threshold
+    # La forme se lit aux offsets **d'origine** de la sortie (avant R14) : le
+    # span reprojeté est en coordonnées GT, pas dans le texte du moteur.
+    pairs = match(
+        [
+            Candidate(
+                (e.start, 0, e.end, 1), _surface(reference, e), e.label.casefold()
+            )
+            for e in refs
+        ],
+        [
+            Candidate(
+                (h.start, 0, h.end, 1),
+                _surface(hypothesis, original),
+                h.label.casefold(),
+            )
+            for h, original in zip(hyps, hypothesis.entities, strict=True)
+        ],
     )
+    matches = pairs
+    unmatched_refs = set(range(len(refs))) - {i for i, _ in matches}
+    unmatched_hyps = set(range(len(hyps))) - {j for _, j in matches}
     cat_tp: Counter[str] = Counter(refs[i].label for i, _ in matches)
     cat_fn: Counter[str] = Counter(refs[i].label for i in unmatched_refs)
     cat_fp: Counter[str] = Counter(hyps[j].label for j in unmatched_hyps)
-    # La forme se lit aux offsets **d'origine** de la sortie (avant R14) : le
-    # span reprojeté est en coordonnées GT, pas dans le texte du moteur.
     tp_exact = sum(
         1
         for i, j in matches
@@ -280,14 +264,13 @@ class _PipelineAccumulator:
 class EntitiesCollector:
     """Accumule les appariements NER (avec R14) au fil du scoring d'une vue."""
 
-    def __init__(self, iou_threshold: float = DEFAULT_IOU_THRESHOLD) -> None:
-        self._threshold = iou_threshold
+    def __init__(self) -> None:
         self._pipelines: dict[str, _PipelineAccumulator] = {}
 
     def observe(
         self, pipeline: str, reference: EntitySet, hypothesis: EntitySet
     ) -> None:
-        counts = compute_ner(reference, hypothesis, self._threshold)
+        counts = compute_ner(reference, hypothesis)
         acc = self._pipelines.setdefault(pipeline, _PipelineAccumulator())
         acc.tp += counts.tp
         acc.fp += counts.fp
@@ -312,7 +295,9 @@ class EntitiesCollector:
         return Analysis(
             scope="corpus",
             view=view,
-            payload=NerPayload(iou_threshold=self._threshold, pipelines=tuple(rows)),
+            payload=NerPayload(
+                iou_threshold=DEFAULT_IOU_THRESHOLD, pipelines=tuple(rows)
+            ),
         )
 
     def _row(self, pipeline: str) -> PipelineNer:
@@ -364,7 +349,6 @@ __all__ = [
     "Entity",
     "EntitySet",
     "NerCounts",
-    "align_entities",
     "build_position_map",
     "compute_ner",
     "parse_entities",

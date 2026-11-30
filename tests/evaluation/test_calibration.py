@@ -80,7 +80,7 @@ def _setup(
     return corpus, outputs
 
 
-def test_analysis_scores_tokens_against_reference_multiset(tmp_path: Path) -> None:
+def test_analysis_scores_tokens_against_reference_alignment(tmp_path: Path) -> None:
     # « chat » (0.9) est dans la GT → correct ; « chien » (0.7) absent → faux.
     corpus, outputs = _setup(
         tmp_path,

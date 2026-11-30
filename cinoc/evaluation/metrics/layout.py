@@ -1,72 +1,53 @@
-"""Métriques de structure par bloc (couche 3) — ``region_cer`` + ``region_detection``.
+"""Métriques de structure par bloc (couche 3) — détection, texte par région, ordre
+de lecture, identité de ligne, relations hors bijection.
 
-- ``region_cer`` : texte **région par région** (apparié par ``id``, sinon par
-  géométrie), micro-agrégé page (Σ erreurs / Σ caractères de référence) ; une
-  région de référence sans vis-à-vis compte en suppressions, une région
-  fantôme de l'hypothèse en insertions (D-288).
-- ``region_detection`` : qualité de la **segmentation géométrique** — F1 des
-  régions appariées par **IoU de boîte** (≥ 0.5), en coordonnées **relatives à la
-  page** (donc robuste aux unités : mm10 ALTO vs pixels). Pas de ``shapely`` :
-  IoU de boîtes (boîte dérivée du polygone pour PAGE) ; l'IoU polygonal exact est
-  un épaississement (aucun consommateur ne l'exige encore).
+**Un seul appariement** (``evaluation.matching``, via ``evaluation.regions``) sert
+toutes les métriques de régions : optimum lexicographique, admissibilité exacte
+``2·|∩| ≥ |∪|``, page par page, régions **feuilles**, sans le moindre identifiant
+— sauf sous **filiation vérifiée** (``DocContext.inherited``), où les régions qui
+portent le même id **et** la même géométrie que celles de la vérité terrain sont
+appariées d'avance (§ 2.4 a). Deux systèmes ne partagent jamais leurs ids par
+nécessité, et des ids partagés par hasard ne prouvent aucune homologie.
 
-Chaque métrique rend sa **statistique** (``evaluation.statistics``) : au corpus,
-la même finalisation des comptes cumulés (K1). Convention métier (CLAUDE.md
-§3) : **niveau absent → métrique non applicable (``None``)**. ``region_cer`` :
-pas de niveau texte → ``None``. ``region_detection`` : des régions de référence
-sans géométrie exploitable → ``None`` ; une référence **sans région** compte
-les régions de l'hypothèse en faux positifs (M3).
+- ``region_detection`` : F1 des régions appariées. Sous filiation, le runner la
+  déclare non applicable (``regions_inherited``) : l'hypothèse a hérité ses régions
+  de la vérité terrain, la mesurer contre elle ne mesure aucune segmentation.
+- ``region_cer`` : texte **par région** — éditions des paires, texte d'hypothèse
+  non apparié, texte de référence non apparié (M4) : perdre une région n'est
+  jamais mieux noté qu'une coquille.
+- ``reading_order_tau`` : paires que la **référence ordonne** (à travers un groupe
+  ordonné) que l'hypothèse inverse, sur les régions appariées (M5) ;
+  ``reading_order_coverage`` en est le compagnon.
+- ``line_identity_*`` : lignes appariées par identifiant, **seulement sous
+  filiation** ; une ligne de même id mais de géométrie différente est perdue et
+  la ligne d'hypothèse insérée (P19, O1).
+- ``region_ref_overlap``, ``region_merge_rate``, ``region_split_rate`` : fusions et
+  scissions, **hors bijection** (§ 2.4 c) : elles ne modifient ni tp, ni fp, ni fn.
+
+Chaque métrique rend sa **statistique** (``evaluation.statistics``). Convention
+métier (CLAUDE.md §3) : **niveau absent → non applicable (``None``)**.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-
 from cinoc.domain.artifacts import ArtifactType
 from cinoc.domain.evaluation import MetricCategory, MetricUnit
-from cinoc.domain.layout import CanonicalLayout, Region
+from cinoc.domain.layout import CanonicalLayout, Line
 from cinoc.evaluation import statistics as st
 from cinoc.evaluation.context import DocContext
 from cinoc.evaluation.errors import EvaluationError
 from cinoc.evaluation.metric import DocumentMetric, document_metric
 from cinoc.evaluation.metrics.text import _edit_distance
-from cinoc.evaluation.reading_order import kendall_counts, order_counts
+from cinoc.evaluation.regions import (
+    PageMatch,
+    match_pages,
+    region_text,
+    relation_counts,
+)
 from cinoc.evaluation.statistics import ErrorCounts, MatchCounts, Proportion
+from cinoc.formats.layout_text import ordered_pairs, reading_sequence
 
-_MISSING = ""
-
-#: Seuil d'IoU standard pour qu'une région hypothèse compte comme détectée.
-_IOU_THRESHOLD = 0.5
-
-#: Boîte en coordonnées relatives ``(x0, y0, x1, y1)`` ∈ [0, 1].
-_RelBox = tuple[float, float, float, float]
-
-
-def _walk(regions: tuple[Region, ...]) -> list[Region]:
-    """Aplati les régions imbriquées en parcours profondeur d'abord."""
-    flat: list[Region] = []
-    for region in regions:
-        flat.append(region)
-        flat.extend(_walk(region.regions))
-    return flat
-
-
-def _region_texts(layout: CanonicalLayout) -> dict[str, str]:
-    """``{region_id: texte}`` (lignes jointes) sur toutes les pages."""
-    texts: dict[str, str] = {}
-    for page in layout.pages:
-        for region in _walk(page.regions):
-            texts[region.id] = "\n".join(line.text for line in region.lines)
-    return texts
-
-
-def _has_text_level(layout: CanonicalLayout) -> bool:
-    """Vrai si au moins une région porte une ligne (≠ segmentation-seule)."""
-    return any(
-        region.lines
-        for page in layout.pages
-        for region in _walk(page.regions)
-    )
+_LAYOUTS = (ArtifactType.LAYOUT, ArtifactType.LAYOUT)
 
 
 def _layout_pair(ctx: DocContext) -> tuple[CanonicalLayout, CanonicalLayout]:
@@ -80,334 +61,260 @@ def _layout_pair(ctx: DocContext) -> tuple[CanonicalLayout, CanonicalLayout]:
     return ctx.reference, ctx.hypothesis
 
 
+def _pages(ctx: DocContext) -> list[PageMatch]:
+    reference, hypothesis = _layout_pair(ctx)
+    return match_pages(reference, hypothesis, inherited=ctx.inherited)
+
+
+def _has_text_level(layout: CanonicalLayout) -> bool:
+    """Vrai si au moins une région feuille porte une ligne (≠ segmentation-seule)."""
+    return any(
+        region.lines for page in layout.pages for region in page.leaf_regions()
+    )
+
+
 @document_metric(
     name="region_cer",
     finalize=st.error_ratio,
-    input_types=(ArtifactType.LAYOUT, ArtifactType.LAYOUT),
+    input_types=_LAYOUTS,
     category=MetricCategory.ADAPTED,
     unit=MetricUnit.CHARACTER,
     description=(
-        "CER par région agrégé à la page (micro) sur le CanonicalLayout ; le "
-        "texte des régions fantômes de l'hypothèse compte en insertions."
+        "CER par région sur le CanonicalLayout : éditions des régions appariées, "
+        "texte d'hypothèse non apparié et texte de référence non apparié."
     ),
     higher_is_better=False,
     tags=frozenset({"structure", "edit_distance", "layout"}),
 )
 def region_cer(ctx: DocContext) -> ErrorCounts | None:
     reference, hypothesis = _layout_pair(ctx)
-    # Un hypothèse **déclarée incomplète** n'a pas « pas de niveau texte » : elle
+    # Une hypothèse **déclarée incomplète** n'a pas « pas de niveau texte » : elle
     # a perdu ses régions, qui comptent en suppressions.
     if not (ctx.partial or _has_text_level(hypothesis)) or not _has_text_level(
         reference
     ):
         return None
-    ref_texts = _region_texts(reference)
-    hyp_texts = _region_texts(hypothesis)
-    # Par identifiant quand ils sont partagés, par géométrie sinon : sans ça,
-    # deux systèmes différents ne s'apparient jamais et le CER par région vaut
-    # 1,0 pour une transcription parfaite (cf. ``correspondance``).
-    paires = correspondance(reference, hypothesis)
-    total_edits = 0
-    total_chars = 0
-    for region_id, ref_text in ref_texts.items():
-        # Une région non appariée reste comptée comme **absente**, donc en
-        # suppression intégrale : c'est le comportement d'origine, et la
-        # détection a sa propre métrique pour dire *pourquoi* elle manque.
-        hyp_text = hyp_texts.get(paires.get(region_id, ""), _MISSING)
-        total_edits += _edit_distance(ref_text, hyp_text)
-        total_chars += len(ref_text)
-    # Symétrique : une région **fantôme** (de l'hypothèse, sans vis-à-vis)
-    # compte tout son texte en insertions. Ignorée avant D-288 — un moteur
-    # qui inventait un bloc entier gardait son CER par région.
-    apparies = set(paires.values())
-    total_edits += sum(
-        len(text) for region_id, text in hyp_texts.items() if region_id not in apparies
-    )
-    return ErrorCounts(errors=total_edits, reference_length=total_chars)
-
-
-def _leaf_regions(regions: tuple[Region, ...]) -> Iterator[Region]:
-    """Régions **atomiques** (sans sous-région) — la granularité segmentée."""
-    for region in regions:
-        if region.regions:
-            yield from _leaf_regions(region.regions)
-        else:
-            yield region
-
-
-def _abs_bbox(region: Region) -> tuple[int, int, int, int] | None:
-    """Boîte absolue ``(x0, y0, x1, y1)`` depuis la bbox, sinon le polygone."""
-    geometry = region.geometry
-    if geometry is None:
-        return None
-    if geometry.bbox is not None:
-        b = geometry.bbox
-        return b.x, b.y, b.x + b.width, b.y + b.height
-    if geometry.polygon:
-        xs = [p[0] for p in geometry.polygon]
-        ys = [p[1] for p in geometry.polygon]
-        return min(xs), min(ys), max(xs), max(ys)
-    return None
-
-
-def _detection_boxes(layout: CanonicalLayout) -> list[_RelBox]:
-    """Boîtes des régions atomiques, **relatives** à la page (unités neutralisées).
-
-    Une page sans dimensions est ignorée (normalisation impossible).
-    """
-    boxes: list[_RelBox] = []
-    for page in layout.pages:
-        width, height = page.width, page.height
-        if not width or not height:
-            continue
-        for region in _leaf_regions(page.regions):
-            bbox = _abs_bbox(region)
-            if bbox is None:
-                continue
-            x0, y0, x1, y1 = bbox
-            boxes.append((x0 / width, y0 / height, x1 / width, y1 / height))
-    return boxes
-
-
-def _iou(a: _RelBox, b: _RelBox) -> float:
-    ix0, iy0 = max(a[0], b[0]), max(a[1], b[1])
-    ix1, iy1 = min(a[2], b[2]), min(a[3], b[3])
-    inter = max(0.0, ix1 - ix0) * max(0.0, iy1 - iy0)
-    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
-    return inter / union if union > 0 else 0.0
-
-
-def _greedy_pairs(
-    ref: list[_RelBox], hyp: list[_RelBox], threshold: float
-) -> list[tuple[int, int]]:
-    """Appariement glouton déterministe : chaque réf prend sa meilleure hyp libre.
-
-    Rend les **couples d'indices**, et non leur seul compte : c'est le même
-    appariement qui sert à la détection (combien de régions retrouvées) et à
-    tout ce qui doit ensuite comparer deux régions entre elles — leur texte,
-    leur rang de lecture. Un second appariement, écrit ailleurs, divergerait.
-    """
-    used: set[int] = set()
-    pairs: list[tuple[int, int]] = []
-    for ref_index, ref_box in enumerate(ref):
-        best_iou, best_idx = threshold, -1
-        for index, hyp_box in enumerate(hyp):
-            if index in used:
-                continue
-            value = _iou(ref_box, hyp_box)
-            if value >= best_iou:
-                best_iou, best_idx = value, index
-        if best_idx >= 0:
-            used.add(best_idx)
-            pairs.append((ref_index, best_idx))
-    return pairs
-
-
-def _true_positives(ref: list[_RelBox], hyp: list[_RelBox], threshold: float) -> int:
-    return len(_greedy_pairs(ref, hyp, threshold))
-
-
-def _identified_boxes(layout: CanonicalLayout) -> list[tuple[str, _RelBox]]:
-    """``(id, boîte relative)`` des régions atomiques — l'entrée de l'appariement."""
-    out: list[tuple[str, _RelBox]] = []
-    for page in layout.pages:
-        width, height = page.width, page.height
-        if not width or not height:
-            continue
-        for region in _leaf_regions(page.regions):
-            bbox = _abs_bbox(region)
-            if bbox is None:
-                continue
-            x0, y0, x1, y1 = bbox
-            out.append(
-                (region.id, (x0 / width, y0 / height, x1 / width, y1 / height))
-            )
-    return out
-
-
-def _ids_partages(
-    reference: CanonicalLayout, hypothesis: CanonicalLayout
-) -> set[str]:
-    """Identifiants de région présents des **deux** côtés.
-
-    Vide = deux systèmes qui ne se nomment pas pareil.
-    """
-    ref_ids = {r.id for page in reference.pages for r in _walk(page.regions)}
-    hyp_ids = {r.id for page in hypothesis.pages for r in _walk(page.regions)}
-    return ref_ids & hyp_ids
-
-
-def correspondance(
-    reference: CanonicalLayout, hypothesis: CanonicalLayout
-) -> dict[str, str]:
-    """``{id de référence: id d'hypothèse}`` — par identifiant, sinon par géométrie.
-
-    **Le problème que ça résout.** Cinq des six métriques de structure
-    appariaient les blocs par identifiant. Or deux systèmes différents ne
-    partagent jamais les leurs : la BnF numérote ``r_10_1``, un détecteur ``r1``.
-    Ces métriques étaient donc inutilisables dès qu'on comparait autre chose
-    qu'un pipeline à lui-même — et ``region_cer``, silencieusement, annonçait
-    **1,0** (le pire score possible) pour une transcription parfaite. Un faux
-    négatif muet, qui classe dernier un système irréprochable.
-
-    **L'ordre des deux stratégies n'est pas arbitraire.** L'identifiant d'abord :
-    quand il est partagé, il est exact, il ne dépend d'aucun seuil, et toutes les
-    valeurs déjà publiées restent identiques. La géométrie **ensuite**, et
-    seulement si aucun identifiant ne se recoupe — c'est le cas inter-systèmes,
-    celui qui ne rendait rien d'exploitable.
-
-    Un appariement **vide** est rendu tel quel : les métriques le lisent comme
-    « non applicable », ce qui est la vérité. Fabriquer un appariement de
-    repli serait inventer une correspondance que rien n'établit.
-    """
-    communs = _ids_partages(reference, hypothesis)
-    if communs:
-        return {region_id: region_id for region_id in communs}
-    ref_boxes = _identified_boxes(reference)
-    hyp_boxes = _identified_boxes(hypothesis)
-    return {
-        ref_boxes[i][0]: hyp_boxes[j][0]
-        for i, j in _greedy_pairs(
-            [b for _, b in ref_boxes], [b for _, b in hyp_boxes], _IOU_THRESHOLD
+    errors = length = 0
+    for page in _pages(ctx):
+        ref_texts = [region_text(r) or "" for r in page.refs]
+        hyp_texts = [region_text(h) or "" for h in page.hyps]
+        paired = dict(page.pairs)
+        errors += sum(
+            _edit_distance(ref_texts[i], hyp_texts[j]) for i, j in paired.items()
         )
-    }
+        errors += sum(len(t) for i, t in enumerate(ref_texts) if i not in paired)
+        matched_hyps = page.matched_hyps
+        errors += sum(len(t) for j, t in enumerate(hyp_texts) if j not in matched_hyps)
+        length += sum(len(t) for t in ref_texts)
+    return ErrorCounts(errors=errors, reference_length=length)
 
 
 @document_metric(
     name="region_detection",
+    segmentation=True,
     finalize=st.f1,
-    input_types=(ArtifactType.LAYOUT, ArtifactType.LAYOUT),
+    input_types=_LAYOUTS,
     category=MetricCategory.ADAPTED,
     unit=MetricUnit.REGION,
-    description="F1 des régions appariées par IoU de boîte (≥0.5), coords relatives.",
+    description=(
+        "F1 des régions feuilles appariées (optimum, IoU ≥ 1/2 exact), page par "
+        "page."
+    ),
     higher_is_better=True,
-    tags=frozenset({"structure", "layout", "geometry", "detection"}),
+    tags=frozenset({"structure", "layout", "geometry", "detection", "segmentation"}),
 )
 def region_detection(ctx: DocContext) -> MatchCounts | None:
-    reference, hypothesis = _layout_pair(ctx)
-    ref_boxes = _detection_boxes(reference)
-    if not ref_boxes and any(page.regions for page in reference.pages):
-        return None  # des régions, aucune géo-localisable → non applicable
-    hyp_boxes = _detection_boxes(hypothesis)
-    tp = _true_positives(ref_boxes, hyp_boxes, _IOU_THRESHOLD)
-    return MatchCounts(tp=tp, fp=len(hyp_boxes) - tp, fn=len(ref_boxes) - tp)
+    pages = _pages(ctx)
+    refs = sum(len(page.refs) for page in pages)
+    located = sum(box is not None for page in pages for box in page.ref_boxes)
+    if refs and not located:
+        # Des régions de référence, aucune géolocalisable (sans géométrie, ou sur
+        # une page sans dimensions) : le niveau géométrique est absent.
+        return None
+    tp = sum(len(page.pairs) for page in pages)
+    return MatchCounts(
+        tp=tp,
+        fp=sum(len(page.hyps) for page in pages) - tp,
+        fn=sum(len(page.refs) for page in pages) - tp,
+    )
 
 
-#: Socle de métriques de structure, collecté explicitement par le registre.
-def _lines_by_id(layout: CanonicalLayout) -> dict[str, str]:
-    """``{line_id: texte}``. Les lignes sans identifiant sont **ignorées** : sans
-    identité, elles n'ont rien à quoi être appariées."""
+def _relation(name: str) -> DocumentMetric:
+    @document_metric(
+        name=name,
+        segmentation=True,
+        finalize=st.proportion,
+        input_types=_LAYOUTS,
+        category=MetricCategory.EXPLORATORY,
+        unit=MetricUnit.REGION,
+        description={
+            "region_ref_overlap": (
+                "Part des régions de la vérité terrain qui en recouvrent une autre "
+                "(aire d'intersection > 0) : leurs fusions et scissions ne se "
+                "mesurent pas."
+            ),
+            "region_merge_rate": (
+                "Part des régions de la vérité terrain (sans recouvrement) "
+                "couvertes par une région d'hypothèse qui en couvre au moins "
+                "deux (IoGT ≥ 1/2) : fusions."
+            ),
+            "region_split_rate": (
+                "Part des régions de la vérité terrain (sans recouvrement) "
+                "couvertes par au moins deux régions d'hypothèse (IoDT ≥ 1/2) : "
+                "scissions."
+            ),
+        }[name],
+        higher_is_better=False,
+        tags=frozenset({"structure", "layout", "geometry", "segmentation"}),
+    )
+    def relation(ctx: DocContext) -> Proportion:
+        count, total = relation_counts(_pages(ctx))[name]
+        return Proportion(count=count, total=total)
+
+    return relation
+
+
+region_ref_overlap = _relation("region_ref_overlap")
+region_merge_rate = _relation("region_merge_rate")
+region_split_rate = _relation("region_split_rate")
+
+
+def _lines(layout: CanonicalLayout) -> dict[tuple[int, str], Line]:
+    """``{(rang de page, id de ligne): ligne}``. Les lignes sans identifiant sont
+    **ignorées** : sans identité, elles n'ont rien à quoi être appariées."""
     return {
-        line.id: line.text
-        for page in layout.pages
-        for region in _walk(page.regions)
+        (rank, line.id): line
+        for rank, page in enumerate(layout.pages)
+        for region in page.leaf_regions()
         for line in region.lines
         if line.id
     }
 
 
+def _homologous(ref: Line, hyp: Line | None) -> bool:
+    """Deux lignes de même id sont homologues si leurs géométries sont
+    **identiques** (boîte et polygone, en entiers) : sinon c'est une autre ligne
+    sous le même nom (P19)."""
+    return hyp is not None and ref.geometry == hyp.geometry
+
+
 @document_metric(
     name="line_identity_cer",
     finalize=st.error_ratio,
-    input_types=(ArtifactType.LAYOUT, ArtifactType.LAYOUT),
+    input_types=_LAYOUTS,
     category=MetricCategory.ADAPTED,
     unit=MetricUnit.CHARACTER,
-    description="CER par ligne appariée par IDENTITÉ (et non par alignement).",
+    description=(
+        "CER par ligne appariée par IDENTITÉ, sous filiation vérifiée : une ligne "
+        "perdue compte toute sa longueur, une ligne ajoutée ses insertions."
+    ),
     higher_is_better=False,
     tags=frozenset({"structure", "edit_distance", "layout", "identity"}),
 )
 def line_identity_cer(ctx: DocContext) -> ErrorCounts | None:
-    """CER par ligne, lignes appariées par leur **identifiant**.
+    """CER par ligne, lignes appariées par leur **identifiant** — seulement sous
+    filiation vérifiée (P19) : sans elle, des lignes de même id ne prouvent
+    aucune homologie (« non applicable »).
 
     Le banc apparie sinon les lignes par un alignement de Levenshtein sur des
-    *listes de lignes* — une devinette, nécessaire quand tout est du texte plat.
-    Quand les deux côtés portent des identifiants, l'appariement est **connu**.
-
-    Ce que coûte la devinette, mesuré sur ``corpus/37-GT-BNL`` (522 lignes) :
-    elle diverge de l'identité sur **57 lignes** et porte le CER moyen par ligne
-    de 0,1188 à 0,1879. Elle se trompe presque toujours dans le même sens —
-    **51 lignes sur-notées contre 6 sous-notées** — et pour **14** d'entre elles
-    elle conclut « aucune correspondance » (CER 1,0) alors qu'un jumeau existe
-    sous le même identifiant. Le déclencheur est une ligne vide côté hypothèse :
-    absente du texte aplati, elle décale les blocs d'opcodes, et des lignes
-    voisines quasi parfaites se retrouvent déclarées non appariées.
-
-    Une ligne de référence absente de l'hypothèse compte comme **entièrement
-    fausse** — c'est une ligne perdue, pas une ligne à ignorer.
+    *listes de lignes* — une devinette. Quand la chaîne a **hérité** les lignes de
+    la vérité terrain, l'appariement est **connu** (mesuré sur
+    ``corpus/37-GT-BNL``, 522 lignes : la devinette diverge sur 57 lignes et
+    porte le CER moyen par ligne de 0,1188 à 0,1879). Une ligne de référence sans
+    homologue est **perdue** (toute sa longueur au numérateur) ; une ligne
+    d'hypothèse sans homologue, **insérée** (O1 : les lignes fantômes comptent
+    leurs insertions).
     """
+    if not ctx.inherited:
+        return None
     reference, hypothesis = _layout_pair(ctx)
-    ref_lines = _lines_by_id(reference)
-    hyp_lines = _lines_by_id(hypothesis)
+    ref_lines, hyp_lines = _lines(reference), _lines(hypothesis)
     if not ref_lines or not (hyp_lines or ctx.partial):
         return None
-    total_edits = 0
-    total_chars = 0
-    for line_id, ref_text in ref_lines.items():
-        total_edits += _edit_distance(ref_text, hyp_lines.get(line_id, _MISSING))
-        total_chars += len(ref_text)
-    return ErrorCounts(errors=total_edits, reference_length=total_chars)
+    errors = length = 0
+    for key, ref in ref_lines.items():
+        hyp = hyp_lines.get(key)
+        errors += (
+            _edit_distance(ref.text, hyp.text)  # type: ignore[union-attr]
+            if _homologous(ref, hyp)
+            else len(ref.text)
+        )
+        length += len(ref.text)
+    errors += sum(
+        len(hyp.text)
+        for key, hyp in hyp_lines.items()
+        if not (key in ref_lines and _homologous(ref_lines[key], hyp))
+    )
+    return ErrorCounts(errors=errors, reference_length=length)
 
 
 @document_metric(
     name="line_identity_coverage",
     finalize=st.proportion,
-    input_types=(ArtifactType.LAYOUT, ArtifactType.LAYOUT),
+    input_types=_LAYOUTS,
     category=MetricCategory.EXPLORATORY,
     unit=MetricUnit.LINE,
-    description="Part des lignes de référence retrouvées par identifiant.",
+    description="Part des lignes de référence retrouvées, sous filiation vérifiée.",
     higher_is_better=True,
     tags=frozenset({"structure", "layout", "identity", "coverage"}),
 )
 def line_identity_coverage(ctx: DocContext) -> Proportion | None:
-    """Part des lignes de référence que l'hypothèse porte **sous le même id**.
-
-    Une étape qui perd des lignes, en fusionne, ou leur réattribue un
-    identifiant fait chuter ce chiffre — et c'est invisible dans un CER, qui
-    n'a aucun moyen de signaler qu'une ligne a disparu plutôt que d'être mal
-    transcrite.
-    """
+    """Part des lignes de référence que l'hypothèse porte **sous le même id et la
+    même géométrie**, sous filiation vérifiée. Une étape qui perd des lignes, en
+    fusionne, ou leur réattribue un identifiant fait chuter ce chiffre — et c'est
+    invisible dans un CER, qui n'a aucun moyen de signaler qu'une ligne a disparu
+    plutôt que d'être mal transcrite."""
+    if not ctx.inherited:
+        return None
     reference, hypothesis = _layout_pair(ctx)
-    ref_lines = _lines_by_id(reference)
+    ref_lines, hyp_lines = _lines(reference), _lines(hypothesis)
     if not ref_lines:
         return None
-    hyp_ids = set(_lines_by_id(hypothesis))
-    retrouvees = sum(1 for line_id in ref_lines if line_id in hyp_ids)
-    return Proportion(count=retrouvees, total=len(ref_lines))
+    found = sum(
+        1 for key, ref in ref_lines.items() if _homologous(ref, hyp_lines.get(key))
+    )
+    return Proportion(count=found, total=len(ref_lines))
 
 
-def _ordres(ctx: DocContext) -> tuple[list[str], list[str]]:
-    """Ordres de lecture (référence, hypothèse), toutes pages concaténées.
-
-    L'ordre de l'hypothèse est rendu **dans les identifiants de la référence** :
-    comparer deux suites d'identifiants étrangers ne mesurerait rien, et c'est
-    ce qui rendait l'ordre de lecture inévaluable entre deux systèmes.
-    """
-    reference, hypothesis = _layout_pair(ctx)
-    ref = [rid for page in reference.pages for rid in page.reading_order]
-    brut = [rid for page in hypothesis.pages for rid in page.reading_order]
-    if _ids_partages(reference, hypothesis):
-        # Les deux côtés se nomment pareil : rien à traduire, et surtout rien à
-        # filtrer. Un ordre de lecture peut citer un identifiant qui n'existe
-        # pas comme région — la VT BnF le fait pour 34 de ses 416 renvois —, et
-        # les écarter changerait une couverture déjà publiée.
-        return ref, brut
-    vers_reference = {
-        hyp_id: ref_id
-        for ref_id, hyp_id in correspondance(reference, hypothesis).items()
-    }
-    return ref, [vers_reference[rid] for rid in brut if rid in vers_reference]
+def _order(ctx: DocContext) -> tuple[int, int, int]:
+    """``(discordantes, paires que la référence ordonne, régions appariées)``,
+    page par page, sur les régions appariées."""
+    discordant = total = matched = 0
+    for page in _pages(ctx):
+        matched += len(page.pairs)
+        if page.ref_page is None or page.hyp_page is None:
+            continue
+        ref_sequence, _ = reading_sequence(page.ref_page)
+        hyp_sequence, _ = reading_sequence(page.hyp_page)
+        ref_index = {id(region): k for k, region in enumerate(page.refs)}
+        hyp_rank = {id(region): k for k, region in enumerate(hyp_sequence)}
+        partner = {
+            ref_index_: id(page.hyps[j]) for ref_index_, j in page.pairs
+        }
+        for a, b in ordered_pairs(page.ref_page, ref_sequence):
+            # ``sequence`` porte aussi le texte propre d'un bloc composé : seules
+            # les régions feuilles s'apparient.
+            left, right = (
+                partner.get(ref_index.get(id(ref_sequence[a]), -1)),
+                partner.get(ref_index.get(id(ref_sequence[b]), -1)),
+            )
+            if left is None or right is None:
+                continue
+            total += 1
+            discordant += hyp_rank[left] > hyp_rank[right]
+    return discordant, total, matched
 
 
 @document_metric(
     name="reading_order_tau",
     macro=False,
     finalize=st.proportion,
-    input_types=(ArtifactType.LAYOUT, ArtifactType.LAYOUT),
+    input_types=_LAYOUTS,
     category=MetricCategory.ADAPTED,
     unit=MetricUnit.REGION,
     description=(
         "Désaccord d'ordre de lecture (Kendall normalisé) : part des paires de "
-        "blocs rangées dans l'ordre inverse de la référence."
+        "blocs que la référence ordonne et que l'hypothèse range à l'envers."
     ),
     higher_is_better=False,
     tags=frozenset({"structure", "layout", "reading_order"}),
@@ -416,37 +323,42 @@ def reading_order_tau(ctx: DocContext) -> Proportion:
     """Attribue à l'**ordonnancement** ce que le CER attribuerait à la lecture.
 
     Un texte projeté dans le mauvais ordre a un CER catastrophique, mais ce CER
-    ne dit pas où est la faute. Celle-ci ne mesure que l'ordre — et seulement
-    sur les blocs présents des deux côtés, la détection ayant sa propre métrique.
+    ne dit pas où est la faute. Celle-ci ne mesure que l'ordre — et seulement sur
+    les régions appariées, la détection ayant sa propre métrique, et sur les
+    paires que la référence **ordonne** : un groupe non ordonné n'impose rien. La
+    position d'une région d'hypothèse est lue dans la linéarisation canonique de
+    **l'hypothèse** (groupes non ordonnés rangés géométriquement).
     """
-    reference, hypothese = _ordres(ctx)
-    return kendall_counts(reference, hypothese)
+    discordant, total, _ = _order(ctx)
+    return Proportion(count=discordant, total=total)
 
 
 @document_metric(
     name="reading_order_coverage",
     finalize=st.proportion,
-    input_types=(ArtifactType.LAYOUT, ArtifactType.LAYOUT),
+    input_types=_LAYOUTS,
     category=MetricCategory.EXPLORATORY,
     unit=MetricUnit.REGION,
-    description="Part des blocs de la référence que l'hypothèse a ordonnés.",
+    description="Part des blocs de la référence que l'hypothèse a retrouvés.",
     higher_is_better=True,
     tags=frozenset({"structure", "layout", "reading_order"}),
 )
 def reading_order_coverage(ctx: DocContext) -> Proportion:
-    """Le compagnon obligatoire du désaccord.
-
-    Un ordre parfait sur deux blocs trouvés sur trente n'est pas un bon
-    résultat, et la distance seule le dirait excellent.
-    """
-    reference, hypothese = _ordres(ctx)
-    return order_counts(reference, hypothese)
-
+    """Le compagnon obligatoire du désaccord : un ordre parfait sur deux blocs
+    trouvés sur trente n'est pas un bon résultat, et la distance seule le dirait
+    excellent."""
+    _, _, matched = _order(ctx)
+    return Proportion(
+        count=matched, total=sum(len(page.refs) for page in _pages(ctx))
+    )
 
 
 LAYOUT_METRICS: tuple[DocumentMetric, ...] = (
     region_cer,
     region_detection,
+    region_ref_overlap,
+    region_merge_rate,
+    region_split_rate,
     line_identity_cer,
     line_identity_coverage,
     reading_order_tau,
@@ -462,4 +374,7 @@ __all__ = [
     "reading_order_tau",
     "region_cer",
     "region_detection",
+    "region_merge_rate",
+    "region_ref_overlap",
+    "region_split_rate",
 ]

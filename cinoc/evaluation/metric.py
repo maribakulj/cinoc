@@ -76,6 +76,10 @@ class DocumentMetric:
     #: dénominateur est l'hypothèse (précision, ``unanchored_trigrams``, ``air``,
     #: τ) : leur macro serait fixé par la sortie du pipeline.
     macro: bool = True
+    #: La métrique **mesure une segmentation** (détection, fusions, scissions) : sous
+    #: filiation vérifiée de la mise en page, l'hypothèse a hérité ses régions de la
+    #: vérité terrain et la mesure ne mesurerait rien (``regions_inherited``).
+    segmentation: bool = False
 
     @property
     def name(self) -> str:
@@ -109,6 +113,7 @@ def document_metric(
     finalize: Callable[[Any], Scalar],
     terms: Callable[[Any], tuple[int, int]] | None = None,
     macro: bool = True,
+    segmentation: bool = False,
     description: str = "",
     higher_is_better: bool = False,
     tags: frozenset[str] = frozenset(),
@@ -136,6 +141,7 @@ def document_metric(
             finalize=finalize,
             terms=terms,
             macro=macro,
+            segmentation=segmentation,
         )
 
     return decorate

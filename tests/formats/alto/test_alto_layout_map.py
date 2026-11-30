@@ -187,8 +187,17 @@ def _registry() -> MetricRegistry:
 
 
 def test_region_cer_end_to_end_over_alto_gt(tmp_path: Path) -> None:
-    gt_doc = _doc(_block("b1", "hello", "world"), _block("b2", "second", "block"))
-    hyp_doc = _doc(_block("b1", "hello", "world"), _block("b2", "second", "blocX"))
+    # Les boîtes : l'appariement lit la géométrie (tranche 4), jamais l'identifiant.
+    haut = AltoBBox(hpos=0, vpos=0, width=100, height=20)
+    bas = AltoBBox(hpos=0, vpos=30, width=100, height=20)
+    gt_doc = _doc(
+        _block("b1", "hello", "world", bbox=haut),
+        _block("b2", "second", "block", bbox=bas),
+    )
+    hyp_doc = _doc(
+        _block("b1", "hello", "world", bbox=haut),
+        _block("b2", "second", "blocX", bbox=bas),
+    )
     gt = tmp_path / "doc1.gt.alto.xml"
     gt.write_bytes(write_alto(gt_doc))
     hyp = tmp_path / "doc1.hyp.alto.xml"
