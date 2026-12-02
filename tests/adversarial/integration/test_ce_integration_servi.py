@@ -97,6 +97,35 @@ def test_m3__une_brique_qui_facture_sans_declarer_publie_inconnu_en_echec(
     assert etape_.served_models is None
 
 
+def test_m3__une_brique_qui_declare_local_mais_facture_publie_inconnu(
+    tmp_path: Path,
+) -> None:
+    """Passe de clôture (§ 5) : une étape qui **déclare** ``served_models = ()`` (local)
+    mais facture des jetons : la facture contredit la déclaration, l'inconnu
+    (``None``) est publié — en succès comme en échec."""
+    reussie = _modele_servi(
+        tmp_path / "ok",
+        Brique(
+            name="local_qui_facture",
+            contenu=texte("bonjour"),
+            usage=FACTURE,
+            servi=lambda _a: (),
+        ),
+    )
+    assert reussie.outcome == "ok"
+    assert reussie.served_models is None
+    ratee = _modele_servi(
+        tmp_path / "ko",
+        Brique(
+            name="local_qui_facture_et_echoue",
+            contenu=echoue(billed=FACTURE),
+            servi=lambda _a: (),
+        ),
+    )
+    assert ratee.outcome == "failed"
+    assert ratee.served_models is None
+
+
 def test_m3__une_brique_qui_ne_facture_rien_est_locale(tmp_path: Path) -> None:
     """``()`` — moteur local, aucun modèle servi — exige une étape qui ne facture
     rien (garde : vert avant et après)."""

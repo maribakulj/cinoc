@@ -178,7 +178,9 @@ def run_archive(args: argparse.Namespace) -> int:
             )
         return 0
     if args.archive_command == "rescore":
-        spec = load_run_spec(args.spec) if args.spec else None
+        spec = (
+            load_run_spec(args.spec, truths_must_exist=False) if args.spec else None
+        )
         result = archive.rescore(spec=spec)
     elif args.archive_command == "reproduce":
         result = archive.reproduce()

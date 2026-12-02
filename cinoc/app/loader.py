@@ -52,9 +52,17 @@ class _CorpusDumper(yaml.SafeDumper):
 
 
 def load_run_spec(
-    path: str | Path, *, base_dir: str | Path | None = None
+    path: str | Path,
+    *,
+    base_dir: str | Path | None = None,
+    truths_must_exist: bool = True,
 ) -> RunSpec:
-    """Charge un ``RunSpec`` depuis un YAML, chemins sécurisés sous ``base_dir``."""
+    """Charge un ``RunSpec`` depuis un YAML, chemins sécurisés sous ``base_dir``.
+
+    ``truths_must_exist`` : les vérités terrain se lisent à l'évaluation, donc leur
+    existence est exigée dès le chargement (erreur claire). ``False`` pour une spec
+    dont on ne lit que les **vues** — ``archive rescore --spec`` : les vérités terrain
+    sont celles de l'archive, la spec ne les porte que pour être comparées à elles."""
     yaml_path = Path(path)
     base = Path(base_dir) if base_dir is not None else yaml_path.parent
     try:
@@ -71,7 +79,7 @@ def load_run_spec(
         # Un refus de validation de la spec qui n'est pas une ValidationError
         # (étape sans sortie, cible de vue invalide) : même erreur de chargement.
         raise RunSpecError(f"RunSpec invalide : {exc}") from exc
-    return _secure_paths(spec, base)
+    return _secure_paths(spec, base, truths_must_exist)
 
 
 def load_corpus_spec(path: str | Path) -> CorpusSpec:
@@ -105,13 +113,17 @@ def load_corpus_spec(path: str | Path) -> CorpusSpec:
     return corpus.model_copy(update={"documents": documents})
 
 
-def _secure_paths(spec: RunSpec, base: Path) -> RunSpec:
-    documents = tuple(_secure_document(doc, base) for doc in spec.corpus.documents)
+def _secure_paths(spec: RunSpec, base: Path, truths_must_exist: bool) -> RunSpec:
+    documents = tuple(
+        _secure_document(doc, base, truths_must_exist) for doc in spec.corpus.documents
+    )
     corpus = spec.corpus.model_copy(update={"documents": documents})
     return spec.model_copy(update={"corpus": corpus})
 
 
-def _secure_document(document: DocumentRef, base: Path) -> DocumentRef:
+def _secure_document(
+    document: DocumentRef, base: Path, truths_must_exist: bool = True
+) -> DocumentRef:
     # Une image **distante** (corpus curé : référence http/https épinglée) passe
     # telle quelle — l'orchestrateur la matérialise au run via le fetch durci
     # (anti-SSRF + plafond). ``validated_path`` ne garde que les chemins locaux.
@@ -129,7 +141,11 @@ def _secure_document(document: DocumentRef, base: Path) -> DocumentRef:
     try:
         ground_truths = tuple(
             truth.model_copy(
-                update={"uri": str(validated_path(truth.uri, base, must_exist=True))}
+                update={
+                    "uri": str(
+                        validated_path(truth.uri, base, must_exist=truths_must_exist)
+                    )
+                }
             )
             for truth in document.ground_truths
         )

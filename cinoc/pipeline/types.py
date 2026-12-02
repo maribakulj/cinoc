@@ -77,8 +77,9 @@ class StepOutput:
     quand un modèle **distant** a été appelé et que sa réponse ne dit pas lequel :
     publié « inconnu », jamais le modèle demandé. Un module qui ne déclare rien
     (``UNDECLARED``, le défaut) et qui a **facturé** (jetons, pages) est « inconnu »
-    (``None``), en succès comme en échec ; qui n'a rien facturé, local (``()``) —
-    :func:`resolve_served`. Aucune autre copie n'en est stockée.
+    (``None``), en succès comme en échec ; qui n'a rien facturé, local (``()``). Un
+    ``()`` **déclaré** par une étape qui a facturé est contredit par sa facture :
+    ``None`` — :func:`resolve_served`. Aucune autre copie n'en est stockée.
 
     ``partial`` : une raison non vide dit que la sortie est **incomplète** (des
     régions ou des lignes perdues) ; ``line_outcomes`` : l'issue de chaque ligne
@@ -102,9 +103,11 @@ def resolve_served(
     """Les modèles servis d'une étape : ce que le module **déclare**, sinon
     « inconnu » (``None``) s'il a facturé — un appel distant a eu lieu —, ``()``
     (local) s'il n'a rien facturé (I7)."""
-    if not isinstance(declared, Undeclared):
-        return declared
-    return None if billed is not None and billed != ResourceUsage() else ()
+    charged = billed is not None and billed != ResourceUsage()
+    if isinstance(declared, Undeclared):
+        return None if charged else ()
+    # ``()`` (local) déclaré, mais la facture le contredit : l'inconnu est publié.
+    return None if declared == () and charged else declared
 
 
 def combine_served(

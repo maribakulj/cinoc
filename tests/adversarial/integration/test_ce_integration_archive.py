@@ -111,3 +111,71 @@ def test_archive__rescore_avec_une_spec_qui_ne_remplace_que_les_vues_temoin(
     assert sorted({d.document_id for d in reevalue.documents}) == sorted(
         {d.document_id for d in resultat.documents}
     )
+
+
+def test_archive__rescore_spec_dont_les_verites_terrain_sont_absentes_du_disque(
+    tmp_path: Path,
+) -> None:
+    """Passe de clôture (§ 5) : ``archive rescore --spec`` ne lit que les **vues** de la
+    spec. Les vérités terrain qu'elle déclare, par type et par document, sont
+    comparées à celles de l'archive ; elles n'ont pas à exister sur disque (c'est
+    l'archive qui les porte). Ici, la spec pointe des fichiers absents : la
+    réévaluation réussit et note les mêmes documents."""
+    spec, resultat, archive = _sealed(tmp_path)
+    documents = tuple(
+        d.model_copy(
+            update={
+                "ground_truths": tuple(
+                    g.model_copy(update={"uri": str(tmp_path / "absent" / "x.gt.txt")})
+                    for g in d.ground_truths
+                )
+            }
+        )
+        for d in spec.corpus.documents
+    )
+    nouvelle = spec.model_copy(
+        update={"corpus": spec.corpus.model_copy(update={"documents": documents})}
+    )
+    reevalue = archive.rescore(spec=nouvelle)
+    assert sorted({d.document_id for d in reevalue.documents}) == sorted(
+        {d.document_id for d in resultat.documents}
+    )
+
+
+def test_archive__la_cli_rescore_spec_n_exige_pas_les_verites_terrain_sur_disque(
+    tmp_path: Path,
+) -> None:
+    """Même règle par la CLI : ``cinoc archive rescore --spec spec.yaml`` charge la spec
+    pour ses **vues** ; ses vérités terrain, absentes du disque, ne la font pas refuser
+    au chargement (aujourd'hui : « vérité terrain du document … introuvable »)."""
+    import io
+    from contextlib import redirect_stderr, redirect_stdout
+
+    import yaml
+
+    from cinoc.interfaces.cli import main
+
+    spec, _, archive = _sealed(tmp_path)
+    donnees = spec.model_dump(mode="json")
+    for document in donnees["corpus"]["documents"]:
+        document["image_uri"] = f"absent/{document['id']}.png"
+        for verite in document["ground_truths"]:
+            verite["uri"] = f"absent/{document['id']}.gt.txt"
+    fichier = tmp_path / "spec_vues.yaml"
+    fichier.write_text(yaml.safe_dump(donnees), encoding="utf-8")
+    sortie = tmp_path / "reevalue.json"
+    erreur = io.StringIO()
+    with redirect_stdout(io.StringIO()), redirect_stderr(erreur):
+        code = main(
+            [
+                "archive",
+                "rescore",
+                str(archive.path),
+                "--spec",
+                str(fichier),
+                "-o",
+                str(sortie),
+            ]
+        )
+    assert code == 0, erreur.getvalue()
+    assert sortie.is_file()

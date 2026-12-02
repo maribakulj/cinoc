@@ -140,6 +140,8 @@ module**, because only the module knows:
   `None` means "unknown" — a remote model was called and its answer does not say
   which. Left undeclared, a step that **billed** (tokens or cost) publishes `None`,
   on success and on failure alike, and a step that billed nothing publishes `()`.
+  A step that **declares** `()` but bills anyway is contradicted by its own bill:
+  Cinoc publishes `None` (unknown) — a local engine bills nothing.
 - **`partial`** — a non‑empty reason says the output is **incomplete** (regions or
   lines lost): the step is `partial`, scored as what it is, never as complete.
 - **`line_outcomes`** — the per‑line outcomes of a structured correction
