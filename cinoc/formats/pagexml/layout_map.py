@@ -79,6 +79,22 @@ def _line(line: PageTextLine) -> Line:
     )
 
 
+def _region_lines(region: PageTextRegion) -> tuple[Line, ...]:
+    """Les lignes d'une région ; à défaut, celles de son propre ``TextEquiv``.
+
+    Une région sans ``TextLine`` mais avec du texte (IMPACT, Europeana
+    Newspapers) donne une ligne par ligne de son ``TextEquiv``, **sans
+    géométrie** : le fichier n'en donne pas, on n'en invente pas. Son texte
+    était perdu, et la vérité terrain déclarée « sans texte exploitable »
+    (D-314).
+    """
+    if region.text_lines:
+        return tuple(_line(line) for line in region.text_lines)
+    return tuple(
+        Line(text=part) for part in region.text.splitlines() if part.strip()
+    )
+
+
 def _region(region: PageRegion, counter: RegionIds) -> Region:
     rid = region.id or counter.next_id()
     if isinstance(region, PageTextRegion):
@@ -86,7 +102,7 @@ def _region(region: PageRegion, counter: RegionIds) -> Region:
             id=rid,
             region_type=region.region_type or _TEXT,
             geometry=_geometry(region.coords),
-            lines=tuple(_line(line) for line in region.text_lines),
+            lines=_region_lines(region),
             regions=tuple(_region(child, counter) for child in region.regions),
         )
     if isinstance(region, PageGenericRegion):

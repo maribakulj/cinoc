@@ -1,0 +1,66 @@
+"""Quatre défauts de lecture trouvés sur une vérité terrain réelle (D-314).
+
+Corpus : « OCR corrigé de documents de presse » de la BnF (api.bnf.fr), PAGE
+2010/2013 et ALTO Gallica FineReader. Chaque cas reproduit, en miniature, la
+forme exacte du fichier qui a fait défaut :
+
+1. un PAGE dont le texte n'est porté **que par la région** (``TextEquiv`` de
+   ``TextRegion``, aucune ``TextLine`` — format IMPACT / Europeana Newspapers) :
+   la vérité terrain était déclarée « sans texte exploitable » ;
+2. une vérité terrain XML précédée d'un **BOM UTF-8** : lue comme du JSON,
+   déclarée illisible ;
+3. un ``BASELINE`` ALTO **numérique** (ALTO ≤ 4.1 : une ordonnée, pas une
+   polyligne) : « illisible, géométrie ignorée », une fois par ligne ;
+4. des lignes de région rangées **hors de l'ordre vertical** dans le fichier :
+   le texte suit l'ordre du fichier, sans que rien ne le signale.
+"""
+
+from __future__ import annotations
+
+from cinoc.formats.layout_text import layout_text
+from cinoc.formats.layout_xml import parse_layout_xml
+
+_PAGE_2010 = "http://schema.primaresearch.org/PAGE/gts/pagecontent/2010-03-19"
+
+
+def _page_xml(body: str, ns: str = _PAGE_2010) -> bytes:
+    return (
+        f'<?xml version="1.0" encoding="UTF-8"?>\n<PcGts xmlns="{ns}">'
+        f'<Page imageFilename="p.tif" imageWidth="1000" imageHeight="1000">'
+        f"{body}</Page></PcGts>"
+    ).encode()
+
+
+_REGION_TEXT_ONLY = _page_xml(
+    '<TextRegion id="r1"><Coords points="10,10 500,10 500,200 10,200"/>'
+    "<TextEquiv><Unicode>Le Journal ne paraîtra pas\ndemain, jour de fête.</Unicode>"
+    "</TextEquiv></TextRegion>"
+    '<TextRegion id="r2"><Coords points="10,300 500,300 500,400 10,400"/>'
+    "<TextEquiv><Unicode>THÉÂTRE</Unicode></TextEquiv></TextRegion>"
+)
+
+
+def test_region_level_text_becomes_lines() -> None:
+    """Le texte d'une région sans ligne n'est plus perdu : une ligne par ligne
+    du ``TextEquiv``, sans géométrie (le fichier n'en donne pas)."""
+    layout = parse_layout_xml(_REGION_TEXT_ONLY)
+    assert layout_text(layout) == (
+        "Le Journal ne paraîtra pas\ndemain, jour de fête.\nTHÉÂTRE"
+    )
+    regions = layout.pages[0].regions
+    assert [len(r.lines) for r in regions] == [2, 1]
+    assert all(line.geometry is None for r in regions for line in r.lines)
+    # La géométrie de la région, elle, est gardée : la région reste localisable.
+    assert regions[0].geometry is not None
+
+
+def test_line_text_still_wins_over_region_text() -> None:
+    """Quand la région a des lignes, ce sont elles qui font foi — le
+    ``TextEquiv`` de région n'est qu'un repli (pas un doublon)."""
+    xml = _page_xml(
+        '<TextRegion id="r1"><Coords points="0,0 10,0 10,10"/>'
+        '<TextLine id="l1"><Coords points="0,0 10,0 10,5"/>'
+        "<TextEquiv><Unicode>ligne</Unicode></TextEquiv></TextLine>"
+        "<TextEquiv><Unicode>texte de région</Unicode></TextEquiv></TextRegion>"
+    )
+    assert layout_text(parse_layout_xml(xml)) == "ligne"
