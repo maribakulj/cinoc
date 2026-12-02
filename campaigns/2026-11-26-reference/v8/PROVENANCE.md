@@ -56,7 +56,7 @@ comme tels, et les sorties non déterministes peuvent différer.
 - **Critère de fin de la tranche 4 (« CER par région E1/E3/E4 re-notés »)** :
   `bnl-structure.yaml` est la spec commise, plus la VT ALTO de chaque page
   (`<id>.xml`) et une vue `structure` ; la relecture du cache v8 (`--offline`,
-  aucun appel) laisse inchangées les 1 110 statistiques communes. Résultat : les
+  aucun appel) laisse inchangées toutes les statistiques par document communes aux deux fichiers (2 035, toutes les vues de la spec commise). Résultat : les
   métriques de structure sont **non applicables** pour E1, E3 et E4 sur les 37
   pages, qualifiées `unlocalized_reference` (E0 et E5 ne produisent pas de mise en
   page). Cause, dans la VT elle-même : ses ALTO sont en `mm10`, sans dimensions
