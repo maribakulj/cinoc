@@ -377,7 +377,7 @@ class Archive:
         Sans ``spec``, l'évaluation est celle de l'archive (voir :meth:`reproduce`,
         qui en exige l'égalité)."""
         verify(self.path, None, self._allow_links)
-        base = self.spec
+        base = self._with_declared_images(self.spec)
         effective = base
         if spec is not None:
             effective = base.model_copy(update={"evaluation": spec.evaluation})
@@ -388,6 +388,28 @@ class Archive:
             archived=self.units(),
             derived_from=self.root_fingerprint,
             archive_verdict=self._verdict_name,
+        )
+
+    def _with_declared_images(self, spec: RunSpec) -> RunSpec:
+        """``spec`` dont l'image de chaque document est la **référence déclarée** que
+        le ``RunResult`` scellé publie (``image_ref`` : relative à la racine du run,
+        ou une URL), et non le chemin ``objects/<sha>`` du sac : une re-notation rend
+        ainsi la même référence que le run (D-094 : les images sont des références).
+        Sans référence publiée, le fichier du sac reste l'image du document (une
+        image absente n'est jamais une référence)."""
+        declared = {
+            d.document_id: d.image_ref
+            for d in self.run_result.documents
+            if d.image_ref is not None
+        }
+        documents = tuple(
+            document.model_copy(update={"image_uri": declared[document.id]})
+            if document.id in declared
+            else document
+            for document in spec.corpus.documents
+        )
+        return spec.model_copy(
+            update={"corpus": spec.corpus.model_copy(update={"documents": documents})}
         )
 
     def reproduce(self) -> RunResult:

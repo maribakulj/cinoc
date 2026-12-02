@@ -418,6 +418,11 @@ suivantes ne les répètent pas.
     protocole (`campaigns/2026-11-26-reference/README.md`) sont portées. L'archivage
     de chaque unité dès sa fin (`ee33f0a`) est **remplacé** par la durabilité par
     étape (P14) et n'est pas porté ;
+  - une re-notation ou une reproduction depuis une archive rend la **référence image
+    déclarée** du run (`RunDocumentResult.image_ref`, lue dans le `RunResult` scellé),
+    non un chemin du sac ni `None` : une archive à images locales relatives se
+    reproduit (le format de l'archive ne change pas ; une archive déjà scellée se
+    reproduit sans être rescellée) ;
   - une brique qui importe dynamiquement déclare ses modules par l'attribut
     facultatif `dynamic_modules: tuple[str, ...]`, racines supplémentaires de sa
     fermeture de sources (`docs/PLUGINS.md`) ;
