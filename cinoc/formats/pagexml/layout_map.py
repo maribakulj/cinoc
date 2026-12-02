@@ -16,12 +16,20 @@ projetées vers le même vocabulaire neutre :
 
 Les ``id`` de région absents sont synthétisés (``region_<n>``) comme côté ALTO.
 
+Les lignes d'une région gardent **l'ordre du fichier** : c'est la vérité terrain
+qui le dit, la lecture ne le réinterprète pas. Mais une région dont une ligne
+est **entièrement au-dessus** de la précédente est signalée (un avertissement
+par page) : sur la presse BnF, ce désordre faisait l'essentiel du CER mesuré, et
+rien ne le disait (D-314).
+
 Dans l'autre sens (``layout_to_page``), PAGE est **en pixels** : un layout dans
 une autre unité (``mm10`` d'un ALTO BNL) est refusé — le convertir demanderait
 une résolution qu'ALTO ne porte pas, et l'écrire tel quel serait faux.
 """
 
 from __future__ import annotations
+
+import logging
 
 from cinoc.domain.layout import (
     CanonicalLayout,
@@ -32,7 +40,7 @@ from cinoc.domain.layout import (
     Region,
     Word,
 )
-from cinoc.formats._geometry import Point
+from cinoc.formats._geometry import Point, geometry_box
 from cinoc.formats._region_ids import RegionIds
 from cinoc.formats.pagexml.types import (
     PageDocument,
@@ -47,6 +55,8 @@ from cinoc.formats.pagexml.types import (
     ReadingOrderRef,
 )
 from cinoc.formats.pagexml.writer import REGION_ELEMENTS, PageWriteError
+
+logger = logging.getLogger(__name__)
 
 #: Type que la lecture prête à une ``TextRegion`` sans type ; non réécrit.
 _TEXT = "text"
@@ -130,8 +140,39 @@ def _reading_order(root: ReadingOrderGroup) -> tuple[str | OrderGroup, ...]:
     return tuple(_order_member(child) for child in root.children)
 
 
+def _rises(region: Region) -> bool:
+    """Une ligne de la région est-elle **entièrement au-dessus** de la
+    précédente (bas de l'une avant le haut de l'autre) ? Les lignes sans
+    géométrie ne comptent pas ; un chevauchement n'est pas une inversion."""
+    previous_top: float | None = None
+    for line in region.lines:
+        box = geometry_box(line.geometry)
+        if box is None:
+            continue
+        if previous_top is not None and box[3] < previous_top:
+            return True
+        previous_top = box[1]
+    return False
+
+
+def _rising_regions(regions: tuple[Region, ...]) -> list[str]:
+    out: list[str] = []
+    for region in regions:
+        if _rises(region):
+            out.append(region.id)
+        out.extend(_rising_regions(region.regions))
+    return out
+
+
 def _page(page: PagePage, counter: RegionIds) -> LayoutPage:
     regions = tuple(_region(region, counter) for region in page.regions)
+    if rising := _rising_regions(regions):
+        logger.warning(
+            "[page] %d région(s) aux lignes hors de l'ordre vertical, lues dans "
+            "l'ordre du fichier : %s",
+            len(rising),
+            ", ".join(rising[:5]) + (" …" if len(rising) > 5 else ""),
+        )
     # Sans ``ReadingOrder``, la page n'a **aucun ordre** : toutes ses régions sont
     # non nommées. Ce n'est pas l'ordre du fichier XML qui en tient lieu.
     reading_order: tuple[str | OrderGroup, ...] = ()

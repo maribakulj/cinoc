@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import logging
 
+import pytest
+
 from cinoc.domain.artifacts import ArtifactType
 from cinoc.evaluation.representations import load_representation
 from cinoc.formats.alto.parser import parse_alto
@@ -108,3 +110,40 @@ def test_numeric_baseline_decimal_and_polyline_still_parse() -> None:
     )
     poly = parse_alto(_alto("12,60 312,64")).pages[0].blocks[0].lines[0].baseline
     assert poly == ((12, 60), (312, 64))
+
+
+def _region_with_lines(*tops: int) -> bytes:
+    lines = "".join(
+        f'<TextLine id="l{i}">'
+        f'<Coords points="10,{y} 400,{y} 400,{y + 20} 10,{y + 20}"/>'
+        f"<TextEquiv><Unicode>ligne {i}</Unicode></TextEquiv></TextLine>"
+        for i, y in enumerate(tops, 1)
+    )
+    return _page_xml(
+        '<TextRegion id="r1"><Coords points="0,0 500,0 500,500 0,500"/>'
+        f"{lines}</TextRegion>"
+    )
+
+
+def test_lines_out_of_vertical_order_are_reported(caplog) -> None:  # noqa: ANN001
+    """Les lignes gardent l'ordre du fichier (aucune réinterprétation), mais
+    une région dont les lignes remontent est signalée, une fois par page."""
+    with caplog.at_level(logging.WARNING):
+        layout = parse_layout_xml(_region_with_lines(100, 40, 160))
+    assert layout_text(layout) == "ligne 1\nligne 2\nligne 3"
+    assert "hors de l'ordre vertical" in caplog.text
+    assert caplog.text.count("hors de l'ordre vertical") == 1
+
+
+def test_lines_in_vertical_order_are_silent(caplog) -> None:  # noqa: ANN001
+    with caplog.at_level(logging.WARNING):
+        parse_layout_xml(_region_with_lines(40, 100, 160))
+    assert "hors de l'ordre vertical" not in caplog.text
+
+
+@pytest.mark.parametrize("tops", [(40, 45, 100), (40, 100, 100)])
+def test_overlapping_or_equal_lines_are_not_an_inversion(tops, caplog) -> None:  # noqa: ANN001
+    """Seule une ligne **entièrement au-dessus** de la précédente compte."""
+    with caplog.at_level(logging.WARNING):
+        parse_layout_xml(_region_with_lines(*tops))
+    assert "hors de l'ordre vertical" not in caplog.text
