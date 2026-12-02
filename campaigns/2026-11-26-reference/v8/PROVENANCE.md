@@ -10,9 +10,10 @@ comme tels, et les sorties non déterministes peuvent différer.
 Deux temps, deux codes. Les **moteurs** ont tourné une fois, à `f193130` ; leurs
 sorties sont scellées dans les archives (et le `RunResult` de ce run y reste, en
 `data/run_result.json`). Les fichiers publiés ici sont la **réévaluation** de ces
-sorties sous le **code final** de la refonte (`7ccb9de`, protocole
-`ff76e6ea7592…`) : nouvelles identités d'observation, filiation `derived_from` =
-empreinte racine de l'archive. Toutes les statistiques sont égales à celles du run
+sorties sous le **code final** de la refonte (`7ccb9de`) : protocole
+`ff76e6ea7592…` pour BNL et Dresden, `10be516a…` pour la structure (sa spec a une
+vue de plus, et le protocole couvre les vues) ; nouvelles identités d'observation,
+filiation `derived_from` = empreinte racine de l'archive (BNL et Dresden). Toutes les statistiques sont égales à celles du run
 de `f193130` (2 035 pour BNL, 440 pour Dresden, 3 330 pour la structure) ; seul le
 vocabulaire de l'axe 1 a changé entre-temps (`level_absent`, § 5 du contrat).
 
