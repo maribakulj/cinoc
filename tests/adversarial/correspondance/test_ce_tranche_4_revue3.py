@@ -270,14 +270,17 @@ def _script_cli(dossier: Path) -> tuple[str, Path]:
         textwrap.dedent(
             f"""
             import pathlib, sys
-            with open({str(traces)!r}, "a") as f:
+            with open({traces.as_posix()!r}, "a", encoding="utf-8") as f:
                 f.write("appel\\n")
             pathlib.Path(sys.argv[2], "page.xml").write_text({xml!r}, encoding="utf-8")
             """
         ),
         encoding="utf-8",
     )
-    return f"{sys.executable} {script} {{image}} {{out}}", traces
+    # `cli_layout` découpe la commande en POSIX sur les trois systèmes et refuse
+    # l'antislash : chemins en barres obliques, entre guillemets (Windows).
+    python = Path(sys.executable).as_posix()
+    return f'"{python}" "{script.as_posix()}" {{image}} {{out}}', traces
 
 
 def _cli(commande: str, **reglages: str) -> dict:  # type: ignore[type-arg]
@@ -285,7 +288,9 @@ def _cli(commande: str, **reglages: str) -> dict:  # type: ignore[type-arg]
 
 
 def _appels(traces: Path) -> int:
-    return len(traces.read_text().splitlines()) if traces.exists() else 0
+    return (
+        len(traces.read_text(encoding="utf-8").splitlines()) if traces.exists() else 0
+    )
 
 
 def test_cli_layout__sans_le_reglage_refus_avant_toute_execution(

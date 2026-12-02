@@ -176,7 +176,8 @@ print(json.dumps({"secondes": time.perf_counter() - debut, "rangs": rangs}))
 
 
 def _limite_memoire() -> None:  # pragma: no cover - exécuté dans le sous-processus
-    """6 Go d'espace d'adressage pour le sous-processus (POSIX) : un cas qui
+    """6 Go d'espace d'adressage pour le sous-processus (Linux ; macOS refuse
+    `RLIMIT_AS`, le délai de 120 s y suffit) : un cas qui
     énumère 2^30 vecteurs échoue par ``MemoryError`` dans **lui**, jamais dans le
     worker de pytest."""
     import resource
@@ -193,7 +194,7 @@ def _run_isole(differences: list[int]) -> dict[str, object]:
             capture_output=True,
             text=True,
             timeout=120,
-            preexec_fn=_limite_memoire if os.name == "posix" else None,
+            preexec_fn=_limite_memoire if sys.platform.startswith("linux") else None,
             check=False,
         )
     except subprocess.TimeoutExpired:
