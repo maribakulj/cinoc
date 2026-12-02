@@ -366,7 +366,7 @@ class NormalizationProfile(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Profils préconfigurés (14) — défaut ``flat_text`` (D-271, D-285)
+# Profils préconfigurés (16) — défaut ``flat_text`` (D-271, D-285, D-314)
 # ---------------------------------------------------------------------------
 
 NORMALIZATION_PROFILES: dict[str, NormalizationProfile] = {
@@ -401,6 +401,23 @@ NORMALIZATION_PROFILES: dict[str, NormalizationProfile] = {
             description=(
                 "Défaut : NFC + invisibles retirés + tout blanc (sauts de ligne "
                 "compris) réduit à une espace"
+            ),
+        ),
+        # Une **convention de corpus** (D-285, point 3), pas un pardon : la VT
+        # BnL n'écrit que ``’``, PERO sort ``'`` ; sous ``flat_text`` ces
+        # apostrophes faisaient la moitié du CER de PERO et renversaient son
+        # rang face à Tesseract (820 pages, D-314). Contrairement à
+        # ``no_apostrophes``, une apostrophe manquante reste une erreur, et les
+        # blancs sont ceux du défaut. ``‘`` n'est pas repliée : c'est un
+        # guillemet ouvrant.
+        NormalizationProfile(
+            name="flat_apostrophes",
+            whitespace="flat",
+            diplomatic_table={"\u2019": "'", "\u02bc": "'"},
+            description=(
+                "flat_text + apostrophes typographiques (’, ʼ) ramenées à "
+                "l'apostrophe droite (') : une convention de corpus, pas un "
+                "pardon — une apostrophe manquante reste comptée"
             ),
         ),
         NormalizationProfile(
