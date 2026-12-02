@@ -1,4 +1,4 @@
-# Relance v8 de la campagne de référence (S30) sous le code final de la refonte — provenance
+# Relance v8 de la campagne de référence (S30), évaluée sous le code final de la refonte — provenance
 
 Ces fichiers sont une **reproduction** de la partie sans clé de S30, **réexécutée**
 sous le code qui clôt les tranches 4 et I de la refonte des contrats
@@ -7,12 +7,21 @@ ni une réévaluation des archives S30 (format 3, refusé), ni une expérience
 indépendante : les chiffres d'origine (`../`, `../v6/`, `../v7/`) restent cités
 comme tels, et les sorties non déterministes peuvent différer.
 
-| fichier | `RunResult` | code | unités | SHA-256 |
-|---|---|---|---|---|
-| `bnl-sans-cle.run_result.json` | schéma 8 | `0.1.1.dev434+gf1931302e` (commit `f193130`) | 185/185, aucune en échec | `945bb29e…` |
-| `dresden-sans-cle.run_result.json` | schéma 8 | idem | 40 ; 6 « arrêtée (délai) » (E5), 1 tronquée | `8afaeba7…` |
-| `bnl-structure.run_result.json` | schéma 8 | idem | 185/185, relues (aucun appel) | `cbbfea2e…` |
-| `bnl-structure.yaml` | spec de la relecture de structure | — | — | `ccda214e…` |
+Deux temps, deux codes. Les **moteurs** ont tourné une fois, à `f193130` ; leurs
+sorties sont scellées dans les archives (et le `RunResult` de ce run y reste, en
+`data/run_result.json`). Les fichiers publiés ici sont la **réévaluation** de ces
+sorties sous le **code final** de la refonte (`7ccb9de`, protocole
+`ff76e6ea7592…`) : nouvelles identités d'observation, filiation `derived_from` =
+empreinte racine de l'archive. Toutes les statistiques sont égales à celles du run
+de `f193130` (2 035 pour BNL, 440 pour Dresden, 3 330 pour la structure) ; seul le
+vocabulaire de l'axe 1 a changé entre-temps (`level_absent`, § 5 du contrat).
+
+| fichier | `RunResult` | moteurs | évaluation | unités | SHA-256 |
+|---|---|---|---|---|---|
+| `bnl-sans-cle.run_result.json` | schéma 8 | `f193130` | `0.1.1.dev443+g7ccb9ded7`, `archive rescore` (dérivé de `08f3a160…`) | 185/185, aucune en échec | `3b55e31e…` |
+| `dresden-sans-cle.run_result.json` | schéma 8 | `f193130` | idem (dérivé de `f8fe0ddb…`) | 40 ; 6 « arrêtée (délai) » (E5), 1 tronquée | `565e91bc…` |
+| `bnl-structure.run_result.json` | schéma 8 | `f193130` | `7ccb9de`, relecture `--offline` du cache scellé, spec `bnl-structure.yaml` | 185/185, relues (aucun appel) | `8988ba0d…` |
+| `bnl-structure.yaml` | spec de la relecture de structure | — | — | — | `ccda214e…` |
 
 ## Comment
 
@@ -34,7 +43,11 @@ comme tels, et les sorties non déterministes peuvent différer.
   (`archive verify`) et **reproduit** (`archive reproduce --anchor`, égalité stricte
   des documents et des pipelines) sous le code de `59fad32`, qui corrige la
   référence d'image d'une re-notation (une image locale y redevenait `None`,
-  défaut trouvé par cette validation). Empreintes racines, publiées ici comme canal
+  défaut trouvé par cette validation). Sous le code final (`7ccb9de`), la
+  reproduction stricte est **refusée** à raison — le protocole d'évaluation a changé
+  (`100ac2d6…` → `ff76e6ea…`, vocabulaire `level_absent`) — et les fichiers
+  publiés sont la réévaluation (`archive rescore --anchor`), avec filiation.
+  Empreintes racines, publiées ici comme canal
   indépendant de l'ancre voisine :
   - BNL : `08f3a1601c44603fda2e4bef9cdbb68a1c663936c5aee6a377f599e74c76d185`
   - Dresden : `f8fe0ddbfed4e265d679d82015db3f3fca56b114381e61372c90002150bdd0f0`
@@ -56,10 +69,12 @@ comme tels, et les sorties non déterministes peuvent différer.
 - **Critère de fin de la tranche 4 (« CER par région E1/E3/E4 re-notés »)** :
   `bnl-structure.yaml` est la spec commise, plus la VT ALTO de chaque page
   (`<id>.xml`) et une vue `structure` ; la relecture du cache v8 (`--offline`,
-  aucun appel) laisse inchangées toutes les statistiques par document communes aux deux fichiers (2 035, toutes les vues de la spec commise). Résultat : les
+  aucun appel) laisse inchangées toutes les statistiques par document communes aux deux fichiers
+  (2 035, toutes les vues de la spec commise). Résultat : les
   métriques de structure sont **non applicables** pour E1, E3 et E4 sur les 37
-  pages, qualifiées `unlocalized_reference` (E0 et E5 ne produisent pas de mise en
-  page). Cause, dans la VT elle-même : ses ALTO sont en `mm10`, sans dimensions
+  pages — `level_absent`, qualifiées `unlocalized_reference`, et le rapport les
+  affiche avec ce motif (E0 et E5 ne produisent pas de mise en page :
+  `not_in_view`). Cause, dans la VT elle-même : ses ALTO sont en `mm10`, sans dimensions
   de page, et leurs 37 blocs n'ont pas de coordonnées — aucune région n'est
   localisable (§ 2.4 d). Le CER par région de BNL n'est donc pas mesurable sous
   le contrat final ; les vues texte, elles, le sont.

@@ -69,14 +69,24 @@ def test_rapport__une_vue_entierement_non_applicable_reste_visible_avec_son_moti
 ) -> None:
     """Dans le JSON v8 de structure, la vue « structure » n'a **aucune** observation
     applicable. Le rapport l'affiche tout de même : un élément nomme la vue, et
-    chaque pipeline y porte son motif (``not_in_view``, la valeur publiée par ce
-    JSON). Aujourd'hui la vue disparaît du rapport."""
+    chaque pipeline y porte **son** motif — ``not_in_view`` pour E0 et E5 (aucune
+    mise en page), ``level_absent`` pour E1, E3 et E4 (VT non localisée). Le JSON
+    v8 est la réévaluation sous le code final (§ 5, passe de clôture), qui
+    distingue les deux ; le premier JSON v8, évalué avant ``level_absent``, les
+    confondait."""
     elements = _rendre(load_run_result(JSON_V8), langue)
-    assert un_element_porte(elements, r"\bstructure\b", "not_in_view"), (
+    assert un_element_porte(elements, r"\bstructure\b", "level_absent"), (
         "aucun élément du rapport ne porte la vue « structure » avec son motif"
     )
-    for pipeline_ in (*SANS_LAYOUT, *AVEC_QUALIFICATIFS):
+    for pipeline_ in SANS_LAYOUT:
         assert un_element_porte(elements, rf"\b{pipeline_}\b", "not_in_view"), pipeline_
+    for pipeline_ in AVEC_QUALIFICATIFS:
+        assert un_element_porte(elements, rf"\b{pipeline_}\b", "level_absent"), (
+            pipeline_
+        )
+        assert not un_element_porte(elements, rf"\b{pipeline_}\b", "not_in_view"), (
+            f"{pipeline_} : rend une mise en page, jamais « not_in_view »"
+        )
 
 
 @pytest.mark.parametrize("langue", ["fr", "en"])
