@@ -214,7 +214,8 @@ un `CanonicalLayout` à régions sans lignes.
   `partial`), réassemblage par ordre de lecture.
 - Couche 3 : métriques par bloc (CER par région + agrégat page). Segmentation et
   structure mesurées sur le même `CanonicalLayout` ; niveau absent → observation
-  `not_in_view` (axe 1, aucune statistique, hors des attendus). Une sortie
+  `level_absent` (axe 1, aucune statistique, hors des attendus ; `not_in_view`
+  est réservé au pipeline qui ne rend aucun type de la vue). Une sortie
   **déclarée partielle** n'a pas un niveau absent mais une part manquante : axe 3
   `partial_output`, non notée par défaut, statistique conservée à part (B6,
   `tests/adversarial/CONTRATS.md` § 2.1 b, f).
