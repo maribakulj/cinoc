@@ -152,3 +152,26 @@ def test_each_local_pipeline_mirrors_a_mistral_one(corpus: str, nom: str) -> Non
             if nom_brique in {"ollama", "saknussemm"} and "host" in kwargs:
                 assert kwargs["host"].startswith("http://127.0.0.1:")
             assert kwargs.get("producer") not in {"mistral", "mistral_vision"}
+
+
+def test_bnl_cluster_key_is_the_page_number_not_a_source_page() -> None:
+    """Ce que la grappe BNL **est** : le ``ALTO0000k`` du ``<fileName>`` de
+    l'ALTO, c'est-à-dire le numéro de la page **dans son fascicule**
+    (``ALTO00003-P3_TB…``), pas une page source (D-314). Un même nom de
+    fichier revient dans deux documents : une grappe réunit des pages de
+    fascicules différents, et n'est pas une unité indépendante.
+    Ce test fige le constat ; changer les grappes reste au mainteneur."""
+    import re
+
+    corpus = Path(__file__).resolve().parents[2] / "corpus" / "37-GT-BNL"
+    spec = yaml.safe_load((CAMPAGNE / "bnl.yaml").read_text(encoding="utf-8"))
+    noms: list[str] = []
+    for document in spec["corpus"]["documents"]:
+        xml = (corpus / f"{document['id']}.xml").read_text(encoding="utf-8")
+        nom = re.search(r"<fileName>\./(ALTO\d{5})-([^<]+)\.tif", xml)
+        assert nom is not None
+        assert document["cluster"] == nom.group(1)
+        if page := re.match(r"P(\d+)_", nom.group(2)):
+            assert int(nom.group(1)[4:]) == int(page.group(1))
+        noms.append(nom.group(0))
+    assert len(set(noms)) < len(noms)
