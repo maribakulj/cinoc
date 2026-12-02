@@ -171,17 +171,31 @@ def test_from_yaml_text_roundtrip() -> None:
 # --- profils & invariants ----------------------------------------------------
 
 
-def test_exactly_fifteen_profiles() -> None:
+def test_exactly_sixteen_profiles() -> None:
     """12 profils retenus à la couche 2, les 2 profils de conformité HIPE
-    (``hipe``/``heritage``, D-115), et ``dehyphenated``.
+    (``hipe``/``heritage``, D-115), ``dehyphenated`` et ``flat_apostrophes``
+    (convention d'apostrophe d'un corpus, D-314).
 
     ``dehyphenated`` est un profil de **comparaison**, ajouté quand un
     correcteur qui recolle les mots coupés est devenu mesurable : sans lui, il
     est pénalisé pour avoir bien fait (CER 0,1179 contre 0,1119 sur
     ``corpus/37-GT-BNL``). Il ne fait pas baisser l'erreur par lui-même.
     """
-    assert len(NORMALIZATION_PROFILES) == 15
+    assert len(NORMALIZATION_PROFILES) == 16
     assert "dehyphenated" in NORMALIZATION_PROFILES
+    assert "flat_apostrophes" in NORMALIZATION_PROFILES
+
+
+def test_flat_apostrophes_unifies_without_forgiving() -> None:
+    """La VT BnL écrit ``’``, PERO ``'`` : même texte sous ``flat_apostrophes``.
+    Une apostrophe **absente** reste une différence (≠ ``no_apostrophes``), et
+    les blancs suivent le défaut ``flat_text`` (D-314)."""
+    profile = NORMALIZATION_PROFILES["flat_apostrophes"]
+    assert profile.normalize("l’entente\nd’abord") == profile.normalize(
+        "l'entente d'abord"
+    )
+    assert profile.normalize("l’entente") != profile.normalize("lentente")
+    assert profile.normalize("‘citation’") == "‘citation'"
 
 
 def test_no_english_profiles() -> None:

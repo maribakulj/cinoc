@@ -150,11 +150,13 @@ def _parse_text_line(el: etree._Element) -> PageTextLine:
 
 def _parse_text_region(el: etree._Element) -> PageTextRegion:
     lines = tuple(_parse_text_line(c) for c in el if _lname(c) == "TextLine")
+    text, _ = _best_textequiv(el) or ("", None)
     return PageTextRegion(
         id=el.get("id"),
         region_type=_region_type(el),
         coords=_coords(el),
         text_lines=lines,
+        text=text,
         regions=_parse_regions(el),
     )
 

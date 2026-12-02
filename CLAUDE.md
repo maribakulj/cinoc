@@ -410,9 +410,10 @@ couche 3), DTO web (transport → couche 8).
 7. Commentaires de sprint dans le code.
 8. 8+8+8 adapters LLM/VLM (→ minimal), 20 détecteurs narratifs (→ 0, supprimé).
    (Les profils de normalisation, eux, sont de la **donnée**, pas de la surface
-   exécutable : on garde l'ensemble pertinent — 15 : les 12 retenus, profils
+   exécutable : on garde l'ensemble pertinent — 16 : les 12 retenus, profils
    anglais retirés, + les 2 profils de conformité HIPE (`hipe`, `heritage`,
-   D-115) + `dehyphenated` (correction structurée, #95) —
+   D-115) + `dehyphenated` (correction structurée, #95) + `flat_apostrophes`
+   (convention d'apostrophe d'un corpus, D-314) —
    cf. `cinoc/formats/MIGRATION_COUCHE_2.md`.)
 9. Dossiers de tests vides « par symétrie », `docs/archive`, `CHANGELOG` de
    97 sprints, scripts de refactor morts.

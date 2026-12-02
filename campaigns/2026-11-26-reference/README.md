@@ -171,8 +171,8 @@ dinglehopper/ocrd `--no-deps`).
 les mêmes corpus ont été vus (E5 devant E0, les 37 pages, le CER micro ; `v6`, `v7`) :
 la relance v8 sous le code final est une **reproduction**, pas une expérience
 indépendante, et aucune ligne qu'elle publie ne se lit comme une confirmation
-indépendante. Numériquement, aucune n'est rejetable : les 5 grappes de BNL donnent
-p ≥ 1/16, et, à Dresden, E5 notée sur 3 pages seulement.
+indépendante. Numériquement, aucune n'est rejetable : les 5 grappes de BNL (des numéros de page,
+pas des fascicules, voir « Unités ») donnent p ≥ 1/16, et, à Dresden, E5 notée sur 3 pages seulement.
 
 Chaque spec déclare sa famille (`evaluation.hypotheses`, `CONTRATS.md` § 2.1 d) :
 sans elle, aucune p corrigée n'est publiable. Les quatre specs BNL et les trois
@@ -184,10 +184,16 @@ la partie sans clé :
 |---|---|---|---|
 | principale (m = 1) | `texte` · `cer` · micro | `E5 · qwen2.5vl:3b (local)` − `E0 · tesseract` | le VLM direct bat-il l'OCR ? (la comparaison de tête) |
 
-**Unités.** Les quatre specs BNL déclarent la **grappe** de chacune des 37 pages : la
-page ALTO source de l'article (préfixe `ALTO0000k` du `<fileName>` de l'ALTO de la
-page : 5 grappes de 11, 11, 8, 6 et 1 pages), pondération `document`, population
-cible : les pages. SF échange A et B par grappe : **cinq unités, aucun rejet
+**Unités.** Les quatre specs BNL déclarent la **grappe** de chacune des 37 pages : le
+préfixe `ALTO0000k` du `<fileName>` de l'ALTO de la page (5 grappes de 11, 11, 8, 6 et
+1 pages), pondération `document`, population cible : les pages. **Correction (D-314)** :
+ce préfixe n'est pas « la page ALTO source de l'article », comme ce paragraphe le disait,
+mais le **numéro de la page dans son fascicule** (`ALTO00003-P3_TB00004.tif` : page 3).
+Le même nom de fichier revient dans des documents différents (`ALTO00002-P2_TB00004`,
+`…TB00013`, `…TB00017`, deux fois chacun) : une grappe réunit des pages de journaux
+différents. Ce n'est donc pas une unité d'indépendance ; le fascicule le serait, et il
+ne se lit pas dans ces 37 fichiers. Les specs sont laissées telles quelles (décision du
+mainteneur) ; `tests/app/test_campaign_specs.py` fige le constat. SF échange A et B par grappe : **cinq unités, aucun rejet
 possible** (p ≥ 1/16, IC non borné). La spec locale de la correction structurée
 (5 pages) n'en porte que trois. Dresden ne déclare pas de grappe : l'unité est la
 page.

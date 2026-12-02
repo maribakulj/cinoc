@@ -261,3 +261,24 @@ def test_an_archive_is_read_from_a_file_not_from_memory(tmp_path: Path) -> None:
     with archive.open("rb") as source:
         spec = extract_corpus_zip(source, tmp_path / "c", name="c")
     assert spec.documents[0].ground_truths
+
+
+def test_truth_from_a_distinct_gt_xml_is_not_its_own_source(tmp_path: Path) -> None:
+    """Une VT tirée de ``<rad>.gt.xml`` (PAGE distinct) n'est pas l'ALTO que
+    lit ``alto_source`` : la garde d'auto-comparaison ne doit pas refuser le
+    corpus. Elle le refuse toujours quand la VT vient de ``<rad>.xml`` (D-314)."""
+    from cinoc.app.alto_corpus import ground_truth_is_its_own_source
+
+    distinct = extract_corpus_zip(
+        _zip({"p1.png": _PNG, "p1.gt.xml": _PAGE, "p1.xml": _ALTO}),
+        tmp_path / "a",
+        name="a",
+    )
+    assert distinct.documents[0].metadata["gt_source"] == "gt_layout"
+    assert not ground_truth_is_its_own_source(distinct)
+
+    own = extract_corpus_zip(
+        _zip({"p1.png": _PNG, "p1.xml": _ALTO}), tmp_path / "b", name="b"
+    )
+    assert own.documents[0].metadata["gt_source"] == "layout"
+    assert ground_truth_is_its_own_source(own)

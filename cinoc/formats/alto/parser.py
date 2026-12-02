@@ -161,13 +161,34 @@ def _reconstruct_text(el: etree._Element) -> str:
     return "".join(out).replace("\r", "").strip()
 
 
+def _baseline(el: etree._Element, bbox: AltoBBox | None) -> tuple[Point, ...] | None:
+    """``BASELINE`` dans ses deux écritures.
+
+    ALTO ≤ 4.1 (``xsd:float``) : une **ordonnée** — la ligne de base est alors
+    l'horizontale de la boîte de la ligne, de ``HPOS`` à ``HPOS + WIDTH``. ALTO
+    4.2+ : une polyligne. L'ordonnée était prise pour une polyligne malformée,
+    avec un avertissement par ligne sur tout ALTO FineReader de Gallica (D-314).
+    """
+    raw = el.get("BASELINE")
+    if raw is not None and bbox is not None:
+        try:
+            y = float(raw)
+        except ValueError:
+            y = math.nan
+        if math.isfinite(y):
+            ordonnee = round(y)
+            return ((bbox.hpos, ordonnee), (bbox.hpos + bbox.width, ordonnee))
+    return _points_attr(el, "BASELINE")
+
+
 def _parse_line(el: etree._Element) -> AltoLine:
     strings = tuple(_parse_string(c) for c in el if _lname(c) == "String")
+    bbox = _bbox(el)
     return AltoLine(
         id=el.get("ID"),
-        bbox=_bbox(el),
+        bbox=bbox,
         polygon=_polygon(el),
-        baseline=_points_attr(el, "BASELINE"),
+        baseline=_baseline(el, bbox),
         strings=strings,
         text=_reconstruct_text(el),
     )

@@ -100,6 +100,11 @@ class PageTextRegion(BaseModel):
     region_type: str | None = None
     coords: tuple[Point, ...] | None = None
     text_lines: tuple[PageTextLine, ...] = ()
+    #: ``TextEquiv`` de la région elle-même. Seul porteur du texte dans les
+    #: vérités terrain segmentées en régions sans lignes (IMPACT, Europeana
+    #: Newspapers : PAGE 2010) ; quand la région a des lignes, ce sont elles
+    #: qui font foi (D-314).
+    text: str = ""
     regions: tuple[PageRegion, ...] = ()
 
 

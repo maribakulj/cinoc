@@ -72,7 +72,9 @@ _GT_EXT = frozenset({".txt"})
 _GT_XML_EXT = frozenset({".xml"})
 #: Clé de métadonnée disant **d'où vient** la vérité terrain d'un document :
 #: ``"text"`` (un ``.txt`` fourni), ``"layout"`` (dérivée de l'ALTO/PAGE du même
-#: document). La distinction n'est pas cosmétique : une GT dérivée de l'ALTO est
+#: document, ``<rad>.xml``), ``"gt_layout"`` (dérivée d'une vérité de mise en
+#: page **distincte**, ``<rad>.gt.xml``, qu'``alto_source`` ne lit jamais —
+#: D-314). La distinction n'est pas cosmétique : une GT dérivée de l'ALTO est
 #: le texte que le pipeline **part corriger**, donc la comparer à lui-même donne
 #: un zéro par construction. La file de recettes s'en sert pour refuser
 #: (cf. ``alto_corpus.ground_truth_is_its_own_source``).
@@ -277,9 +279,10 @@ def _ground_truth_for(
     3. Sinon ``()`` : le run reste exécutable, simplement non scoré.
 
     La **provenance** est retournée avec les références (``"text"`` /
-    ``"layout"`` / ``""``) : elle seule distingue une transcription fournie d'un
-    texte **extrait de l'ALTO du document**, et cette différence décide si un
-    run de post-correction mesure quelque chose ou se compare à lui-même.
+    ``"layout"`` / ``"gt_layout"`` / ``""``) : elle seule distingue une
+    transcription fournie d'un texte **extrait de l'ALTO du document**, et
+    cette différence décide si un run de post-correction mesure quelque chose
+    ou se compare à lui-même.
     """
     refs, source = truths_beside(stem, written)
     if source:
@@ -290,7 +293,9 @@ def _ground_truth_for(
     derived = written[xml].with_name(f"{stem}.gt.txt")
     derived.write_text(_xml_to_text(written[xml]), encoding="utf-8")
     ref = GroundTruthRef(type=ArtifactType.RAW_TEXT, uri=str(derived))
-    return (ref, *refs), "layout"
+    # Seul ``<rad>.xml`` est la source que lit ``alto_source`` : une vérité
+    # tirée de ``<rad>.gt.xml`` ne se compare pas à elle-même (D-314).
+    return (ref, *refs), "gt_layout" if xml.endswith(".gt.xml") else "layout"
 
 
 def _xml_to_text(path: Path) -> str:
