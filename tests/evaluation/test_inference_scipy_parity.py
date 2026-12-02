@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import itertools
 import math
+import tracemalloc
 from fractions import Fraction
 
 import numpy as np
@@ -106,6 +107,52 @@ def test_wilcoxon_equals_scipy_permutation_method_on_random_differences() -> Non
         ).pvalue
         assert got.p == pytest.approx(float(expected), abs=1e-12)
         assert (got.n_documents, got.n_nonzero) == (n, nonzero)
+
+
+def _drawn_differences(n: int) -> list[Fraction]:
+    rng = np.random.default_rng(_SEED + 5)
+    return [Fraction(int(x), 64) for x in rng.integers(-20, 30, n)]
+
+
+def test_wilcoxon_drawn_p_does_not_depend_on_the_permutation_batch() -> None:
+    """``batch`` borne la mémoire, jamais la loi : même flux PCG64, même p que sans
+    lot (et qu'avec un lot qui ne divise pas B)."""
+    differences = [d for d in _drawn_differences(60) if d != 0]  # > 16 : tirage
+    got = wilcoxon_test(differences, seed=3, draws=2_500)
+    assert got.n_draws == 2_500
+    ranks = mid_ranks([abs(d) for d in differences])
+    signed = np.array(
+        [
+            float(r) * (1 if d > 0 else -1)
+            for d, r in zip(differences, ranks, strict=True)
+        ]
+    )
+    for batch in (None, 1_000, 333):
+        expected = stats.wilcoxon(
+            signed,
+            zero_method="wilcox",
+            method=stats.PermutationMethod(
+                n_resamples=2_500,
+                batch=batch,
+                rng=np.random.Generator(np.random.PCG64(3)),
+            ),
+        ).pvalue
+        assert got.p == pytest.approx(float(expected), abs=1e-15)
+
+
+def test_wilcoxon_drawn_memory_is_bounded_by_the_batch_not_by_the_draws() -> None:
+    """2 000 non-nulles, 9 999 tirages : sans lot, scipy matérialise B × n (pic
+    mesuré : 2,2 Go) ; avec ``PERMUTATION_BATCH`` le pic est proportionnel au lot
+    (mesuré ~ 220 Mo ; numpy déclare ses allocations à ``tracemalloc``), borne à
+    600 Mo."""
+    differences = _drawn_differences(2_000)
+    tracemalloc.start()
+    try:
+        wilcoxon_test(differences, seed=0, draws=9_999)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert peak < 600 * 2**20, f"pic {peak / 2**20:.0f} Mo"
 
 
 def _enumerated_friedman(rows: list[list[Fraction]]) -> tuple[float, list[float]]:

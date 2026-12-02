@@ -11,7 +11,7 @@ ce que les flottants (0,09999999999999998 et 0,1) défont.
   method=PermutationMethod(…))``. Les différences nulles sont retirées avant
   la permutation (2^n_total vecteurs sinon) ; la loi est énumérée si
   2^n_nonnulles ≤ 2^16 (``PermutationMethod(n_resamples=np.inf)``), sinon tirée par
-  ``PermutationMethod(n_resamples=B, rng=Generator(PCG64(seed)))``.
+  ``PermutationMethod(n_resamples=B, batch=1000, rng=Generator(PCG64(seed)))``.
   Seuls les **rangs signés** (des demi-entiers, exacts en flottant) sont passés à
   scipy : il y retrouve les ex æquo que la ``Fraction`` a décidés.
 - **Friedman** (k ≥ 3 pipelines, D^M_F) : permutation des rangs **dans chaque
@@ -40,6 +40,10 @@ from cinoc.evaluation.sign_flip import ENUMERATION_MAX
 
 #: Pourquoi une analyse de rangs n'est pas calculée.
 NotComputed = Literal["no_difference", "empty_support"]
+
+#: Lots de tirages du Wilcoxon (``PermutationMethod(batch=…)``) : la mémoire est en
+#: O(taille du lot × n), non en O(B × n). Sans effet sur la p (même flux PCG64).
+PERMUTATION_BATCH = 1_000
 
 #: Lots de tirages de Friedman : mémoire bornée quelle que soit la taille du corpus.
 _BATCH_ELEMENTS = 1 << 20
@@ -106,7 +110,9 @@ def wilcoxon_test(
         stats.PermutationMethod(n_resamples=np.inf)
         if enumerated
         else stats.PermutationMethod(
-            n_resamples=draws, rng=np.random.Generator(np.random.PCG64(seed))
+            n_resamples=draws,
+            batch=PERMUTATION_BATCH,
+            rng=np.random.Generator(np.random.PCG64(seed)),
         )
     )
     p = float(stats.wilcoxon(signed, zero_method="wilcox", method=method).pvalue)

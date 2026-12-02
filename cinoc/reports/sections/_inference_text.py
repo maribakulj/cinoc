@@ -193,6 +193,16 @@ def test_unit_label(result: RunResult, lang: str) -> str:
     )
 
 
+def effective_label(n: int, lang: str, *, clustered: bool) -> str:
+    """« n=4 grappes » sous grappes déclarées, « n=12 documents » sans grappe :
+    l'effectif **du test**, nommé par son unité pour qu'on ne le confonde pas avec
+    celui de la moyenne écrite à côté."""
+    plural = "s" if n != 1 else ""
+    if clustered:
+        return localized(lang, f"n={n} grappe{plural}", f"n={n} cluster{plural}")
+    return f"n={n} document{plural}"
+
+
 def support_label(
     n: int, policy: FailurePolicy, lang: str, *, clustered: bool = False
 ) -> str:
@@ -289,6 +299,7 @@ def family_sentence(result: RunResult, family: InferenceFamily, lang: str) -> st
 
 __all__ = [
     "clusters_declared",
+    "effective_label",
     "delta_text",
     "exploratory_label",
     "families",

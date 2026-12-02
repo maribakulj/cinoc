@@ -24,6 +24,7 @@ from cinoc.reports.html import escape, localized, view_label
 from cinoc.reports.sections._inference_text import (
     clusters_declared,
     delta_text,
+    effective_label,
     families,
     family_sentence,
     global_rank_row,
@@ -255,7 +256,10 @@ def _rank_block(
     size = (
         ""
         if documents is None
-        else f", n={row.n_documents if clustered else len(documents)}"
+        else ", "
+        + effective_label(
+            row.n_documents if clustered else len(documents), lang, clustered=clustered
+        )
     )
     body = []
     for rank in sorted(row.mean_ranks, key=lambda r: (r.mean_rank, r.pipeline)):
@@ -277,10 +281,16 @@ def _rank_block(
         if row.p is None
         else escape(omnibus_label(row, lang))
     )
+    # Le titre nomme l'unité sous grappes ; sans grappe il garde « n=… » seul.
+    title_size = (
+        effective_label(row.n_documents, lang, clustered=True)
+        if clustered
+        else f"n={row.n_documents}"
+    )
     head = localized(
         lang,
-        f"<h3>{view_prefix}{escape(row.metric)} — rangs (n={row.n_documents})</h3>\n",
-        f"<h3>{view_prefix}{escape(row.metric)} — ranks (n={row.n_documents})</h3>\n",
+        f"<h3>{view_prefix}{escape(row.metric)} — rangs ({title_size})</h3>\n",
+        f"<h3>{view_prefix}{escape(row.metric)} — ranks ({title_size})</h3>\n",
     )
     unit = test_unit_label(result, lang)
     th_macro = localized(
