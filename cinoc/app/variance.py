@@ -23,6 +23,7 @@ from statistics import median
 from pydantic import BaseModel, ConfigDict, Field
 
 from cinoc.domain.errors import CinocError
+from cinoc.domain.evaluation import FailurePolicy, PrincipalQuality, principal_quality
 from cinoc.evaluation.result import RunResult
 
 
@@ -34,6 +35,10 @@ class MetricSpread(BaseModel):
     pipeline: str = Field(min_length=1, max_length=128)
     view: str = Field(min_length=1, max_length=128)
     metric: str = Field(min_length=1, max_length=128)
+    #: La politique d'échec des runs de la série et la qualité principale qu'elle
+    #: désigne : la fourchette est celle de **cette** quantité (D-313).
+    failure_policy: FailurePolicy
+    principal_quality: PrincipalQuality
     #: Nombre de runs où la métrique était applicable (``value`` non ``None``).
     n: int = Field(ge=0)
     minimum: float | None = None
@@ -78,17 +83,20 @@ def summarize_runs(results: Sequence[RunResult]) -> VarianceSummary:
     if not results:
         raise CinocError("summarize_runs : aucun run à résumer.")
 
-    valeurs: dict[tuple[str, str, str], list[float]] = {}
+    # Une série = (pipeline, vue, métrique, politique d'échec) : deux politiques ne
+    # mesurent pas la même quantité, et une fourchette ne les mêle jamais (D-313).
+    valeurs: dict[tuple[str, str, str, FailurePolicy], list[float]] = {}
     for result in results:
+        policy = result.manifest.failure_policy
         for pipeline in result.pipelines:
-            for score in pipeline.aggregate:
+            for score in result.principal_aggregate(pipeline):
                 if score.value is None:
                     continue
-                cle = (pipeline.pipeline, pipeline.view, score.metric)
+                cle = (pipeline.pipeline, pipeline.view, score.metric, policy)
                 valeurs.setdefault(cle, []).append(score.value)
 
     spreads = []
-    for (nom, vue, metrique), serie in sorted(valeurs.items()):
+    for (nom, vue, metrique, politique), serie in sorted(valeurs.items()):
         centre = median(serie)
         etendue = max(serie) - min(serie)
         spreads.append(
@@ -96,6 +104,8 @@ def summarize_runs(results: Sequence[RunResult]) -> VarianceSummary:
                 pipeline=nom,
                 view=vue,
                 metric=metrique,
+                failure_policy=politique,
+                principal_quality=principal_quality(politique),
                 n=len(serie),
                 minimum=min(serie),
                 median_value=centre,
@@ -116,9 +126,9 @@ def run_repeatedly(
     """Exécute ``times`` fois et renvoie ``(résultats, fourchettes)``.
 
     ``execute`` reçoit l'index du run (0-based) : l'appelant s'en sert pour
-    nommer ses sorties (``cinoc run`` y lit l'archive propre à la répétition,
-    ``resume.repetition_dir``). Aucun run n'en relit un autre — répéter sur un
-    même cache de reprise mesurerait le cache, pas le dispositif.
+    passer son ``repetition_id`` au run : il entre dans la clé de chaque étape
+    du cache. Aucun run n'en relit un autre — répéter sur les mêmes records
+    mesurerait le cache, pas le dispositif.
     """
     if times < 1:
         raise CinocError(f"run_repeatedly : {times} runs demandés, minimum 1.")

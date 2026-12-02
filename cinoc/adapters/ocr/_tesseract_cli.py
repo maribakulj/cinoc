@@ -20,15 +20,14 @@ ou au dépassement du délai de l'étape, il est arrêté (``terminate``, puis
 ailleurs. Délai → ``DeadlineExceeded`` (motif « arrêtée (délai) ») ; arrêt →
 ``RunCancelledError``.
 
-**Provenance (D19).** ``tesseract --list-langs`` dit où sont les données de
-langue et lesquelles sont installées : les ``*.traineddata`` réellement lus
-entrent au manifeste et dans la clé d'unité par leur empreinte, et ``--check``
-refuse une langue absente (D13).
+**Poids (D19).** ``tesseract --list-langs`` dit où sont les données de langue et
+lesquelles sont installées : les ``*.traineddata`` réellement lus sont les **poids**
+de l'étape (``weight_paths``), hachés dans sa définition et validés avant toute
+relecture ; ``--check`` refuse une langue absente (D13).
 """
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import os
 import re
@@ -183,47 +182,27 @@ def missing_languages(lang: str, tessdata: Tessdata) -> tuple[str, ...]:
     return tuple(name for name in lang.split("+") if name not in tessdata.languages)
 
 
-def _file_sha256(path: Path) -> str | None:
-    digest = hashlib.sha256()
-    try:
-        with path.open("rb") as handle:
-            for chunk in iter(lambda: handle.read(1 << 20), b""):
-                digest.update(chunk)
-    except OSError:
-        return None
-    return f"sha256:{digest.hexdigest()}"
-
-
-def tesseract_provenance(
+def tesseract_weight_paths(
     lang: str, psms: Iterable[int], *, run: BinaryRunner = subprocess.run
-) -> dict[str, str]:
-    """Binaire **et** données de langue réellement lues — au manifeste et dans
-    la clé d'unité (D19) : changer ``fra.traineddata`` change la sortie, donc
-    l'unité.
-
-    ``tesseract:tessdata`` = le dossier ; ``tesseract:<langue>.traineddata`` =
-    l'empreinte SHA-256 du fichier (``absent`` s'il manque : l'unité échouera en
-    le nommant). ``osd`` est lu en plus aux ``psm`` 0 et 1. Binaire absent →
-    ``{}`` (best-effort, comme la version).
-    """
-    version = tesseract_binary_version(run=run)
-    if version is None:
-        return {}
-    found = {"tesseract": version}
+) -> tuple[Path, ...]:
+    """Les fichiers de **poids** que ``tesseract`` lira : un ``<langue>.traineddata``
+    par langue de ``lang``, dans le dossier ``tessdata`` que ``--list-langs`` cite
+    (``osd`` en plus aux ``psm`` 0 et 1). Binaire absent, ou dossier inconnu :
+    ``()`` — l'étape échouera alors en le nommant (``--check`` refuse une langue
+    absente, D13). Le **chemin** est dit, pas l'empreinte : c'est l'identité de
+    l'étape (``pipeline.environment``) qui les hache, et qui les valide (D19)."""
     tessdata = installed_languages(run=run)
     if tessdata is None or tessdata.directory is None:
         logger.warning(
             "[tesseract] dossier tessdata inconnu : données de langue non tracées."
         )
-        return found
-    found["tesseract:tessdata"] = tessdata.directory
+        return ()
     names = set(lang.split("+"))
     if any(psm in (0, 1) for psm in psms):
         names.add("osd")
-    for name in sorted(names):
-        digest = _file_sha256(Path(tessdata.directory) / f"{name}.traineddata")
-        found[f"tesseract:{name}.traineddata"] = digest or "absent"
-    return found
+    return tuple(
+        Path(tessdata.directory) / f"{name}.traineddata" for name in sorted(names)
+    )
 
 
 def tesseract_command(
@@ -325,5 +304,5 @@ __all__ = [
     "tesseract_binary",
     "tesseract_binary_version",
     "tesseract_command",
-    "tesseract_provenance",
+    "tesseract_weight_paths",
 ]

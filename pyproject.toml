@@ -44,10 +44,16 @@ classifiers = [
 ]
 dynamic = ["version"]
 dependencies = [
-    "pydantic>=2",
+    "pydantic>=2.10",  # fractions.Fraction (statistiques exactes, D-313)
+    # Archive scellée (K4, D-313) : sac BagIt. Borne basse 1.8.1 : `make_bag(
+    # checksums=)` et `Bag.validate(processes=, fast=)`, ce qu'utilise
+    # `app/archive.py`. dinglehopper et OCR-D tirent `ocrd-fork-bagit`, qui fournit
+    # le MÊME module `bagit` : ils vivent dans un venv d'oracles séparé
+    # (tests/oracles/requirements.txt), jamais dans l'environnement de Cinoc.
+    "bagit>=1.8.1",
     "lxml>=5",
     "pyyaml>=6",
-    "scipy>=1.11",
+    "scipy>=1.15",
     "rapidfuzz>=3",
     # Transport HTTP unique (importeurs de corpus, OCR cloud REST, ollama,
     # segmenteur distant). En base : la CLI importe les importeurs au
@@ -65,7 +71,7 @@ dependencies = [
 dev = [
     "ruff", "mypy", "pytest", "pytest-cov", "pytest-xdist", "lxml-stubs",
     "types-PyYAML", "jiwer", "fastapi", "jinja2",
-    "python-multipart", "Pillow",
+    "python-multipart", "Pillow", "hypothesis",
 ]
 kraken = ["kraken"]
 pero = ["pero-ocr"]  # OCR/HTR local (imprimé ancien + manuscrit) — non déployé au Space
@@ -105,29 +111,15 @@ images = ["Pillow"]  # vignettes réelles du rapport (redimensionnement) — dé
 # dev casserait l'installation 3.11. Aucun job CI ne l'installe : le golden
 # HIPE est vendorisé, l'extra sert à le régénérer en local.
 hipe-oracle = ["hipe-ocrepair-scorer==0.9.9"]
-# Oracles de test EXÉCUTÉS (P5e 10, D-290 ; jamais en runtime) : le paquet
-# `roman` et dinglehopper, installés par le seul job CI `oracle` — les tests
-# marqués `oracle` sautent ailleurs. dinglehopper 0.11.0 et ocrd 3.13.3 s'y
-# installent À PART, en `--no-deps` (une extra ne sait pas le dire) :
-# dinglehopper déclare `ocrd>=3.3`, qui tire tout OCR-D (fastapi, docker,
-# paramiko, opencv…), alors que les modules utilisés n'en importent que
-# `ocrd_utils`. Ci-dessous, exactement ce qu'exige l'import de
-# `dinglehopper.ocr_files`, `.character_error_rate` et `.word_error_rate`,
-# relevé dans un venv vierge (lxml, numpy, rapidfuzz : base ; Pillow : dev).
-# Relever une version = régénérer le golden (`tests/evaluation/
-# test_dinglehopper_golden.py`), qui écrit la version de l'oracle qui l'a produit.
-oracle = [
-    "roman==5.2",
-    "uniseg==0.10.1",
-    "multimethod==1.12",
-    "attrs==26.1.0",
-    "chardet==7.7.0",
-    "frozendict==2.5.1",
-    "filetype==1.2.0",
-    "atomicwrites==1.4.1",
-    "Deprecated==1.2.0",
-    "wrapt==1.17.3",
-]
+# Oracles de test EXÉCUTÉS (P5e 10, D-290 ; jamais en runtime) : le paquet `roman`
+# (numéraux), seul oracle qui s'installe **dans** l'environnement de Cinoc.
+# dinglehopper et OCR-D n'en sont plus : ils tirent `ocrd-fork-bagit`, qui fournit
+# le module `bagit` que Cinoc (dépendance `bagit`) fournit aussi — deux
+# distributions qui écrivent le même fichier ne cohabitent pas (K4, D-313). Ils
+# vivent dans un **venv d'oracles** (`tests/oracles/requirements.txt`), invoqués par
+# sous-processus depuis les tests d'oracle (`CINOC_ORACLE_PYTHON`). Relever une
+# version = régénérer le golden (`tests/evaluation/test_dinglehopper_golden.py`).
+oracle = ["roman==5.2"]
 
 # Chaque adresse est vérifiée par `tests/guardrails/test_package_metadata.py` :
 # le dépôt, ses tickets, ou un fichier qui existe dans l'arbre. Ni PyPI, ni le
@@ -188,6 +180,11 @@ strict = true
 warn_unused_ignores = false
 plugins = ["pydantic.mypy"]
 
+[[tool.mypy.overrides]]
+# `bagit` ne publie pas de types (ni `py.typed`).
+module = ["bagit"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
@@ -199,8 +196,12 @@ markers = [
     "network: tests qui touchent le réseau (opt-in)",
     "live: tests contre une vraie API/binaire (opt-in)",
     "oracle: tests contre un outil de référence exécuté (dinglehopper, roman) — job CI `oracle`, extra `oracle`",
+    "tranche(id): tranche de la refonte des contrats qui rend ce test vert (tests/adversarial/CONTRATS.md, § 5)",
 ]
 filterwarnings = [
+    # `bagit` (dépendance, K4) passe `count` en positionnel à `re.sub` : dépréciation
+    # de sa propre source, une par fichier relu — du bruit que Cinoc ne peut pas lever.
+    "ignore:'count' is passed as positional argument:DeprecationWarning",
     # `starlette.testclient` (versions 2026) émet une dépréciation httpx→httpx2
     # à l'IMPORT — purement côté tests (la prod sert via uvicorn, sans TestClient).
     # Dette amont, hors de notre code ; filtrée pour garder la sortie propre.

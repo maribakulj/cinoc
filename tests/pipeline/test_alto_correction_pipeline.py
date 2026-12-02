@@ -65,7 +65,13 @@ def _spec() -> PipelineSpec:
                 kind="post_correction",
                 adapter_name="saknussemm:regles",
                 input_types=(ArtifactType.LAYOUT,),
-                output_types=(ArtifactType.LAYOUT, ArtifactType.CORRECTED_TEXT),
+                # Le correcteur publie aussi le sidecar de ses décisions : une
+                # étape déclare ce qu'elle produit (« produit ⊆ déclaré »).
+                output_types=(
+                    ArtifactType.LAYOUT,
+                    ArtifactType.CORRECTED_TEXT,
+                    ArtifactType.DECISIONS,
+                ),
                 # Explicitement la sortie de ``source`` : le pool porterait
                 # sinon le LAYOUT le plus récent, qui est celui d'après.
                 inputs_from={ArtifactType.LAYOUT: "source"},
@@ -77,6 +83,7 @@ def _spec() -> PipelineSpec:
 def _run(tmp_path: Path):
     (tmp_path / "p.png").write_bytes(b"pas une vraie image")
     (tmp_path / "p.xml").write_bytes(_ALTO)
+    (tmp_path / "ws").mkdir()  # le workspace appartient à l'appelant
     registry = ModuleRegistry()
     register_default_modules(registry)
     modules = {

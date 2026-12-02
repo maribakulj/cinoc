@@ -18,11 +18,11 @@ from cinoc.domain.layout import (
 )
 from cinoc.evaluation.context import DocContext
 from cinoc.evaluation.metrics.layout import (
-    correspondance,
     reading_order_coverage,
     reading_order_tau,
     region_cer,
 )
+from cinoc.evaluation.regions import match_pages
 
 
 def _region(rid: str, x: int, texte: str) -> Region:
@@ -48,13 +48,23 @@ def _ctx(ref: CanonicalLayout, hyp: CanonicalLayout) -> DocContext:
     return DocContext(document_id="d", reference=ref, hypothesis=hyp)
 
 
+def _pairs(ref: CanonicalLayout, hyp: CanonicalLayout) -> list[tuple[str, str]]:
+    """Les ``(id de référence, id d'hypothèse)`` de l'appariement unique, sans
+    filiation (un seul appariement, page par page, sans identifiant)."""
+    return [
+        (page.refs[i].id, page.hyps[j].id)
+        for page in match_pages(ref, hyp, inherited=False)
+        for i, j in page.pairs
+    ]
+
+
 VT = _page(("r_1", "r_2", "r_3"), ("alpha", "beta", "gamma"), ("r_1", "r_2", "r_3"))
 
 
 def test_identifiants_etrangers_apparies_par_geometrie() -> None:
     """Le cas qui motive tout : mêmes boîtes, mêmes textes, autres noms."""
     autre = _page(("b0", "b1", "b2"), ("alpha", "beta", "gamma"), ("b0", "b1", "b2"))
-    assert correspondance(VT, autre) == {"r_1": "b0", "r_2": "b1", "r_3": "b2"}
+    assert _pairs(VT, autre) == [("r_1", "b0"), ("r_2", "b1"), ("r_3", "b2")]
 
 
 def test_une_transcription_parfaite_ne_vaut_plus_le_pire_score() -> None:
@@ -85,16 +95,21 @@ def test_ordre_de_lecture_mesurable_entre_systemes() -> None:
     assert couverture.value == 1.0
 
 
-def test_identifiants_partages_inchanges() -> None:
-    """Aucune valeur déjà publiée ne doit bouger : l'identifiant reste prioritaire.
-
-    Il est **exact**, il ne dépend d'aucun seuil, et la géométrie ne sert qu'en
-    dernier recours.
-    """
-    assert correspondance(VT, VT) == {"r_1": "r_1", "r_2": "r_2", "r_3": "r_3"}
-    observation = region_cer.fn(_ctx(VT, VT))
-    assert observation is not None
-    assert observation.value == 0.0
+def test_identifiants_partages_n_interviennent_pas() -> None:
+    """Sans filiation vérifiée, un identifiant partagé n'est pas une preuve
+    d'homologie (tranche 4, M8) : l'appariement ne lit que la géométrie. Mêmes
+    boîtes et mêmes textes, mais les noms de la première et de la dernière région
+    sont **échangés** : sous « l'id d'abord », « alpha » était comparé à
+    « gamma » ; sous l'appariement unique, aucun id ne compte."""
+    assert _pairs(VT, VT) == [("r_1", "r_1"), ("r_2", "r_2"), ("r_3", "r_3")]
+    croise = _page(
+        ("r_3", "r_2", "r_1"), ("alpha", "beta", "gamma"), ("r_3", "r_2", "r_1")
+    )
+    assert _pairs(VT, croise) == [("r_1", "r_3"), ("r_2", "r_2"), ("r_3", "r_1")]
+    for hyp in (VT, croise):
+        observation = region_cer.fn(_ctx(VT, hyp))
+        assert observation is not None
+        assert observation.value == 0.0
 
 
 def test_un_ordre_citant_une_region_inexistante_n_est_pas_filtre() -> None:
@@ -125,7 +140,7 @@ def test_sans_geometrie_aucun_appariement_invente() -> None:
             reading_order=("b0",),
         ),)
     )
-    assert correspondance(VT, nue) == {}
+    assert _pairs(VT, nue) == []
 
 
 def test_les_regions_fantomes_comptent_leur_texte() -> None:
@@ -147,7 +162,7 @@ def test_les_regions_fantomes_comptent_leur_texte() -> None:
     assert observation is not None
     # 13 caractères inventés sur 14 de référence (alpha + beta + gamma).
     assert observation.value == 13 / 14
-    assert observation.weight == 14
+    assert (observation.stat.errors, observation.stat.reference_length) == (13, 14)
     # Par géométrie aussi (identifiants étrangers) : même verdict.
     autre = _page(("b0", "b1", "b2"), ("alpha", "beta", "gamma"), ("b0", "b1", "b2"))
     p = autre.pages[0]

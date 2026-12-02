@@ -43,6 +43,30 @@ def _filled(*regions: tuple[str, str]) -> CanonicalLayout:
     )
 
 
+def _placed(*regions: tuple[str, str]) -> CanonicalLayout:
+    """Comme ``_filled``, mais chaque région a sa **boîte** sur une page connue :
+    l'appariement ne lit plus les identifiants (tranche 4), il lit la géométrie."""
+    return CanonicalLayout(
+        pages=(
+            LayoutPage(
+                width=1000,
+                height=1000,
+                regions=tuple(
+                    Region(
+                        id=rid,
+                        geometry=Geometry(
+                            bbox=BBox(x=0, y=200 * rank, width=900, height=100)
+                        ),
+                        lines=(Line(text=text),),
+                    )
+                    for rank, (rid, text) in enumerate(regions)
+                ),
+                reading_order=tuple(rid for rid, _ in regions),
+            ),
+        )
+    )
+
+
 def _layout_artifact(tmp_path: Path, layout: CanonicalLayout) -> Artifact:
     path = tmp_path / "doc1.filled.layout.json"
     path.write_bytes(layout.model_dump_json().encode("utf-8"))
@@ -79,7 +103,7 @@ def test_assembles_alto_xml_artifact(tmp_path: Path) -> None:
 
 def test_assembled_alto_reloads_as_layout_and_scores(tmp_path: Path) -> None:
     # hyp : b2 a une faute (1 substitution) ; GT exacte.
-    hyp = _filled(("b1", "hello world"), ("b2", "second blocX"))
+    hyp = _placed(("b1", "hello world"), ("b2", "second blocX"))
     out = AltoAssembler().execute(
         {ArtifactType.LAYOUT: _layout_artifact(tmp_path, hyp)},
         {},
@@ -90,7 +114,7 @@ def test_assembled_alto_reloads_as_layout_and_scores(tmp_path: Path) -> None:
     assert alto_uri is not None
     # L'ALTO assemblé est rechargé COMME layout (sniff ALTO) et comparé à la GT.
     hyp_layout = load_representation(alto_uri, ArtifactType.LAYOUT)
-    gt_layout = _filled(("b1", "hello world"), ("b2", "second block"))
+    gt_layout = _placed(("b1", "hello world"), ("b2", "second block"))
     score = region_cer.fn(
         DocContext(document_id="doc1", reference=gt_layout, hypothesis=hyp_layout)
     )

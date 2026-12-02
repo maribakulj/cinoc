@@ -50,23 +50,12 @@ _ORACLES_REQUIS = "CINOC_REQUIRE_ORACLES"
 
 
 @pytest.mark.oracle
-@pytest.mark.parametrize(
-    "module",
-    [
-        "roman",
-        # Le module qui importe ``ocrd_utils`` : installé ``--no-deps``, c'est
-        # lui qui casse si l'extra ``oracle`` oublie une dépendance réelle.
-        "dinglehopper.ocr_files",
-        "dinglehopper.character_error_rate",
-        "dinglehopper.word_error_rate",
-    ],
-)
-def test_oracles_are_importable_when_their_install_succeeded(module: str) -> None:
+def test_the_roman_oracle_is_importable_when_its_install_succeeded() -> None:
     """Même contrat que ``saknussemm`` pour le job ``oracle`` : un oracle
     installé mais inimportable ferait sauter ses tests, job vert sur rien."""
     if not os.environ.get(_ORACLES_REQUIS):
         pytest.skip(f"{_ORACLES_REQUIS} non posée : hors du job CI oracle.")
-    importlib.import_module(module)
+    importlib.import_module("roman")
 
 
 #: Posée par le job CI ``sdks`` après l'installation des SDK fournisseurs (S29a).

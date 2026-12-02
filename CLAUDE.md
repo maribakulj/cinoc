@@ -62,6 +62,17 @@ avant d'écrire la moindre ligne.**
   « absent de l'app web » bien après la livraison — c'est l'exemplaire le plus
   net du statut recopié qui pourrit, et dans le sens rassurant. Voir le roll-up
   §« Axe correction structurée ».
+- **Refonte des contrats, menée sur la branche `claude/refonte-contrats`**
+  (contre-expertise `04a1c17b`), en attente de la décision de fusion du
+  mainteneur. Contrat de référence et état de reprise :
+  [`tests/adversarial/CONTRATS.md`](tests/adversarial/CONTRATS.md) § 5 — ce
+  bloc ne le recopie pas. Elle remplace l'observation par des statistiques
+  suffisantes, porte la non-mesure sur quatre axes, enregistre chaque étape
+  (`StepRecord`), calcule l'identité d'exécution et scelle des archives BagIt,
+  apparie régions et entités par un seul optimum exact, et ne publie
+  d'inférence confirmatoire que pour une famille déclarée (schéma `RunResult` 8).
+  La campagne de référence y est relancée sous son code final
+  (`campaigns/2026-11-26-reference/v8/`).
 - **Garde-fous d'archi actifs** : `tests/architecture/` —
   `layer_dependencies`, `no_legacy_imports`, `no_side_effect_imports`,
   `file_budgets`, `no_broad_except`, `single_version_source`, `status_freshness`,
@@ -199,10 +210,15 @@ un `CanonicalLayout` à régions sans lignes.
   L10) ; l'ordre de lecture y vit aussi (`LayoutPage.reading_order` : le type
   `READING_ORDER`, jamais produit, est retiré en D-303).
 - Couche 4 : fan-out — reconnaissance une fois par région, collecte des N
-  résultats, gestion des échecs partiels, réassemblage par ordre de lecture.
+  résultats, gestion des échecs partiels (une région perdue **déclare** l'étape
+  `partial`), réassemblage par ordre de lecture.
 - Couche 3 : métriques par bloc (CER par région + agrégat page). Segmentation et
-  structure mesurées sur le même `CanonicalLayout` ; niveau absent → métrique non
-  applicable (`None`).
+  structure mesurées sur le même `CanonicalLayout` ; niveau absent → observation
+  `level_absent` (axe 1, aucune statistique, hors des attendus ; `not_in_view`
+  est réservé au pipeline qui ne rend aucun type de la vue). Une sortie
+  **déclarée partielle** n'a pas un niveau absent mais une part manquante : axe 3
+  `partial_output`, non notée par défaut, statistique conservée à part (B6,
+  `tests/adversarial/CONTRATS.md` § 2.1 b, f).
 - Routage par type de bloc : moteur différent selon le label de région.
 
 ---

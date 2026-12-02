@@ -7,16 +7,23 @@ régressions** (un moteur dont le CER se dégrade d'un run au suivant).
 Le store ne connaît **que des enregistrements primitifs** (``HistoryRecord``) : il
 n'importe pas ``RunResult`` (couche 3) — c'est la couche ``app`` qui aplatit un
 ``RunResult`` en enregistrements (``app/history.py``). Persistance pure, réutilisable
-et testable avec de la donnée simple.
+et testable avec de la donnée simple. La cohérence d'une ligne (sa qualité est celle
+que désigne sa politique) est jugée par ``domain.evaluation.principal_quality``.
 
-**Une série = (corpus, profil de normalisation, pipeline, vue)** (D-288) : avant,
-une série n'était indexée que par (pipeline, vue), si bien qu'une « tendance »
-mêlait des runs sur des corpus ou sous des profils différents — un CER qui
-« baisse » parce qu'on est passé de ``nfc`` à ``flat_text`` n'est pas un progrès.
-Le profil ``None`` (comparaison brute) est une série à part entière (``NULL``,
-comparé par ``IS``). Une base écrite avant cette clé n'a pas la colonne : elle
-est **refusée** (``HistorySchemaError``) plutôt que relue en séries mêlées — elle
-ne dit pas sous quel profil ses valeurs ont été calculées.
+**Une série = (corpus, profil de normalisation, politique d'échec, qualité,
+pipeline, vue)** (D-288, D-313) : avant, une série n'était indexée que par
+(pipeline, vue), si bien qu'une « tendance » mêlait des runs sur des corpus ou
+sous des profils différents — un CER qui « baisse » parce qu'on est passé de
+``nfc`` à ``flat_text`` n'est pas un progrès. Même règle pour la **politique
+d'échec** et la **qualité principale** qu'elle désigne : la valeur enregistrée est
+l'agrégat principal du run, conditionnel sous ``exclude``, opérationnel sous
+``empty_page``, deux quantités qu'une pente ne peut pas relier. Deux politiques ne
+sont **jamais** dans la même série, et une régression ne se lit qu'à politique
+égale. Le profil ``None`` (comparaison brute) est une série à part entière
+(``NULL``, comparé par ``IS``). Une base écrite avant l'une de ces colonnes est
+**refusée** (``HistorySchemaError``) plutôt que relue en séries mêlées — elle ne
+dit pas sous quel profil ni quelle politique ses valeurs ont été calculées, et
+aucune valeur par défaut n'y est inventée.
 
 Concurrence : **une connexion par opération** (``sqlite3.connect`` est bon marché),
 donc aucun partage de connexion entre threads. Ré-enregistrer un même run est
@@ -33,6 +40,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from cinoc.domain.errors import CinocError
+from cinoc.domain.evaluation import principal_quality
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS run_metrics (
@@ -40,6 +48,8 @@ CREATE TABLE IF NOT EXISTS run_metrics (
     completed_at TEXT NOT NULL,
     corpus_name  TEXT NOT NULL,
     normalization_profile TEXT,
+    failure_policy TEXT NOT NULL,
+    principal_quality TEXT NOT NULL,
     code_version TEXT NOT NULL,
     pipeline     TEXT NOT NULL,
     view         TEXT NOT NULL,
@@ -48,19 +58,33 @@ CREATE TABLE IF NOT EXISTS run_metrics (
     PRIMARY KEY (run_id, pipeline, view, metric)
 );
 CREATE INDEX IF NOT EXISTS idx_run_metrics_series
-    ON run_metrics (corpus_name, normalization_profile, pipeline, view, metric,
-                    completed_at);
+    ON run_metrics (corpus_name, normalization_profile, failure_policy,
+                    principal_quality, pipeline, view, metric, completed_at);
 """
 
 _COLUMNS = (
-    "run_id, completed_at, corpus_name, normalization_profile, code_version, "
-    "pipeline, view, metric, value"
+    "run_id, completed_at, corpus_name, normalization_profile, failure_policy, "
+    "principal_quality, code_version, pipeline, view, metric, value"
 )
-_SERIES_ORDER = "corpus_name, normalization_profile, pipeline, view"
+#: Les colonnes qui font la clé d'une série et que la base doit porter.
+_SERIES_COLUMNS = ("normalization_profile", "failure_policy", "principal_quality")
+_SERIES_ORDER = (
+    "corpus_name, normalization_profile, failure_policy, principal_quality, "
+    "pipeline, view"
+)
 
 
 class HistorySchemaError(CinocError):
-    """Base d'historique d'un format antérieur (séries sans profil)."""
+    """Base d'historique d'un format antérieur (séries sans profil, politique ou
+    qualité)."""
+
+
+class HistoryRecordError(CinocError):
+    """Ligne d'historique incohérente : une ``principal_quality`` hors domaine
+    (ni ``conditional`` ni ``operational``) ou contraire à celle que désigne la
+    ``failure_policy`` (``principal_quality(failure_policy)`` fait foi). Refusée à
+    la construction, avant d'entrer dans une série ou d'en sortir (la page
+    ``/history`` ne sait nommer que les deux qualités)."""
 
 
 @dataclass(frozen=True)
@@ -70,6 +94,10 @@ class SeriesKey:
     corpus_name: str
     #: ``None`` = comparaison brute (``normalization_profile: null``).
     normalization_profile: str | None
+    #: La politique d'échec du run (``exclude`` · ``empty_page``) et la qualité
+    #: principale qu'elle désigne (``conditional`` · ``operational``).
+    failure_policy: str
+    principal_quality: str
     pipeline: str
     view: str
 
@@ -82,16 +110,42 @@ class HistoryRecord:
     completed_at: str  # ISO 8601 (UTC) — triable lexicographiquement
     corpus_name: str
     normalization_profile: str | None
+    #: La politique d'échec du run, et la qualité principale que la valeur mesure
+    #: (``conditional`` sous ``exclude``, ``operational`` sous ``empty_page``).
+    failure_policy: str
+    principal_quality: str
     code_version: str
     pipeline: str
     view: str
     metric: str
     value: float
 
+    def __post_init__(self) -> None:
+        if self.principal_quality not in ("conditional", "operational"):
+            raise HistoryRecordError(
+                f"principal_quality {self.principal_quality!r} hors domaine "
+                "(conditional ou operational) pour "
+                f"{self.run_id}/{self.pipeline}/{self.view}/{self.metric}"
+            )
+        # Une politique hors domaine lève ``FailurePolicyError`` (une ``CinocError``).
+        expected = principal_quality(self.failure_policy)  # type: ignore[arg-type]
+        if self.principal_quality != expected:
+            raise HistoryRecordError(
+                f"principal_quality {self.principal_quality!r} contraire à la "
+                f"politique d'échec {self.failure_policy!r}, qui désigne "
+                f"{expected!r} ({self.run_id}/{self.pipeline}/{self.view}/"
+                f"{self.metric})"
+            )
+
     @property
     def series(self) -> SeriesKey:
         return SeriesKey(
-            self.corpus_name, self.normalization_profile, self.pipeline, self.view
+            self.corpus_name,
+            self.normalization_profile,
+            self.failure_policy,
+            self.principal_quality,
+            self.pipeline,
+            self.view,
         )
 
 
@@ -101,6 +155,8 @@ class Regression:
 
     corpus_name: str
     normalization_profile: str | None
+    failure_policy: str
+    principal_quality: str
     pipeline: str
     view: str
     metric: str
@@ -128,13 +184,16 @@ class HistoryStore:
         columns = {
             row[1] for row in conn.execute("PRAGMA table_info(run_metrics)")
         }
-        if columns and "normalization_profile" not in columns:
+        missing = [name for name in _SERIES_COLUMNS if columns and name not in columns]
+        if missing:
             conn.close()
             raise HistorySchemaError(
-                f"historique {self._path} au format antérieur : ses séries ne "
-                "disent ni corpus ni profil de normalisation, et ses valeurs ne "
-                "peuvent pas être rangées sans les mêler. Déplacez ce fichier "
-                "pour en commencer un nouveau (les RunResult, eux, se relisent)."
+                f"historique {self._path} au format antérieur : il n'a pas "
+                f"{'/'.join(missing)}, et ses séries ne disent donc pas sous quel "
+                "profil de normalisation, quelle politique d'échec ni quelle "
+                "qualité ses valeurs ont été calculées : les relire les mêlerait. "
+                "Reconstruisez l'historique : déplacez ce fichier pour en "
+                "commencer un nouveau (les RunResult, eux, se relisent)."
             )
         conn.executescript(_SCHEMA)
         return conn
@@ -147,6 +206,8 @@ class HistoryStore:
                 r.completed_at,
                 r.corpus_name,
                 r.normalization_profile,
+                r.failure_policy,
+                r.principal_quality,
                 r.code_version,
                 r.pipeline,
                 r.view,
@@ -160,7 +221,7 @@ class HistoryStore:
         with closing(self._connect()) as conn:
             conn.executemany(
                 f"INSERT OR REPLACE INTO run_metrics ({_COLUMNS}) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 rows,
             )
             conn.commit()
@@ -172,11 +233,14 @@ class HistoryStore:
             cur = conn.execute(
                 f"SELECT {_COLUMNS} FROM run_metrics "
                 "WHERE corpus_name = ? AND normalization_profile IS ? "
+                "AND failure_policy = ? AND principal_quality = ? "
                 "AND pipeline = ? AND view = ? AND metric = ? "
                 "ORDER BY completed_at, run_id",  # run_id = bris d'égalité déterministe
                 (
                     series.corpus_name,
                     series.normalization_profile,
+                    series.failure_policy,
+                    series.principal_quality,
                     series.pipeline,
                     series.view,
                     metric,
@@ -247,6 +311,8 @@ class HistoryStore:
                     Regression(
                         corpus_name=key.corpus_name,
                         normalization_profile=key.normalization_profile,
+                        failure_policy=key.failure_policy,
+                        principal_quality=key.principal_quality,
                         pipeline=key.pipeline,
                         view=view,
                         metric=metric,
@@ -260,9 +326,16 @@ class HistoryStore:
         return tuple(out)
 
 
-def _sort_key(key: SeriesKey) -> tuple[str, str, str, str]:
+def _sort_key(key: SeriesKey) -> tuple[str, str, str, str, str, str]:
     """Ordre total de séries (le profil brut ``None`` avant les profils nommés)."""
-    return (key.corpus_name, key.normalization_profile or "", key.pipeline, key.view)
+    return (
+        key.corpus_name,
+        key.normalization_profile or "",
+        key.failure_policy,
+        key.principal_quality,
+        key.pipeline,
+        key.view,
+    )
 
 
 __all__ = [

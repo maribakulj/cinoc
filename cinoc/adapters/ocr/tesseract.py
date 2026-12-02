@@ -35,13 +35,13 @@ import json
 import logging
 import re
 from collections.abc import Mapping
-from pathlib import PurePath
+from pathlib import Path, PurePath
 from typing import ClassVar
 from xml.sax.saxutils import escape
 
 from cinoc.adapters._params import label_param, timeout_param
 from cinoc.adapters._workspace import workspace_artifact_path
-from cinoc.adapters.ocr._tesseract_cli import run_tesseract, tesseract_provenance
+from cinoc.adapters.ocr._tesseract_cli import run_tesseract, tesseract_weight_paths
 from cinoc.domain.artifacts import Artifact, ArtifactType, compute_content_hash
 from cinoc.domain.confidence import ConfidenceToken
 from cinoc.domain.errors import AdapterStepError
@@ -172,6 +172,12 @@ class TesseractAdapter:
         timeout_param(DEFAULT_TIMEOUT),
     )
 
+    #: Un réglage booléen vrai fait publier ce type **en plus** de la sortie du rôle :
+    #: le planificateur le **déclare** sur l'étape (« produit ⊆ déclaré »).
+    OUTPUTS_BY_SETTING: ClassVar[Mapping[str, ArtifactType]] = {
+        "alto": ArtifactType.ALTO_XML
+    }
+
     def __init__(
         self,
         *,
@@ -247,18 +253,17 @@ class TesseractAdapter:
     def version(self) -> str:
         return _ALTO_VERSION if self._alto else _VERSION
 
-    def system_binaries(self) -> dict[str, str]:
-        """Binaire **et** données de langue pour le ``RunManifest`` et la clé
-        d'unité (reproductibilité ; D19 du pilote) : la version de
-        ``tesseract``, son dossier ``tessdata`` et l'empreinte de chaque
-        ``*.traineddata`` lu — un autre ``fra.traineddata`` est une autre unité.
+    def system_binaries(self) -> tuple[str, ...]:
+        """Le **nom** du binaire que cette brique lance : Cinoc le résout par
+        ``shutil.which``, lance lui-même ``--version`` et hache l'exécutable et ses
+        bibliothèques (hook de provenance optionnel, hors ``Module``)."""
+        return ("tesseract",)
 
-        Hook de **provenance optionnel** (hors ``Module`` Protocol, qui reste le
-        contrat d'exécution unique) : l'orchestrateur l'appelle par *duck-typing*
-        sur les modules qui l'exposent et fusionne le résultat dans
-        ``system_binaries_lock``. Best-effort : binaire absent → ``{}``.
-        """
-        return tesseract_provenance(
+    def weight_paths(self, settings: Mapping[str, object]) -> tuple[Path, ...]:
+        """Les ``*.traineddata`` que cette brique lira (D19) : statique, dérivé de
+        ses réglages — ``settings`` dit ce que le run a saisi, la langue et les
+        ``psm`` effectifs sont ceux de l'instance construite sur eux."""
+        return tesseract_weight_paths(
             self._lang, {self._psm, *self._psm_by_class.values()}
         )
 
@@ -317,7 +322,8 @@ class TesseractAdapter:
         output_path = workspace_artifact_path(
             context.workspace_uri, context.document_id, self._label, "txt"
         )
-        output_path.write_text(text, encoding="utf-8")
+        # Octets écrits = octets hachés : jamais de traduction de fin de ligne.
+        output_path.write_bytes(text.encode("utf-8"))
         # Confidences best-effort : un TSV absent ou illisible ne doit pas faire
         # échouer un OCR réussi — sidecar vide + avertissement.
         try:

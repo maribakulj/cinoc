@@ -32,16 +32,17 @@ reviendrait à réintroduire en aval ce que les gardes ont écarté.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, ClassVar
 
 from cinoc.adapters._native import native_artifact, served_model, validate_endpoint
 from cinoc.adapters._params import label_param
 from cinoc.adapters._workspace import workspace_artifact_path
-from cinoc.adapters.layout.to_text import _page_text
 from cinoc.domain.artifacts import Artifact, ArtifactType, compute_content_hash
 from cinoc.domain.errors import AdapterStepError
 from cinoc.domain.layout import CanonicalLayout
+from cinoc.formats.layout_text import layout_text
 from cinoc.pipeline.params import Param
 from cinoc.pipeline.protocols import ParamValue
 from cinoc.pipeline.run_control import RunControl
@@ -76,6 +77,8 @@ PRODUCERS = ("rules", *sorted(MODEL_PRODUCERS))
 #: ce dépôt lui donne raison — AUC ligne 0,500 (le hasard) contre 0,766.
 QE_SCORERS = ("heuristic", "dalembert")
 _DEFAULT_HOST = "http://localhost:11434"
+#: Délai d'un appel au serveur ollama, celui du client tant que rien n'est saisi.
+_DEFAULT_OLLAMA_TIMEOUT = 300.0
 
 
 def _require_saknussemm() -> Any:
@@ -93,6 +96,10 @@ class SaknussemmCorrector:
     """Corrige un ``CanonicalLayout`` ligne à ligne, identités préservées."""
 
     #: Réglages acceptés (``pipeline.params``) : tout autre est refusé, nommé.
+    #: Ne corrige que le texte des lignes : régions, identifiants et géométrie
+    #: restent ceux de l'entrée (``Module.preserves_region_ids``).
+    preserves_region_ids: ClassVar[bool] = True
+
     PARAMS: ClassVar[tuple[Param, ...]] = (
         label_param(),
         Param("producer", "str", "Producteur", "Producer", "rules", choices=PRODUCERS),
@@ -102,6 +109,15 @@ class SaknussemmCorrector:
         Param("qe", "str", "Scoreur QE", "QE scorer", "", choices=("", *QE_SCORERS)),
         Param("qe_skip", "float", "Seuil QE : garder", "QE threshold: keep"),
         Param("qe_escalate", "float", "Seuil QE : escalader", "QE threshold: escalate"),
+        # Exploitation (hors définition et clé) : il borne l'attente, ne change aucune
+        # sortie. Sur CPU, une page de 28 lignes dépassait les 300 s figés.
+        Param(
+            "timeout",
+            "float",
+            "Délai d'un appel ollama (s)",
+            "Ollama call time limit (s)",
+            affects_output=False,
+        ),
     )
 
     def __init__(
@@ -115,6 +131,7 @@ class SaknussemmCorrector:
         qe: str = "",
         qe_skip: float | None = None,
         qe_escalate: float | None = None,
+        timeout: float | None = None,
     ) -> None:
         if producer not in PRODUCERS:
             raise AdapterStepError(
@@ -140,8 +157,23 @@ class SaknussemmCorrector:
                 "SaknussemmCorrector : des seuils de routage sans `qe` ne "
                 "s'appliquent à rien — nomme un scoreur."
             )
+        if timeout is not None and producer != "ollama":
+            # Il ne borne que le client ollama : ailleurs il serait ignoré.
+            raise AdapterStepError(
+                "SaknussemmCorrector : `timeout` ne s'applique qu'au producteur "
+                f"'ollama' (reçu pour {producer!r})."
+            )
+        if timeout is not None and (
+            isinstance(timeout, bool)
+            or not isinstance(timeout, (int, float))
+            or timeout <= 0
+        ):
+            raise AdapterStepError(
+                f"SaknussemmCorrector : `timeout` doit être > 0 (reçu {timeout!r})."
+            )
         self._label = label
         self._producer = producer
+        self._timeout = _DEFAULT_OLLAMA_TIMEOUT if timeout is None else float(timeout)
         self._model = model
         self._host = validate_endpoint(host, "SaknussemmCorrector", "host")
         self._xml_scale = xml_scale
@@ -270,7 +302,9 @@ class SaknussemmCorrector:
             OllamaStructuredClient,
         )
 
-        ollama = OllamaStructuredClient(host=self._host, control=control)
+        ollama = OllamaStructuredClient(
+            host=self._host, timeout=self._timeout, control=control
+        )
         return LLMEditProducer(ollama, api_key="", model=self._model), ollama
 
     def _build_vision_producer(self, control: RunControl) -> tuple[Any, Any]:
@@ -376,6 +410,7 @@ class SaknussemmCorrector:
 
         from cinoc.adapters.layout._saknussemm_bridge import (  # noqa: PLC0415
             apply_decisions,
+            classify_lines,
             decisions_json,
             layout_to_manifest,
             manifest_page_ids,
@@ -441,16 +476,36 @@ class SaknussemmCorrector:
         output = self._emit(
             corrected, decisions_json(result, context.document_id), context
         )
+        # L'étape **déclare** sa complétude : seul un repli (incident
+        # d'exécution) la rend partielle ; corrigée, abstention et refus
+        # technique sont des décisions du correcteur (§ 2.1 f).
+        outcomes = classify_lines(result)
+        fell_back = sum(outcomes.fallback.values())
+        output = replace(
+            output,
+            line_outcomes=outcomes,
+            partial=(
+                f"{fell_back} ligne(s) en repli ("
+                + ", ".join(f"{code} : {n}" for code, n in outcomes.fallback.items())
+                + ")"
+                if fell_back
+                else None
+            ),
+        )
         if client is None:
             return output
-        # Chaque corps reçu dit quel modèle l'a servi (Mistral, Ollama : ``model``).
-        servis = {m for r in client.responses if (m := served_model(r)) is not None}
-        return StepOutput(
+        # Un client distant a répondu : chaque corps reçu dit quel modèle l'a
+        # servi (Mistral, Ollama : ``model``), sinon l'étape publie « inconnu »
+        # (``None``).
+        lus = [served_model(r) for r in client.responses]
+        servis = None if None in lus else tuple(sorted({m for m in lus if m}))
+        return replace(
+            output,
             artifacts={
                 **output.artifacts,
                 ArtifactType.NATIVE_JSON: self._native(client.responses, context),
             },
-            served_models=tuple(sorted(servis)),
+            served_models=servis,
             # Jetons de toutes les réponses, lus comme les adaptateurs du
             # fournisseur (cache compris quand rendu) : l'économie les voit.
             usage=client.usage(),
@@ -471,7 +526,7 @@ class SaknussemmCorrector:
         self, layout: CanonicalLayout, decisions: bytes, context: RunContext
     ) -> StepOutput:
         payload = layout.model_dump_json().encode("utf-8")
-        text = _flatten(layout).encode("utf-8")
+        text = layout_text(layout).encode("utf-8")
         layout_path = self._out(context, "layout.json")
         text_path = self._out(context, "corrected.txt")
         decisions_path = self._out(context, "decisions.json")
@@ -511,19 +566,6 @@ class SaknussemmCorrector:
                 context.workspace_uri, context.document_id, self._label, suffix
             )
         return Path(f"{context.document_id.replace('/', '_')}.{self._label}.{suffix}")
-
-
-def _flatten(layout: CanonicalLayout) -> str:
-    """Aplatit **avec la fonction de ``to_text``**, pas avec une copie.
-
-    Le bilan de correction compare le ``RAW_TEXT`` produit par ``to_text`` au
-    ``CORRECTED_TEXT`` produit ici : deux conventions d'aplatissement
-    différentes fausseraient la comparaison sans rien casser de visible. Une
-    première version réécrivait la boucle et ajoutait 41 lignes vides sur le
-    corpus BnF — les régions sans texte — ce qui aurait décalé tout
-    l'appariement de lignes.
-    """
-    return "\n".join(_page_text(page) for page in layout.pages)
 
 
 __all__ = [

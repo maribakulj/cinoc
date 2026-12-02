@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from cinoc.domain.artifacts import ArtifactType
 from cinoc.domain.evaluation import EvaluationView
+from cinoc.domain.run import RunManifest
 from cinoc.evaluation.result import RunResult
 from cinoc.reports.html import escape, localized
 from cinoc.reports.section import Html, SectionContext
@@ -38,6 +39,99 @@ def _locks(title: str, mapping: dict[str, str]) -> str:
         f'<details><summary class="muted">{escape(title)}</summary>\n'
         f'<table class="data compact"><tbody>{rows}</tbody></table></details>'
     )
+
+
+def _served_models(result: RunResult, lang: str) -> dict[str, str]:
+    """``{module: modèles servis}``, lus dans les records d'étape (lignes
+    d'exécution), par module ; « inconnu » quand un modèle distant n'a pas dit
+    lequel l'a servi. Un moteur local (aucun modèle servi) n'a pas d'entrée."""
+    adapters = {
+        (spec.name, step.id): step.adapter_name
+        for spec in result.manifest.pipeline_specs
+        for step in spec.steps
+    }
+    models: dict[str, set[str]] = {}
+    for unit in result.usage:
+        for line in unit.steps:
+            adapter = adapters.get((unit.pipeline, line.step_id))
+            if adapter is None or line.served_models == ():
+                continue
+            found = models.setdefault(adapter, set())
+            found.update(
+                line.served_models
+                or (localized(lang, "inconnu", "unknown"),)
+            )
+    return {adapter: ", ".join(sorted(found)) for adapter, found in models.items()}
+
+
+def _reread_steps(result: RunResult, lang: str) -> dict[str, str]:
+    """``{pipeline · étape: run d'origine, répétition}`` des étapes **relues** de
+    l'archive : ce run ne les a pas exécutées, un run antérieur les a produites
+    (``produced_in``). Une étape relue de plusieurs runs les nomme tous."""
+    origins: dict[str, set[tuple[str, int]]] = {}
+    for unit in result.usage:
+        for line in unit.steps:
+            if line.reread:
+                key = f"{unit.pipeline} · {line.step_id}"
+                origins.setdefault(key, set()).add(line.produced_in)
+    run_word = localized(lang, "run", "run")
+    repetition = localized(lang, "répétition", "repetition")
+    return {
+        key: "; ".join(
+            f"{run_word} {run_id} ({repetition} {index})"
+            for run_id, index in sorted(found)
+        )
+        for key, found in origins.items()
+    }
+
+
+#: Longueur des empreintes abrégées affichées (hexadécimaux).
+_SHORT = 12
+
+
+def _short(digest: str) -> str:
+    return escape(f"{digest[:_SHORT]}…")
+
+
+def _identity_rows(m: RunManifest, lang: str) -> str:
+    """Identité du protocole et du corpus, filiation et fichiers modifiés pendant
+    le run : ce que le manifeste publie, le rapport ne le tait pas."""
+    rows = ""
+    if m.protocol is not None and isinstance(m.protocol.get("digest"), str):
+        rows += _kv(
+            localized(lang, "Protocole (empreinte)", "Protocol (fingerprint)"),
+            _short(m.protocol["digest"]),
+        )
+    if m.corpus_identity is not None:
+        rows += _kv(
+            localized(lang, "Corpus (identité)", "Corpus (identity)"),
+            _short(str(m.corpus_identity)),
+        )
+    if m.derived_from is not None:
+        rows += _kv(
+            localized(lang, "Dérivé de l’archive", "Derived from archive"),
+            _short(m.derived_from),
+        )
+        if m.archive_verdict is not None:
+            verdict = {
+                "integrity_only": localized(
+                    lang,
+                    "intégrité seulement (authenticité non vérifiée)",
+                    "integrity only (authenticity not checked)",
+                ),
+                "authenticated": localized(
+                    lang, "authenticité confirmée par l’ancre", "authenticity confirmed"
+                ),
+            }[m.archive_verdict]
+            rows += _kv(localized(lang, "Archive", "Archive"), verdict)
+    for changed in m.modified_during_run:
+        after = "—" if changed.sha256_after is None else _short(changed.sha256_after)
+        rows += _kv(
+            localized(lang, "Modifié pendant le run", "Modified during the run"),
+            f"{escape(changed.name)} ({escape(changed.kind)}) : "
+            f"{_short(changed.sha256_before)} → {after}",
+        )
+    return rows
 
 
 def _view_block(view: EvaluationView, lang: str) -> str:
@@ -90,7 +184,13 @@ class MethodologySection:
         lang = ctx.lang
         eval_docs = len({d.document_id for d in result.documents})
         engines = sorted({p.pipeline for p in result.pipelines})
-        metrics = sorted({s.metric for p in result.pipelines for s in p.aggregate})
+        metrics = sorted(
+            {
+                s.metric
+                for p in result.pipelines
+                for s in result.principal_aggregate(p)
+            }
+        )
         # Documents : taille du corpus ; nombre réellement évalué si différent.
         docs_val = str(m.n_documents)
         if eval_docs and eval_docs != m.n_documents:
@@ -116,6 +216,7 @@ class MethodologySection:
                 localized(lang, "Version du code", "Code version"),
                 escape(m.code_version),
             )
+            + _identity_rows(m, lang)
         )
         views = "".join(_view_block(v, lang) for v in m.view_specs)
         views_html = (
@@ -135,7 +236,13 @@ class MethodologySection:
             )
             + _locks(
                 localized(lang, "Modèles servis", "Served models"),
-                {name: ", ".join(models) for name, models in m.served_models.items()},
+                _served_models(result, lang),
+            )
+            + _locks(
+                localized(
+                    lang, "Étapes relues du cache", "Steps re-read from the cache"
+                ),
+                _reread_steps(result, lang),
             )
             + _locks(
                 localized(lang, "Dépendances", "Dependencies"),
@@ -156,30 +263,41 @@ class MethodologySection:
             else ""
         )
         # La phrase sur les unités en échec suit la politique **du run**
-        # (D-288) : « omis de ses agrégats » était faux sous ``max_error``.
+        # (D-288) : « omis de ses agrégats » est faux sous ``empty_page``.
         policy = result.manifest.failure_policy
         code = f"<code>failure_policy: {policy}</code>"
-        if policy == "max_error":
+        if policy == "empty_page":
             failed_fr = (
                 "Un document qu’un moteur n’a pas produit (unité en échec) est "
-                "noté à l’<b>erreur maximale</b> — 1 pour un taux d’erreur, 0 "
-                f"pour un score —, pondéré par sa référence ({code})."
+                "noté comme une <b>page vide</b> — les comptes de sa référence "
+                "face à une sortie sans texte : un CER de 1, une exactitude "
+                "de 0, un taux d’insertion de 0 ; une sortie partielle ou "
+                f"tronquée est notée telle que produite ({code})."
             )
             failed_en = (
                 "A document an engine did not produce (failed unit) is scored "
-                "at the <b>maximum error</b> — 1 for an error rate, 0 for a "
-                f"score —, weighted by its reference ({code})."
+                "as an <b>empty page</b> — the counts of its reference against "
+                "an output with no text: a CER of 1, an accuracy of 0, an "
+                "insertion rate of 0; a partial or truncated output is scored "
+                f"as produced ({code})."
             )
         else:
             failed_fr = (
                 "Un document qu’un moteur n’a pas produit (unité en échec) est "
-                "<b>exclu</b> de ses agrégats, sans score factice ; l’agrégat "
-                f"porte alors « n notés / n attendus » ({code})."
+                "<b>exclu</b> de ses agrégats, sans score factice ; une sortie "
+                "<b>partielle</b> ou <b>tronquée</b> n’y est pas notée non plus "
+                "(sa statistique est gardée à part) ; l’agrégat porte alors "
+                "« n notés / n attendus » et sa couverture par motif, la "
+                "qualité opérationnelle du résultat notant les sorties telles "
+                f"que produites ({code})."
             )
             failed_en = (
                 "A document an engine did not produce (failed unit) is "
-                "<b>left out</b> of its aggregates, with no fake score; the "
-                f"aggregate then shows “n scored / n expected” ({code})."
+                "<b>left out</b> of its aggregates, with no fake score; a "
+                "<b>partial</b> or <b>truncated</b> output is not scored either "
+                "(its statistic is kept apart); the aggregate then shows “n "
+                "scored / n expected” and its coverage by reason, the result’s "
+                f"operational quality scoring outputs as produced ({code})."
             )
         conventions = localized(
             lang,
@@ -190,19 +308,37 @@ class MethodologySection:
             "métrique porte son unité et sa catégorie — <b>établie</b> (conforme "
             "à une référence nommée), <b>adaptée</b> (variante justifiée), "
             "<b>exploratoire</b> (sans référence nommée) : seules les établies "
-            "sont classées et entrent dans la famille de Holm des tests. Les "
+            "sont classées et reçoivent des lignes d’inférence exploratoires "
+            "(une hypothèse déclarée peut porter sur toute métrique). Les "
             "durées sont le wall-clock de l’exécuteur, une fois par unité ; une "
             "unité reprise d’une archive garde celle de sa première exécution, "
             "marquée ↺ et séparée des durées mesurées par ce run. "
             "Les agrégats "
-            "par moteur sont <b>micro</b> : "
-            "Σ (valeur × poids) / Σ poids sur les documents notés, le poids étant "
-            "le dénominateur de la métrique — pour un taux d’erreur, Σ erreurs / "
-            "Σ longueurs de référence : un long document pèse à proportion de sa "
-            "taille. Leur IC 95 % (mode détaillé) est un bootstrap de ce même "
-            "ratio, documents rééchantillonnés. Une moyenne des taux par document "
+            "par moteur sont <b>micro</b> : la métrique calculée sur les "
+            "<b>comptes cumulés</b> des documents notés — pour un taux d’erreur, "
+            "Σ erreurs / Σ longueurs de référence (un long document pèse à "
+            "proportion de sa taille, une page à référence vide y apporte ses "
+            "insertions) ; pour un F1, celui de (Σ vrais positifs, Σ faux "
+            "positifs, Σ manqués) ; pour une exactitude, max(0, 1 − Σ erreurs / "
+            "Σ longueurs), la borne s’appliquant au corpus et le taux non tronqué "
+            "étant écrit à côté quand elle est atteinte. Les comptes S, D, I d’un "
+            "alignement sont ceux qui maximisent les substitutions parmi les "
+            "alignements de coût minimal (« ab » → « ba » : deux substitutions, "
+            "pas une suppression et une insertion) ; leur somme — donc CER et "
+            "WER — est celle de jiwer, mais <b>MER, cMER, taux d’insertion et "
+            "de suppression peuvent s’écarter de jiwer</b> sur ces ex æquo, "
+            "que jiwer départage selon l’ordre de son calcul. "
+            "L’inférence appariée est celle des hypothèses que la spec a "
+            "<b>déclarées avant l’expérience</b> : changement de signe exact par "
+            "unité (document, ou grappe déclarée), p corrigée de Holm par "
+            "famille, IC par inversion du même test ; elle n’existe que pour un "
+            "dénominateur fixé par la référence — celle d’un MER, d’un F1 ou "
+            "d’une exactitude au micro n’est pas estimable, son Δ ponctuel est "
+            "publié seul. Aucun IC n’est publié par moteur. Une moyenne des taux "
+            "par document "
             "(macro) est nommée comme telle (« moyen », µ). Une valeur absente "
-            "est rendue « — », jamais interprétée comme zéro. "
+            "est rendue « — », jamais interprétée comme zéro ; une valeur "
+            "indéfinie (dénominateur nul) est rendue « indéfini ». "
             f"{failed_fr} Une "
             "vue qui ne nomme pas de profil reçoit <code>flat_text</code> ; la "
             "comparaison brute se demande explicitement "
@@ -213,18 +349,34 @@ class MethodologySection:
             "the glossary, where each metric carries its unit and its category — "
             "<b>established</b> (conforming to a named reference), <b>adapted</b> "
             "(a justified variant), <b>exploratory</b> (no named reference): only "
-            "established metrics are ranked and enter the Holm family of tests. "
+            "established metrics are ranked and get exploratory inference rows "
+            "(a declared hypothesis may bear on any metric). "
             "Durations are the executor’s wall-clock, once per unit; a unit "
             "resumed from an archive keeps the one of its first execution, "
             "marked ↺ and kept apart from the durations this run measured. "
             "Per-engine aggregates "
-            "are <b>micro</b>: Σ (value × weight) / Σ weight over the scored "
-            "documents, the weight being the metric’s denominator — for an error "
-            "rate, Σ errors / Σ reference lengths: a long document weighs in "
-            "proportion to its size. Their 95% CI (detailed mode) is a bootstrap "
-            "of that same ratio, resampling documents. A mean of per-document "
+            "are <b>micro</b>: the metric computed on the <b>summed counts</b> "
+            "of the scored documents — for an error rate, Σ errors / Σ reference "
+            "lengths (a long document weighs in proportion to its size, a page "
+            "with an empty reference brings its insertions); for an F1, the F1 "
+            "of (Σ true positives, Σ false positives, Σ missed); for an "
+            "accuracy, max(0, 1 − Σ errors / Σ lengths), the bound applying to "
+            "the corpus and the untruncated rate being written beside it when "
+            "it is reached. The S, D, I counts of an alignment are those that "
+            "maximise substitutions among minimum-cost alignments (“ab” → "
+            "“ba”: two substitutions, not a deletion and an insertion); their "
+            "sum — hence CER and WER — is jiwer’s, but <b>MER, cMER, insertion "
+            "and deletion rates can differ from jiwer</b> on such ties, which "
+            "jiwer breaks by its traversal order. Paired inference is that of the "
+            "hypotheses the spec <b>declared before the experiment</b>: exact "
+            "sign flip per unit (document, or declared cluster), Holm-corrected "
+            "p per family, CI by inversion of the same test; it exists only for "
+            "a denominator fixed by the reference — that of a micro MER, F1 or "
+            "accuracy is not estimable, its point Δ is published alone. No "
+            "per-engine CI is published. A mean of per-document "
             "rates (macro) is named as such (“mean”, µ). A missing value "
-            "renders as “—”, never as zero. "
+            "renders as “—”, never as zero; an undefined value (zero "
+            "denominator) renders as “undefined”. "
             f"{failed_en} A view naming no profile "
             "gets <code>flat_text</code>; raw comparison is requested explicitly "
             "(<code>normalization_profile: null</code>).",

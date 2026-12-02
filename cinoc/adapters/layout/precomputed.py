@@ -21,7 +21,7 @@ from typing import ClassVar
 from cinoc.domain.artifacts import Artifact, ArtifactType, compute_content_hash
 from cinoc.domain.documents import DocumentRef
 from cinoc.domain.errors import AdapterStepError
-from cinoc.domain.layout import CanonicalLayout
+from cinoc.domain.layout import CanonicalLayout, LayoutTextLevel
 from cinoc.pipeline.params import Param
 from cinoc.pipeline.protocols import ParamValue
 from cinoc.pipeline.run_control import RunControl
@@ -43,6 +43,10 @@ def _layout_path(image_path: Path) -> Path:
 
 class PrecomputedLayoutSource:
     """Rejoue une mise en page pré-calculée (``<stem>.layout.json``)."""
+
+    #: Régions seules, comme un segmenteur : le niveau texte est un fait déclaré
+    #: (``Module.layout_text_level``), jamais lu dans le fichier rejoué.
+    layout_text_level: ClassVar[LayoutTextLevel] = "absent"
 
     #: Réglages acceptés (``pipeline.params``) : tout autre est refusé, nommé.
     PARAMS: ClassVar[tuple[Param, ...]] = ()

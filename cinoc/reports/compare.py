@@ -9,11 +9,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from cinoc.evaluation.result import RunResult
+from cinoc.evaluation.result import PipelineResult, RunResult
 from cinoc.reports._numbers import fmt
 from cinoc.reports.composition_diff import PairedDifference, paired_differences
 from cinoc.reports.html import escape, localized, render_document
 from cinoc.reports.section import Html
+from cinoc.reports.sections._tables import other_quality, other_quality_legend
 
 _Key = tuple[str, str, str]
 
@@ -60,7 +61,7 @@ def _index(result: RunResult) -> dict[_Key, float | None]:
     return {
         (pipeline.pipeline, pipeline.view, score.metric): score.value
         for pipeline in result.pipelines
-        for score in pipeline.aggregate
+        for score in result.principal_aggregate(pipeline)
     }
 
 
@@ -76,6 +77,69 @@ def _side(result: RunResult, source: str | None) -> str:
     started = result.manifest.started_at.strftime("%Y-%m-%d %H:%M UTC")
     detail = ", ".join(x for x in (source, started) if x)
     return f"{escape(result.manifest.run_id)} ({escape(detail)})"
+
+
+def _policy(result: RunResult, lang: str) -> str:
+    """La politique d'échec d'un run et la **qualité** que mesure son agrégat
+    principal : ``exclude`` → conditionnelle, ``empty_page`` → opérationnelle."""
+    policy = result.manifest.failure_policy
+    quality = (
+        localized(lang, "conditionnelle", "conditional")
+        if policy == "exclude"
+        else localized(lang, "opérationnelle", "operational")
+    )
+    label = localized(lang, "politique", "policy")
+    word = localized(lang, "qualité", "quality")
+    return f"{label} <code>{escape(policy)}</code> ({word} {quality})"
+
+
+def _cell(result: RunResult, delta: MetricDelta, value: float | None, lang: str) -> str:
+    """La valeur d'un côté et, quand elle diffère du principal, l'autre qualité
+    **de ce run** avec sa couverture (B3, N11) : sans elle, rien ne dit ce que
+    mesurait chaque côté."""
+    entry: PipelineResult | None = next(
+        (
+            p
+            for p in result.pipelines
+            if (p.pipeline, p.view) == (delta.pipeline, delta.view)
+        ),
+        None,
+    )
+    other = (
+        "" if entry is None else other_quality(result, entry, delta.metric, lang)
+    )
+    return f'<td class="num">{_format(value, lang)}{other}</td>'
+
+
+def _legend(run_a: RunResult, run_b: RunResult, lang: str) -> str:
+    """La légende de l'autre qualité : une seule phrase si les deux runs ont la
+    même politique, une par côté sinon (chaque côté a son principal)."""
+    if run_a.manifest.failure_policy == run_b.manifest.failure_policy:
+        return f'<p class="muted">{other_quality_legend(run_a, lang)}</p>\n'
+    return (
+        f'<p class="muted">A — {other_quality_legend(run_a, lang)}</p>\n'
+        f'<p class="muted">B — {other_quality_legend(run_b, lang)}</p>\n'
+    )
+
+
+def _policy_warning(run_a: RunResult, run_b: RunResult, lang: str) -> str:
+    """Deux runs sous des politiques différentes ne mesurent pas la même qualité :
+    le Δ d'un CER conditionnel avec un CER opérationnel passerait pour un écart
+    de pipeline (N11)."""
+    if run_a.manifest.failure_policy == run_b.manifest.failure_policy:
+        return ""
+    chapeau = localized(
+        lang,
+        "Attention : les deux runs n'ont pas la même politique d'échec. Leurs "
+        "valeurs mesurent deux qualités différentes (conditionnelle : "
+        "observations complètes ; opérationnelle : échecs notés comme une "
+        "sortie vide) ; un Δ ci-dessous n'est pas un écart de pipeline.",
+        "Warning: the two runs do not share the same failure policy. Their "
+        "values measure two different qualities (conditional: complete "
+        "observations; operational: failures scored as empty output); a Δ "
+        "below is not a pipeline gap.",
+    )
+    return f"<p><strong>{chapeau}</strong></p>\n"
 
 
 def _composition_warning(paires: tuple[PairedDifference, ...], lang: str) -> str:
@@ -119,8 +183,8 @@ def render_comparison(
     rows = "".join(
         f"<tr><td>{escape(delta.pipeline)}</td><td>{escape(delta.view)}</td>"
         f"<td>{escape(delta.metric)}</td>"
-        f'<td class="num">{_format(delta.value_a, lang)}</td>'
-        f'<td class="num">{_format(delta.value_b, lang)}</td>'
+        f"{_cell(run_a, delta, delta.value_a, lang)}"
+        f"{_cell(run_b, delta, delta.value_b, lang)}"
         f'<td class="num">{_format(delta.delta, lang, "+.4f")}</td></tr>'
         for delta in compare_runs(run_a, run_b)
     )
@@ -139,12 +203,15 @@ def render_comparison(
         "<th>Pipeline</th><th>View</th><th>Metric</th>",
     )
     body = Html(
-        f'<p class="muted">A = {_side(run_a, source_a)} · '
-        f"B = {_side(run_b, source_b)} · Δ = B − A ({note}).</p>\n"
+        f'<p class="muted">A = {_side(run_a, source_a)}, {_policy(run_a, lang)} · '
+        f"B = {_side(run_b, source_b)}, {_policy(run_b, lang)} · "
+        f"Δ = B − A ({note}).</p>\n"
+        + _policy_warning(run_a, run_b, lang)
         + _composition_warning(paired_differences(run_a.manifest, run_b.manifest), lang)
         + f"<table>\n<thead><tr>{head}"
         + "<th>A</th><th>B</th><th>Δ</th></tr></thead>\n"
         + f"<tbody>{rows}</tbody>\n</table>\n"
+        + _legend(run_a, run_b, lang)
     )
     title = localized(
         lang, "Cinoc — comparaison de runs", "Cinoc — run comparison"

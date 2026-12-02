@@ -25,9 +25,12 @@ def _result(value: float | None) -> RunResult:
         manifest=manifest,
         pipelines=(
             PipelineResult(
+                line_outcomes_status=None,
                 pipeline="tesseract",
                 view="text",
-                aggregate=(MetricScore(metric="cer", value=value, support=2),),
+                conditional_aggregate=(
+                    MetricScore(metric="cer", value=value, support=2),
+                ),
             ),
         ),
     )
@@ -63,9 +66,10 @@ def test_empty_result_returns_none() -> None:
 
 def _pipe(name: str, value: float) -> PipelineResult:
     return PipelineResult(
+        line_outcomes_status=None,
         pipeline=name,
         view="text",
-        aggregate=(MetricScore(metric="cer", value=value, support=2),),
+        conditional_aggregate=(MetricScore(metric="cer", value=value, support=2),),
     )
 
 

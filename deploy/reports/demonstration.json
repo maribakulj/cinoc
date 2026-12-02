@@ -1,9 +1,9 @@
 {
-  "schema_version": 1,
+  "schema_version": 8,
   "manifest": {
     "run_id": "demo",
     "corpus_name": "demo",
-    "n_documents": 3,
+    "n_documents": 5,
     "pipeline_specs": [
       {
         "name": "tesseract",
@@ -23,7 +23,10 @@
             "output_types": [
               "raw_text"
             ],
-            "inputs_from": {}
+            "inputs_from": {},
+            "fanout": false,
+            "crop": false,
+            "merge_from": []
           }
         ]
       },
@@ -45,7 +48,10 @@
             "output_types": [
               "raw_text"
             ],
-            "inputs_from": {}
+            "inputs_from": {},
+            "fanout": false,
+            "crop": false,
+            "merge_from": []
           }
         ]
       }
@@ -60,19 +66,21 @@
     },
     "view_specs": [
       {
-        "name": "text",
+        "name": "texte",
         "description": "",
         "candidate_types": [
           "raw_text"
         ],
         "projection": null,
         "projections_by_source_type": {},
-        "normalization_profile": null,
+        "normalization_profile": "flat_text",
         "char_exclude": null,
         "metric_names": [
           "cer",
+          "cer_diplo",
           "wer",
-          "mer"
+          "mer",
+          "air"
         ],
         "ignored_dimensions": [],
         "warnings": []
@@ -96,235 +104,2630 @@
         "warnings": []
       }
     ],
-    "code_version": "0.1.1.dev25+gca59b82a2",
-    "started_at": "2026-06-01T07:07:12.591327Z",
-    "completed_at": "2026-06-01T07:07:13.202600Z",
-    "dependencies_lock": {},
+    "failure_policy": "exclude",
+    "code_version": "0.1.1.dev313+g6de64496c",
+    "started_at": "2026-01-01T00:00:00Z",
+    "completed_at": "2026-01-01T00:00:00Z",
+    "dependencies_lock": {
+      "cinoc": "0.1.1.dev313+g6de64496c",
+      "httpcore": "1.0.9",
+      "httpx": "0.29.0",
+      "lxml": "6.2.0",
+      "numpy": "2.4.6",
+      "pydantic": "2.14.4",
+      "pyyaml": "6.0.4",
+      "rapidfuzz": "3.14.6",
+      "saknussemm": "0.9.0",
+      "scipy": "1.18.1"
+    },
     "system_binaries_lock": {},
+    "unicode_version": "15.1.0",
     "module_versions": {
       "precomputed:pero": "1.0",
       "precomputed:tesseract": "1.0"
     },
-    "metadata": {}
+    "metadata": {
+      "archaic_list": "archaic_core",
+      "archaic_list_hash": "71ef04713304dc76220ea57d18167313115d7807166d51a1a2936ac5387cb005"
+    },
+    "corpus": {
+      "name": "demo",
+      "documents": [
+        {
+          "id": "folio_001",
+          "image_uri": null,
+          "image_sha256": null,
+          "ground_truths": [
+            {
+              "type": "raw_text",
+              "uri": "sha256:f93684cbf9304dd1e7e91fabeef50fcd6621cfd4414ebaf3290b55c340325943",
+              "status": "transcribed",
+              "content_sha256": "f93684cbf9304dd1e7e91fabeef50fcd6621cfd4414ebaf3290b55c340325943"
+            }
+          ],
+          "cluster": null,
+          "metadata": {
+            "stratum": "manuscrit médiéval"
+          }
+        },
+        {
+          "id": "folio_002",
+          "image_uri": null,
+          "image_sha256": null,
+          "ground_truths": [
+            {
+              "type": "raw_text",
+              "uri": "sha256:717832c96bf84935eb30ca24f8f2df8e02c85d0d97e58ca25e080272aeb5a71c",
+              "status": "transcribed",
+              "content_sha256": "717832c96bf84935eb30ca24f8f2df8e02c85d0d97e58ca25e080272aeb5a71c"
+            }
+          ],
+          "cluster": null,
+          "metadata": {
+            "stratum": "manuscrit médiéval"
+          }
+        },
+        {
+          "id": "folio_003",
+          "image_uri": null,
+          "image_sha256": null,
+          "ground_truths": [
+            {
+              "type": "raw_text",
+              "uri": "sha256:dc66b9de601af44b50708461f3d09a215346b9e5d338c27d5957c8c7397e0dfd",
+              "status": "transcribed",
+              "content_sha256": "dc66b9de601af44b50708461f3d09a215346b9e5d338c27d5957c8c7397e0dfd"
+            }
+          ],
+          "cluster": null,
+          "metadata": {
+            "stratum": "manuscrit médiéval"
+          }
+        },
+        {
+          "id": "imprime_001",
+          "image_uri": null,
+          "image_sha256": null,
+          "ground_truths": [
+            {
+              "type": "raw_text",
+              "uri": "sha256:ac147551f00c9b87687280d01d1599dbcdb94e3814a705fb8d07338fa4e9b61b",
+              "status": "transcribed",
+              "content_sha256": "ac147551f00c9b87687280d01d1599dbcdb94e3814a705fb8d07338fa4e9b61b"
+            }
+          ],
+          "cluster": null,
+          "metadata": {
+            "stratum": "imprimé ancien"
+          }
+        },
+        {
+          "id": "imprime_002",
+          "image_uri": null,
+          "image_sha256": null,
+          "ground_truths": [
+            {
+              "type": "raw_text",
+              "uri": "sha256:0b1491f820eceead9cd6c7408660946db3e095bc13dcb55d4d67fed5fea0db15",
+              "status": "transcribed",
+              "content_sha256": "0b1491f820eceead9cd6c7408660946db3e095bc13dcb55d4d67fed5fea0db15"
+            }
+          ],
+          "cluster": null,
+          "metadata": {
+            "stratum": "imprimé ancien"
+          }
+        }
+      ],
+      "metadata": {},
+      "target_population": null,
+      "cluster_weighting": "document"
+    },
+    "corpus_identity": "481d9cfdcb5ad7c26afdc09097f14ba32a5a608ca7413612e0017234363a2c13",
+    "protocol": {
+      "views": [
+        {
+          "name": "texte",
+          "description": "",
+          "candidate_types": [
+            "raw_text"
+          ],
+          "projection": null,
+          "projections_by_source_type": {},
+          "normalization_profile": "flat_text",
+          "char_exclude": null,
+          "metric_names": [
+            "cer",
+            "cer_diplo",
+            "wer",
+            "mer",
+            "air"
+          ],
+          "ignored_dimensions": [],
+          "warnings": []
+        },
+        {
+          "name": "francais_medieval",
+          "description": "",
+          "candidate_types": [
+            "raw_text"
+          ],
+          "projection": null,
+          "projections_by_source_type": {},
+          "normalization_profile": "medieval_french",
+          "char_exclude": null,
+          "metric_names": [
+            "cer",
+            "wer",
+            "mer"
+          ],
+          "ignored_dimensions": [],
+          "warnings": []
+        }
+      ],
+      "failure_policy": "exclude",
+      "metrics": {
+        "air": {
+          "name": "air",
+          "input_types": [
+            "raw_text",
+            "raw_text"
+          ],
+          "description": "Apport net d'archaïsmes : part des caractères archaïques de la sortie qui sont insérés (absents à leur place dans la GT) — sur-historicisation.",
+          "higher_is_better": false,
+          "tags": [
+            "alignment",
+            "archaic",
+            "philology",
+            "text"
+          ],
+          "category": "exploratory",
+          "unit": "character"
+        },
+        "cer": {
+          "name": "cer",
+          "input_types": [
+            "raw_text",
+            "raw_text"
+          ],
+          "description": "Character Error Rate : distance d'édition / longueur de référence.",
+          "higher_is_better": false,
+          "tags": [
+            "edit_distance",
+            "text"
+          ],
+          "category": "established",
+          "unit": "character"
+        },
+        "cer_diplo": {
+          "name": "cer_diplo",
+          "input_types": [
+            "raw_text",
+            "raw_text"
+          ],
+          "description": "CER diplomatique : CER après repli ſ long→s (NFC), des deux côtés.",
+          "higher_is_better": false,
+          "tags": [
+            "edit_distance",
+            "philology",
+            "text"
+          ],
+          "category": "adapted",
+          "unit": "character"
+        },
+        "mer": {
+          "name": "mer",
+          "input_types": [
+            "raw_text",
+            "raw_text"
+          ],
+          "description": "Match Error Rate : erreurs / (erreurs + correspondances), au mot.",
+          "higher_is_better": false,
+          "tags": [
+            "edit_distance",
+            "text",
+            "word"
+          ],
+          "category": "established",
+          "unit": "word"
+        },
+        "wer": {
+          "name": "wer",
+          "input_types": [
+            "raw_text",
+            "raw_text"
+          ],
+          "description": "Word Error Rate : distance d'édition au mot / nombre de mots de réf.",
+          "higher_is_better": false,
+          "tags": [
+            "edit_distance",
+            "text",
+            "word"
+          ],
+          "category": "established",
+          "unit": "word"
+        }
+      },
+      "profiles": {
+        "flat_text": {
+          "name": "flat_text",
+          "unicode_form": "NFC",
+          "caseless": false,
+          "case_mode": "casefold",
+          "strip_invisible": true,
+          "whitespace": "flat",
+          "strip_diacritics": false,
+          "diplomatic_table": {},
+          "exclude_chars": [],
+          "exclude_mode": "delete",
+          "non_word_to_space": false,
+          "description": "Défaut : NFC + invisibles retirés + tout blanc (sauts de ligne compris) réduit à une espace"
+        },
+        "medieval_french": {
+          "name": "medieval_french",
+          "unicode_form": "NFC",
+          "caseless": false,
+          "case_mode": "casefold",
+          "strip_invisible": true,
+          "whitespace": "none",
+          "strip_diacritics": false,
+          "diplomatic_table": {
+            "&": "et",
+            "i": "j",
+            "u": "v",
+            "y": "i",
+            "æ": "ae",
+            "œ": "oe",
+            "ſ": "s",
+            "ꝑ": "per",
+            "ꝓ": "pro"
+          },
+          "exclude_chars": [],
+          "exclude_mode": "delete",
+          "non_word_to_space": false,
+          "description": "Français médiéval : ſ=s, u=v, i=j, æ=ae, œ=oe…"
+        }
+      },
+      "archaic_list": "ðþſȝͤ⁊ꝑꝓꝗꝙꝛꝝꝫꝭꝯ",
+      "unicode_version": "15.1.0",
+      "sources": "60012f079dba191ad671a3068746b667c55576378be40f649c2991a9de414c6d",
+      "digest": "9d6a292c38fe7401222cede80c3bc1ed179711b7a385ad8de5e239ad012c6bb1"
+    },
+    "protocol_environment": {
+      "system": "Linux",
+      "machine": "x86_64",
+      "implementation": "cpython",
+      "python": "3.13.18",
+      "distributions": {
+        "PyYAML": "6.0.4",
+        "RapidFuzz": "3.14.6",
+        "lxml": "6.2.0",
+        "numpy": "2.4.6",
+        "pydantic_core": "2.50.5",
+        "scipy": "1.18.1"
+      },
+      "extensions": [
+        "lxml._elementpath",
+        "lxml.builder",
+        "lxml.etree",
+        "lxml.html._difflib",
+        "lxml.html.diff",
+        "lxml.objectify",
+        "lxml.sax",
+        "numpy._core._multiarray_tests",
+        "numpy._core._multiarray_umath",
+        "numpy._core._operand_flag_tests",
+        "numpy._core._rational_tests",
+        "numpy._core._simd",
+        "numpy._core._struct_ufunc_tests",
+        "numpy._core._umath_tests",
+        "numpy.fft._pocketfft_umath",
+        "numpy.linalg._umath_linalg",
+        "numpy.linalg.lapack_lite",
+        "numpy.random._bounded_integers",
+        "numpy.random._common",
+        "numpy.random._generator",
+        "numpy.random._mt19937",
+        "numpy.random._pcg64",
+        "numpy.random._philox",
+        "numpy.random._sfc64",
+        "numpy.random.bit_generator",
+        "numpy.random.mtrand",
+        "pydantic_core._pydantic_core",
+        "rapidfuzz._feature_detector_cpp",
+        "rapidfuzz.distance._initialize_cpp",
+        "rapidfuzz.distance.metrics_cpp",
+        "rapidfuzz.distance.metrics_cpp_avx2",
+        "rapidfuzz.fuzz_cpp",
+        "rapidfuzz.fuzz_cpp_avx2",
+        "rapidfuzz.process_cpp_impl",
+        "rapidfuzz.utils_cpp",
+        "scipy._cyutility",
+        "scipy._lib._ccallback_c",
+        "scipy._lib._fpumode",
+        "scipy._lib._test_ccallback",
+        "scipy._lib._test_deprecation_call",
+        "scipy._lib._test_deprecation_def",
+        "scipy._lib._uarray._uarray",
+        "scipy._lib.messagestream",
+        "scipy.cluster.hierarchy._hierarchy",
+        "scipy.cluster.hierarchy._optimal_leaf_ordering",
+        "scipy.cluster.vq._vq",
+        "scipy.fft._duccfft.pyduccfft",
+        "scipy.fftpack.convolve",
+        "scipy.integrate._dop",
+        "scipy.integrate._odepack",
+        "scipy.integrate._quadpack",
+        "scipy.integrate._test_multivariate",
+        "scipy.integrate._vode",
+        "scipy.interpolate._dierckx",
+        "scipy.interpolate._fitpack",
+        "scipy.interpolate._interpnd",
+        "scipy.interpolate._ppoly",
+        "scipy.interpolate._rbfinterp_pythran",
+        "scipy.interpolate._rgi_cython",
+        "scipy.io._fast_matrix_market._fmm_core",
+        "scipy.io.matlab._mio5_utils",
+        "scipy.io.matlab._mio_utils",
+        "scipy.io.matlab._streams",
+        "scipy.linalg._batched_linalg",
+        "scipy.linalg._cythonized_array_utils",
+        "scipy.linalg._decomp_interpolative",
+        "scipy.linalg._decomp_update",
+        "scipy.linalg._fblas",
+        "scipy.linalg._flapack",
+        "scipy.linalg._internal_matfuncs",
+        "scipy.linalg._linalg_pythran",
+        "scipy.linalg._matfuncs_sqrtm_triu",
+        "scipy.linalg._solve_toeplitz",
+        "scipy.linalg.cython_blas",
+        "scipy.linalg.cython_lapack",
+        "scipy.ndimage._ctest",
+        "scipy.ndimage._cytest",
+        "scipy.ndimage._nd_image",
+        "scipy.ndimage._ni_label",
+        "scipy.ndimage._rank_filter_1d",
+        "scipy.odr.__odrpack",
+        "scipy.optimize._bglu_dense",
+        "scipy.optimize._direct",
+        "scipy.optimize._group_columns",
+        "scipy.optimize._highspy._core",
+        "scipy.optimize._highspy._highs_options",
+        "scipy.optimize._lbfgsb",
+        "scipy.optimize._lsap",
+        "scipy.optimize._lsq.givens_elimination",
+        "scipy.optimize._minpack",
+        "scipy.optimize._moduleTNC",
+        "scipy.optimize._pava_pybind",
+        "scipy.optimize._slsqplib",
+        "scipy.optimize._trlib._trlib",
+        "scipy.optimize._zeros",
+        "scipy.optimize.cython_optimize._zeros",
+        "scipy.signal._max_len_seq_inner",
+        "scipy.signal._peak_finding_utils",
+        "scipy.signal._sigtools",
+        "scipy.signal._sosfilt",
+        "scipy.signal._spline",
+        "scipy.signal._upfirdn_apply",
+        "scipy.sparse._csparsetools",
+        "scipy.sparse._sparsetools",
+        "scipy.sparse.csgraph._flow",
+        "scipy.sparse.csgraph._matching",
+        "scipy.sparse.csgraph._min_spanning_tree",
+        "scipy.sparse.csgraph._reordering",
+        "scipy.sparse.csgraph._shortest_path",
+        "scipy.sparse.csgraph._tools",
+        "scipy.sparse.csgraph._traversal",
+        "scipy.sparse.linalg._dsolve._superlu",
+        "scipy.sparse.linalg._eigen.arpack._arpacklib",
+        "scipy.sparse.linalg._propack",
+        "scipy.spatial._ckdtree",
+        "scipy.spatial._distance_pybind",
+        "scipy.spatial._distance_wrap",
+        "scipy.spatial._hausdorff",
+        "scipy.spatial._qhull",
+        "scipy.spatial._voronoi",
+        "scipy.spatial.transform._rigid_transform_cy",
+        "scipy.spatial.transform._rotation_cy",
+        "scipy.special._comb",
+        "scipy.special._ellip_harm_2",
+        "scipy.special._gufuncs",
+        "scipy.special._specfun",
+        "scipy.special._special_ufuncs",
+        "scipy.special._test_internal",
+        "scipy.special._ufuncs",
+        "scipy.special._ufuncs_cxx",
+        "scipy.special.cython_special",
+        "scipy.stats._ansari_swilk_statistics",
+        "scipy.stats._biasedurn",
+        "scipy.stats._levy_stable.levyst",
+        "scipy.stats._qmc_cy",
+        "scipy.stats._qmvnt_cy",
+        "scipy.stats._rcont.rcont",
+        "scipy.stats._sobol",
+        "scipy.stats._stats",
+        "scipy.stats._stats_pythran",
+        "scipy.stats._unuran.unuran_wrapper",
+        "yaml._yaml"
+      ]
+    },
+    "derived_from": null,
+    "archive_verdict": null,
+    "environment_sha256": null,
+    "modified_during_run": []
   },
   "pipelines": [
     {
       "pipeline": "tesseract",
-      "view": "text",
-      "aggregate": [
+      "view": "texte",
+      "conditional_aggregate": [
         {
           "metric": "cer",
-          "value": 0.014285714285714285,
-          "support": 3
+          "value": 0.028985507246376812,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 4,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 138
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": 0.025980392156862746,
+          "macro_support": 5,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
+        },
+        {
+          "metric": "cer_diplo",
+          "value": 0.028985507246376812,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 4,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 138
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": 0.025980392156862746,
+          "macro_support": 5,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
         },
         {
           "metric": "wer",
-          "value": 0.09090909090909091,
-          "support": 3
+          "value": 0.16666666666666666,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 4,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 24
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": 0.14047619047619048,
+          "macro_support": 5,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
         },
         {
           "metric": "mer",
-          "value": 0.09090909090909091,
-          "support": 3
+          "value": 0.16666666666666666,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 4,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 24
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": 0.14047619047619048,
+          "macro_support": 5,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
+        },
+        {
+          "metric": "air",
+          "value": null,
+          "stat": {
+            "family": "proportion",
+            "count": 0,
+            "total": 0
+          },
+          "scalar_reason": "zero_denominator",
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": null,
+          "macro_support": null,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
         }
-      ]
+      ],
+      "operational_aggregate": [
+        {
+          "metric": "cer",
+          "value": 0.028985507246376812,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 4,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 138
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": 0.025980392156862746,
+          "macro_support": 5,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
+        },
+        {
+          "metric": "cer_diplo",
+          "value": 0.028985507246376812,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 4,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 138
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": 0.025980392156862746,
+          "macro_support": 5,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
+        },
+        {
+          "metric": "wer",
+          "value": 0.16666666666666666,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 4,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 24
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": 0.14047619047619048,
+          "macro_support": 5,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
+        },
+        {
+          "metric": "mer",
+          "value": 0.16666666666666666,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 4,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 24
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": 0.14047619047619048,
+          "macro_support": 5,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
+        },
+        {
+          "metric": "air",
+          "value": null,
+          "stat": {
+            "family": "proportion",
+            "count": 0,
+            "total": 0
+          },
+          "scalar_reason": "zero_denominator",
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": null,
+          "macro_support": null,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
+        }
+      ],
+      "target_population": null,
+      "cluster_weighting": "document",
+      "line_outcomes": null,
+      "line_outcomes_status": null
     },
     {
       "pipeline": "pero",
-      "view": "text",
-      "aggregate": [
+      "view": "texte",
+      "conditional_aggregate": [
         {
           "metric": "cer",
-          "value": 0.02857142857142857,
-          "support": 3
+          "value": 0.014492753623188406,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 2,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 138
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": 0.017391304347826087,
+          "macro_support": 5,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
+        },
+        {
+          "metric": "cer_diplo",
+          "value": 0.0,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 138
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": 0.0,
+          "macro_support": 5,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
         },
         {
           "metric": "wer",
-          "value": 0.09090909090909091,
-          "support": 3
+          "value": 0.041666666666666664,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 1,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 24
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": 0.06666666666666667,
+          "macro_support": 5,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
         },
         {
           "metric": "mer",
-          "value": 0.09090909090909091,
-          "support": 3
+          "value": 0.041666666666666664,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 1,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 24
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": 0.06666666666666667,
+          "macro_support": 5,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
+        },
+        {
+          "metric": "air",
+          "value": 1.0,
+          "stat": {
+            "family": "proportion",
+            "count": 2,
+            "total": 2
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": null,
+          "macro_support": null,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
         }
-      ]
+      ],
+      "operational_aggregate": [
+        {
+          "metric": "cer",
+          "value": 0.014492753623188406,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 2,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 138
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": 0.017391304347826087,
+          "macro_support": 5,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
+        },
+        {
+          "metric": "cer_diplo",
+          "value": 0.0,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 138
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": 0.0,
+          "macro_support": 5,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
+        },
+        {
+          "metric": "wer",
+          "value": 0.041666666666666664,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 1,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 24
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": 0.06666666666666667,
+          "macro_support": 5,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
+        },
+        {
+          "metric": "mer",
+          "value": 0.041666666666666664,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 1,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 24
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": 0.06666666666666667,
+          "macro_support": 5,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
+        },
+        {
+          "metric": "air",
+          "value": 1.0,
+          "stat": {
+            "family": "proportion",
+            "count": 2,
+            "total": 2
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": null,
+          "macro_support": null,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
+        }
+      ],
+      "target_population": null,
+      "cluster_weighting": "document",
+      "line_outcomes": null,
+      "line_outcomes_status": null
     },
     {
       "pipeline": "tesseract",
       "view": "francais_medieval",
-      "aggregate": [
+      "conditional_aggregate": [
         {
           "metric": "cer",
-          "value": 0.0,
-          "support": 3
+          "value": 0.021739130434782608,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 3,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 138
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": 0.01764705882352941,
+          "macro_support": 5,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
         },
         {
           "metric": "wer",
-          "value": 0.0,
-          "support": 3
+          "value": 0.125,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 3,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 24
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": 0.09047619047619047,
+          "macro_support": 5,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
         },
         {
           "metric": "mer",
-          "value": 0.0,
-          "support": 3
+          "value": 0.125,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 3,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 24
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": 0.09047619047619047,
+          "macro_support": 5,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
         }
-      ]
+      ],
+      "operational_aggregate": [
+        {
+          "metric": "cer",
+          "value": 0.021739130434782608,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 3,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 138
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": 0.01764705882352941,
+          "macro_support": 5,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
+        },
+        {
+          "metric": "wer",
+          "value": 0.125,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 3,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 24
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": 0.09047619047619047,
+          "macro_support": 5,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
+        },
+        {
+          "metric": "mer",
+          "value": 0.125,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 3,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 24
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": 0.09047619047619047,
+          "macro_support": 5,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
+        }
+      ],
+      "target_population": null,
+      "cluster_weighting": "document",
+      "line_outcomes": null,
+      "line_outcomes_status": null
     },
     {
       "pipeline": "pero",
       "view": "francais_medieval",
-      "aggregate": [
+      "conditional_aggregate": [
         {
           "metric": "cer",
           "value": 0.0,
-          "support": 3
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 138
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": 0.0,
+          "macro_support": 5,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
         },
         {
           "metric": "wer",
           "value": 0.0,
-          "support": 3
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 24
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": 0.0,
+          "macro_support": 5,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
         },
         {
           "metric": "mer",
           "value": 0.0,
-          "support": 3
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 24
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": 0.0,
+          "macro_support": 5,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
         }
-      ]
+      ],
+      "operational_aggregate": [
+        {
+          "metric": "cer",
+          "value": 0.0,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 138
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": 0.0,
+          "macro_support": 5,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
+        },
+        {
+          "metric": "wer",
+          "value": 0.0,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 24
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": 0.0,
+          "macro_support": 5,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
+        },
+        {
+          "metric": "mer",
+          "value": 0.0,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 24
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": null,
+          "macro": 0.0,
+          "macro_support": 5,
+          "coverage": {},
+          "applicability": null,
+          "availability": null,
+          "validity": null,
+          "support": 5,
+          "expected": 5
+        }
+      ],
+      "target_population": null,
+      "cluster_weighting": "document",
+      "line_outcomes": null,
+      "line_outcomes_status": null
     }
   ],
   "documents": [
     {
       "document_id": "folio_001",
       "pipeline": "tesseract",
-      "view": "text",
+      "view": "texte",
       "scores": [
         {
           "metric": "cer",
           "value": 0.041666666666666664,
-          "support": 24
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 1,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 24
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "7aa9b7d781c8ce58b306075784da9f9603b6c283a9dcdf19601a4f5e0bac746a",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "cer_diplo",
+          "value": 0.041666666666666664,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 1,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 24
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "0e48e8cfbe41acc6786e6b1dfe268d97f12b5080f1bd5ab1fd431d527511b300",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         },
         {
           "metric": "wer",
           "value": 0.25,
-          "support": 4
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 1,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 4
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "00b42e7297a509125975fbc866509d2ca37a9ccb08e00d36b1e0e6aa40293e41",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         },
         {
           "metric": "mer",
           "value": 0.25,
-          "support": 4
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 1,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 4
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "715f20b9f8efdd3aa07f590299ab293d31f938188084ad4294446d41c44c5f5c",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "air",
+          "value": null,
+          "stat": {
+            "family": "proportion",
+            "count": 0,
+            "total": 0
+          },
+          "scalar_reason": "zero_denominator",
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "abbc47fc72d59397df04e2ea9a7d113aa01267e4c08e95fad6bcf61340adc828",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         }
-      ]
+      ],
+      "stratum": "manuscrit médiéval",
+      "cluster": null,
+      "image_ref": null
     },
     {
       "document_id": "folio_002",
       "pipeline": "tesseract",
-      "view": "text",
+      "view": "texte",
       "scores": [
         {
           "metric": "cer",
           "value": 0.0,
-          "support": 23
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 23
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "5921216f44d5b41e49e62c4c2121ff35d1df15af2b52c3bf197149cd6a242686",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "cer_diplo",
+          "value": 0.0,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 23
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "8e3c5f9a94da356cf8d40c40839607ac7d84b86b6b6f833907bdca36f2e34f6a",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         },
         {
           "metric": "wer",
           "value": 0.0,
-          "support": 3
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 3
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "e808e8a495fdf108f12a81a311b60243c939c0ae49fedc7d747b7dd225cbaed1",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         },
         {
           "metric": "mer",
           "value": 0.0,
-          "support": 3
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 3
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "06b493ca9ca8ba74f754e84449840dd9afcdfacb0ed7bfd0762dd8fd5f121df8",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "air",
+          "value": null,
+          "stat": {
+            "family": "proportion",
+            "count": 0,
+            "total": 0
+          },
+          "scalar_reason": "zero_denominator",
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "c95f1907d9ba0be1a40b2a2c108f195382142a42669c8b9a44721c48ef4e0ae4",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         }
-      ]
+      ],
+      "stratum": "manuscrit médiéval",
+      "cluster": null,
+      "image_ref": null
     },
     {
       "document_id": "folio_003",
       "pipeline": "tesseract",
-      "view": "text",
+      "view": "texte",
       "scores": [
         {
           "metric": "cer",
           "value": 0.0,
-          "support": 23
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 23
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "795f759a09e19ba3eb01c0c37c8c532cd79f04b3e5613da220c84a28c4a5cc47",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "cer_diplo",
+          "value": 0.0,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 23
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "505dd72ace2596ec3044b73e4d51fb2e1dae02eada948a7abd837d2b816604ff",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         },
         {
           "metric": "wer",
           "value": 0.0,
-          "support": 4
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 4
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "54ffdb5a9c1f89bb401ee979aea080a45e750fdb7ab6e68feeef663928170793",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         },
         {
           "metric": "mer",
           "value": 0.0,
-          "support": 4
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 4
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "43db8dd31fdf68e9b1036391aa3a14044c2ca2b53a44a6764526fcfb49397c6e",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "air",
+          "value": null,
+          "stat": {
+            "family": "proportion",
+            "count": 0,
+            "total": 0
+          },
+          "scalar_reason": "zero_denominator",
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "988f6a2a09a2211a7474aa5c167b8759e4e402d2e304d4b1ea5d4a213ac58192",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         }
-      ]
+      ],
+      "stratum": "manuscrit médiéval",
+      "cluster": null,
+      "image_ref": null
+    },
+    {
+      "document_id": "imprime_001",
+      "pipeline": "tesseract",
+      "view": "texte",
+      "scores": [
+        {
+          "metric": "cer",
+          "value": 0.029411764705882353,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 1,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 34
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "d3bac0735b6ca5b669f410c794e270677191e2d9993fda1420b4143c6a2d0452",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "cer_diplo",
+          "value": 0.029411764705882353,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 1,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 34
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "ba87012e10d65532b213c522d3007c82292253e5762869a4e4a817b0fa75f68d",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "wer",
+          "value": 0.16666666666666666,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 1,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 6
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "a07cf4a735c0e3357f03b2f3ccaad7b4859132b985fd474e8c3323574578756e",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "mer",
+          "value": 0.16666666666666666,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 1,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 6
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "1473d695f26c16719a39972bd7a75aedee9da57c70ffa8850c6ab7e5bfc46c92",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "air",
+          "value": null,
+          "stat": {
+            "family": "proportion",
+            "count": 0,
+            "total": 0
+          },
+          "scalar_reason": "zero_denominator",
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "6d9d08889ed1a08772a80b17bb7de3ad201b3a7fcbf11525bc72bb0b10b15619",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        }
+      ],
+      "stratum": "imprimé ancien",
+      "cluster": null,
+      "image_ref": null
+    },
+    {
+      "document_id": "imprime_002",
+      "pipeline": "tesseract",
+      "view": "texte",
+      "scores": [
+        {
+          "metric": "cer",
+          "value": 0.058823529411764705,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 2,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 34
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "9ce847b1b521c2727c51844ea824d033dfd5e30c99736ad771cdf705d3ae9fe3",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "cer_diplo",
+          "value": 0.058823529411764705,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 2,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 34
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "677b278a6d7ce49daa29d46ba04654ca57d72e3ecb153c435f25e6e3be0126cb",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "wer",
+          "value": 0.2857142857142857,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 2,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 7
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "7b332e1113bc7a8e28483bb2cc823a679117d7ad076d3c36383c9214ae245151",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "mer",
+          "value": 0.2857142857142857,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 2,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 7
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "898694268df51df4262fe84f92daf27e0b33b92b57f82d40718882d0106b6d0a",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "air",
+          "value": null,
+          "stat": {
+            "family": "proportion",
+            "count": 0,
+            "total": 0
+          },
+          "scalar_reason": "zero_denominator",
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "4f4ab1520b13bb013770f9e2b9f91aa587158a54b7bd5a98f1680e70feb15c19",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        }
+      ],
+      "stratum": "imprimé ancien",
+      "cluster": null,
+      "image_ref": null
     },
     {
       "document_id": "folio_001",
       "pipeline": "pero",
-      "view": "text",
+      "view": "texte",
       "scores": [
         {
           "metric": "cer",
           "value": 0.0,
-          "support": 24
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 24
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "2bf986e5edeae5e7146afd901c2ad001fc958cadd54d9e161cca1607d703b853",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "cer_diplo",
+          "value": 0.0,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 24
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "7689406ed6e66b50a259dd7340d9231e2aeab1e52f5c2cd1226edede4e0e78e1",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         },
         {
           "metric": "wer",
           "value": 0.0,
-          "support": 4
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 4
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "92ccb3635a9b2f4062f1fe8ead19cc85194b66224b56a500e53bcddb16fc7204",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         },
         {
           "metric": "mer",
           "value": 0.0,
-          "support": 4
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 4
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "39b3529c490adeed00733b87b26630e6e40b12da2adc3221bcad7c331c97560e",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "air",
+          "value": null,
+          "stat": {
+            "family": "proportion",
+            "count": 0,
+            "total": 0
+          },
+          "scalar_reason": "zero_denominator",
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "5c928dc2c1f2f1527e0515da438e827b0151258b9c7b4a89ccc078ee3c4e8119",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         }
-      ]
+      ],
+      "stratum": "manuscrit médiéval",
+      "cluster": null,
+      "image_ref": null
     },
     {
       "document_id": "folio_002",
       "pipeline": "pero",
-      "view": "text",
+      "view": "texte",
       "scores": [
         {
           "metric": "cer",
           "value": 0.08695652173913043,
-          "support": 23
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 2,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 23
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "bd1d7a661b81fb5642a861dc39d86ceb5a3a3e347fa6eef7ae08a74d835fa35b",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "cer_diplo",
+          "value": 0.0,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 23
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "1b1e4f7e44ffc18d1e544abb064f77b8340b1bf5f873e06baf7d8003d246d79a",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         },
         {
           "metric": "wer",
           "value": 0.3333333333333333,
-          "support": 3
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 1,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 3
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "4ca7a7cb20311a0c2833ed3edb66bc22c03ec15ef03aa3f427ff05f821f1c8b0",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         },
         {
           "metric": "mer",
           "value": 0.3333333333333333,
-          "support": 3
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 1,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 3
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "4cdf95a29f2eb768ffa1378a926de49529371827b352a87ea2d805ebb59d69fd",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "air",
+          "value": 1.0,
+          "stat": {
+            "family": "proportion",
+            "count": 2,
+            "total": 2
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "a0c9131042ca719f7495e2ccade3b1d56cba6ece02c48a7c7d2614af384f4dc7",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         }
-      ]
+      ],
+      "stratum": "manuscrit médiéval",
+      "cluster": null,
+      "image_ref": null
     },
     {
       "document_id": "folio_003",
       "pipeline": "pero",
-      "view": "text",
+      "view": "texte",
       "scores": [
         {
           "metric": "cer",
           "value": 0.0,
-          "support": 23
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 23
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "795f759a09e19ba3eb01c0c37c8c532cd79f04b3e5613da220c84a28c4a5cc47",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "cer_diplo",
+          "value": 0.0,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 23
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "505dd72ace2596ec3044b73e4d51fb2e1dae02eada948a7abd837d2b816604ff",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         },
         {
           "metric": "wer",
           "value": 0.0,
-          "support": 4
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 4
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "54ffdb5a9c1f89bb401ee979aea080a45e750fdb7ab6e68feeef663928170793",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         },
         {
           "metric": "mer",
           "value": 0.0,
-          "support": 4
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 4
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "43db8dd31fdf68e9b1036391aa3a14044c2ca2b53a44a6764526fcfb49397c6e",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "air",
+          "value": null,
+          "stat": {
+            "family": "proportion",
+            "count": 0,
+            "total": 0
+          },
+          "scalar_reason": "zero_denominator",
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "988f6a2a09a2211a7474aa5c167b8759e4e402d2e304d4b1ea5d4a213ac58192",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         }
-      ]
+      ],
+      "stratum": "manuscrit médiéval",
+      "cluster": null,
+      "image_ref": null
+    },
+    {
+      "document_id": "imprime_001",
+      "pipeline": "pero",
+      "view": "texte",
+      "scores": [
+        {
+          "metric": "cer",
+          "value": 0.0,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 34
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "5d4e660abe066c76ead4cf7c2422340b1d4ffcdb6d315252549c9c82f206876b",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "cer_diplo",
+          "value": 0.0,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 34
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "74ea92eb8f2d24c29c61c15907a45dcbf9c31eb603ab7f2758c92c1864e12a17",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "wer",
+          "value": 0.0,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 6
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "93deae1e99e2affd22fac886474d9bd12b79bd978d03175421e361882f44a0d2",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "mer",
+          "value": 0.0,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 6
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "d88de2c36ed46ab0d2172e7a6b8e673f222e9e2be7f07b8353379477bc743301",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "air",
+          "value": null,
+          "stat": {
+            "family": "proportion",
+            "count": 0,
+            "total": 0
+          },
+          "scalar_reason": "zero_denominator",
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "30f890273c856168a1d3cfb8a9b081b17ed4dabccaa2986a47e4dbb69b997ba0",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        }
+      ],
+      "stratum": "imprimé ancien",
+      "cluster": null,
+      "image_ref": null
+    },
+    {
+      "document_id": "imprime_002",
+      "pipeline": "pero",
+      "view": "texte",
+      "scores": [
+        {
+          "metric": "cer",
+          "value": 0.0,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 34
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "ee0888c8a256dce86ddd4f1d85f3fb32c8fb7bae6d94aeb3dd3756d4aa94c8b3",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "cer_diplo",
+          "value": 0.0,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 34
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "5dc9b12f1d8d5873bfacee4209cc950471117976610e1f979c8ff7e551257493",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "wer",
+          "value": 0.0,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 7
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "ca16fa29c3c2d0f5b422636f4c6a16ff0e5306400cb4743a89a5fa787b1f06ad",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "mer",
+          "value": 0.0,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 7
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "0c5659c961de10d6ef3ac62bdb4969cf49e3f0b2a7e70f977aa8813a751867cc",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "air",
+          "value": null,
+          "stat": {
+            "family": "proportion",
+            "count": 0,
+            "total": 0
+          },
+          "scalar_reason": "zero_denominator",
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "5395ae75f127022e42c94dba1625217463c7b25e564736dc1b110b7398e5f036",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        }
+      ],
+      "stratum": "imprimé ancien",
+      "cluster": null,
+      "image_ref": null
     },
     {
       "document_id": "folio_001",
@@ -334,19 +2737,82 @@
         {
           "metric": "cer",
           "value": 0.0,
-          "support": 24
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 24
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "fdb94ead5460b06df5eaa42fa2fe79aaefbce9f26ff1466cf595ccac93bbe0f6",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         },
         {
           "metric": "wer",
           "value": 0.0,
-          "support": 4
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 4
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "f65da930caf68da4a8a742c568532b7727dcc3f0900caf6cf7b6599e35f96524",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         },
         {
           "metric": "mer",
           "value": 0.0,
-          "support": 4
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 4
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "ed6a1a6f7b2601b47123f309f8348a6859d3cb08ba855fbb4ee405fcab3659e9",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         }
-      ]
+      ],
+      "stratum": "manuscrit médiéval",
+      "cluster": null,
+      "image_ref": null
     },
     {
       "document_id": "folio_002",
@@ -356,19 +2822,82 @@
         {
           "metric": "cer",
           "value": 0.0,
-          "support": 23
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 23
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "1a848fed60337db776f7e352c6ef204e740ca6c0ffecb12e3b03280029bae18c",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         },
         {
           "metric": "wer",
           "value": 0.0,
-          "support": 3
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 3
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "9898725153a46ce76ed874516d3066facb49a576669ccea34b60778888d0f7ed",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         },
         {
           "metric": "mer",
           "value": 0.0,
-          "support": 3
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 3
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "fe7d55f5f6e929449fc7d07610b5fdafaf161606b8653d85a404f3b5abc3e9a5",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         }
-      ]
+      ],
+      "stratum": "manuscrit médiéval",
+      "cluster": null,
+      "image_ref": null
     },
     {
       "document_id": "folio_003",
@@ -378,19 +2907,252 @@
         {
           "metric": "cer",
           "value": 0.0,
-          "support": 23
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 23
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "f66f762756115cdf203c05112de3155fe00e67c177f7ebe86a07f7543de0b0ff",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         },
         {
           "metric": "wer",
           "value": 0.0,
-          "support": 4
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 4
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "355714a403c893135122b7193d2a35e5425e664dc7859f24fea6071186f5ff0d",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         },
         {
           "metric": "mer",
           "value": 0.0,
-          "support": 4
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 4
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "bd92deb27e8a06499d7367bea8a9b7ec86828dc9b3d6ffce5b6787974361e6a8",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         }
-      ]
+      ],
+      "stratum": "manuscrit médiéval",
+      "cluster": null,
+      "image_ref": null
+    },
+    {
+      "document_id": "imprime_001",
+      "pipeline": "tesseract",
+      "view": "francais_medieval",
+      "scores": [
+        {
+          "metric": "cer",
+          "value": 0.029411764705882353,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 1,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 34
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "c99309bc8864cf1b410f45e828d0158b5e4051d1602347548d1b29f200006b6d",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "wer",
+          "value": 0.16666666666666666,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 1,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 6
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "363313ab8b550ee99f1e12dd2532d9b401ec5b84006de85da808d44ddbfe3c4c",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "mer",
+          "value": 0.16666666666666666,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 1,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 6
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "8f4a3ddcb6310a2e72833891bade851911148130fb090049affbe8b7bd24884f",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        }
+      ],
+      "stratum": "imprimé ancien",
+      "cluster": null,
+      "image_ref": null
+    },
+    {
+      "document_id": "imprime_002",
+      "pipeline": "tesseract",
+      "view": "francais_medieval",
+      "scores": [
+        {
+          "metric": "cer",
+          "value": 0.058823529411764705,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 2,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 34
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "eb9774e93a889eeb86f75604ff172aa97639a56578e9edf508038dd3e91985e4",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "wer",
+          "value": 0.2857142857142857,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 2,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 7
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "c222956b425e6d5b2cd1577b01c3d700bef063274237f23f1de15fe4064c5145",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "mer",
+          "value": 0.2857142857142857,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 2,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 7
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "cf9e945dcfa0505e5d0147c9e3c27e49e22cf270e79a387c460307bff30f0cf1",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        }
+      ],
+      "stratum": "imprimé ancien",
+      "cluster": null,
+      "image_ref": null
     },
     {
       "document_id": "folio_001",
@@ -400,19 +3162,82 @@
         {
           "metric": "cer",
           "value": 0.0,
-          "support": 24
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 24
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "31ccf55cb0ef7065deec83c0a64a73e4abc00dcd6060d800a8ab2c48c05c1ca2",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         },
         {
           "metric": "wer",
           "value": 0.0,
-          "support": 4
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 4
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "45225b30b07f89555c0e30b20046cf2e76af2c50fd33a39b25a07f9014fca96c",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         },
         {
           "metric": "mer",
           "value": 0.0,
-          "support": 4
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 4
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "448412c53ee1c9665e65ca104d417c79501d1c6f841ca9992c10ac7f6982dce2",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         }
-      ]
+      ],
+      "stratum": "manuscrit médiéval",
+      "cluster": null,
+      "image_ref": null
     },
     {
       "document_id": "folio_002",
@@ -422,19 +3247,82 @@
         {
           "metric": "cer",
           "value": 0.0,
-          "support": 23
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 23
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "ee5595dbf9597c6231fcae81892e292da0dd5d5459fd7aa88be0b86b6247ee26",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         },
         {
           "metric": "wer",
           "value": 0.0,
-          "support": 3
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 3
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "9a70d5e276b7a94ffea183318796ed1ab47ebe4d8a871fd40e6107f9d7c52ef2",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         },
         {
           "metric": "mer",
           "value": 0.0,
-          "support": 3
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 3
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "22b2a367ab3254c94acb1347d1d18ab203d2afc717ecaade11e21649fe492ab2",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         }
-      ]
+      ],
+      "stratum": "manuscrit médiéval",
+      "cluster": null,
+      "image_ref": null
     },
     {
       "document_id": "folio_003",
@@ -444,51 +3332,1445 @@
         {
           "metric": "cer",
           "value": 0.0,
-          "support": 23
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 23
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "f66f762756115cdf203c05112de3155fe00e67c177f7ebe86a07f7543de0b0ff",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         },
         {
           "metric": "wer",
           "value": 0.0,
-          "support": 4
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 4
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "355714a403c893135122b7193d2a35e5425e664dc7859f24fea6071186f5ff0d",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
         },
         {
           "metric": "mer",
           "value": 0.0,
-          "support": 4
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 4
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "bd92deb27e8a06499d7367bea8a9b7ec86828dc9b3d6ffce5b6787974361e6a8",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        }
+      ],
+      "stratum": "manuscrit médiéval",
+      "cluster": null,
+      "image_ref": null
+    },
+    {
+      "document_id": "imprime_001",
+      "pipeline": "pero",
+      "view": "francais_medieval",
+      "scores": [
+        {
+          "metric": "cer",
+          "value": 0.0,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 34
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "1f813f5223bd1f466bcc1a266848189a2e0d13442a5480566561fddc7f27c860",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "wer",
+          "value": 0.0,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 6
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "b29f2faff0b55a8df881985c6a54bbdb0813b7b531e75f757ee714b15027f578",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "mer",
+          "value": 0.0,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 6
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "3bae30f827252cab4fc243a54906783d6bf5af0786f51fc23d1fde5c7ad23e75",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        }
+      ],
+      "stratum": "imprimé ancien",
+      "cluster": null,
+      "image_ref": null
+    },
+    {
+      "document_id": "imprime_002",
+      "pipeline": "pero",
+      "view": "francais_medieval",
+      "scores": [
+        {
+          "metric": "cer",
+          "value": 0.0,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 34
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "3254d336166b264cf7fa0da561e8ae21595bbd080266b17737a252996646611c",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "wer",
+          "value": 0.0,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 7
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "c7f6660a845cfe5b3d8c425b4eb3b9ef509a17180a88d05572cc74fcf87c8087",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        },
+        {
+          "metric": "mer",
+          "value": 0.0,
+          "stat": {
+            "family": "edit_counts",
+            "substitutions": 0,
+            "deletions": 0,
+            "insertions": 0,
+            "reference_length": 7
+          },
+          "scalar_reason": null,
+          "untruncated_error_rate": null,
+          "stat_partielle": null,
+          "stat_vide": null,
+          "qualifiers": [],
+          "observation_id": "0df5eb7fe56c45361d56b80b1dbe5e37be768859e5b2914d44157ee645f07e3e",
+          "macro": null,
+          "macro_support": null,
+          "coverage": null,
+          "applicability": "applicable",
+          "availability": "available",
+          "validity": "valid",
+          "support": null,
+          "expected": null
+        }
+      ],
+      "stratum": "imprimé ancien",
+      "cluster": null,
+      "image_ref": null
+    }
+  ],
+  "usage": [
+    {
+      "document_id": "folio_001",
+      "pipeline": "pero",
+      "usage": {
+        "duration_seconds": null,
+        "tokens_in": null,
+        "tokens_out": null,
+        "tokens_cache_read": null,
+        "tokens_cache_write": null,
+        "tokens_reasoning": null,
+        "billed_pages": null
+      },
+      "historical_usage": [],
+      "outcome": "ok",
+      "reason": null,
+      "message": null,
+      "resumed": false,
+      "steps": [
+        {
+          "step_id": "ocr",
+          "outcome": "ok",
+          "reason": null,
+          "message": null,
+          "usage": {
+            "duration_seconds": 0.0027011439997295383,
+            "tokens_in": null,
+            "tokens_out": null,
+            "tokens_cache_read": null,
+            "tokens_cache_write": null,
+            "tokens_reasoning": null,
+            "billed_pages": null
+          },
+          "served_models": [],
+          "step_issues": [],
+          "line_outcomes": null,
+          "reread": false,
+          "produced_in": [
+            "demo",
+            0
+          ],
+          "lookup_key": "b9584919b245272fb5a4ec5d8c2944898c0ffef55da550ca508f299b518b0cca",
+          "record_sha256": "23f37c7ac2deb1126f857df9b81fe8afbb08f6193b80e59b65761ac5ee6a4a3b",
+          "layout_inherited": false,
+          "layout_text_level": "present"
+        }
+      ]
+    },
+    {
+      "document_id": "folio_002",
+      "pipeline": "pero",
+      "usage": {
+        "duration_seconds": null,
+        "tokens_in": null,
+        "tokens_out": null,
+        "tokens_cache_read": null,
+        "tokens_cache_write": null,
+        "tokens_reasoning": null,
+        "billed_pages": null
+      },
+      "historical_usage": [],
+      "outcome": "ok",
+      "reason": null,
+      "message": null,
+      "resumed": false,
+      "steps": [
+        {
+          "step_id": "ocr",
+          "outcome": "ok",
+          "reason": null,
+          "message": null,
+          "usage": {
+            "duration_seconds": 0.001955073999852175,
+            "tokens_in": null,
+            "tokens_out": null,
+            "tokens_cache_read": null,
+            "tokens_cache_write": null,
+            "tokens_reasoning": null,
+            "billed_pages": null
+          },
+          "served_models": [],
+          "step_issues": [],
+          "line_outcomes": null,
+          "reread": false,
+          "produced_in": [
+            "demo",
+            0
+          ],
+          "lookup_key": "94aa5c0d4a311e06cbea544463b22c3d03df7225f1a4a3e420c3bacbbf8848e1",
+          "record_sha256": "49ff32490b93c0f6d25ac16e71a705b62895c51e463be6f0657ba8bba409abfd",
+          "layout_inherited": false,
+          "layout_text_level": "present"
+        }
+      ]
+    },
+    {
+      "document_id": "folio_003",
+      "pipeline": "pero",
+      "usage": {
+        "duration_seconds": null,
+        "tokens_in": null,
+        "tokens_out": null,
+        "tokens_cache_read": null,
+        "tokens_cache_write": null,
+        "tokens_reasoning": null,
+        "billed_pages": null
+      },
+      "historical_usage": [],
+      "outcome": "ok",
+      "reason": null,
+      "message": null,
+      "resumed": false,
+      "steps": [
+        {
+          "step_id": "ocr",
+          "outcome": "ok",
+          "reason": null,
+          "message": null,
+          "usage": {
+            "duration_seconds": 0.0009620710006856825,
+            "tokens_in": null,
+            "tokens_out": null,
+            "tokens_cache_read": null,
+            "tokens_cache_write": null,
+            "tokens_reasoning": null,
+            "billed_pages": null
+          },
+          "served_models": [],
+          "step_issues": [],
+          "line_outcomes": null,
+          "reread": false,
+          "produced_in": [
+            "demo",
+            0
+          ],
+          "lookup_key": "4acc53d77d3c47b6efede24e3e8e6697d77c807b603c87ba6988bfc770e7be0d",
+          "record_sha256": "1b7d29f03979b919a8f150aa0a1ce5bf90b71b9f15d5c9556757e85e64a4677f",
+          "layout_inherited": false,
+          "layout_text_level": "present"
+        }
+      ]
+    },
+    {
+      "document_id": "imprime_001",
+      "pipeline": "pero",
+      "usage": {
+        "duration_seconds": null,
+        "tokens_in": null,
+        "tokens_out": null,
+        "tokens_cache_read": null,
+        "tokens_cache_write": null,
+        "tokens_reasoning": null,
+        "billed_pages": null
+      },
+      "historical_usage": [],
+      "outcome": "ok",
+      "reason": null,
+      "message": null,
+      "resumed": false,
+      "steps": [
+        {
+          "step_id": "ocr",
+          "outcome": "ok",
+          "reason": null,
+          "message": null,
+          "usage": {
+            "duration_seconds": 0.001103591999708442,
+            "tokens_in": null,
+            "tokens_out": null,
+            "tokens_cache_read": null,
+            "tokens_cache_write": null,
+            "tokens_reasoning": null,
+            "billed_pages": null
+          },
+          "served_models": [],
+          "step_issues": [],
+          "line_outcomes": null,
+          "reread": false,
+          "produced_in": [
+            "demo",
+            0
+          ],
+          "lookup_key": "f92c3accc2d32006446c498b0c4d76fb869c0e2e83dcaff08472ce8bc4dcc165",
+          "record_sha256": "bc6af4fd9d76ea7022fa6078226375e713e9f4b4981604a6a4609188022fd5b1",
+          "layout_inherited": false,
+          "layout_text_level": "present"
+        }
+      ]
+    },
+    {
+      "document_id": "imprime_002",
+      "pipeline": "pero",
+      "usage": {
+        "duration_seconds": null,
+        "tokens_in": null,
+        "tokens_out": null,
+        "tokens_cache_read": null,
+        "tokens_cache_write": null,
+        "tokens_reasoning": null,
+        "billed_pages": null
+      },
+      "historical_usage": [],
+      "outcome": "ok",
+      "reason": null,
+      "message": null,
+      "resumed": false,
+      "steps": [
+        {
+          "step_id": "ocr",
+          "outcome": "ok",
+          "reason": null,
+          "message": null,
+          "usage": {
+            "duration_seconds": 0.0007308629992621718,
+            "tokens_in": null,
+            "tokens_out": null,
+            "tokens_cache_read": null,
+            "tokens_cache_write": null,
+            "tokens_reasoning": null,
+            "billed_pages": null
+          },
+          "served_models": [],
+          "step_issues": [],
+          "line_outcomes": null,
+          "reread": false,
+          "produced_in": [
+            "demo",
+            0
+          ],
+          "lookup_key": "c3254da9a3512beeb8b5c60c04ecbb08cda8b2a9bdebfabfad74fc440a2f1726",
+          "record_sha256": "131eeacb5f9ea91f46161fe5da62a9382f1283392a8880539a8c38c5148eba5d",
+          "layout_inherited": false,
+          "layout_text_level": "present"
+        }
+      ]
+    },
+    {
+      "document_id": "folio_001",
+      "pipeline": "tesseract",
+      "usage": {
+        "duration_seconds": null,
+        "tokens_in": null,
+        "tokens_out": null,
+        "tokens_cache_read": null,
+        "tokens_cache_write": null,
+        "tokens_reasoning": null,
+        "billed_pages": null
+      },
+      "historical_usage": [],
+      "outcome": "ok",
+      "reason": null,
+      "message": null,
+      "resumed": false,
+      "steps": [
+        {
+          "step_id": "ocr",
+          "outcome": "ok",
+          "reason": null,
+          "message": null,
+          "usage": {
+            "duration_seconds": 0.0006514609995065257,
+            "tokens_in": null,
+            "tokens_out": null,
+            "tokens_cache_read": null,
+            "tokens_cache_write": null,
+            "tokens_reasoning": null,
+            "billed_pages": null
+          },
+          "served_models": [],
+          "step_issues": [],
+          "line_outcomes": null,
+          "reread": false,
+          "produced_in": [
+            "demo",
+            0
+          ],
+          "lookup_key": "dc6d5c43fa9fe5d3fa5fb005bee683758b4077ee00a6da76e54ad127abc3ce94",
+          "record_sha256": "f452a5b83ef0297d73a4d8e968648e28a667378455dd7bd2ed87fc8cefcb40a0",
+          "layout_inherited": false,
+          "layout_text_level": "present"
+        }
+      ]
+    },
+    {
+      "document_id": "folio_002",
+      "pipeline": "tesseract",
+      "usage": {
+        "duration_seconds": null,
+        "tokens_in": null,
+        "tokens_out": null,
+        "tokens_cache_read": null,
+        "tokens_cache_write": null,
+        "tokens_reasoning": null,
+        "billed_pages": null
+      },
+      "historical_usage": [],
+      "outcome": "ok",
+      "reason": null,
+      "message": null,
+      "resumed": false,
+      "steps": [
+        {
+          "step_id": "ocr",
+          "outcome": "ok",
+          "reason": null,
+          "message": null,
+          "usage": {
+            "duration_seconds": 0.0011449039993749466,
+            "tokens_in": null,
+            "tokens_out": null,
+            "tokens_cache_read": null,
+            "tokens_cache_write": null,
+            "tokens_reasoning": null,
+            "billed_pages": null
+          },
+          "served_models": [],
+          "step_issues": [],
+          "line_outcomes": null,
+          "reread": false,
+          "produced_in": [
+            "demo",
+            0
+          ],
+          "lookup_key": "65f8224a1383d102dbee84c70f7649cf7940ac5e73254822101176997274918b",
+          "record_sha256": "cf70f79227bed6a72321cffa06a776667319bd225c2a51602e696e7d1fb006bd",
+          "layout_inherited": false,
+          "layout_text_level": "present"
+        }
+      ]
+    },
+    {
+      "document_id": "folio_003",
+      "pipeline": "tesseract",
+      "usage": {
+        "duration_seconds": null,
+        "tokens_in": null,
+        "tokens_out": null,
+        "tokens_cache_read": null,
+        "tokens_cache_write": null,
+        "tokens_reasoning": null,
+        "billed_pages": null
+      },
+      "historical_usage": [],
+      "outcome": "ok",
+      "reason": null,
+      "message": null,
+      "resumed": false,
+      "steps": [
+        {
+          "step_id": "ocr",
+          "outcome": "ok",
+          "reason": null,
+          "message": null,
+          "usage": {
+            "duration_seconds": 0.001967289999811328,
+            "tokens_in": null,
+            "tokens_out": null,
+            "tokens_cache_read": null,
+            "tokens_cache_write": null,
+            "tokens_reasoning": null,
+            "billed_pages": null
+          },
+          "served_models": [],
+          "step_issues": [],
+          "line_outcomes": null,
+          "reread": false,
+          "produced_in": [
+            "demo",
+            0
+          ],
+          "lookup_key": "feff9cb7ac8ac230879df1c30e074b834ac242fdfba12e03acbd79e1af37a819",
+          "record_sha256": "818ed98c16bb6c70ae7e9a1146727dd5bd220be3b56ff7fc3daeb8e98bec9219",
+          "layout_inherited": false,
+          "layout_text_level": "present"
+        }
+      ]
+    },
+    {
+      "document_id": "imprime_001",
+      "pipeline": "tesseract",
+      "usage": {
+        "duration_seconds": null,
+        "tokens_in": null,
+        "tokens_out": null,
+        "tokens_cache_read": null,
+        "tokens_cache_write": null,
+        "tokens_reasoning": null,
+        "billed_pages": null
+      },
+      "historical_usage": [],
+      "outcome": "ok",
+      "reason": null,
+      "message": null,
+      "resumed": false,
+      "steps": [
+        {
+          "step_id": "ocr",
+          "outcome": "ok",
+          "reason": null,
+          "message": null,
+          "usage": {
+            "duration_seconds": 0.0013616879987239372,
+            "tokens_in": null,
+            "tokens_out": null,
+            "tokens_cache_read": null,
+            "tokens_cache_write": null,
+            "tokens_reasoning": null,
+            "billed_pages": null
+          },
+          "served_models": [],
+          "step_issues": [],
+          "line_outcomes": null,
+          "reread": false,
+          "produced_in": [
+            "demo",
+            0
+          ],
+          "lookup_key": "e5cc14bec8d20cc31ecf96b4b743677024a0dc953d95519f9c629f737c3ce441",
+          "record_sha256": "9d05b6cfe4e24640d5e6d62e2033bac54c108f860cd160acffe888bd561da14c",
+          "layout_inherited": false,
+          "layout_text_level": "present"
+        }
+      ]
+    },
+    {
+      "document_id": "imprime_002",
+      "pipeline": "tesseract",
+      "usage": {
+        "duration_seconds": null,
+        "tokens_in": null,
+        "tokens_out": null,
+        "tokens_cache_read": null,
+        "tokens_cache_write": null,
+        "tokens_reasoning": null,
+        "billed_pages": null
+      },
+      "historical_usage": [],
+      "outcome": "ok",
+      "reason": null,
+      "message": null,
+      "resumed": false,
+      "steps": [
+        {
+          "step_id": "ocr",
+          "outcome": "ok",
+          "reason": null,
+          "message": null,
+          "usage": {
+            "duration_seconds": 0.0020256949992472073,
+            "tokens_in": null,
+            "tokens_out": null,
+            "tokens_cache_read": null,
+            "tokens_cache_write": null,
+            "tokens_reasoning": null,
+            "billed_pages": null
+          },
+          "served_models": [],
+          "step_issues": [],
+          "line_outcomes": null,
+          "reread": false,
+          "produced_in": [
+            "demo",
+            0
+          ],
+          "lookup_key": "8fbf022ae552f1b2126c8d1df23e5f8c6639cfc07c0f4d2b49b36a786657022e",
+          "record_sha256": "54178c236fed60d0ef9d91668b43ee4672d8f49a6cc59879f4f9e7c2ad98c8a7",
+          "layout_inherited": false,
+          "layout_text_level": "present"
         }
       ]
     }
   ],
-  "cross_engine": [
+  "analyses": [
     {
-      "metric": "text:cer:significance_p",
-      "value": null,
-      "support": 3
+      "scope": "corpus",
+      "view": "francais_medieval",
+      "pipeline": null,
+      "document_id": null,
+      "payload": {
+        "kind": "comparison",
+        "metric": "cer",
+        "pairs": [
+          {
+            "a": "tesseract",
+            "b": "pero",
+            "micro_documents": [
+              "folio_001",
+              "folio_002",
+              "folio_003",
+              "imprime_001",
+              "imprime_002"
+            ],
+            "macro_documents": [
+              "folio_001",
+              "folio_002",
+              "folio_003",
+              "imprime_001",
+              "imprime_002"
+            ],
+            "micro": {
+              "tesseract": 0.021739130434782608,
+              "pero": 0.0
+            },
+            "macro": {
+              "tesseract": 0.01764705882352941,
+              "pero": 0.0
+            }
+          }
+        ],
+        "global_support": {
+          "micro_documents": [
+            "folio_001",
+            "folio_002",
+            "folio_003",
+            "imprime_001",
+            "imprime_002"
+          ],
+          "macro_documents": [
+            "folio_001",
+            "folio_002",
+            "folio_003",
+            "imprime_001",
+            "imprime_002"
+          ],
+          "micro": {
+            "tesseract": 0.021739130434782608,
+            "pero": 0.0
+          },
+          "macro": {
+            "tesseract": 0.01764705882352941,
+            "pero": 0.0
+          },
+          "document_macro": {
+            "tesseract": 0.01764705882352941,
+            "pero": 0.0
+          },
+          "ranking": [
+            "pero",
+            "tesseract"
+          ]
+        }
+      }
     },
     {
-      "metric": "text:wer:significance_p",
-      "value": null,
-      "support": 3
+      "scope": "corpus",
+      "view": "francais_medieval",
+      "pipeline": null,
+      "document_id": null,
+      "payload": {
+        "kind": "comparison",
+        "metric": "mer",
+        "pairs": [
+          {
+            "a": "tesseract",
+            "b": "pero",
+            "micro_documents": [
+              "folio_001",
+              "folio_002",
+              "folio_003",
+              "imprime_001",
+              "imprime_002"
+            ],
+            "macro_documents": [
+              "folio_001",
+              "folio_002",
+              "folio_003",
+              "imprime_001",
+              "imprime_002"
+            ],
+            "micro": {
+              "tesseract": 0.125,
+              "pero": 0.0
+            },
+            "macro": {
+              "tesseract": 0.09047619047619047,
+              "pero": 0.0
+            }
+          }
+        ],
+        "global_support": {
+          "micro_documents": [
+            "folio_001",
+            "folio_002",
+            "folio_003",
+            "imprime_001",
+            "imprime_002"
+          ],
+          "macro_documents": [
+            "folio_001",
+            "folio_002",
+            "folio_003",
+            "imprime_001",
+            "imprime_002"
+          ],
+          "micro": {
+            "tesseract": 0.125,
+            "pero": 0.0
+          },
+          "macro": {
+            "tesseract": 0.09047619047619047,
+            "pero": 0.0
+          },
+          "document_macro": {
+            "tesseract": 0.09047619047619047,
+            "pero": 0.0
+          },
+          "ranking": [
+            "pero",
+            "tesseract"
+          ]
+        }
+      }
     },
     {
-      "metric": "text:mer:significance_p",
-      "value": null,
-      "support": 3
+      "scope": "corpus",
+      "view": "francais_medieval",
+      "pipeline": null,
+      "document_id": null,
+      "payload": {
+        "kind": "comparison",
+        "metric": "wer",
+        "pairs": [
+          {
+            "a": "tesseract",
+            "b": "pero",
+            "micro_documents": [
+              "folio_001",
+              "folio_002",
+              "folio_003",
+              "imprime_001",
+              "imprime_002"
+            ],
+            "macro_documents": [
+              "folio_001",
+              "folio_002",
+              "folio_003",
+              "imprime_001",
+              "imprime_002"
+            ],
+            "micro": {
+              "tesseract": 0.125,
+              "pero": 0.0
+            },
+            "macro": {
+              "tesseract": 0.09047619047619047,
+              "pero": 0.0
+            }
+          }
+        ],
+        "global_support": {
+          "micro_documents": [
+            "folio_001",
+            "folio_002",
+            "folio_003",
+            "imprime_001",
+            "imprime_002"
+          ],
+          "macro_documents": [
+            "folio_001",
+            "folio_002",
+            "folio_003",
+            "imprime_001",
+            "imprime_002"
+          ],
+          "micro": {
+            "tesseract": 0.125,
+            "pero": 0.0
+          },
+          "macro": {
+            "tesseract": 0.09047619047619047,
+            "pero": 0.0
+          },
+          "document_macro": {
+            "tesseract": 0.09047619047619047,
+            "pero": 0.0
+          },
+          "ranking": [
+            "pero",
+            "tesseract"
+          ]
+        }
+      }
     },
     {
-      "metric": "francais_medieval:cer:significance_p",
-      "value": null,
-      "support": 3
+      "scope": "corpus",
+      "view": "francais_medieval",
+      "pipeline": null,
+      "document_id": null,
+      "payload": {
+        "kind": "rank_analyses",
+        "rows": [
+          {
+            "metric": "cer",
+            "test": "wilcoxon",
+            "pipelines": [
+              "tesseract",
+              "pero"
+            ],
+            "p": 0.5,
+            "reason": null,
+            "n_documents": 5,
+            "n_nonzero": 2,
+            "n_draws": null,
+            "seed": null,
+            "mean_ranks": [
+              {
+                "pipeline": "tesseract",
+                "mean_rank": 1.7
+              },
+              {
+                "pipeline": "pero",
+                "mean_rank": 1.3
+              }
+            ],
+            "pairwise": []
+          },
+          {
+            "metric": "wer",
+            "test": "wilcoxon",
+            "pipelines": [
+              "tesseract",
+              "pero"
+            ],
+            "p": 0.5,
+            "reason": null,
+            "n_documents": 5,
+            "n_nonzero": 2,
+            "n_draws": null,
+            "seed": null,
+            "mean_ranks": [
+              {
+                "pipeline": "tesseract",
+                "mean_rank": 1.7
+              },
+              {
+                "pipeline": "pero",
+                "mean_rank": 1.3
+              }
+            ],
+            "pairwise": []
+          },
+          {
+            "metric": "mer",
+            "test": "wilcoxon",
+            "pipelines": [
+              "tesseract",
+              "pero"
+            ],
+            "p": 0.5,
+            "reason": null,
+            "n_documents": 5,
+            "n_nonzero": 2,
+            "n_draws": null,
+            "seed": null,
+            "mean_ranks": [
+              {
+                "pipeline": "tesseract",
+                "mean_rank": 1.7
+              },
+              {
+                "pipeline": "pero",
+                "mean_rank": 1.3
+              }
+            ],
+            "pairwise": []
+          }
+        ]
+      }
     },
     {
-      "metric": "francais_medieval:wer:significance_p",
-      "value": null,
-      "support": 3
+      "scope": "corpus",
+      "view": "texte",
+      "pipeline": null,
+      "document_id": null,
+      "payload": {
+        "kind": "comparison",
+        "metric": "air",
+        "pairs": [
+          {
+            "a": "tesseract",
+            "b": "pero",
+            "micro_documents": [
+              "folio_001",
+              "folio_002",
+              "folio_003",
+              "imprime_001",
+              "imprime_002"
+            ],
+            "macro_documents": null,
+            "micro": {
+              "tesseract": null,
+              "pero": 1.0
+            },
+            "macro": {
+              "tesseract": null,
+              "pero": null
+            }
+          }
+        ],
+        "global_support": {
+          "micro_documents": [
+            "folio_001",
+            "folio_002",
+            "folio_003",
+            "imprime_001",
+            "imprime_002"
+          ],
+          "macro_documents": null,
+          "micro": {
+            "tesseract": null,
+            "pero": 1.0
+          },
+          "macro": {
+            "tesseract": null,
+            "pero": null
+          },
+          "document_macro": {
+            "tesseract": null,
+            "pero": null
+          },
+          "ranking": [
+            "pero"
+          ]
+        }
+      }
     },
     {
-      "metric": "francais_medieval:mer:significance_p",
-      "value": null,
-      "support": 3
+      "scope": "corpus",
+      "view": "texte",
+      "pipeline": null,
+      "document_id": null,
+      "payload": {
+        "kind": "comparison",
+        "metric": "cer",
+        "pairs": [
+          {
+            "a": "tesseract",
+            "b": "pero",
+            "micro_documents": [
+              "folio_001",
+              "folio_002",
+              "folio_003",
+              "imprime_001",
+              "imprime_002"
+            ],
+            "macro_documents": [
+              "folio_001",
+              "folio_002",
+              "folio_003",
+              "imprime_001",
+              "imprime_002"
+            ],
+            "micro": {
+              "tesseract": 0.028985507246376812,
+              "pero": 0.014492753623188406
+            },
+            "macro": {
+              "tesseract": 0.025980392156862746,
+              "pero": 0.017391304347826087
+            }
+          }
+        ],
+        "global_support": {
+          "micro_documents": [
+            "folio_001",
+            "folio_002",
+            "folio_003",
+            "imprime_001",
+            "imprime_002"
+          ],
+          "macro_documents": [
+            "folio_001",
+            "folio_002",
+            "folio_003",
+            "imprime_001",
+            "imprime_002"
+          ],
+          "micro": {
+            "tesseract": 0.028985507246376812,
+            "pero": 0.014492753623188406
+          },
+          "macro": {
+            "tesseract": 0.025980392156862746,
+            "pero": 0.017391304347826087
+          },
+          "document_macro": {
+            "tesseract": 0.025980392156862746,
+            "pero": 0.017391304347826087
+          },
+          "ranking": [
+            "pero",
+            "tesseract"
+          ]
+        }
+      }
+    },
+    {
+      "scope": "corpus",
+      "view": "texte",
+      "pipeline": null,
+      "document_id": null,
+      "payload": {
+        "kind": "comparison",
+        "metric": "cer_diplo",
+        "pairs": [
+          {
+            "a": "tesseract",
+            "b": "pero",
+            "micro_documents": [
+              "folio_001",
+              "folio_002",
+              "folio_003",
+              "imprime_001",
+              "imprime_002"
+            ],
+            "macro_documents": [
+              "folio_001",
+              "folio_002",
+              "folio_003",
+              "imprime_001",
+              "imprime_002"
+            ],
+            "micro": {
+              "tesseract": 0.028985507246376812,
+              "pero": 0.0
+            },
+            "macro": {
+              "tesseract": 0.025980392156862746,
+              "pero": 0.0
+            }
+          }
+        ],
+        "global_support": {
+          "micro_documents": [
+            "folio_001",
+            "folio_002",
+            "folio_003",
+            "imprime_001",
+            "imprime_002"
+          ],
+          "macro_documents": [
+            "folio_001",
+            "folio_002",
+            "folio_003",
+            "imprime_001",
+            "imprime_002"
+          ],
+          "micro": {
+            "tesseract": 0.028985507246376812,
+            "pero": 0.0
+          },
+          "macro": {
+            "tesseract": 0.025980392156862746,
+            "pero": 0.0
+          },
+          "document_macro": {
+            "tesseract": 0.025980392156862746,
+            "pero": 0.0
+          },
+          "ranking": [
+            "pero",
+            "tesseract"
+          ]
+        }
+      }
+    },
+    {
+      "scope": "corpus",
+      "view": "texte",
+      "pipeline": null,
+      "document_id": null,
+      "payload": {
+        "kind": "comparison",
+        "metric": "mer",
+        "pairs": [
+          {
+            "a": "tesseract",
+            "b": "pero",
+            "micro_documents": [
+              "folio_001",
+              "folio_002",
+              "folio_003",
+              "imprime_001",
+              "imprime_002"
+            ],
+            "macro_documents": [
+              "folio_001",
+              "folio_002",
+              "folio_003",
+              "imprime_001",
+              "imprime_002"
+            ],
+            "micro": {
+              "tesseract": 0.16666666666666666,
+              "pero": 0.041666666666666664
+            },
+            "macro": {
+              "tesseract": 0.14047619047619048,
+              "pero": 0.06666666666666667
+            }
+          }
+        ],
+        "global_support": {
+          "micro_documents": [
+            "folio_001",
+            "folio_002",
+            "folio_003",
+            "imprime_001",
+            "imprime_002"
+          ],
+          "macro_documents": [
+            "folio_001",
+            "folio_002",
+            "folio_003",
+            "imprime_001",
+            "imprime_002"
+          ],
+          "micro": {
+            "tesseract": 0.16666666666666666,
+            "pero": 0.041666666666666664
+          },
+          "macro": {
+            "tesseract": 0.14047619047619048,
+            "pero": 0.06666666666666667
+          },
+          "document_macro": {
+            "tesseract": 0.14047619047619048,
+            "pero": 0.06666666666666667
+          },
+          "ranking": [
+            "pero",
+            "tesseract"
+          ]
+        }
+      }
+    },
+    {
+      "scope": "corpus",
+      "view": "texte",
+      "pipeline": null,
+      "document_id": null,
+      "payload": {
+        "kind": "comparison",
+        "metric": "wer",
+        "pairs": [
+          {
+            "a": "tesseract",
+            "b": "pero",
+            "micro_documents": [
+              "folio_001",
+              "folio_002",
+              "folio_003",
+              "imprime_001",
+              "imprime_002"
+            ],
+            "macro_documents": [
+              "folio_001",
+              "folio_002",
+              "folio_003",
+              "imprime_001",
+              "imprime_002"
+            ],
+            "micro": {
+              "tesseract": 0.16666666666666666,
+              "pero": 0.041666666666666664
+            },
+            "macro": {
+              "tesseract": 0.14047619047619048,
+              "pero": 0.06666666666666667
+            }
+          }
+        ],
+        "global_support": {
+          "micro_documents": [
+            "folio_001",
+            "folio_002",
+            "folio_003",
+            "imprime_001",
+            "imprime_002"
+          ],
+          "macro_documents": [
+            "folio_001",
+            "folio_002",
+            "folio_003",
+            "imprime_001",
+            "imprime_002"
+          ],
+          "micro": {
+            "tesseract": 0.16666666666666666,
+            "pero": 0.041666666666666664
+          },
+          "macro": {
+            "tesseract": 0.14047619047619048,
+            "pero": 0.06666666666666667
+          },
+          "document_macro": {
+            "tesseract": 0.14047619047619048,
+            "pero": 0.06666666666666667
+          },
+          "ranking": [
+            "pero",
+            "tesseract"
+          ]
+        }
+      }
+    },
+    {
+      "scope": "corpus",
+      "view": "texte",
+      "pipeline": null,
+      "document_id": null,
+      "payload": {
+        "kind": "rank_analyses",
+        "rows": [
+          {
+            "metric": "cer",
+            "test": "wilcoxon",
+            "pipelines": [
+              "tesseract",
+              "pero"
+            ],
+            "p": 0.875,
+            "reason": null,
+            "n_documents": 5,
+            "n_nonzero": 4,
+            "n_draws": null,
+            "seed": null,
+            "mean_ranks": [
+              {
+                "pipeline": "tesseract",
+                "mean_rank": 1.7
+              },
+              {
+                "pipeline": "pero",
+                "mean_rank": 1.3
+              }
+            ],
+            "pairwise": []
+          },
+          {
+            "metric": "wer",
+            "test": "wilcoxon",
+            "pipelines": [
+              "tesseract",
+              "pero"
+            ],
+            "p": 0.875,
+            "reason": null,
+            "n_documents": 5,
+            "n_nonzero": 4,
+            "n_draws": null,
+            "seed": null,
+            "mean_ranks": [
+              {
+                "pipeline": "tesseract",
+                "mean_rank": 1.7
+              },
+              {
+                "pipeline": "pero",
+                "mean_rank": 1.3
+              }
+            ],
+            "pairwise": []
+          },
+          {
+            "metric": "mer",
+            "test": "wilcoxon",
+            "pipelines": [
+              "tesseract",
+              "pero"
+            ],
+            "p": 0.875,
+            "reason": null,
+            "n_documents": 5,
+            "n_nonzero": 4,
+            "n_draws": null,
+            "seed": null,
+            "mean_ranks": [
+              {
+                "pipeline": "tesseract",
+                "mean_rank": 1.7
+              },
+              {
+                "pipeline": "pero",
+                "mean_rank": 1.3
+              }
+            ],
+            "pairwise": []
+          }
+        ]
+      }
     }
   ]
 }

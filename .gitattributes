@@ -1,3 +1,10 @@
 # Schémas officiels vendorisés comme oracle de test : octets d'origine (le XSD
 # ALTO 4.4 de loc.gov est en CRLF), empreintes vérifiées au chargement.
 tests/fixtures/xsd/*.xsd -text
+
+# Mêmes sources = mêmes octets : le SHA-256 des `.py` de `domain`, `formats` et
+# `evaluation` entre dans la `ProtocolDefinition`, et celui des profils de
+# normalisation dans les empreintes. Un checkout Windows (core.autocrlf) ne doit
+# pas réécrire leurs fins de ligne.
+*.py text eol=lf
+cinoc/formats/** text eol=lf

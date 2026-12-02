@@ -46,8 +46,10 @@ def _result(docs: tuple[RunDocumentResult, ...], analyses: tuple = ()) -> RunRes
         code_version="1.0", started_at=FIXED, completed_at=FIXED,
     )
     pipes = tuple(
-        PipelineResult(pipeline=p, view="text",
-                       aggregate=(MetricScore(metric="cer", value=0.1, support=1),))
+        PipelineResult(line_outcomes_status=None, pipeline=p, view="text",
+                       conditional_aggregate=(
+                           MetricScore(metric="cer", value=0.1, support=1),
+                       ))
         for p in dict.fromkeys(d.pipeline for d in docs)
     )
     return RunResult(manifest=manifest, pipelines=pipes, documents=docs,

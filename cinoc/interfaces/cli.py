@@ -23,6 +23,7 @@ from cinoc.app import (
 from cinoc.app import run as run_orchestrator
 from cinoc.app.analyses_demandees import appliquer_analyses
 from cinoc.app.demo import demo_run_spec, write_demo_corpus
+from cinoc.app.interrupt import cancel_on_interrupt
 from cinoc.app.modules import (
     ModuleRegistry,
     discover_plugins,
@@ -34,7 +35,7 @@ from cinoc.app.report_images import (
     build_thumbnails,
     write_report_bundle,
 )
-from cinoc.app.resume import ResumeStore, repetition_dir
+from cinoc.app.resume import ResumeStore, RunMode
 from cinoc.app.variance import run_repeatedly
 from cinoc.domain.errors import CinocError
 from cinoc.domain.run import RunManifest
@@ -42,6 +43,7 @@ from cinoc.domain.run_spec import RunSpec
 from cinoc.domain.usage import ResourceUsage
 from cinoc.evaluation.analysis import EconomicsPayload
 from cinoc.evaluation.result import RunResult
+from cinoc.interfaces._archive_command import run_archive
 from cinoc.interfaces._cli_parser import build_parser
 from cinoc.interfaces._corpus_command import (
     run_corpus_discover,
@@ -49,7 +51,11 @@ from cinoc.interfaces._corpus_command import (
     run_corpus_search,
     run_corpus_standardize,
 )
-from cinoc.interfaces._correction_command import run_correction, write_variance
+from cinoc.interfaces._correction_command import (
+    QUALITES_FR,
+    run_correction,
+    write_variance,
+)
 from cinoc.interfaces._list_command import (
     run_list_engines,
     run_list_models,
@@ -108,7 +114,16 @@ def demo_to_html(lang: str = "fr") -> str:
             # Durées vidées, **issues gardées** : l'issue d'une unité est une
             # donnée du run, pas une mesure d'environnement.
             "usage": tuple(
-                u.model_copy(update={"usage": ResourceUsage()}) for u in result.usage
+                u.model_copy(
+                    update={
+                        "usage": ResourceUsage(),
+                        "steps": tuple(
+                            line.model_copy(update={"usage": ResourceUsage()})
+                            for line in u.steps
+                        ),
+                    }
+                )
+                for u in result.usage
             ),
             # Réfs image = chemins du TemporaryDirectory (éphémères) → neutralisés
             # comme les autres canaux environnementaux (golden octet-stable).
@@ -131,8 +146,9 @@ def _run_history(
 ) -> int:
     """Lit le ``HistoryStore`` : séries d'un pipeline, ou régressions de la vue.
 
-    Une série = (corpus, profil, pipeline, vue) : chaque série est imprimée
-    sous son en-tête, jamais mêlée à une autre (D-288).
+    Une série = (corpus, profil, politique d'échec, qualité, pipeline, vue) :
+    chaque série est imprimée sous son en-tête, jamais mêlée à une autre (D-288,
+    D-313).
     """
     from cinoc.adapters.storage.history_store import HistoryStore
 
@@ -143,7 +159,11 @@ def _run_history(
             print(f"Aucune mesure pour {pipeline!r} ({view}:{metric}).")
             return 0
         for key, records in series:
-            print(f"[{_series_label(key)}]")
+            print(
+                f"[{_series_label(key)}] "
+                f"[politique {key.failure_policy}, "
+                f"qualité {QUALITES_FR[key.principal_quality]}]"
+            )
             for record in records:
                 print(
                     f"  {record.completed_at}  {record.run_id}  "
@@ -160,7 +180,9 @@ def _run_history(
         print(
             f"{reg.pipeline}: {reg.previous:.6f} -> {reg.latest:.6f} "
             f"(delta {reg.delta:+.6f}, run {reg.latest_run_id}) "
-            f"[corpus {reg.corpus_name}, profil {reg.normalization_profile or 'brut'}]"
+            f"[corpus {reg.corpus_name}, profil {reg.normalization_profile or 'brut'}] "
+            f"[politique {reg.failure_policy}, "
+            f"qualité {QUALITES_FR[reg.principal_quality]}]"
         )
     return 0
 
@@ -301,6 +323,12 @@ def _run_config(
     # Racine des chemins de la spec (``load_run_spec``) : le ``RunResult`` y
     # rapporte ses images et son archive, le rapport les y relit (D-282).
     root = Path(config_path).parent
+    # Les options se traduisent en un mode **explicite**, jamais déduit côté
+    # moteur : --offline re-note (``rescore``), --resume-dir relit ce qui est ``ok``
+    # ou ``truncated`` et exécute le reste (``resume``), sans archive tout
+    # s'exécute (``fresh``).
+    mode: RunMode = "rescore" if offline else "resume" if resume_dir else "fresh"
+    store = ResumeStore(Path(resume_dir)) if resume_dir else None
 
     def _once(index: int) -> RunResult:
         if repeat > 1:
@@ -309,20 +337,20 @@ def _run_config(
             spec,
             registry=registry,
             code_version=resolve_code_version(),
-            # Une archive par répétition : aucune ne relit une autre.
-            resume_store=(
-                ResumeStore(repetition_dir(Path(resume_dir), index, repeat))
-                if resume_dir
-                else None
-            ),
+            control=control,
+            # Un seul dossier pour toutes les répétitions : la répétition entre
+            # dans la clé de chaque étape, aucune ne relit une autre.
+            resume_store=store,
+            mode=mode,
+            repetition_id=index,
             artifact_sink=artifact_sink,
             max_workers=max_workers,
-            offline=offline,
             paths_root=root,
             on_progress=print_progress,
         )
 
-    results, variance = run_repeatedly(_once, repeat)
+    with cancel_on_interrupt() as control:  # Ctrl-C = annulation coopérative
+        results, variance = run_repeatedly(_once, repeat)
     # Le rapport porte le DERNIER run : un rapport qui mélangerait des runs
     # n'en décrirait aucun. La fourchette vit à côté, dans son propre fichier.
     result = results[-1]
@@ -435,13 +463,15 @@ def _run_hybrid(
     def _sink(outputs: PipelineOutputs, manifest: RunManifest) -> None:
         written.extend(ecrire(out_dir, outputs))
 
-    run_orchestrator(
-        spec,
-        registry=registry,
-        code_version=resolve_code_version(),
-        artifact_sink=_sink,
-        on_progress=print_progress,
-    )
+    with cancel_on_interrupt() as control:
+        run_orchestrator(
+            spec,
+            registry=registry,
+            code_version=resolve_code_version(),
+            control=control,
+            artifact_sink=_sink,
+            on_progress=print_progress,
+        )
     quoi = "LAYOUT" if segment_only else "ALTO"
     print(f"{len(written)} {quoi} écrit(s) dans {out_dir}")
     return 0
@@ -545,6 +575,8 @@ def main(argv: list[str] | None = None) -> int:
             return sujets[args.topic](args)
         if args.command == "compare":
             return _compare_command(args.run_a, args.run_b, args.output, args.lang)
+        if args.command == "archive":
+            return run_archive(args)
         if args.command == "serve":
             return serve_command(args.host, args.port, args.reports_dir)
     except (CinocError, OSError) as exc:

@@ -1,14 +1,16 @@
 # Dépendances de la vitrine Cinoc (Space lecture seule).
 # Le cœur + l'extra [serve] uniquement — aucun moteur (tesseract/LLM) n'est servi.
 # Épinglé pour la reproductibilité du Space (cf. §12) ; relever au besoin.
-pydantic>=2,<3
+pydantic>=2.10,<3
 lxml>=5
 pyyaml>=6
-scipy>=1.11
+scipy>=1.15
 # numpy : dépendance directe de evaluation/. Plafond <2.5 (stubs PEP 695
 # incompatibles avec mypy ciblant 3.11) — cohérent avec pyproject.
 numpy<2.5
 rapidfuzz>=3,<4
+# bagit : l'archive scellée (K4) — `cinoc.app.archive` l'importe, et `cinoc.app` aussi.
+bagit>=1.8.1,<2
 fastapi>=0.115,<1
 uvicorn>=0.30,<1
 jinja2>=3.1,<4

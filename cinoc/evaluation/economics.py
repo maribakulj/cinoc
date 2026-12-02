@@ -11,9 +11,9 @@ jamais en exécutant la source). Modèle de coût simple et auditable :
   cache** au tarif ``cache_read_eur_per_mtok`` du modèle — sans ce tarif, ou
   à la moindre écriture en cache, « jetons de cache non tarifés » et coût
   ``None`` ; le raisonnement est déjà dans la sortie, jamais recompté. Le
-  modèle est celui que le fournisseur dit avoir **servi**
-  (``RunManifest.served_models``) quand il est connu, le modèle **demandé**
-  sinon (réponse muette, JSON antérieur) : un alias
+  modèle est celui que le fournisseur dit avoir **servi**, lu dans le record de
+  chaque étape du préfixe (``DocumentUsage.steps``), quand il est connu, le
+  modèle **demandé** sinon (réponse muette, « inconnu ») : un alias
   (``gpt-4o-mini``) peut désigner un autre modèle, à un autre prix, d'un mois à
   l'autre. Servi absent de la table mais **instantané daté de l'alias
   demandé** — l'alias exact suivi de ``-AAAA-MM-JJ`` (OpenAI :
@@ -32,14 +32,21 @@ jamais en exécutant la source). Modèle de coût simple et auditable :
 - **pages facturées** : la somme des ``billed_pages`` des unités — chaque
   tentative facturable (fan-out par région, tentative coupée après envoi) —,
   et une page par unité produite quand elle n'est pas comptée (JSON antérieur) ;
-- **ce qui a été payé n'est pas ce qui a été traité** : une unité en échec ne
-  compte ni comme page traitée ni dans la durée, mais ce qu'elle a fait
-  facturer (jetons d'une réponse refusée, page soumise dont la sonde s'est
-  perdue) entre dans le coût ;
-- **unités reprises** : comptées (``n_resumed``) — leur durée et leurs jetons
-  sont ceux de leur première exécution (D10) ;
-- **débit effectif** : pages/h corrigé du temps de relecture des erreurs
-  résiduelles (Σ cer·poids erreurs estimées × ``time_per_error_seconds``) ;
+- **le coût d'une vue est celui de son préfixe** (A12) : les records des étapes
+  jusqu'à celle que la vue note, comprise — la vue d'un OCR ne paie pas l'étage
+  LLM qui le suit ;
+- **ce qui a été payé n'est pas ce qui a été traité** : une unité dont l'étape
+  notée a échoué (ou n'a pas été atteinte) ne compte ni comme page traitée ni
+  dans la durée, mais ce que ses étapes ont fait facturer (jetons d'une réponse
+  refusée, page soumise dont la sonde s'est perdue) entre dans le coût ;
+- **engagé et historique, jamais sommés** : une ligne publie ce que **ce run** a
+  engagé (les étapes qu'il a exécutées) ; le coût de production des étapes qu'il
+  a **relues** est publié à part (``historical``), **par run d'origine**, jamais
+  ajouté à l'engagé — pas même dans le préfixe d'une vue. Les unités reprises
+  sont comptées (``n_resumed``) ;
+- **débit** : pages/h des unités que **ce run** a entièrement exécutées ;
+  **effectif** : corrigé du temps de relecture des erreurs résiduelles (Σ S+D+I des
+  statistiques du CER × ``time_per_error_seconds``), publié sans unité relue ;
 - **péremption** : ``valid_until`` de la table comparé à ``completed_at`` du
   manifeste — déterministe (aucune horloge au rendu).
 
@@ -52,6 +59,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date
 from importlib import resources
 from typing import Any
@@ -63,11 +71,13 @@ from cinoc.domain.usage import ResourceUsage
 from cinoc.evaluation.analysis import (
     Analysis,
     EconomicsPayload,
+    HistoricalEconomics,
     MarginalCost,
     PipelineEconomics,
 )
 from cinoc.evaluation.errors import EvaluationError
 from cinoc.evaluation.result import DocumentUsage, MetricScore
+from cinoc.evaluation.statistics import EditCounts
 
 
 def load_pricing() -> dict[str, Any]:
@@ -112,14 +122,72 @@ def _page_rates(
     ]
 
 
-def _billed_pages(units: Sequence[DocumentUsage]) -> int:
+@dataclass(frozen=True)
+class _Prefix:
+    """Ce qu'une unité a coûté **jusqu'à l'étape que la vue note** (comprise) :
+    ce que **ce run** a engagé, et, à part, le coût de production des étapes qu'il
+    a relues — par run d'origine."""
+
+    #: Les étapes que ce run a exécutées.
+    usage: ResourceUsage
+    #: Les étapes qu'il a relues, par ``produced_in`` (``(run_id, répétition)``).
+    historical: Mapping[tuple[str, int], ResourceUsage]
+    #: L'étape notée a produit : l'unité compte comme page traitée.
+    produced: bool
+    resumed: bool
+    #: Ce run a exécuté au moins une étape du préfixe.
+    executed: bool
+    #: ``{adapter_name: modèles servis}`` lus dans les records du préfixe.
+    served: Mapping[str, tuple[str, ...]]
+
+
+def _prefix_of(
+    unit: DocumentUsage, spec: PipelineSpec, scored_step: str | None
+) -> _Prefix:
+    """Le préfixe d'une unité : les records des étapes jusqu'à celle qui est notée
+    (A12), l'engagé d'un côté, l'historique par run d'origine de l'autre. Sans
+    cible, l'unité entière."""
+    lines = []
+    produced = unit.outcome != "failed"
+    for line in unit.steps:
+        lines.append(line)
+        if line.step_id == scored_step:
+            produced = line.outcome != "failed"
+            break
+    usage = ResourceUsage()
+    historical: dict[tuple[str, int], ResourceUsage] = {}
+    served: dict[str, set[str]] = {}
+    for line in lines:
+        if line.reread:
+            origin = line.produced_in
+            historical[origin] = historical.get(origin, ResourceUsage()).merged_with(
+                line.usage
+            )
+        else:
+            usage = usage.merged_with(line.usage)
+        step = spec.step_by_id(line.step_id)
+        if step is not None and line.served_models:
+            served.setdefault(step.adapter_name, set()).update(line.served_models)
+    return _Prefix(
+        usage,
+        dict(sorted(historical.items())),
+        produced,
+        any(line.reread for line in lines),
+        any(not line.reread for line in lines),
+        {name: tuple(sorted(models)) for name, models in served.items()},
+    )
+
+
+def _billed_pages(parts: Sequence[tuple[ResourceUsage, bool]]) -> int:
     """Pages facturées : les ``billed_pages`` comptés, sinon une par unité
-    **produite** (l'ancien compte, pour un JSON qui ne les portait pas)."""
+    **produite** (l'ancien compte, pour un JSON qui ne les portait pas). ``parts`` :
+    ``(consommation, l'unité a produit)`` — une unité sans consommation à compter
+    n'y figure pas."""
     return sum(
-        u.usage.billed_pages
-        if u.usage.billed_pages is not None
-        else (0 if u.outcome == "failed" else 1)
-        for u in units
+        usage.billed_pages
+        if usage.billed_pages is not None
+        else (1 if produced else 0)
+        for usage, produced in parts
     )
 
 
@@ -182,7 +250,7 @@ def _cloud_model_keys(
     **à la page** vivent dans ``cloud_page_kinds`` (cf. ``_page_rates``) ; tout
     autre kind : temps machine seul.
 
-    Modèle : le(s) **servi(s)** quand le manifeste les connaît — plusieurs si un
+    Modèle : le(s) **servi(s)** quand les records les connaissent — plusieurs si un
     alias a changé de cible en cours de run, et le coût devient alors non
     ventilable —, sinon le **demandé** ; aucun défaut (D-268) : un manifeste
     sans modèle donne « tarif inconnu ». Une étape
@@ -265,16 +333,109 @@ def _token_cost(
     return cost, "machine+jetons", note, ()
 
 
-def _estimated_errors(scores: Sequence[MetricScore]) -> float | None:
-    """Σ (cer_doc × poids_doc) — le poids étant le dénominateur du CER."""
-    pairs = [
-        (score.value, score.support or 0)
-        for score in scores
-        if score.value is not None
-    ]
-    if not pairs:
+def _edit_totals(scores: Sequence[MetricScore]) -> tuple[int, int] | None:
+    """(Σ S+D+I, Σ n_réf) des statistiques du CER — pages blanches comprises
+    (leurs insertions sont des erreurs à corriger) ; ``None`` sans statistique."""
+    stats = [s.stat for s in scores if isinstance(s.stat, EditCounts)]
+    if not stats:
         return None
-    return sum(value * weight for value, weight in pairs)
+    return sum(s.edits for s in stats), sum(s.reference_length for s in stats)
+
+
+@dataclass(frozen=True)
+class _Costed:
+    """Ce qu'une consommation a coûté : durée, jetons, pages, coût et sa base."""
+
+    duration: float
+    #: Jetons d'entrée et de sortie **sommés** (``None`` : aucun), les autres parties.
+    tokens: ResourceUsage
+    parts: ResourceUsage
+    unpriced: tuple[str, ...]
+    pages: int | None
+    cost: float | None
+    basis: str
+
+
+def _engaged(
+    usages: Sequence[ResourceUsage],
+    page_parts: Sequence[tuple[ResourceUsage, bool]],
+    duration: float,
+    keys: Mapping[str, str],
+    rates: Sequence[float],
+    table: Mapping[str, Any],
+    hourly_rate: float,
+) -> _Costed:
+    """Le coût de ``usages`` : temps machine + jetons au tarif de la table + pages
+    à la page. ``None`` plutôt qu'un zéro silencieux (``basis`` dit pourquoi)."""
+    tokens_in = sum(u.tokens_in or 0 for u in usages) or None
+    tokens_out = sum(u.tokens_out or 0 for u in usages) or None
+    # Les parties : somme ``None``-tolérante (un 0 rendu reste 0).
+    parts = ResourceUsage()
+    for usage in usages:
+        parts = parts.merged_with(usage)
+    tokens = parts.model_copy(update={"tokens_in": tokens_in, "tokens_out": tokens_out})
+    token_cost, basis, note, unpriced = _token_cost(keys, tokens, table)
+    pages = _billed_pages(page_parts) if rates else None
+    page_cost: float | None = 0.0
+    if len(rates) > 1:
+        # Les pages comptées sont réunies par unité : à plusieurs étages
+        # facturés à la page, on ne sait pas lesquelles vont à quel tarif.
+        page_cost = None
+        basis = f"pages non ventilables : {len(rates)} étages à la page"
+    elif rates and pages is not None:
+        page_cost = pages / 1000.0 * rates[0]
+        basis = basis + "+pages" if token_cost is not None else basis
+    if note is not None:
+        basis = f"{basis} — {note}"
+    cost = (
+        duration / 3600.0 * hourly_rate + token_cost + page_cost
+        if token_cost is not None and page_cost is not None
+        else None
+    )
+    return _Costed(duration, tokens, parts, unpriced, pages, cost, basis)
+
+
+def _historical(
+    origin: tuple[str, int],
+    paid: Sequence[_Prefix],
+    entries: Sequence[_Prefix],
+    keys: Mapping[str, str],
+    rates: Sequence[float],
+    table: Mapping[str, Any],
+    hourly_rate: float,
+) -> HistoricalEconomics:
+    """Le coût de production, par le run ``origin``, des étapes que ce run a relues."""
+    units = [p for p in paid if origin in p.historical]
+    costed = _engaged(
+        [p.historical[origin] for p in units],
+        [(p.historical[origin], p.produced) for p in units],
+        sum(
+            p.historical[origin].duration_seconds or 0.0
+            for p in entries
+            if origin in p.historical
+        ),
+        keys,
+        rates,
+        table,
+        hourly_rate,
+    )
+    return HistoricalEconomics(
+        produced_in=origin,
+        n_documents=len(units),
+        duration_seconds=costed.duration,
+        tokens_in=costed.tokens.tokens_in,
+        tokens_out=costed.tokens.tokens_out,
+        billed_pages=costed.pages,
+        cost_eur=costed.cost,
+        basis=costed.basis,
+    )
+
+
+#: Pourquoi Pareto et coût marginal manquent sur un run qui a relu des étapes.
+NOT_COMPUTED = (
+    "non calculé : coûts répartis sur plusieurs runs — voir le coût de "
+    "production par run d'origine"
+)
 
 
 def economics_analysis(
@@ -284,11 +445,15 @@ def economics_analysis(
     usage: Sequence[DocumentUsage],
     manifest: RunManifest,
     pricing: Mapping[str, Any] | None = None,
+    scored: Mapping[str, str | None] | None = None,
 ) -> Analysis | None:
     """``Analysis`` économie pour une vue ; ``None`` sans mesures E1.
 
     ``series`` : scores par-document de la métrique phare, par pipeline (les
     mêmes que l'agrégat). ``usage`` : mesures par (pipeline × document).
+    ``scored`` : l'étape que la vue note, par pipeline — le coût de la vue est
+    celui de son préfixe (A12) ; sans elle, ou sans ligne par étape, l'unité
+    entière.
     """
     if not usage:
         return None
@@ -305,78 +470,78 @@ def economics_analysis(
         # Une unité en échec n'a rien produit ni rien mesuré : la compter
         # gonflerait le débit (des pages « traitées » en zéro seconde). Ce
         # qu'elle a fait facturer, en revanche, est payé (``paid``).
-        paid = [u for u in usage if u.pipeline == name]
-        entries = [u for u in paid if u.outcome != "failed"]
-        if not entries:
+        step_id = (scored or {}).get(name)
+        paid = [
+            _prefix_of(u, specs[name], step_id) for u in usage if u.pipeline == name
+        ]
+        entries = [p for p in paid if p.produced]
+        if not paid:
             continue
-        duration = sum(u.usage.duration_seconds or 0.0 for u in entries)
-        tokens_in = sum(u.usage.tokens_in or 0 for u in paid) or None
-        tokens_out = sum(u.usage.tokens_out or 0 for u in paid) or None
-        # Les parties : somme ``None``-tolérante (un 0 rendu reste 0).
-        parts = ResourceUsage()
-        for unit in paid:
-            parts = parts.merged_with(unit.usage)
-        tokens = parts.model_copy(
-            update={"tokens_in": tokens_in, "tokens_out": tokens_out}
+        served: dict[str, set[str]] = {}
+        for prefix in paid:
+            for adapter, models in prefix.served.items():
+                served.setdefault(adapter, set()).update(models)
+        keys, self_hosted = _cloud_model_keys(
+            specs[name],
+            manifest.adapter_kwargs,
+            table,
+            {adapter: tuple(sorted(models)) for adapter, models in served.items()},
+        )
+        rates = _page_rates(specs[name], table)
+        # Ce que CE run a engagé : les étapes qu'il a exécutées.
+        engaged = _engaged(
+            [p.usage for p in paid],
+            [(p.usage, p.produced) for p in paid if p.executed],
+            sum(p.usage.duration_seconds or 0.0 for p in entries),
+            keys,
+            rates,
+            table,
+            rate,
         )
         n_documents = len(entries)
-        keys, self_hosted = _cloud_model_keys(
-            specs[name], manifest.adapter_kwargs, table, manifest.served_models
+        # Le coût de production des étapes relues, par run d'origine : une autre
+        # grandeur, jamais ajoutée à la précédente.
+        historical = tuple(
+            _historical(origin, paid, entries, keys, rates, table, rate)
+            for origin in sorted({o for p in paid for o in p.historical})
         )
-        token_cost, basis, note, unpriced = _token_cost(keys, tokens, table)
-        rates = _page_rates(specs[name], table)
-        pages = _billed_pages(paid) if rates else None
-        page_cost: float | None = 0.0
-        if len(rates) > 1:
-            # Les pages comptées sont réunies par unité : à plusieurs étages
-            # facturés à la page, on ne sait pas lesquelles vont à quel tarif.
-            page_cost = None
-            basis = f"pages non ventilables : {len(rates)} étages à la page"
-        elif rates and pages is not None:
-            page_cost = pages / 1000.0 * rates[0]
-            basis = basis + "+pages" if token_cost is not None else basis
-        if note is not None:
-            basis = f"{basis} — {note}"
-        cost = (
-            duration / 3600.0 * rate + token_cost + page_cost
-            if token_cost is not None and page_cost is not None
-            else None
-        )
+        # Le débit est celui des unités que ce run a **entièrement** exécutées ; le
+        # débit effectif exige les erreurs de ces unités seules, que la série ne
+        # ventile pas : il n'est publié que sans unité relue.
+        fresh = [p for p in entries if not p.resumed]
+        fresh_duration = sum(p.usage.duration_seconds or 0.0 for p in fresh)
         scores = series.get(name, ())
-        errors = _estimated_errors(scores)
-        cer_values = [
-            (s.value, s.support or 0) for s in scores if s.value is not None
-        ]
-        total_weight = sum(w for _, w in cer_values)
-        cer = (
-            sum(v * w for v, w in cer_values) / total_weight
-            if total_weight > 0
-            else None
-        )
+        totals = _edit_totals(scores)
+        errors = None if totals is None else totals[0]
+        # Le CER micro affiché : la même finalisation des comptes cumulés.
+        cer = totals[0] / totals[1] if totals is not None and totals[1] else None
         pages_per_hour = (
-            n_documents / (duration / 3600.0) if duration > 0 else None
+            len(fresh) / (fresh_duration / 3600.0) if fresh_duration > 0 else None
         )
         effective = (
-            n_documents / ((duration + errors * time_per_error) / 3600.0)
-            if errors is not None and duration + errors * time_per_error > 0
+            n_documents / ((engaged.duration + errors * time_per_error) / 3600.0)
+            if errors is not None
+            and not any(p.resumed for p in entries)
+            and engaged.duration + errors * time_per_error > 0
             else None
         )
         rows.append(
             PipelineEconomics(
                 pipeline=name,
                 n_documents=n_documents,
-                duration_seconds=duration,
-                tokens_in=tokens_in,
-                tokens_out=tokens_out,
-                tokens_cache_read=parts.tokens_cache_read,
-                tokens_cache_write=parts.tokens_cache_write,
-                tokens_reasoning=parts.tokens_reasoning,
-                unpriced_cache=unpriced,
-                billed_pages=pages,
-                n_resumed=sum(u.resumed for u in paid),
+                duration_seconds=engaged.duration,
+                tokens_in=engaged.tokens.tokens_in,
+                tokens_out=engaged.tokens.tokens_out,
+                tokens_cache_read=engaged.parts.tokens_cache_read,
+                tokens_cache_write=engaged.parts.tokens_cache_write,
+                tokens_reasoning=engaged.parts.tokens_reasoning,
+                unpriced_cache=engaged.unpriced,
+                billed_pages=engaged.pages,
+                n_resumed=sum(p.resumed for p in paid),
                 self_hosted=self_hosted,
-                cost_eur=cost,
-                basis=basis,
+                cost_eur=engaged.cost,
+                basis=engaged.basis,
+                historical=historical,
                 cer=cer,
                 estimated_errors=errors,
                 pages_per_hour=pages_per_hour,
@@ -419,6 +584,11 @@ def economics_analysis(
                 )
             )
 
+    # Un run qui relit répartit le coût de production sur plusieurs runs : comparer
+    # l'engagé ferait paraître gratuit un pipeline relu.
+    split = any(row.historical for row in rows)
+    if split:
+        cost_points, speed_points, marginal = [], [], []
     payload = EconomicsPayload(
         metric=metric,
         currency=str(meta["currency"]),
@@ -434,6 +604,7 @@ def economics_analysis(
             [(n, x, y) for n, x, y in speed_points if x is not None and y is not None]
         ),
         marginal=tuple(marginal),
+        not_computed=NOT_COMPUTED if split else None,
     )
     return Analysis(scope="corpus", view=view, payload=payload)
 

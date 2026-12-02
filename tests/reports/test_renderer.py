@@ -47,9 +47,12 @@ def _result() -> RunResult:
         manifest=manifest,
         pipelines=(
             PipelineResult(
+                line_outcomes_status=None,
                 pipeline="p",
                 view="text",
-                aggregate=(MetricScore(metric="cer", value=0.1, support=1),),
+                conditional_aggregate=(
+                    MetricScore(metric="cer", value=0.1, support=1),
+                ),
             ),
         ),
         documents=docs,

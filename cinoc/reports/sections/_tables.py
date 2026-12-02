@@ -9,9 +9,11 @@ donc le rapport reste octet-stable.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 
-from cinoc.evaluation.result import MetricScore
+from cinoc.evaluation.comparison import ComparisonPayload, GlobalSupport
+from cinoc.evaluation.result import MetricScore, PipelineResult, RunResult
+from cinoc.evaluation.statistics import ErrorCounts
 from cinoc.reports._numbers import localize_decimal
 from cinoc.reports.glossary import load_glossary
 from cinoc.reports.html import escape, localized
@@ -27,10 +29,86 @@ def ordered_unique(values: Iterable[str]) -> tuple[str, ...]:
     return tuple(seen)
 
 
+def global_support(result: RunResult, view: str, metric: str) -> GlobalSupport | None:
+    """Le **support global** publié de ``(vue, métrique)`` (supports D^μ et D^M de
+    toute la famille, leurs valeurs micro et macro), ou ``None`` si la vue n'a
+    pas de comparaison."""
+    for analysis in result.analyses:
+        payload = analysis.payload
+        if (
+            analysis.view == view
+            and isinstance(payload, ComparisonPayload)
+            and payload.metric == metric
+        ):
+            return payload.global_support
+    return None
+
+
+def global_ranking(result: RunResult, view: str, metric: str) -> tuple[str, ...]:
+    """Le **tri global** publié de ``(vue, métrique)`` : le seul ordre
+    multi-pipelines (B7), calculé sur le support de toute la famille. Vide si
+    la vue n'a pas de comparaison (un seul pipeline), ou aucun support commun."""
+    support = global_support(result, view, metric)
+    return () if support is None else support.ranking
+
+
+def in_ranking_order(
+    pipelines: Sequence[PipelineResult], ranking: Sequence[str]
+) -> list[PipelineResult]:
+    """``pipelines`` dans l'ordre du tri global ; ceux qu'il ne classe pas
+    (valeur indéfinie, ou pas de support commun) suivent, dans l'ordre du run."""
+    position = {name: index for index, name in enumerate(ranking)}
+    return sorted(pipelines, key=lambda p: position.get(p.pipeline, len(position)))
+
+
 def format_value(score: MetricScore, lang: str) -> str:
-    """Valeur formatée (``None`` non applicable → tiret), séparateur décimal
-    localisé (virgule en français)."""
-    return "—" if score.value is None else localize_decimal(f"{score.value:.4f}", lang)
+    """Valeur formatée, séparateur décimal localisé (virgule en français).
+
+    Sans statistique (non mesuré) → tiret. Statistique sans scalaire (page à
+    référence vide…) → « indéfini », qui n'est pas un « non mesuré » : la
+    statistique entre au total du corpus (K1). Une exactitude bornée à 0 dit
+    son taux d'erreur non tronqué et ses comptes à côté (B1)."""
+    if score.value is None:
+        if score.scalar_reason == "zero_denominator":
+            title = localized(
+                lang,
+                "Scalaire indéfini : dénominateur nul (référence vide). Ses "
+                "comptes existent et entrent au total du corpus.",
+                "Undefined scalar: zero denominator (empty reference). Its "
+                "counts exist and enter the corpus total.",
+            )
+            label = localized(lang, "indéfini", "undefined")
+            return f'<span class="muted" title="{escape(title)}">{label}</span>'
+        return "—"
+    return localize_decimal(f"{score.value:.4f}", lang) + _untruncated(score, lang)
+
+
+def _untruncated(score: MetricScore, lang: str) -> str:
+    """Taux d'erreur non tronqué et comptes d'une exactitude **bornée à 0**.
+
+    Rien quand le plancher n'est pas atteint : la valeur vaut alors 1 − e/n
+    et ne cache rien. Au-delà, 0 ne distingue plus un taux de 1,2 d'un taux
+    de 4,4 : le rapport l'écrit à côté."""
+    rate = score.untruncated_error_rate
+    stat = score.stat
+    if rate is None or rate <= 1 or not isinstance(stat, ErrorCounts):
+        return ""
+    shown = localize_decimal(f"{rate:.4f}", lang)
+    counts = f"{stat.errors}/{stat.reference_length}"
+    title = localized(
+        lang,
+        f"Exactitude bornée à 0 : {stat.errors} erreurs pour "
+        f"{stat.reference_length} unités de référence, soit un taux d'erreur "
+        "non tronqué de " + shown + ".",
+        f"Accuracy floored at 0: {stat.errors} errors for "
+        f"{stat.reference_length} reference units, an untruncated error "
+        "rate of " + shown + ".",
+    )
+    label = localized(lang, "erreurs", "errors")
+    return (
+        f' <span class="muted untruncated" title="{escape(title)}">'
+        f"({label} {shown} · {counts})</span>"
+    )
 
 
 def coverage(score: MetricScore, lang: str) -> str:
@@ -54,6 +132,80 @@ def coverage(score: MetricScore, lang: str) -> str:
     return (
         f' <span class="muted" title="{escape(title)}">'
         f"{score.support}/{score.expected}</span>"
+    )
+
+
+def quality_names(result: RunResult, lang: str) -> tuple[str, str]:
+    """``(principale, autre)`` : le nom de la qualité que mesure l'agrégat
+    principal du run (conditionnelle sous ``exclude``, opérationnelle sous
+    ``empty_page``) et celui de l'autre."""
+    conditional = localized(lang, "conditionnelle", "conditional")
+    operational = localized(lang, "opérationnelle", "operational")
+    if result.manifest.failure_policy == "empty_page":
+        return operational, conditional
+    return conditional, operational
+
+
+def other_quality(
+    result: RunResult,
+    pipeline: PipelineResult,
+    metric: str,
+    lang: str,
+    value_text: str | None = None,
+) -> str:
+    """L'**autre** qualité d'une métrique, à côté de l'agrégat principal : sa
+    valeur et sa couverture « notées / attendues » (N9 ; « publié veut dire
+    affiché »).
+
+    Rien quand elle coïncide avec le principal (même valeur, même support) : les
+    deux qualités ne se distinguent que là où une unité a échoué ou n'est que
+    partielle, comme dans « Deux qualités de lecture ». ``value_text`` : la
+    valeur déjà formatée par l'appelant (un pourcentage dans les fiches, le
+    format à quatre décimales sinon)."""
+    principal = next(
+        (s for s in result.principal_aggregate(pipeline) if s.metric == metric), None
+    )
+    other = next(
+        (s for s in result.other_aggregate(pipeline) if s.metric == metric), None
+    )
+    if principal is None or other is None:
+        return ""
+    if (principal.value, principal.support) == (other.value, other.support):
+        return ""
+    name = quality_names(result, lang)[1]
+    shown = value_text if value_text is not None else format_value(other, lang)
+    expected = other.expected if other.expected is not None else 0
+    title = localized(
+        lang,
+        f"Qualité {name} : {other.support} notées sur {expected} attendues.",
+        f"{name.capitalize()} quality: {other.support} scored out of {expected} "
+        "expected.",
+    )
+    return (
+        f' <span class="muted other-quality" title="{escape(title)}">'
+        f"· {name} {shown} {other.support}/{expected}</span>"
+    )
+
+
+def other_quality_legend(result: RunResult, lang: str) -> str:
+    """La phrase qui explique le second chiffre des cellules (N9)."""
+    principal, other = quality_names(result, lang)
+    return quality_legend(principal, other, lang)
+
+
+def quality_legend(principal: str, other: str, lang: str) -> str:
+    """La légende de l'autre qualité pour un principal et un autre donnés (le
+    widget de comparaison l'écrit pour chacun des deux runs, qui peuvent avoir des
+    politiques différentes)."""
+    return localized(
+        lang,
+        f"Chaque valeur est celle de la qualité <b>{principal}</b> ; quand "
+        f"l'autre qualité (<b>{other}</b>) diffère, elle est écrite à côté avec "
+        "sa couverture « notées/attendues » ; sans second chiffre, les deux "
+        "qualités sont égales.",
+        f"Each value is the <b>{principal}</b> quality; when the other quality "
+        f"(<b>{other}</b>) differs, it is written next to it with its coverage "
+        "“scored/expected”; with no second figure, the two qualities are equal.",
     )
 
 
@@ -93,7 +245,12 @@ def nonempty_metric_indices(rows: list[tuple[MetricScore, ...]]) -> list[int]:
 
 
 def bar_cell(
-    score: MetricScore, column_max: float, *, lang: str, sortable: bool = False
+    score: MetricScore,
+    column_max: float,
+    *,
+    lang: str,
+    sortable: bool = False,
+    other: str = "",
 ) -> str:
     """Cellule ``td.databar`` : **teinte de fond** ∝ position sur l'axe de la
     colonne (échelle commune par colonne, façon canon) + valeur. Plus de barre
@@ -102,8 +259,9 @@ def bar_cell(
     voisines).
 
     ``sortable`` ajoute ``data-sort`` (valeur brute) → le tri client de
-    ``report.js`` réordonne le DOM par cette clé (aucune donnée reconstruite)."""
-    text = format_value(score, lang) + coverage(score, lang)
+    ``report.js`` réordonne le DOM par cette clé (aucune donnée reconstruite).
+    ``other`` : l'autre qualité (``other_quality``), écrite à côté."""
+    text = format_value(score, lang) + coverage(score, lang) + other
     sort = (
         f' data-sort="{score.value:.6f}"'
         if sortable and score.value is not None
@@ -246,10 +404,16 @@ __all__ = [
     "bar_legend",
     "col_max",
     "format_value",
+    "global_ranking",
+    "global_support",
     "group_header_row",
     "is_displayed",
     "metric_short_label",
     "metric_th",
     "nonempty_metric_indices",
     "ordered_unique",
+    "other_quality",
+    "other_quality_legend",
+    "quality_legend",
+    "quality_names",
 ]

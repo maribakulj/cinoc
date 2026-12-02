@@ -81,7 +81,7 @@ def _empreinte(adapter_name: str, kwargs: dict[str, object]) -> str:
     spec = _spec(adapter_name, kwargs)
     module = _registre().build(adapter_name, spec.adapter_kwargs[adapter_name])
     identite = module_identities(
-        spec, {adapter_name: module}, recorded_binaries={}
+        spec, {adapter_name: module}
     )[adapter_name]
     return step_fingerprint(spec.pipelines[0].steps[0], identite)
 
@@ -327,9 +327,9 @@ def test_self_hosted_still_reaches_the_manifest_for_the_economics(
 
     spec = _spec("openai:l", {**_LOCAL, "self_hosted": True})
     module = _registre().build("openai:l", spec.adapter_kwargs["openai:l"])
-    identites = module_identities(spec, {"openai:l": module}, recorded_binaries={})
+    identites = module_identities(spec, {"openai:l": module})
     manifeste = build_manifest(
-        spec, identites, "test", utcnow(), utcnow(), served={}
+        spec, identites, "test", utcnow(), utcnow(), run_id="test"
     )
     assert manifeste.adapter_kwargs["openai:l"]["self_hosted"] is True
     assert manifeste.adapter_kwargs["openai:l"]["base_url"] == (
@@ -341,27 +341,30 @@ def test_self_hosted_still_reaches_the_manifest_for_the_economics(
 # Ce qui ne bouge pas : les archives existantes sans réglage d'exploitation
 # --------------------------------------------------------------------------- #
 
-#: Empreintes calculées **avant** la déclaration des réglages (S22), sans
-#: binaire système : le pilote et l'exemple livré n'en posent aucun, leurs
-#: archives restent valides.
+#: Empreintes du pilote et de l'exemple livré, figées pour que rien ne les
+#: change sans qu'on le décide. Calculées **avant** la déclaration des réglages
+#: (S22), puis **régénérées une fois** par la tranche 3 (K4, D-313) : l'empreinte
+#: de la définition ne porte plus `binaries` — ce que seule la machine sait sort
+#: de la clé, vers la validation. Depuis, un changement de cette table dit qu'une
+#: archive de campagne cesse d'être retrouvée.
 _EMPREINTES_AVANT = {
     ("pilote.yaml", "tesseract_fra_deu", "ocr"): (
-        "d2ebbdab58076503ef9230243fa198871b48ad9d5a9466f731ca704cc6728191"
+        "d8722d93c98f1114126acd5251b41b52efb64e8238bee9a6fd5f38a9fbda75d5"
     ),
     ("pilote.yaml", "tesseract_fraktur_fra", "ocr"): (
-        "da56b5f84afc82e31e3e9c9b62990dbd67051bf8da6fff1cc812e273660b0fd6"
+        "1b586a8f0acc9b519a9493a711e369a4bd943c3adc88a86d06285b389a529690"
     ),
     ("pilote.yaml", "qwen25vl_3b_zero_shot", "vlm"): (
-        "127ed62378f3170561059eafd8196e2c42d2382d8e877bc6ef00ce6d94d7e8f8"
+        "8501f58bff24870c4de61181c5dd0b67bb967ea4a90213c90de927b41fb118fb"
     ),
     ("pilote.yaml", "tesseract_fraktur_fra_qwen_corr", "corr"): (
-        "92071f9f23e58f773419eab510c83e1ce268ba0f271be0a608bf586b0ba588e7"
+        "1a582b2ea5c08ff877405b336bc1644061b161d2c6041c90bb8974681aefcb1c"
     ),
     ("config.yaml", "tesseract", "ocr"): (
-        "05cb7fbf3a4861126487c456e25396a2bb976fd216067a3435fcc08aae7e5f4c"
+        "1b208e1c923426f84b440d0156a1fd020aa2a67cd29939ebcf482dde3dc0bdd3"
     ),
     ("config.yaml", "pero", "ocr"): (
-        "2877b7cc3ff6bdf4e8c664c81466dc37014443489ca980e13962cca92d110be3"
+        "dd3a37d571a31d3fb3f1e5a920331870d0d2a6a1662d0ed9668684113833cc8f"
     ),
 }
 
@@ -379,7 +382,7 @@ def test_existing_archives_keep_their_fingerprints(chemin: Path) -> None:
     registre = _registre()
     noms = sorted({s.adapter_name for p in spec.pipelines for s in p.steps})
     modules = {n: registre.build(n, spec.adapter_kwargs.get(n, {})) for n in noms}
-    identites = module_identities(spec, modules, recorded_binaries={})
+    identites = module_identities(spec, modules)
     for pipeline in spec.pipelines:
         for etape in pipeline.steps:
             attendue = _EMPREINTES_AVANT.get((chemin.name, pipeline.name, etape.id))
@@ -387,3 +390,15 @@ def test_existing_archives_keep_their_fingerprints(chemin: Path) -> None:
                 assert (
                     step_fingerprint(etape, identites[etape.adapter_name]) == attendue
                 ), (pipeline.name, etape.id)
+
+
+def test_the_saknussemm_ollama_timeout_is_outside_the_fingerprint() -> None:
+    """Le délai d'un appel ``ollama`` de ``saknussemm`` (S31L, D-311) borne
+    l'attente, ne change aucune sortie : réglage d'exploitation, hors définition et
+    clé. Un autre réglage de la brique, lui, change l'empreinte."""
+    base = {"label": "s", "producer": "ollama", "model": "qwen2.5:3b"}
+    court = _empreinte("saknussemm:s", {**base, "timeout": 60})
+    long = _empreinte("saknussemm:s", {**base, "timeout": 1800})
+    sans = _empreinte("saknussemm:s", base)
+    assert court == long == sans
+    assert _empreinte("saknussemm:s", {**base, "model": "autre"}) != sans

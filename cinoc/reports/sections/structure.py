@@ -12,19 +12,28 @@ from cinoc.reports._numbers import localize_decimal
 from cinoc.reports.engine_badges import engine_cell, engine_order
 from cinoc.reports.html import localized
 from cinoc.reports.section import Html, SectionContext
+from cinoc.reports.sections._tables import other_quality, other_quality_legend
 
 #: Métriques de la vue structure (Region-F1 de détection + CER par région).
 _METRICS = ("region_detection", "region_cer")
 
 
-def _value(pipeline: PipelineResult, metric: str) -> float | None:
-    return next((s.value for s in pipeline.aggregate if s.metric == metric), None)
-
-
-def _cell(value: float | None, lang: str) -> str:
+def _cell(
+    result: RunResult, pipeline: PipelineResult, metric: str, lang: str
+) -> str:
+    """La valeur de l'agrégat principal, et — quand elle diffère — l'autre
+    qualité avec sa couverture (B3 : toute surface qui affiche un principal)."""
+    score = next(
+        (s for s in result.principal_aggregate(pipeline) if s.metric == metric),
+        None,
+    )
+    value = None if score is None else score.value
+    other = other_quality(result, pipeline, metric, lang)
     if value is None:
-        return '<td class="disp muted">—</td>'
-    return f'<td class="disp">{localize_decimal(f"{value:.4f}", lang)}</td>'
+        return f'<td class="disp muted">—{other}</td>'
+    return (
+        f'<td class="disp">{localize_decimal(f"{value:.4f}", lang)}{other}</td>'
+    )
 
 
 class StructureSection:
@@ -37,7 +46,7 @@ class StructureSection:
         rows = [
             p
             for p in result.pipelines
-            if any(s.metric in _METRICS for s in p.aggregate)
+            if any(s.metric in _METRICS for s in result.principal_aggregate(p))
         ]
         if not rows:
             return None
@@ -62,8 +71,8 @@ class StructureSection:
         body = "".join(
             f'<tr><td class="eng-cell">'
             f"{engine_cell(p.pipeline, order.get(p.pipeline, 0))}</td>"
-            + _cell(_value(p, "region_detection"), ctx.lang)
-            + _cell(_value(p, "region_cer"), ctx.lang)
+            + _cell(result, p, "region_detection", ctx.lang)
+            + _cell(result, p, "region_cer", ctx.lang)
             + "</tr>"
             for p in rows
         )
@@ -74,6 +83,7 @@ class StructureSection:
             f'<th class="num-cell">{th_f1}</th>'
             f'<th class="num-cell">{th_cer}</th></tr></thead>\n'
             f"<tbody>{body}</tbody>\n</table></div>\n"
+            f'<p class="muted">{other_quality_legend(result, ctx.lang)}</p>\n'
         )
 
 

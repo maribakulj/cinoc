@@ -35,6 +35,9 @@ def test_default_metrics_registration_is_idempotent() -> None:
         "reading_order_tau",
         "region_cer",
         "region_detection",
+        "region_merge_rate",
+        "region_ref_overlap",
+        "region_split_rate",
         "searchability",
         "unanchored_trigrams",
         "wer",
@@ -83,6 +86,9 @@ def test_get_and_select_by_input_types() -> None:
         "reading_order_tau",
         "region_cer",
         "region_detection",
+        "region_merge_rate",
+        "region_ref_overlap",
+        "region_split_rate",
     }
     entity_metrics = registry.for_input_types(
         ArtifactType.ENTITIES, ArtifactType.ENTITIES
@@ -92,14 +98,3 @@ def test_get_and_select_by_input_types() -> None:
 
 def test_fresh_registry_is_empty() -> None:
     assert MetricRegistry().names() == ()
-
-
-def test_cross_engine_metrics_registered() -> None:
-    registry = MetricRegistry()
-    register_default_metrics(registry)
-    names = {metric.name for metric in registry.cross_engine_metrics()}
-    assert "significance_p" in names
-
-
-def test_fresh_registry_has_no_cross_engine_metrics() -> None:
-    assert MetricRegistry().cross_engine_metrics() == ()

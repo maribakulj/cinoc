@@ -7,130 +7,53 @@ seulement **lu** par les rapports. Chaque famille ajoute son payload Pydantic
 figé ici, discriminé par ``kind``, dans le même commit que son calcul et son
 consommateur (garde-fou « pas de consommateur = supprimé »).
 
-Familles : ``inference`` (verdict statistique corrigé multi-comparaisons),
-``economics`` (coûts, débit, Pareto), ``diagnostics`` (confusions, pires
-lignes, documents difficiles), ``calibration`` (ECE/MCE), ``taxonomy``
-(classes d'erreurs par règles pures — quelles erreurs, pas seulement combien).
+Familles : ``paired_inference`` et ``rank_analyses`` (inférence conditionnelle,
+``evaluation.inference_payloads``), ``economics`` (coûts, débit, Pareto),
+``diagnostics`` (confusions, pires lignes, documents difficiles), ``calibration``
+(ECE/MCE), ``taxonomy`` (classes d'erreurs par règles pures — quelles erreurs, pas
+seulement combien).
 """
 
 from __future__ import annotations
 
+from fractions import Fraction
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-
-class PipelineRank(BaseModel):
-    """Rang moyen d'un pipeline sur les cas complets (petit = meilleur)."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    pipeline: str = Field(min_length=1, max_length=128)
-    mean_rank: float = Field(ge=1)
+from cinoc.evaluation.comparison import ComparisonPayload, InventionPayload
+from cinoc.evaluation.inference_payloads import (
+    PairedInferencePayload,
+    RankAnalysesPayload,
+)
 
 
-class PipelineInterval(BaseModel):
-    """IC bootstrap (percentile, graine fixe) de l'agrégat **affiché**.
-
-    ``value`` est le ratio micro Σ(v·w)/Σw du pipeline — le chiffre du
-    tableau, même calcul (``inference.micro_ratio``) — et ``[lower, upper]``
-    l'intervalle de ce même ratio, documents rééchantillonnés. Un intervalle
-    qui porte encore ``mean`` (moyenne macro, et l'IC de celle-ci) est
-    refusé, pas relu comme l'IC du chiffre affiché.
-    """
+class HistoricalEconomics(BaseModel):
+    """Le coût de production, par **un** run d'origine, des étapes qu'un run a
+    **relues** : un coût historique, attribué à son run (``produced_in`` =
+    ``(run_id, répétition)``), que le run qui relit n'a pas engagé. Jamais ajouté
+    aux grandeurs engagées de la ligne qui le porte : une campagne qui veut un total
+    compte chaque run d'origine une fois."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    pipeline: str = Field(min_length=1, max_length=128)
-    value: float
-    lower: float
-    upper: float
-    #: Documents notés de poids non nul (marginal, ≠ cas complets) — ceux qui
-    #: font l'agrégat ; un document à référence vide n'y pèse rien.
-    n_documents: int = Field(ge=1)
-
-
-class PairwiseDifference(BaseModel):
-    """Verdict Nemenyi d'une paire : écart de rangs vs distance critique."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    a: str = Field(min_length=1, max_length=128)
-    b: str = Field(min_length=1, max_length=128)
-    rank_gap: float = Field(ge=0)
-    significant: bool
-
-
-#: Test omnibus apparié : Wilcoxon signé-rangs à 2 pipelines, Friedman au-delà.
-OmnibusTest = Literal["wilcoxon", "friedman"]
-
-#: Pourquoi un test n'a pas été calculé — le rapport le dit au lieu de se taire.
-NotComputedReason = Literal["single_pipeline", "insufficient_support", "no_difference"]
-
-
-class InferencePayload(BaseModel):
-    """Inférentiel d'une (vue × métrique) : test, correction, post-hoc, IC.
-
-    Toujours produit, mode rapide compris : soit un **test** (``test`` +
-    ``p_value`` brute + ``p_holm`` corrigée sur les ``family_size`` tests du
-    run), soit le **motif** pour lequel il n'a pas été calculé
-    (``not_computed``). Le post-hoc de Nemenyi (``critical_distance``,
-    ``cd_groups``, ``pairwise``) n'existe que si un **Friedman** est rejeté
-    **après** correction (``p_holm < alpha``) : à 2 pipelines, le Wilcoxon est
-    lui-même la comparaison de la paire. ``intervals`` (bootstrap du ratio
-    micro affiché) n'est rempli qu'en mode détaillé — son coût, lui, n'est
-    pas négligeable.
-    """
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    kind: Literal["inference"] = "inference"
-    metric: str = Field(min_length=1, max_length=128)
-    alpha: float = Field(gt=0, lt=1)
-    #: Cas complets (documents où tous les pipelines ont une valeur).
+    produced_in: tuple[str, int]
+    #: Unités dont une étape du préfixe vient de ce run d'origine.
     n_documents: int = Field(ge=0)
-    test: OmnibusTest | None = None
-    not_computed: NotComputedReason | None = None
-    p_value: float | None = Field(default=None, ge=0, le=1)
-    #: p corrigée par Holm sur la famille des tests calculés du run.
-    p_holm: float | None = Field(default=None, ge=0, le=1)
-    family_size: int = Field(default=0, ge=0)
-    critical_distance: float | None = Field(default=None, ge=0)
-    q_alpha: float | None = Field(default=None, ge=0)
-    #: Triés par (rang, pipeline) croissants — ordre déterministe.
-    mean_ranks: tuple[PipelineRank, ...] = ()
-    #: Barres de la distance critique (Demšar) : groupes **maximaux** de
-    #: pipelines consécutifs en rang dont l'étendue ≤ CD. Ils se
-    #: **chevauchent** : deux pipelines ne diffèrent significativement que
-    #: s'ils ne partagent aucun groupe.
-    cd_groups: tuple[tuple[str, ...], ...] = ()
-    #: Paires triées (a < b par nom).
-    pairwise: tuple[PairwiseDifference, ...] = ()
-    #: Triés par pipeline — ordre déterministe.
-    intervals: tuple[PipelineInterval, ...] = ()
-
-    @model_validator(mode="after")
-    def _coherent(self) -> Self:
-        if (self.test is None) == (self.not_computed is None):
-            raise ValueError("un test calculé, ou le motif de son absence")
-        if (self.p_value is None) != (self.test is None) or (
-            (self.p_holm is None) != (self.p_value is None)
-        ):
-            raise ValueError("p brute et p corrigée vont avec un test calculé")
-        posthoc = self.critical_distance is not None
-        if posthoc and not (
-            self.test == "friedman"
-            and self.p_holm is not None
-            and self.p_holm < self.alpha
-        ):
-            raise ValueError("post-hoc sans Friedman rejeté après correction")
-        if not posthoc and (self.cd_groups or self.pairwise):
-            raise ValueError("groupes et paires sont ceux d'un post-hoc")
-        return self
+    duration_seconds: float | None = Field(default=None, ge=0)
+    tokens_in: int | None = Field(default=None, ge=0)
+    tokens_out: int | None = Field(default=None, ge=0)
+    billed_pages: int | None = Field(default=None, ge=0)
+    cost_eur: float | None = Field(default=None, ge=0)
+    basis: str = Field(min_length=1, max_length=256)
 
 
 class PipelineEconomics(BaseModel):
     """Ressources et coût estimé d'un pipeline sur le run (par vue : CER joint).
+
+    Les durées, jetons, pages et coûts sont ceux que **ce run a engagés** (les
+    étapes qu'il a exécutées) ; le coût de production des étapes qu'il a relues est
+    publié à part, par run d'origine (``historical``) — jamais sommé aux premiers.
 
     ``cost_eur`` est **indicatif** : temps machine (durée mesurée × taux
     horaire) + jetons cloud au tarif de la table ; ``None`` si un étage cloud
@@ -160,14 +83,17 @@ class PipelineEconomics(BaseModel):
     #: par requête d'image : fan-out, tentative coupée après envoi), unités en
     #: échec comprises ; ``None`` sans étage facturé à la page.
     billed_pages: int | None = Field(default=None, ge=0)
-    #: Unités **relues de l'archive** : leur durée et leurs jetons sont ceux de
-    #: leur première exécution, pas une mesure de ce run (D10).
+    #: Unités **relues de l'archive** : leurs étapes relues n'engagent rien dans ce
+    #: run (voir ``historical``).
     n_resumed: int = Field(default=0, ge=0)
     #: Modèles (``kind/modèle``) servis par un serveur **auto-hébergé** déclaré
     #: (``self_hosted``) : aucun tarif de fournisseur ne leur est appliqué, leur
     #: coût est le temps machine ; leurs jetons restent mesurés et affichés.
     self_hosted: tuple[str, ...] = ()
     cost_eur: float | None = Field(default=None, ge=0)
+    #: Le coût de production des étapes **relues**, par run d'origine (trié) : une
+    #: autre grandeur que ``cost_eur``, jamais additionnée à elle.
+    historical: tuple[HistoricalEconomics, ...] = ()
     #: « machine » · « machine+jetons » · « tarif inconnu : <kind:model> » (un
     #: endpoint hors de la table : « <kind/model> @ <hôte:port> ») ·
     #: « jetons de cache non tarifés : <kind/model> » ;
@@ -175,7 +101,7 @@ class PipelineEconomics(BaseModel):
     #: un instantané daté absent de la table prend le tarif de son alias.
     basis: str = Field(min_length=1, max_length=256)
     cer: float | None = None
-    #: Erreurs estimées sur la vue : Σ (cer_doc × poids_doc) — auditable.
+    #: Erreurs estimées sur la vue : Σ (S + D + I) des statistiques du CER.
     estimated_errors: float | None = Field(default=None, ge=0)
     pages_per_hour: float | None = Field(default=None, ge=0)
     #: Débit **simulé** : retire un temps de relecture supposé par erreur
@@ -218,6 +144,11 @@ class EconomicsPayload(BaseModel):
     pareto_cost: tuple[str, ...] = ()
     pareto_speed: tuple[str, ...] = ()
     marginal: tuple[MarginalCost, ...] = ()
+    #: Non-``None`` : les comparaisons de coût entre pipelines (Pareto, coût
+    #: marginal) ne sont **pas calculées** — ce run a relu des étapes, dont le coût
+    #: de production est réparti sur plusieurs runs (``PipelineEconomics.historical``).
+    #: Jamais calculées sur le seul engagé : un pipeline relu paraîtrait gratuit.
+    not_computed: str | None = Field(default=None, max_length=256)
 
 
 class CharConfusion(BaseModel):
@@ -231,12 +162,20 @@ class CharConfusion(BaseModel):
 
 
 class PipelineConfusions(BaseModel):
-    """Top des confusions d'un pipeline sur le corpus (tri : -count, paire)."""
+    """Top des confusions d'un pipeline sur le corpus (tri : -count, paire).
+
+    ``pairs`` est **tronquée** aux plus fréquentes : ``n_pairs`` (paires
+    distinctes) et ``n_substitutions`` (leur total) disent sur quoi elle porte,
+    pour qu'une liste de dix paires ne passe pas pour la décomposition des
+    substitutions d'un corpus qui en compte douze (N7).
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     pipeline: str = Field(min_length=1, max_length=128)
     pairs: tuple[CharConfusion, ...] = ()
+    n_pairs: int = Field(ge=0)
+    n_substitutions: int = Field(ge=0)
 
 
 class WorstLine(BaseModel):
@@ -266,12 +205,25 @@ class HardDocument(BaseModel):
     n_pipelines: int = Field(ge=1)
 
 
+#: Le chemin d'alignement des analyses qui **nomment** des éditions (confusions,
+#: taxonomie, diff surligné) : celui de ``rapidfuzz`` (``Levenshtein.editops``).
+#: Les comptes des métriques, eux, sont canoniques (``EditCounts.alignment_path``).
+#: Les deux ne se décomposent pas l'un l'autre sur les ex æquo d'alignement
+#: (« ab » → « ba » : canonique (2, 0, 0), RapidFuzz (0, 1, 1)) : ``matches_
+#: canonical_counts`` dit si, sur **tous** les documents observés, la ventilation
+#: S/D/I de l'analyse égale celle des comptes canoniques. Faux : l'analyse ne
+#: prétend pas décomposer les S, D et I de la métrique voisine (révision n° 7).
+AlignmentPath = Literal["rapidfuzz"]
+
+
 class DiagnosticsPayload(BaseModel):
     """Diagnostic d'erreurs d'une vue : confusions, pires lignes, difficulté."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     kind: Literal["diagnostics"] = "diagnostics"
+    alignment_path: AlignmentPath = "rapidfuzz"
+    matches_canonical_counts: bool = True
     metric: str = Field(min_length=1, max_length=128)
     confusions: tuple[PipelineConfusions, ...] = ()
     worst_lines: tuple[WorstLine, ...] = ()
@@ -282,7 +234,9 @@ class CalibrationBin(BaseModel):
     """Bin de fiabilité : confiance moyenne vs exactitude observée.
 
     Bornes [``lower`` ; ``upper``[, sauf le dernier bin, fermé à 1,0
-    (cf. ``evaluation.calibration``).
+    (cf. ``evaluation.calibration``). Sa statistique suffisante est
+    (``count``, ``correct``, ``confidence_sum``) — entiers et ``Fraction``
+    exacte : deux histogrammes se combinent par addition, sans arrondi (M6).
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -292,6 +246,8 @@ class CalibrationBin(BaseModel):
     mean_confidence: float = Field(ge=0, le=1)
     accuracy: float = Field(ge=0, le=1)
     count: int = Field(ge=1)
+    correct: int = Field(ge=0)
+    confidence_sum: Fraction = Field(ge=0)
 
 
 class PipelineCalibration(BaseModel):
@@ -352,6 +308,8 @@ class TaxonomyPayload(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     kind: Literal["taxonomy"] = "taxonomy"
+    alignment_path: AlignmentPath = "rapidfuzz"
+    matches_canonical_counts: bool = True
     #: Ordre canonique de rendu (vocabulaire fermé, cf. ``evaluation.taxonomy``).
     classes: tuple[str, ...] = ()
     pipelines: tuple[PipelineTaxonomy, ...] = ()
@@ -435,6 +393,9 @@ class DocumentTextsPayload(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     kind: Literal["document_texts"] = "document_texts"
+    #: Le diff surligné suit l'alignement RapidFuzz ; rendu à côté du diff.
+    alignment_path: AlignmentPath = "rapidfuzz"
+    matches_canonical_counts: bool = True
     documents: tuple[DocumentTexts, ...] = ()
 
 
@@ -597,6 +558,10 @@ class CorrectionPayload(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     kind: Literal["correction"] = "correction"
+    #: Les suites d'éditions (séquences d'une même correction) suivent
+    #: l'alignement de RapidFuzz ; les comptes S/D/I du bilan, eux, sont
+    #: canoniques.
+    alignment_path: AlignmentPath = "rapidfuzz"
     metric: str = Field(min_length=1, max_length=128)
     catastrophic_threshold: float = Field(gt=0)
     overedit_threshold: float = Field(gt=0)
@@ -785,6 +750,8 @@ class TextualFidelityPayload(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     kind: Literal["textual_fidelity"] = "textual_fidelity"
+    #: L'alignement mot-à-mot est celui de RapidFuzz (``alignment_path``).
+    alignment_path: AlignmentPath = "rapidfuzz"
     max_freq: int = Field(ge=1)
     pipelines: tuple[PipelineTextualFidelity, ...] = ()
 
@@ -948,16 +915,20 @@ class LinesPayload(BaseModel):
 
 
 class EntityCategoryScore(BaseModel):
-    """Précision/rappel/F1 d'une catégorie d'entité (PER, LOC, DATE…)."""
+    """Précision/rappel/F1 d'une catégorie d'entité (PER, LOC, DATE…).
+
+    ``None`` = dénominateur nul : une catégorie seulement prédite (support 0)
+    a P = 0 et R indéfini (M3).
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     label: str = Field(min_length=1, max_length=32)
-    precision: float = Field(ge=0, le=1)
-    recall: float = Field(ge=0, le=1)
-    f1: float = Field(ge=0, le=1)
+    precision: float | None = Field(ge=0, le=1)
+    recall: float | None = Field(ge=0, le=1)
+    f1: float | None = Field(ge=0, le=1)
     #: Entités GT de la catégorie (TP + FN) — l'assiette du rappel.
-    support: int = Field(ge=1)
+    support: int = Field(ge=0)
 
 
 class EntityMention(BaseModel):
@@ -987,7 +958,8 @@ class PipelineNer(BaseModel):
     true_positives: int = Field(ge=0)
     false_positives: int = Field(ge=0)
     false_negatives: int = Field(ge=0)
-    precision: float = Field(ge=0, le=1)
+    #: ``None`` sans aucune entité prédite (tp + fp = 0).
+    precision: float | None = Field(ge=0, le=1)
     recall: float = Field(ge=0, le=1)
     f1: float = Field(ge=0, le=1)
     #: Catégories présentes (TP+FN+FP > 0), ordre alphabétique.
@@ -1063,6 +1035,9 @@ class WordErrorPayload(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     kind: Literal["word_errors"] = "word_errors"
+    #: Les mots ratés suivent l'alignement de RapidFuzz (``alignment_path``),
+    #: non les comptes canoniques des métriques ; rendu à côté de la carte.
+    alignment_path: AlignmentPath = "rapidfuzz"
     pipelines: tuple[str, ...] = Field(min_length=2)
     words: tuple[WordError, ...] = ()
 
@@ -1078,7 +1053,7 @@ _MAX_DECISION_SAMPLES = 40
 
 
 class DecisionReasonCount(BaseModel):
-    """Combien de lignes portent un motif de refus ou de relecture."""
+    """Combien de lignes portent un code (refus, repli ou motif de relecture)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -1095,15 +1070,22 @@ class DecisionReviewReason(BaseModel):
     detail: str | None = Field(default=None, max_length=_MAX_LINE_CHARS)
 
 
+#: Les classes **déclarées** d'une ligne de correction structurée (§ 2.1 f) :
+#: disjointes. ``corrected`` (hors ``review_required``), ``review_required``,
+#: ``abstained`` (source proposée inchangée), ``refused`` (refus technique, avec
+#: son code), ``fallback`` (repli, incident d'exécution, avec son code).
+LineClass = Literal["corrected", "review_required", "abstained", "refused", "fallback"]
+
+
 class DecisionSample(BaseModel):
-    """Une ligne, son avant, son après, et le motif s'il y en a un."""
+    """Une ligne, son avant, son après, sa classe déclarée et son motif."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     document_id: str = Field(min_length=1, max_length=256)
     page_id: str = Field(min_length=1, max_length=256)
     line_id: str = Field(min_length=1, max_length=256)
-    status: str = Field(min_length=1, max_length=64)
+    line_class: LineClass
     source_text: str = Field(max_length=_MAX_LINE_CHARS)
     final_text: str = Field(max_length=_MAX_LINE_CHARS)
     reason_code: str | None = Field(default=None, max_length=128)
@@ -1112,28 +1094,56 @@ class DecisionSample(BaseModel):
 
 
 class PipelineDecisions(BaseModel):
-    """Bilan des décisions d'un pipeline correcteur.
+    """Bilan des décisions d'un pipeline correcteur, **tel que l'adaptateur le
+    déclare** : la classe de chaque ligne vient de lui et n'est jamais déduite
+    d'une comparaison de textes (D6).
 
-    ``kept`` n'est pas ``n_lines - changed`` : une ligne peut être **refusée
-    par une garde** après qu'un modèle a proposé autre chose. Confondre les deux
-    ferait passer un refus pour une absence de proposition.
+    Les classes sont **disjointes** : ``corrected`` n'inclut pas
+    ``review_required``, et le total des corrections est leur somme. Les trois
+    premières sont des décisions du correcteur ; ``refused`` (garde-fou ou
+    revue : la source est gardée, avec son code) est une décision valide, pas
+    une panne ; ``fallback`` est un incident d'exécution (aucune proposition
+    exploitable) qui rend l'étape **partielle**.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     pipeline: str = Field(min_length=1, max_length=128)
-    n_lines: int = Field(ge=0)
-    changed: int = Field(ge=0)
-    #: Lignes où le modèle a proposé un changement que l'application a refusé.
-    refused: int = Field(ge=0)
-    #: Lignes qu'aucune proposition n'a touchées.
-    untouched: int = Field(ge=0)
-    #: Indépendant du changement : le texte retenu peut encore exiger un jugement.
-    #: Une archive sans ce champ ne permet pas de conclure qu'il valait zéro.
-    review_required: int | None = Field(default=None, ge=0)
-    reasons: tuple[DecisionReasonCount, ...] = ()
+    #: ``not_declared`` : l'exécuteur n'a pas déclaré les issues de lignes d'une
+    #: unité (cache de format 3, unité relue sans déclaration) ou le sidecar ne
+    #: porte pas la classe de ses lignes (N3). Une unité dont **une** ligne au
+    #: moins n'a pas de classe est entièrement non déclarée — un compte partiel
+    #: sous-compterait sans le dire — et le pipeline qui en porte une l'est
+    #: aussi. Aucun compte n'est alors publié : ``None``, jamais un zéro.
+    #: Obligatoire : un statut facultatif laisserait lire « absent » comme
+    #: « déclaré ».
+    status: Literal["declared", "not_declared"]
+    n_lines: int | None = Field(ge=0)
+    corrected: int | None = Field(ge=0)
+    review_required: int | None = Field(ge=0)
+    abstained: int | None = Field(ge=0)
+    #: Refus techniques par code, triés.
+    refused: tuple[DecisionReasonCount, ...] = ()
+    #: Replis (incidents d'exécution) par code, triés.
+    fallback: tuple[DecisionReasonCount, ...] = ()
     review_reasons: tuple[DecisionReasonCount, ...] = ()
     samples: tuple[DecisionSample, ...] = ()
+
+    @model_validator(mode="after")
+    def _counts_follow_the_status(self) -> Self:
+        counts = (self.n_lines, self.corrected, self.review_required, self.abstained)
+        if self.status == "not_declared":
+            if (
+                any(c is not None for c in counts)
+                or self.refused
+                or self.fallback
+                or self.review_reasons
+                or self.samples
+            ):
+                raise ValueError("des classes non déclarées ne portent aucun compte")
+        elif any(c is None for c in counts):
+            raise ValueError("des classes déclarées portent leurs quatre comptes")
+        return self
 
 
 class DecisionsPayload(BaseModel):
@@ -1146,7 +1156,8 @@ class DecisionsPayload(BaseModel):
 
 
 AnalysisPayload = Annotated[
-    InferencePayload
+    PairedInferencePayload
+    | RankAnalysesPayload
     | EconomicsPayload
     | DiagnosticsPayload
     | CalibrationPayload
@@ -1164,7 +1175,9 @@ AnalysisPayload = Annotated[
     | LinesPayload
     | NerPayload
     | WordErrorPayload
-    | DecisionsPayload,
+    | DecisionsPayload
+    | ComparisonPayload
+    | InventionPayload,
     Field(discriminator="kind"),
 ]
 
@@ -1188,6 +1201,7 @@ __all__ = [
     "CalibrationPayload",
     "CatastrophicRate",
     "CategoryBreakdown",
+    "AlignmentPath",
     "CharConfusion",
     "ComplementarityDocument",
     "ConformityPayload",
@@ -1203,10 +1217,10 @@ __all__ = [
     "EntityCategoryScore",
     "EntityMention",
     "HardDocument",
-    "InferencePayload",
     "InterEngineComplementarity",
     "InterEngineDivergence",
     "InterEnginePayload",
+    "LineClass",
     "LinePercentiles",
     "LinesPayload",
     "MarginalCost",
@@ -1214,10 +1228,8 @@ __all__ = [
     "ModernizedToken",
     "ModernizedVariant",
     "NerPayload",
-    "NotComputedReason",
-    "OmnibusTest",
     "OverNormalizedWord",
-    "PairwiseDifference",
+    "PairedInferencePayload",
     "PhilologyPayload",
     "PipelineDecisions",
     "PipelineCalibration",
@@ -1225,15 +1237,14 @@ __all__ = [
     "PipelineConfusions",
     "PipelineCorrection",
     "PipelineEconomics",
-    "PipelineInterval",
     "PipelineLines",
     "PipelineNer",
     "PipelinePhilology",
-    "PipelineRank",
     "PipelineRomanNumerals",
     "PipelineStructuredData",
     "PipelineTaxonomy",
     "PipelineTextualFidelity",
+    "RankAnalysesPayload",
     "RegressionSample",
     "RomanNumeralsPayload",
     "StructuredDataPayload",

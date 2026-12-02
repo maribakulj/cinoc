@@ -245,6 +245,13 @@ PARITE_CLI: dict[str, str] = {
     "compare": "web:GET /reports/{name}",
     # `serve` **est** le web : lui chercher un pendant web n'aurait pas de sens.
     "serve": "cli-only: c'est la commande qui démarre l'app web.",
+    # `archive` (K4, tranche 3) : sceller, vérifier, réévaluer, reproduire une
+    # archive BagIt. Une archive est un **objet de fichiers** — un dossier qu'on
+    # publie, qu'on télécharge, dont on compare l'empreinte racine —, pas une
+    # page : le web ne la sert pas et n'en reçoit pas. Une seule capacité
+    # (`cinoc.app.archive.Archive`), appelée par les quatre verbes.
+    "archive": "cli-only: une archive est un dossier BagIt publié et vérifié "
+    "par son empreinte racine, jamais une page ni une route.",
     "correct": "web:POST /api/runs",
 }
 

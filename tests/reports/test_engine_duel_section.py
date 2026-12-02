@@ -32,7 +32,7 @@ def _result(docs: tuple[RunDocumentResult, ...]) -> RunResult:
         code_version="1.0", started_at=FIXED, completed_at=FIXED,
     )
     pipelines = tuple(
-        PipelineResult(pipeline=p, view="text")
+        PipelineResult(line_outcomes_status=None, pipeline=p, view="text")
         for p in dict.fromkeys(d.pipeline for d in docs)
     )
     return RunResult(manifest=manifest, pipelines=pipelines, documents=docs)

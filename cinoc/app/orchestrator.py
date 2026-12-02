@@ -4,14 +4,18 @@ Câble les couches internes : construit les modules (registre), fait tourner
 l'exécuteur (couche 4) par document, passe les artefacts au runner d'évaluation
 (couche 3), assemble le ``RunResult`` + le ``RunManifest``. Il **n'évalue rien
 lui-même** (l'assemblage métrique vit en ``evaluation``) et **n'exécute aucun
-moteur** (les modules le font).
+moteur** (les modules le font). Il ne reconstruit pas non plus un échec :
+l'exécuteur le rend, dans le record de l'étape fautive.
 
 Exécution **parallèle** des unités ``(pipeline × document)`` sur un pool de
-threads borné (gros corpus) : chaque unité est indépendante (sous-dossier
-workspace par pipeline + fichiers nommés par ``document_id`` → aucune collision).
-Le **déterminisme** est garanti par construction : l'exécution est concurrente,
-mais l'assemblage du ``RunResult`` se fait **dans l'ordre du spec**, pas dans
-l'ordre d'achèvement → sortie byte-identique au séquentiel (``max_workers=1``).
+threads borné (gros corpus) : chaque unité est indépendante (un dossier de
+workspace par pipeline et par étape + fichiers nommés par ``document_id`` → aucune
+collision). Chaque étape rend son record durable **avant** que la suivante ne
+démarre (``app.resume``) : l'annulation arrête la file, et ce qui a été payé est
+déjà archivé. Le **déterminisme** est garanti par construction : l'exécution est
+concurrente, mais l'assemblage du ``RunResult`` se fait **dans l'ordre du spec**,
+pas dans l'ordre d'achèvement → sortie byte-identique au séquentiel
+(``max_workers=1``).
 """
 
 from __future__ import annotations
@@ -22,43 +26,54 @@ import re
 import threading
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
+from typing import Literal
 from urllib.parse import urlsplit
 
 from cinoc.adapters.corpus._http import CorpusHttpError, download
 from cinoc.adapters.layout.crop import crop_region
+from cinoc.app.archived_ledger import ArchivedLedger
+from cinoc.app.corpus_hashes import hashed_corpus
+from cinoc.app.metric_registry import metric_registry_for
 from cinoc.app.modules.registry import ModuleRegistry
-from cinoc.app.portable_paths import portable_result, relativize_message
-from cinoc.app.resume import ResumeStore, declared_inputs, unit_key
+from cinoc.app.portable_paths import (
+    portable_corpus,
+    portable_result,
+    relativize_message,
+)
+from cinoc.app.resume import ResumeStore, RunMode
+from cinoc.app.run_environment import run_environment
 from cinoc.app.run_manifest import (
     SECRET_PLACEHOLDER,
+    archived_identities,
+    binaries_lock,
     build_manifest,
     module_identities,
     secret_values,
-    served_models,
 )
 from cinoc.app.security import safe_stem
+from cinoc.app.unit_ledger import RecordMissing, UnitLedger
+from cinoc.app.usage_lines import MESSAGE_MAX, usage_line
 from cinoc.domain.artifacts import Artifact, ArtifactType, StepArtifacts
 from cinoc.domain.deadline import Deadline
 from cinoc.domain.documents import DocumentRef
-from cinoc.domain.errors import CinocError, RunCancelledError
-from cinoc.domain.pipeline import PipelineSpec
+from cinoc.domain.errors import CinocError
+from cinoc.domain.pipeline import INITIAL_STEP_ID, PipelineSpec
 from cinoc.domain.run import RunManifest, utcnow
 from cinoc.domain.run_spec import RunSpec
-from cinoc.evaluation.archaic import resolve_archaic_list
-from cinoc.evaluation.metrics.archaic import make_air_metric, make_hcpr_metric
-from cinoc.evaluation.registry import MetricRegistry, register_default_metrics
-from cinoc.evaluation.result import DocumentUsage, RunResult
-from cinoc.evaluation.runner import evaluate_run
-from cinoc.pipeline.executor import (
-    UNIT_FAILURES,
-    PipelineExecutor,
-    failure_reason,
+from cinoc.evaluation.result import (
+    DocumentUsage,
+    RunResult,
 )
+from cinoc.evaluation.runner import evaluate_run
+from cinoc.evaluation.scoring import unusable_ground_truths
+from cinoc.pipeline.environment import IdentityProbe
+from cinoc.pipeline.executor import PipelineExecutor
+from cinoc.pipeline.protocols import Module
 from cinoc.pipeline.run_control import RunControl
-from cinoc.pipeline.types import DocumentExecution
+from cinoc.pipeline.types import DocumentExecution, StepRecord
 
 logger = logging.getLogger(__name__)
 
@@ -68,22 +83,26 @@ class OrchestrationError(CinocError):
 
 
 class ArchiveIncompleteError(OrchestrationError):
-    """Relecture hors ligne (``offline``) : une unité nécessaire manque à l'archive.
+    """Relecture (``rescore``) : une étape nécessaire manque à l'archive.
 
-    Hors ligne, rien ne s'exécute : une unité absente — jamais produite, ou
-    produite sous une autre empreinte (module relevé, binaire changé, réglage
-    différent) — fait échouer le run au lieu d'être exécutée en silence.
+    En ``rescore`` rien ne s'exécute : une étape absente — jamais produite, ou
+    produite sous une autre clé (module relevé, binaire changé, réglage ou
+    répétition différents) — fait échouer le run au lieu d'être exécutée en
+    silence.
     """
 
 
 #: Sorties d'un run, indexées ``pipeline → document → étape → type → artefact``
-#: (``by_step`` de chaque unité ; le pool d'une unité se lit par
-#: ``latest_by_type``). Une unité en échec n'a aucune étape.
+#: (``by_step`` de chaque unité, entrées initiales sous ``INITIAL_STEP_ID`` ; le
+#: pool d'une unité se lit par ``latest_by_type``). Une unité en échec garde les
+#: étapes de son amont et rien de l'étape fautive ni de son aval.
 PipelineOutputs = Mapping[str, Mapping[str, StepArtifacts]]
 #: Sink optionnel d'artefacts : reçoit les sorties **avant** le nettoyage du
 #: workspace (les URI sont encore lisibles). La couche 6 (app) le fournit ;
 #: l'orchestrateur l'invoque sans rien connaître de sa cible (un store, etc.).
 ArtifactSink = Callable[[PipelineOutputs, RunManifest], None]
+
+
 @dataclass(frozen=True)
 class UnitProgress:
     """Une unité (concurrent × document) **terminée** : où en est le run, et ce
@@ -93,8 +112,8 @@ class UnitProgress:
     total: int
     pipeline: str
     document_id: str
-    #: ``ok`` / ``truncated`` / ``failed`` (issue de l'unité), ou ``resumed`` :
-    #: relue de l'archive, pas exécutée.
+    #: ``ok`` / ``truncated`` / ``partial`` / ``failed`` (issue de l'unité), ou
+    #: ``resumed`` : toutes ses étapes relues de l'archive, aucune exécutée.
     outcome: str
 
 
@@ -150,7 +169,7 @@ class _ProgressCounter:
 def run(
     spec: RunSpec,
     *,
-    registry: ModuleRegistry,
+    registry: ModuleRegistry | None = None,
     code_version: str,
     deadline: Deadline | None = None,
     control: RunControl | None = None,
@@ -158,25 +177,53 @@ def run(
     on_progress: ProgressCallback | None = None,
     resume_store: ResumeStore | None = None,
     max_workers: int | None = None,
-    offline: bool = False,
+    mode: RunMode = "fresh",
+    repetition_id: int = 0,
     paths_root: Path | None = None,
+    archived: Mapping[tuple[str, str], tuple[StepRecord, ...]] | None = None,
+    derived_from: str | None = None,
+    archive_verdict: Literal["integrity_only", "authenticated"] | None = None,
 ) -> RunResult:
     """Exécute ``spec`` et renvoie le ``RunResult`` (manifeste + métriques).
 
     ``control`` (optionnel) porte l'**annulation coopérative** de bout en bout :
     le worker d'un job (``JobRunner``, couche 6) le déclenche, l'exécuteur le
-    sonde avant chaque étape. Absent → un ``RunControl`` neutre est utilisé.
+    sonde avant chaque étape. Absent → un ``RunControl`` neutre est utilisé. À
+    l'annulation, la file est arrêtée : l'étape interrompue laisse un record
+    ``failed`` de motif ``step_cancelled`` (avec ce qu'elle a fait facturer), les
+    unités non commencées n'en ont pas.
 
     ``artifact_sink`` (optionnel) reçoit les artefacts produits **avant** le
     nettoyage du workspace (URI encore lisibles) : c'est par lui qu'un LAYOUT
     produit est persisté (ex. ``SegmentationStore``) sans que l'orchestrateur
     connaisse la destination, et sans second chemin d'exécution.
 
-    ``resume_store`` (optionnel) : cache d'**exécution** adressé par empreinte
-    (``app.resume``) — une unité (pipeline × document) déjà produite à
-    l'identique est rechargée au lieu d'être ré-exécutée ; l'évaluation, elle,
-    est toujours recalculée. Accédé **uniquement en thread principal** (chargement
-    avant le pool, persistance après) → aucune contrainte de concurrence sur lui.
+    ``resume_store`` (optionnel) : cache de **records d'étape** (``app.resume``),
+    écrit à la fin de chaque étape. Ce que le run en fait dépend de ``mode``,
+    toujours **explicite** — jamais déduit de la présence du cache :
+
+    - ``fresh`` : tout s'exécute ; le cache, s'il y en a un, est écrit et jamais
+      lu ;
+    - ``resume`` : une étape dont le record est ``ok`` ou ``truncated`` est
+      relue, les autres (absentes, ``partial``, ``failed``) sont exécutées ;
+    - ``rescore`` : tout est relu — échecs compris, restitués comme échecs — et
+      rien ne s'exécute, ne s'écrit, ne se valide, ni ne se télécharge ; un record
+      absent lève :class:`ArchiveIncompleteError`. Rien n'est sondé non plus : la
+      machine qui relit n'a ni binaire ni poids à lire.
+
+    ``archived`` (``rescore`` seulement) : les records de chaque unité
+    ``(pipeline, document)`` d'une **archive scellée** (``app.archive``), relus tels
+    quels — leur clé était celle de la machine d'origine, que rien ne sait recalculer
+    sans son corpus. **Aucun module n'est construit** (``registry`` peut manquer) :
+    les identités se lisent dans les records. ``derived_from`` : l'empreinte racine
+    de cette archive, publiée au manifeste avec ``archive_verdict`` (intégrité seule, ou
+    authenticité confirmée par l'ancre). Un ``rescore`` d'un cache, lui, construit
+    les modules : la clé d'une étape dérive de leur définition déclarée.
+
+    ``resume`` et ``rescore`` exigent un cache (ou ``archived``). L'évaluation, elle,
+    est toujours recalculée : c'est tout l'objet. ``repetition_id`` (un entier ≥ 0,
+    strict) entre dans la clé de chaque étape : une répétition ne relit jamais une
+    autre, même dans un seul dossier de cache.
 
     ``max_workers`` (optionnel) : taille du pool de threads d'exécution. ``None``
     → ``CINOC_MAX_WORKERS`` puis ``os.cpu_count()``. ``1`` = séquentiel strict
@@ -184,135 +231,159 @@ def run(
     final est **ordonné par le spec**, donc le résultat ne dépend pas du nombre de
     threads.
 
-    ``offline`` (exige ``resume_store``) : **relecture** de l'archive, sans aucun
-    appel de moteur. Chaque unité est lue dans l'archive — échecs archivés
-    compris, restitués comme échecs — et une unité absente lève
-    :class:`ArchiveIncompleteError` au lieu d'être exécutée. Les binaires de
-    l'identité sont ceux de l'archive (rien ne tourne, rien n'est sondé).
-    L'évaluation, elle, est recalculée comme toujours : c'est tout l'objet.
-
     ``paths_root`` : racine des chemins locaux de la spec (dossier du fichier de
     run). Le ``RunResult`` n'en porte alors aucun absolu — images, archive et
     messages d'échec y sont relatifs (``app.portable_paths``). Absente, les
     chemins passent tels que la spec les donne.
     """
-    if offline and resume_store is None:
+    repetition = _checked_repetition(repetition_id)
+    if mode not in ("fresh", "resume", "rescore"):
         raise OrchestrationError(
-            "relecture hors ligne : une archive est requise (--resume-dir)."
+            f"mode {mode!r} inconnu : fresh, resume ou rescore."
+        )
+    if archived is not None and mode != "rescore":
+        raise OrchestrationError(
+            f"mode {mode!r} : les records d'une archive ne se relisent qu'en "
+            "« rescore »."
+        )
+    if mode != "fresh" and resume_store is None and archived is None:
+        raise OrchestrationError(
+            f"mode {mode!r} : une archive est requise (--resume-dir) — sans "
+            "cache, il n'y a rien à relire, et un run neuf se demande en "
+            "« fresh »."
         )
     started_at = utcnow()
+    run_id = spec.run_id or f"run-{started_at.strftime('%Y%m%dT%H%M%S')}"
     root = paths_root.resolve() if paths_root is not None else None
     needed = sorted(
         {step.adapter_name for pipeline in spec.pipelines for step in pipeline.steps}
     )
-    modules = {
-        name: registry.build(name, spec.adapter_kwargs.get(name, {}))
-        for name in needed
-    }
-    # Une seule identité par module, lue une fois : l'empreinte des étapes, la
-    # clé de reprise et le manifeste en dérivent tous trois.
-    identities = module_identities(
-        spec,
-        modules,
-        recorded_binaries=(
-            resume_store.recorded_binaries()
-            if offline and resume_store is not None
-            else None
-        ),
+    modules: dict[str, Module] = {}
+    if archived is None:
+        if registry is None:
+            raise OrchestrationError(
+                "un registre de modules est requis : seule la relecture d'une "
+                "archive (« archived ») s'en passe."
+            )
+        modules = {
+            name: registry.build(name, spec.adapter_kwargs.get(name, {}))
+            for name in needed
+        }
+    # Une seule identité par module, lue une fois : la définition de chaque étape,
+    # sa clé de reprise et le manifeste en dérivent tous trois. Sa partie calculée
+    # (sources, poids, binaires) se lit sur le disque, **avec ou sans cache** — pas en
+    # ``rescore``, qui n'exécute ni ne valide rien. L'instantané de l'environnement,
+    # lui, n'est lu que pour un record qu'on écrit.
+    probe = IdentityProbe() if mode != "rescore" else None
+    stored = resume_store is not None
+    identities = (
+        archived_identities(spec, archived)
+        if archived is not None
+        else module_identities(spec, modules, probe=probe)
     )
-    executor = PipelineExecutor(code_version, identities)
-    metric_registry = MetricRegistry()
-    register_default_metrics(metric_registry)
-    _bind_archaic_metrics(metric_registry, spec)
-
+    metric_registry = metric_registry_for(spec)
+    # F8, D9 : une vérité terrain référencée mais absente du disque, ou qui ne
+    # se décode pas, est refusée **avant** le premier appel de moteur — jamais
+    # payée pour rien.
+    unusable = unusable_ground_truths(spec.corpus, spec.evaluation, metric_registry)
+    if unusable:
+        shown = ", ".join(f"{document} → {uri}" for document, uri in unusable[:5])
+        more = f" (+{len(unusable) - 5})" if len(unusable) > 5 else ""
+        raise OrchestrationError(
+            f"{len(unusable)} vérité(s) terrain référencée(s) mais absente(s) du "
+            f"disque ou illisible(s) : {shown}{more}. Rien n'a été exécuté."
+        )
     documents = spec.corpus.documents
     total_units = len(spec.pipelines) * len(documents)
     progress = _ProgressCounter(total_units, on_progress)
+    secrets = secret_values(spec.adapter_kwargs, modules)
     with TemporaryDirectory(prefix="cinoc-run-") as workspace:
-        # Un sous-dossier de workspace **par pipeline** : deux pipelines qui
-        # partagent un `adapter_name` écriraient sinon le même fichier de sortie.
-        # Au sein d'un pipeline, chaque document écrit un fichier nommé par son id
-        # (`workspace_artifact_path`, stem injectif) → deux documents concurrents
-        # ne se marchent jamais dessus, l'exécution parallèle est sûre.
-        workspaces: dict[str, Path] = {}
-        for index, pipeline in enumerate(spec.pipelines):
-            pipeline_workspace = Path(workspace) / f"pipeline{index}"
-            pipeline_workspace.mkdir()
-            workspaces[pipeline.name] = pipeline_workspace
-
-        # 0) Images **référence** (corpus curé) : matérialisées en local une fois
-        #    par document — les moteurs lisent un fichier, jamais une URL ; la
-        #    spec d'origine (→ RunResult/rapport) garde la référence épinglée.
-        documents, unreachable = _materialize_remote_images(
-            documents, Path(workspace) / "images"
+        # Un dossier **par pipeline**, puis un par étape (``<ws>/<pipeline>/
+        # <étape>/``, posé par l'exécuteur) : deux étapes d'un même adaptateur,
+        # ou deux pipelines qui en partagent un, n'écrivent jamais le même
+        # fichier. Au sein d'une étape, chaque document écrit un fichier nommé
+        # par son id (``workspace_artifact_path``, stem injectif).
+        workspaces = _pipeline_workspaces(Path(workspace), spec.pipelines)
+        # Images **référence** (corpus curé) : matérialisées en local une fois
+        # par document — les moteurs lisent un fichier, jamais une URL ; la
+        # spec d'origine (→ RunResult/rapport) garde la référence épinglée. Une
+        # relecture ne télécharge rien : l'empreinte déclarée suffit à retrouver
+        # ses records.
+        unreachable: dict[str, str]
+        if mode == "rescore":
+            local, unreachable = documents, {}
+        else:
+            local, unreachable = _materialize_remote_images(
+                documents, Path(workspace) / _IMAGES_DIR
+            )
+        # Chaque image et chaque vérité terrain est lue **une fois** : leur
+        # empreinte fait la clé des étapes et l'identité du corpus.
+        hashed = hashed_corpus(
+            spec.corpus,
+            {
+                d.id: d.image_uri
+                for d in local
+                if d.image_uri is not None
+                and not d.image_uri.startswith(_REMOTE_SCHEMES)
+            },
+            read_declared=mode != "rescore",
         )
-
-        # 1) Reprise (thread principal) : les unités déjà produites à l'identique
-        #    sont rechargées ; les autres sont mises en file d'exécution. Les
-        #    échecs sont archivés mais retentés — sauf hors ligne, où ils sont
-        #    restitués et où une unité absente arrête le run.
-        # Une ``DocumentExecution`` par unité, **échecs compris** : l'issue est
-        # conservée, jamais remplacée par un dict vide qui se lirait « absent ».
+        shas = {d.id: d.image_sha256 for d in hashed.documents}
+        documents = tuple(
+            d.model_copy(update={"image_sha256": shas[d.id]}) for d in local
+        )
+        executor = PipelineExecutor(
+            code_version,
+            identities,
+            run_id=run_id,
+            repetition_id=repetition,
+            redact=lambda message: _redact(message, secrets, workspace, root),
+            probe=probe if stored else None,
+        )
+        digests: dict[Path, str] = {}  # fichiers d'entrée déclarés, hachés une fois
+        computed = {name: identity.computed for name, identity in identities.items()}
+        initial = {document.id: _initial_inputs(document) for document in documents}
+        ledgers: dict[tuple[str, str], UnitLedger | ArchivedLedger] = {
+            (pipeline.name, document.id): (
+                ArchivedLedger(
+                    f"{pipeline.name} × {document.id}",
+                    archived.get((pipeline.name, document.id), ()),
+                )
+                if archived is not None
+                else UnitLedger(
+                    store=resume_store,
+                    mode=mode,
+                    unit=f"{pipeline.name} × {document.id}",
+                    pipeline_name=pipeline.name,
+                    document=document,
+                    modules=modules,
+                    repetition_id=repetition,
+                    digests=digests,
+                    computed=computed,
+                    probe=probe,
+                )
+            )
+            for pipeline in spec.pipelines
+            for document in documents
+        }
         results: dict[tuple[str, str], DocumentExecution] = {}
-        secrets = secret_values(spec.adapter_kwargs, modules)
-        digests: dict[Path, str] = {}  # fichiers d'entrée, hachés une fois
-        pending: list[tuple[PipelineSpec, DocumentRef, str | None]] = []
-        # Unités relues de l'archive : leur durée est celle de leur première
-        # exécution, et le ``RunResult`` le dit (D10, pilote D-281).
-        resumed: set[tuple[str, str]] = set()
-        for pipeline in spec.pipelines:
-            for document in documents:
-                if document.id in unreachable:
-                    # Image distante injoignable : unité échouée (comme un échec
-                    # d'adapter isolé), le reste du corpus tourne normalement.
-                    message = _redact(
-                        unreachable[document.id], secrets, workspace, root
-                    )
-                    results[(pipeline.name, document.id)] = DocumentExecution.failed(
-                        "infrastructure", message
-                    )
-                    progress.tick(pipeline.name, document.id, "failed")
-                    continue
-                key = (
-                    unit_key(
-                        pipeline=pipeline,
-                        identities=identities,
-                        document=document,
-                        inputs=declared_inputs(pipeline, modules, document),
-                        digests=digests,
-                    )
-                    if resume_store is not None
-                    else None
-                )
-                cached = (
-                    resume_store.load(key, failures=offline)
-                    if resume_store and key
-                    else None
-                )
-                if cached is not None:
-                    results[(pipeline.name, document.id)] = cached
-                    resumed.add((pipeline.name, document.id))
-                    progress.tick(pipeline.name, document.id, "resumed")
-                else:
-                    pending.append((pipeline, document, key))
-        if offline and pending:
-            _refuse_missing(pending, resume_store)
-
-        # 2) Exécution **parallèle** des unités non-cachées. OCR (sous-processus)
-        #    et LLM/cloud (I/O HTTP) libèrent le GIL → les threads donnent un
-        #    speedup réel sans sérialiser les artefacts. Un échec isolé d'unité
-        #    (`AdapterStepError`/`PipelineStepError`) n'abat pas le banc ; seule
-        #    l'annulation (`RunCancelledError`) arrête tout le run.
-        saves: list[tuple[str, DocumentExecution]] = []
-        if pending:
-            workers = _resolve_workers(max_workers, len(pending))
-            with ThreadPoolExecutor(max_workers=workers) as pool:
+        missing: list[RecordMissing] = []
+        # Exécution **parallèle** des unités. OCR (sous-processus) et LLM/cloud
+        # (I/O HTTP) libèrent le GIL → les threads donnent un speedup réel sans
+        # sérialiser les artefacts. Un échec d'étape n'abat pas le banc : il est
+        # un record ``failed``. Seule l'annulation (``RunCancelledError``) — ou
+        # une panne du processus — arrête tout.
+        units = [(p, d) for p in spec.pipelines for d in documents]
+        if units:
+            with ThreadPoolExecutor(
+                max_workers=_resolve_workers(max_workers, len(units))
+            ) as pool:
                 future_to_unit = {
                     pool.submit(
                         executor.execute_document,
                         pipeline,
                         modules,
-                        _initial_inputs(document),
+                        initial[document.id],
                         document_id=document.id,
                         deadline=deadline,
                         control=control,
@@ -321,128 +392,160 @@ def run(
                         # pipeline hybride (seg → OCR par région). Inerte hors
                         # fan-out ; PIL importé paresseusement (seul le crop l'exige).
                         cropper=crop_region,
-                    ): (pipeline, document, key)
-                    for pipeline, document, key in pending
+                        ledger=ledgers[(pipeline.name, document.id)],
+                        unavailable=(
+                            ("infrastructure", unreachable[document.id])
+                            if document.id in unreachable
+                            else None
+                        ),
+                    ): (pipeline, document)
+                    for pipeline, document in units
                 }
                 try:
                     for future in as_completed(future_to_unit):
-                        pipeline, document, key = future_to_unit[future]
+                        pipeline, document = future_to_unit[future]
                         unit = (pipeline.name, document.id)
                         try:
                             execution = future.result()
-                        except UNIT_FAILURES as exc:
-                            message = _redact(str(exc), secrets, workspace, root)
-                            logger.warning(
-                                "[orchestrator] concurrent %r · document %r "
-                                "échoué : %s",
-                                pipeline.name,
-                                document.id,
-                                message,
-                            )
-                            # Ce que l'unité a fait facturer avant d'échouer
-                            # reste compté (P5f 7).
-                            results[unit] = DocumentExecution.failed(
-                                failure_reason(exc),
-                                message,
-                                billed=getattr(exc, "billed", None),
-                            )
-                            if key is not None:
-                                # Archivé (l'archive dit ce qui a échoué), mais
-                                # une reprise normale le retentera.
-                                saves.append((key, results[unit]))
-                            progress.tick(*unit, "failed")
+                        except RecordMissing as absent:
+                            missing.append(absent)
                             continue
-                        if execution.message is not None:
-                            # Une coupure se signale par un message (étape,
-                            # plafond) : même règle que pour un échec — borné,
-                            # sans secret ni chemin de workspace.
-                            execution = replace(
-                                execution,
-                                message=_redact(
-                                    execution.message, secrets, workspace, root
-                                ),
-                            )
                         results[unit] = execution
-                        if key is not None:
-                            saves.append((key, execution))
-                        progress.tick(*unit, execution.outcome)
-                except RunCancelledError:
-                    # Annulation coopérative : on cesse de planifier (les unités
-                    # non démarrées sont annulées) et on propage — le run s'arrête.
+                        for record in execution.steps:
+                            if record.outcome == "failed":
+                                logger.warning(
+                                    "[orchestrator] pipeline %r · document %r · "
+                                    "étape %r échouée : %s",
+                                    pipeline.name,
+                                    document.id,
+                                    record.step_id,
+                                    record.message,
+                                )
+                        reread = ledgers[unit].reread
+                        whole = bool(execution.steps) and len(reread) == len(
+                            execution.steps
+                        )
+                        progress.tick(*unit, "resumed" if whole else execution.outcome)
+                except BaseException:
+                    # Annulation (ou panne) : on cesse de planifier — les unités
+                    # non démarrées sont annulées, sans record — et on propage.
                     pool.shutdown(wait=False, cancel_futures=True)
                     raise
+        if missing:
+            raise _archive_incomplete(missing, resume_store)
 
-        # 3) Reprise : persistance des unités exécutées (thread principal, post-pool),
-        #    et des binaires sous lesquels elles l'ont été (relecture hors ligne).
-        if resume_store is not None and saves:
-            for saved_key, saved in saves:
-                resume_store.save(saved_key, saved)
-            resume_store.record_binaries(
-                {name: identity.binaries for name, identity in identities.items()}
-            )
-
-        # 4) Assemblage **déterministe** : ordre du spec, indépendant de l'ordre
-        #    d'achèvement des threads → `RunResult` byte-identique au séquentiel.
+        # Assemblage **déterministe** : ordre du spec, indépendant de l'ordre
+        # d'achèvement des threads → `RunResult` byte-identique au séquentiel.
         pipeline_outputs: dict[str, dict[str, StepArtifacts]] = {}
         usage_records: list[DocumentUsage] = []
+        # Les documents tels que le run les a lus : chaque vérité terrain porte
+        # l'empreinte de ses octets (la filiation d'une mise en page s'y vérifie).
+        hashed_documents = {d.id: d for d in hashed.documents}
         for pipeline in spec.pipelines:
             per_document: dict[str, StepArtifacts] = {}
             for document in documents:
-                execution = results[(pipeline.name, document.id)]
-                per_document[document.id] = execution.by_step
+                unit = (pipeline.name, document.id)
+                execution = results[unit]
+                per_document[document.id] = {
+                    INITIAL_STEP_ID: initial[document.id],
+                    **execution.by_step,
+                }
                 usage_records.append(
-                    DocumentUsage(
-                        document_id=document.id,
-                        pipeline=pipeline.name,
-                        usage=execution.usage,
-                        outcome=execution.outcome,
-                        reason=execution.reason,
-                        message=execution.message,
-                        resumed=(pipeline.name, document.id) in resumed,
+                    usage_line(
+                        pipeline,
+                        hashed_documents[document.id],
+                        execution,
+                        ledgers[unit],
                     )
                 )
             pipeline_outputs[pipeline.name] = per_document
 
         completed_at = utcnow()
+        modified = tuple(probe.modified()) if probe else ()
+        for changed in modified:
+            logger.warning(
+                "[orchestrator] %s %s a changé pendant le run : les records écrits "
+                "portent l'empreinte lue au début, la prochaine validation les "
+                "refusera.",
+                changed.kind,
+                changed.name,
+            )
+        environment_sha256 = None
+        if resume_store is not None and mode != "rescore":
+            union = run_environment(r for e in results.values() for r in e.steps)
+            if union is not None:
+                environment_sha256 = resume_store.store_run_environment(union)
         manifest = build_manifest(
             spec,
             identities,
             code_version,
             started_at,
             completed_at,
-            served=served_models(spec, pipeline_outputs),
-            artifacts_dir=(
-                str(resume_store.base_dir) if resume_store is not None else None
+            run_id=run_id,
+            binaries=binaries_lock(
+                r.definition.computed for e in results.values() for r in e.steps
             ),
+            corpus=portable_corpus(hashed, root),
+            derived_from=derived_from,
+            archive_verdict=archive_verdict,
+            environment_sha256=environment_sha256,
+            modified_during_run=modified,
         )
         # Sink avant la sortie du ``with`` : les URI des artefacts (LAYOUT…)
         # pointent encore dans le workspace vivant. Best-effort côté appelant.
         if artifact_sink is not None:
             artifact_sink(pipeline_outputs, manifest)
         result = evaluate_run(
-            corpus=spec.corpus,
+            corpus=hashed,
             evaluation=spec.evaluation,
             pipeline_outputs=pipeline_outputs,
             registry=metric_registry,
             manifest=manifest,
             usage=tuple(usage_records),
         )
-        return portable_result(result, root) if root is not None else result
+        return portable_result(result, root)
 
 
-def _bind_archaic_metrics(registry: MetricRegistry, spec: RunSpec) -> None:
-    """Relie ``air``/``hcpr`` à la liste archaïque du run (``metadata``).
+def _checked_repetition(repetition_id: int) -> int:
+    """L'identifiant de répétition : un entier ≥ 0, strict (ni ``None``, ni
+    booléen, ni flottant, ni chaîne)."""
+    valid = isinstance(repetition_id, int) and not isinstance(repetition_id, bool)
+    if not valid or repetition_id < 0:
+        raise OrchestrationError(
+            f"repetition_id {repetition_id!r} : un entier ≥ 0 est attendu."
+        )
+    return repetition_id
 
-    ``air`` est déjà au registre (liste par défaut) ; on le **relie** à la liste
-    effective (no-op si défaut), et on **enregistre ``hcpr``** seulement si une vue
-    le demande (liste configurée au plan — cf. ``evaluation_views``). Les deux côtés
-    lisent la **même** ``metadata["archaic_list"]`` → ils s'accordent.
-    """
-    resolved = resolve_archaic_list(spec.metadata.get("archaic_list"))
-    registry.register_document_metric(make_air_metric(resolved.chars))
-    wants_hcpr = any("hcpr" in view.metric_names for view in spec.evaluation.views)
-    if wants_hcpr:
-        registry.register_document_metric(make_hcpr_metric(resolved.chars))
+
+#: Où les images distantes sont matérialisées, dans le workspace : un nom qu'aucun
+#: dossier de pipeline ne peut porter (il commence par un point).
+_IMAGES_DIR = ".images"
+
+#: Un nom de pipeline qui sert tel quel de nom de dossier ; tout autre est
+#: remplacé par un nom sûr (``safe_stem``).
+_PLAIN_NAME = re.compile(r"[A-Za-z0-9_-]{1,100}")
+
+
+def _pipeline_workspaces(
+    root: Path, pipelines: tuple[PipelineSpec, ...]
+) -> dict[str, Path]:
+    """Un dossier de workspace par pipeline : son nom quand il est sûr, sinon un
+    nom dérivé (slug + empreinte) ; son indice s'y ajoute si deux pipelines
+    tombaient sur le même dossier. Les chemins sont ainsi validés : un nom de
+    pipeline ne peut ni sortir du workspace ni en désigner un autre."""
+    folders: dict[str, Path] = {}
+    for index, pipeline in enumerate(pipelines):
+        stem = (
+            pipeline.name
+            if _PLAIN_NAME.fullmatch(pipeline.name)
+            else safe_stem(pipeline.name)
+        )
+        folder = root / stem
+        if folder.exists():
+            folder = root / f"{stem}-{index}"
+        folder.mkdir()
+        folders[pipeline.name] = folder
+    return folders
 
 
 #: Schémas d'une image **référence** (corpus curé HF/IIIF) à matérialiser au run.
@@ -461,7 +564,8 @@ def _materialize_remote_images(
     pas en octets : les moteurs, eux, lisent un **fichier local**. On matérialise
     donc chaque image distante **une fois par document** via le fetch durci
     (anti-SSRF, plafond ``IMAGE_MAX_BYTES``, écriture atomique) — ce qui rend
-    aussi la **reprise** opérante (``unit_key`` hache les octets). La copie vit
+    aussi la **reprise** opérante (la clé d'une étape contient le haché des octets de
+    l'image qu'elle consomme). La copie vit
     dans le workspace temporaire (nettoyé en fin de run) ; la **spec d'origine
     n'est pas réécrite** → le ``RunResult``/rapport garde l'URL de référence.
 
@@ -500,32 +604,23 @@ def _materialize_remote_images(
 _MISSING_SHOWN = 10
 
 
-def _refuse_missing(
-    pending: list[tuple[PipelineSpec, DocumentRef, str | None]],
-    store: ResumeStore | None,
-) -> None:
-    """Hors ligne : nomme les unités absentes de l'archive et arrête le run."""
-    names = [f"{pipeline.name} × {document.id}" for pipeline, document, _ in pending]
-    shown = ", ".join(names[:_MISSING_SHOWN])
-    if len(names) > _MISSING_SHOWN:
-        shown += f", … (+{len(names) - _MISSING_SHOWN})"
-    where = store.base_dir if store is not None else "?"
-    sans_cle = sum(1 for _, _, key in pending if key is None)
-    detail = (
-        f" Dont {sans_cle} sans image lisible : une unité sans image n'a pas "
-        "d'empreinte, elle n'est jamais archivée."
-        if sans_cle
-        else ""
-    )
-    raise ArchiveIncompleteError(
-        f"relecture hors ligne : {len(names)} unité(s) absente(s) de l'archive "
-        f"{where} — {shown}. Une unité manque si elle n'a jamais été produite, "
-        "si l'un de ses fichiers a disparu, si un fichier d'entrée lu par un "
-        "module a changé, est apparu ou a disparu (sortie pré-calculée, ALTO "
-        "voisin, sidecar OCR), ou si elle l'a été sous une autre empreinte "
-        "(version d'un module, binaire, réglage ou endpoint "
-        f"différents).{detail} Rien n'a été "
-        "exécuté ; relancez sans --offline pour les produire."
+def _archive_incomplete(
+    missing: list[RecordMissing], store: ResumeStore | None
+) -> ArchiveIncompleteError:
+    """``rescore`` : nomme les unités dont un record manque à l'archive."""
+    units = sorted({absent.unit for absent in missing})
+    shown = ", ".join(units[:_MISSING_SHOWN])
+    if len(units) > _MISSING_SHOWN:
+        shown += f", … (+{len(units) - _MISSING_SHOWN})"
+    where = store.base_dir if store is not None else "l'archive"
+    return ArchiveIncompleteError(
+        f"relecture : {len(units)} unité(s) absente(s) de l'archive {where} — "
+        f"{shown}. Une étape manque si elle n'a jamais été produite, si l'un de "
+        "ses fichiers a disparu, si un fichier d'entrée lu par un module a "
+        "changé, est apparu ou a disparu (sortie pré-calculée, ALTO voisin, "
+        "sidecar OCR), si elle l'a été sous une autre clé (version d'un module, "
+        "binaire, réglage ou endpoint différents) ou dans une autre répétition. "
+        "Rien n'a été exécuté ; relancez en « resume » pour les produire."
     )
 
 
@@ -540,12 +635,9 @@ def _initial_inputs(document: DocumentRef) -> dict[ArtifactType, Artifact]:
             document_id=document.id,
             type=ArtifactType.IMAGE,
             uri=document.image_uri,
+            content_hash=document.image_sha256,
         )
     }
-
-
-#: Plafond d'un message d'échec : une explication, pas une trace complète.
-_MESSAGE_MAX = 1000
 
 
 def _redact(
@@ -576,8 +668,8 @@ def _redact(
         lambda m: m.group(0).replace("\\", "/"),
         message,
     )
-    if len(message) > _MESSAGE_MAX:
-        message = message[: _MESSAGE_MAX - 1] + "…"
+    if len(message) > MESSAGE_MAX:
+        message = message[: MESSAGE_MAX - 1] + "…"
     return message
 
 

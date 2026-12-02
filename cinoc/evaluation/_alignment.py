@@ -31,13 +31,21 @@ Deux départages en découlent, chacun pour ses consommateurs :
 Les confusions de caractères lisent l'alignement caractère du CER
 (:func:`char_substitutions`) : au caractère, rien n'est réapparié.
 
-La forme du char-MER (comptes S/D/I, dénominateur ``H+S+D+I`` borné) est figée
-par ``tests/evaluation/test_char_mer_anchor``.
+**Comptes canoniques (K1, P1).** Les *métriques* ne lisent pas les comptes de
+ce chemin : elles lisent :func:`canonical_counts`, les (S, D, I) de
+l'alignement de coût minimal qui maximise S — des comptes, sans chemin. Sur
+des ex æquo (« ab »/« ba » : (2, 0, 0) canonique, (0, 1, 1) ici), les analyses
+qui nomment les éditions peuvent donc répartir S, D et I autrement que la
+statistique de la métrique voisine ; jamais leur somme, la distance.
+
+La forme du char-MER (comptes S/D/I canoniques, dénominateur ``H+S+D+I``
+borné) est figée par ``tests/evaluation/test_char_mer_anchor``.
 """
 
 from __future__ import annotations
 
 from collections.abc import Hashable, Iterator, Sequence
+from functools import lru_cache
 
 from rapidfuzz.distance import Levenshtein, Opcode
 
@@ -227,14 +235,155 @@ def char_counts(reference: str, hypothesis: str) -> tuple[int, int, int]:
     return substitutions, deletions, insertions
 
 
+def matches_canonical(
+    reference: Sequence[Hashable], hypothesis: Sequence[Hashable]
+) -> bool:
+    """La ventilation (S, D, I) de l'alignement :func:`opcodes` égale-t-elle les
+    comptes canoniques ? Vrai sans ex æquo d'alignement ; faux sinon (« ab » →
+    « ba » : (0, 1, 1) contre (2, 0, 0)). C'est ce que les analyses qui nomment
+    les éditions publient (``matches_canonical_counts``) : elles ne prétendent
+    pas décomposer les comptes d'une métrique quand leur ventilation diverge."""
+    substitutions = deletions = insertions = 0
+    for op in opcodes(reference, hypothesis):
+        if op.tag == "replace":
+            substitutions += op.src_end - op.src_start
+        elif op.tag == "delete":
+            deletions += op.src_end - op.src_start
+        elif op.tag == "insert":
+            insertions += op.dest_end - op.dest_start
+    return (substitutions, deletions, insertions) == canonical_counts(
+        reference, hypothesis
+    )
+
+
+@lru_cache(maxsize=32)
+def _canonical(
+    reference: tuple[int, ...] | str, hypothesis: tuple[int, ...] | str
+) -> tuple[int, int, int]:
+    d = int(Levenshtein.distance(reference, hypothesis))
+    delta = len(hypothesis) - len(reference)
+    # S = d − 2·min(D, I) − |Δ| : max S ⇔ min(D, I) minimal. Si l'alignement
+    # de rapidfuzz a déjà min(D, I) = 0, il est canonique — la passe pondérée
+    # (quadratique) n'est faite que s'il peut exister mieux.
+    first_d = sum(
+        1 for op in Levenshtein.editops(reference, hypothesis) if op.tag == "delete"
+    )
+    if min(first_d, first_d + delta) > 0:
+        k = len(reference) + len(hypothesis) + 1
+        weighted = int(
+            Levenshtein.distance(reference, hypothesis, weights=(k, k, k - 1))
+        )
+        substitutions = k * d - weighted
+    else:
+        substitutions = d - abs(delta)
+    deletions = (d - substitutions - delta) // 2
+    return substitutions, deletions, deletions + delta
+
+
+def canonical_counts(
+    reference: Sequence[Hashable], hypothesis: Sequence[Hashable]
+) -> tuple[int, int, int]:
+    """(S, D, I) **canoniques** (P1, ``CONTRATS.md`` § 2.1 a) : parmi les
+    alignements de coût minimal, celui qui maximise S.
+
+    S + D + I = d et I − D = |h| − |r| ; maximiser S fixe donc les trois
+    comptes. Avec K = |r| + |h| + 1, la distance pondérée W (insertion K,
+    suppression K, substitution K − 1) vaut K·d − S_max : S = K·d − W. Vaut
+    pour les caractères (chaînes) et les mots (listes, codées en entiers par
+    ordre d'apparition). Ce sont des **comptes**, pas un chemin : les analyses
+    qui nomment les éditions (confusions, taxonomie, diff) suivent
+    l'alignement de :func:`opcodes`, dont D et I peuvent différer sur les ex
+    æquo — jamais S + D + I.
+    """
+    if isinstance(reference, str) and isinstance(hypothesis, str):
+        return _canonical(reference, hypothesis)
+    ref, hyp = _codes(reference, hypothesis)
+    return _canonical(tuple(ref), tuple(hyp))
+
+
+def canonical_equal(
+    reference: Sequence[Hashable], hypothesis: Sequence[Hashable]
+) -> frozenset[int]:
+    """Les rangs de ``hypothesis`` **alignés en égalité** par l'alignement canonique
+    de M1 (O3) : la DP **lexicographique** de P1 — coût minimal, puis S maximal
+    (poids : suppression et insertion K, substitution K − 1, K = |r| + |h| + 1) —,
+    dont le chemin est **retracé depuis la fin** avec la préférence diagonale
+    (égalité ou substitution), puis suppression (élément de la référence sauté),
+    puis insertion. Jamais le chemin d'une bibliothèque : de mêmes comptes, deux
+    chemins ne jugent pas les mêmes éléments justes sur des éléments répétés.
+
+    Le suffixe commun s'aligne en égalité (le retour le prend : sa diagonale est
+    toujours optimale) ; le reste se calcule dans la bande ``|i − j| ≤ d`` (d, la
+    distance d'édition : un chemin de coût minimal n'en sort pas, ni aucune de ses
+    variantes d'égal coût), en ``O(n·d)``."""
+    n, m = len(reference), len(hypothesis)
+    tail = 0
+    while tail < min(n, m) and reference[n - 1 - tail] == hypothesis[m - 1 - tail]:
+        tail += 1
+    equal = set(range(m - tail, m))
+    ref, hyp = list(reference[: n - tail]), list(hypothesis[: m - tail])
+    n, m = len(ref), len(hyp)
+    if n and m:
+        equal |= _traced_equal(ref, hyp)
+    return frozenset(equal)
+
+
+def _traced_equal(ref: list[Hashable], hyp: list[Hashable]) -> set[int]:
+    n, m = len(ref), len(hyp)
+    band = max(int(Levenshtein.distance(*_codes(ref, hyp))), abs(n - m))
+    k = n + m + 1
+    inf = 10**18
+    lows = [max(0, i - band) for i in range(n + 1)]
+    rows: list[list[int]] = []
+    for i in range(n + 1):
+        low, high = lows[i], min(m, i + band)
+        row: list[int] = []
+        for j in range(low, high + 1):
+            if i == 0 or j == 0:
+                row.append(max(i, j) * k)
+                continue
+            best = inf
+            above, above_low = rows[i - 1], lows[i - 1]
+            if 0 <= j - 1 - above_low < len(above):
+                step = 0 if ref[i - 1] == hyp[j - 1] else k - 1
+                best = above[j - 1 - above_low] + step
+            if 0 <= j - above_low < len(above):
+                best = min(best, above[j - above_low] + k)
+            if j > low:
+                best = min(best, row[-1] + k)
+            row.append(best)
+        rows.append(row)
+
+    def at(i: int, j: int) -> int:
+        index = j - lows[i]
+        return rows[i][index] if 0 <= index < len(rows[i]) else inf
+
+    i, j, equal = n, m, set()
+    while i > 0 and j > 0:
+        here, same = at(i, j), ref[i - 1] == hyp[j - 1]
+        if same and here == at(i - 1, j - 1):
+            equal.add(j - 1)
+            i, j = i - 1, j - 1
+        elif not same and here == at(i - 1, j - 1) + k - 1:
+            i, j = i - 1, j - 1
+        elif here == at(i - 1, j) + k:
+            i -= 1
+        else:
+            j -= 1
+    return equal
+
+
 def char_mer(reference: str, hypothesis: str) -> tuple[float, int, int]:
     """``(cmer, edits, dénominateur)`` — Match Error Rate caractère (SPEC_HIPE §4.1).
 
-    ``cmer = (S+D+I) / (H+S+D+I)``, borné ``[0, 1]`` ; dénominateur
-    ``H+S+D+I = len(reference) + insertions`` (l'alignement complet de la
-    référence donne ``H+S+D = len(reference)``). Deux textes vides → ``(0.0, 0, 0)``.
+    ``cmer = (S+D+I) / (H+S+D+I)``, borné ``[0, 1]``, sur les comptes
+    **canoniques** (:func:`canonical_counts`, ceux de la métrique ``cmer``) ;
+    dénominateur ``H+S+D+I = len(reference) + insertions`` (l'alignement
+    complet de la référence donne ``H+S+D = len(reference)``). Deux textes
+    vides → ``(0.0, 0, 0)`` (l'analyse de correction ; la métrique, elle, dit
+    « indéfini »).
     """
-    substitutions, deletions, insertions = char_counts(reference, hypothesis)
+    substitutions, deletions, insertions = canonical_counts(reference, hypothesis)
     total = len(reference) + insertions
     edits = substitutions + deletions + insertions
     return (edits / total if total else 0.0), edits, total
@@ -242,10 +391,13 @@ def char_mer(reference: str, hypothesis: str) -> tuple[float, int, int]:
 
 __all__ = [
     "Pair",
+    "canonical_counts",
+    "canonical_equal",
     "aligned_to_reference",
     "alignment",
     "char_counts",
     "char_mer",
     "char_substitutions",
+    "matches_canonical",
     "opcodes",
 ]

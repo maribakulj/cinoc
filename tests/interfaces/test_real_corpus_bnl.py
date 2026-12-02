@@ -31,6 +31,7 @@ from cinoc.domain.pipeline import PipelineSpec, PipelineStep
 from cinoc.domain.run_spec import RunSpec
 from cinoc.evaluation.result import RunResult
 from cinoc.reports import default_report_renderer
+from tests.adversarial._contrat import etiquette_exploratoire
 
 _FIXTURES = (
     Path(__file__).resolve().parent.parent
@@ -134,7 +135,9 @@ def test_bnl_real_metrics_are_plausible(bnl_result: RunResult) -> None:
     assert {p.pipeline for p in bnl_result.pipelines} == set(_ENGINES)
     assert {p.view for p in bnl_result.pipelines} == {"text", "caseless"}
     for pipeline in bnl_result.pipelines:
-        scores = {s.metric: s.value for s in pipeline.aggregate}
+        scores = {
+            s.metric: s.value for s in bnl_result.principal_aggregate(pipeline)
+        }
         # cer_diplo, diacritic_err et le profil d'erreur (del_rate/ins_rate) ne sont
         # demandés que dans la vue brute « text » (cf. tests dédiés plus bas).
         expected = (
@@ -155,7 +158,9 @@ def test_bnl_insertion_rate_flags_easyocr_hallucination(bnl_result: RunResult) -
     l'invariant de décomposition del_rate + ins_rate ≤ wer tient pour chacun (le
     reste = substitutions). Vue « text »."""
     text = {
-        p.pipeline: {s.metric: s.value for s in p.aggregate}
+        p.pipeline: {
+            s.metric: s.value for s in bnl_result.principal_aggregate(p)
+        }
         for p in bnl_result.pipelines
         if p.view == "text"
     }
@@ -173,7 +178,9 @@ def test_bnl_diacritic_error_splits_germanic_vs_latin(bnl_result: RunResult) -> 
     ä/ö/ü mal rendus vs GT précomposée, ~80 % d'erreur) là où le modèle français et
     easyocr les restituent bien (~10-14 %). Mesuré dans la vue « text »."""
     diac = {
-        p.pipeline: {s.metric: s.value for s in p.aggregate}["diacritic_err"]
+        p.pipeline: {
+            s.metric: s.value for s in bnl_result.principal_aggregate(p)
+        }["diacritic_err"]
         for p in bnl_result.pipelines
         if p.view == "text"
     }
@@ -190,7 +197,9 @@ def test_bnl_cer_diplomatic_isolates_long_s(bnl_result: RunResult) -> None:
     récupère cette part **purement typographique**. Les moteurs non-Fraktur
     (``deu``/``fra``/``easyocr``) n'émettent aucun ſ → aucun écart."""
     text = {
-        p.pipeline: {s.metric: s.value for s in p.aggregate}
+        p.pipeline: {
+            s.metric: s.value for s in bnl_result.principal_aggregate(p)
+        }
         for p in bnl_result.pipelines
         if p.view == "text"
     }
@@ -202,36 +211,42 @@ def test_bnl_cer_diplomatic_isolates_long_s(bnl_result: RunResult) -> None:
         assert gap < 1e-6, f"{antiqua} : pas de ſ → aucun écart, vu {gap}"
 
 
-def test_bnl_cross_engine_significance_is_live(bnl_result: RunResult) -> None:
-    # n≈30 ≥ _MIN_SUPPORT=6 → le test omnibus CALCULE un p (≠ démo n=3 → tout None).
-    sig = [s for s in bnl_result.cross_engine if s.metric.endswith("significance_p")]
-    assert sig, "significativité inter-moteurs attendue dans cross_engine"
-    assert any(s.value is not None for s in sig), (
-        "n≈30 ≥ plancher 6 → au moins un p-value calculé (pas uniquement None)"
-    )
+@pytest.mark.tranche("I")
+def test_bnl_nemenyi_shows_the_pair_that_differs(bnl_result: RunResult) -> None:
+    """S11 (D-283), tranche I : 5 moteurs, mode rapide — l'analyse de rangs est un
+    **Friedman** par permutation, il tourne sans qu'on le demande, et le Nemenyi par
+    permutation nomme la **seule** paire séparée en MER (p < 0,05) : la même que la
+    distance critique paramétrique d'avant. Aucun IC marginal, aucune p corrigée
+    (rien n'est déclaré : aucune inférence confirmatoire)."""
+    from cinoc.evaluation.analysis import PairedInferencePayload, RankAnalysesPayload
 
-
-def test_bnl_posthoc_shows_the_pair_that_differs(bnl_result: RunResult) -> None:
-    """S11 (D-283) : 5 moteurs, mode rapide — le test est un **Friedman**, il
-    tourne sans qu'on le demande, et le post-hoc nomme la **seule** paire que
-    Nemenyi sépare en MER. Les anciens groupes disjoints ({fra, deu, frk,
-    deu_latf} · {easyocr}) faisaient lire quatre paires là où il y en a une."""
-    from cinoc.evaluation.analysis import InferencePayload
-
-    payloads = {
-        (a.view, a.payload.metric): a.payload
+    rows = {
+        (a.view, r.metric): r
         for a in bnl_result.analyses
-        if isinstance(a.payload, InferencePayload)
+        if isinstance(a.payload, RankAnalysesPayload)
+        for r in a.payload.rows
+        if r.test == "friedman"
     }
-    mer = payloads[("text", "mer")]
-    assert mer.test == "friedman" and mer.family_size == 6
-    assert mer.p_holm is not None and mer.p_holm < 0.05
-    assert [(p.a, p.b) for p in mer.pairwise if p.significant] == [("easyocr", "fra")]
-    assert len(mer.cd_groups) == 2 and set(mer.cd_groups[0]) & set(mer.cd_groups[1])
-    assert all(payload.intervals == () for payload in payloads.values())
+    mer = rows[("text", "mer")]
+    assert mer.p is not None and mer.p < 0.05
+    assert [(p.a, p.b) for p in mer.pairwise if p.p < 0.05] == [("fra", "easyocr")]
+    assert mer.n_draws == 9999 and mer.seed == 0  # 5^30 permutations : tirées
+    assert not [
+        a
+        for a in bnl_result.analyses
+        if isinstance(a.payload, PairedInferencePayload)
+        and any(r.status == "confirmatory" for r in a.payload.rows)
+    ]
     html = default_report_renderer().render(bnl_result, title="Cinoc — BNL")
     assert "Friedman : p = " in html and "Wilcoxon :" not in html
-    assert "paires significatives : easyocr – fra." in html
+    # Rév. 7 : la paire reste nommée, sans verdict « significative », et l'analyse
+    # est étiquetée exploratoire (une analyse de rangs n'est pas déclarée).
+    assert "fra − " in html and "paires significatives" not in html
+    section = html.split(
+        "<h2>Inférence appariée et analyses de rangs</h2>", 1
+    )[1].split("<h2>", 1)[0]
+    assert "Nemenyi" in section
+    assert etiquette_exploratoire(html.split("<h2>Mesures clés</h2>", 1)[1])
 
 
 def test_bnl_report_is_octet_stable(bnl_result: RunResult) -> None:

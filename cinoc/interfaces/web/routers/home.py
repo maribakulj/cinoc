@@ -108,12 +108,15 @@ def _corpora_summaries(corpus_store: CorpusStore | None) -> list[dict[str, objec
 def _cer_trends(
     history_store: HistoryStore, records: tuple[HistoryRecord, ...]
 ) -> list[dict[str, object]]:
-    """Sparklines CER : une série chronologique par (corpus, profil, pipeline, vue).
+    """Sparklines CER : une série chronologique par (corpus, profil, politique,
+    qualité, pipeline, vue).
 
     Données réelles du store (``history``) — aucune ré-agrégation ici : la
     tendance (pente et son test, ``linregress``) et la rupture (Pettitt)
     viennent d'``app.history`` (couche 6). La clé de série est celle du store
-    (D-288) : deux corpus ou deux profils ne partagent jamais une courbe.
+    (D-288, D-313) : deux corpus, deux profils ou deux politiques d'échec ne
+    partagent jamais une courbe, et chaque courbe nomme la qualité et la politique
+    qu'elle suit.
     Ordre stable (première apparition dans ``records``, plus récent d'abord).
     """
     seen: set[SeriesKey] = set()
@@ -134,6 +137,8 @@ def _cer_trends(
                 "view": record.view,
                 "corpus": record.corpus_name,
                 "profile": record.normalization_profile,
+                "failure_policy": record.failure_policy,
+                "quality": record.principal_quality,
                 "latest": values[-1] if values else None,
                 "n": len(values),
                 "svg": sparkline_svg(values),
@@ -145,23 +150,21 @@ def _cer_trends(
                 "r_squared": (
                     insight.trend.r_squared if insight.trend is not None else None
                 ),
-                # La pente porte son test (``linregress``) : p absente à 2
-                # runs, et « significative » seulement si p ≤ α.
+                # La pente porte son test (``linregress``) : p absente à 2 runs,
+                # sinon publiée comme un nombre, étiquetée exploratoire.
                 "p_value": (
                     insight.trend.p_value if insight.trend is not None else None
                 ),
-                "significant": (
-                    insight.trend is not None and insight.trend.significant
-                ),
-                # Rupture affichée seulement si significative (p ≤ α) — le
-                # test de Pettitt remplace le max-diff qui « trouvait » toujours.
+                # Rupture affichée dès que le test de Pettitt est calculable,
+                # avec sa p, quelle que soit sa valeur : filtrer sur la p serait
+                # un verdict implicite (révision n° 7).
                 "rupture": (
                     {
                         "run_id": insight.rupture_run_id,
                         "delta": insight.rupture.delta,
                         "p_value": insight.rupture.p_value,
                     }
-                    if insight.rupture is not None and insight.rupture.significant
+                    if insight.rupture is not None
                     else None
                 ),
             }
@@ -326,8 +329,13 @@ def build_home_router(
             # Base d'avant la clé (corpus, profil) : refusée, et la page le dit.
             logger.warning("[history] %s", exc)
             records, regressions, trends, legacy = (), [], [], True
+        t = strings_for(lang)
         context = _base_context(lang, "history", {"history": str(len(records))})
         context["legacy"] = legacy
+        context["quality_names"] = {
+            "conditional": t["history_quality_conditional"],
+            "operational": t["history_quality_operational"],
+        }
         context["records"] = records
         context["regressions"] = regressions
         context["trends"] = trends

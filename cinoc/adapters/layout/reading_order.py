@@ -23,7 +23,7 @@ from cinoc.adapters._params import label_param
 from cinoc.adapters._workspace import workspace_artifact_path
 from cinoc.domain.artifacts import Artifact, ArtifactType, compute_content_hash
 from cinoc.domain.errors import AdapterStepError
-from cinoc.domain.layout import CanonicalLayout, LayoutPage, Region
+from cinoc.domain.layout import CanonicalLayout, LayoutPage, LayoutTextLevel, Region
 from cinoc.pipeline.params import Param
 from cinoc.pipeline.protocols import ParamValue
 from cinoc.pipeline.run_control import RunControl
@@ -162,6 +162,13 @@ class ReadingOrderModule:
     """Calcule l'ordre de lecture d'une mise en page, sans la modifier autrement."""
 
     #: Réglages acceptés (``pipeline.params``) : tout autre est refusé, nommé.
+    #: Ne change que l'ordre de lecture : régions, identifiants et géométrie
+    #: restent ceux de l'entrée (``Module.preserves_region_ids``).
+    preserves_region_ids: ClassVar[bool] = True
+    #: N'ajoute ni ne retire de texte : le niveau de sa sortie est celui de son
+    #: entrée (``Module.layout_text_level``).
+    layout_text_level: ClassVar[LayoutTextLevel] = "inherited"
+
     PARAMS: ClassVar[tuple[Param, ...]] = (
         label_param(),
         Param("strategy", "str", "Stratégie", "Strategy", default="columns",

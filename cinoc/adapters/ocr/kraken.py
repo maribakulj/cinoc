@@ -143,7 +143,8 @@ class KrakenAdapter:
         text_path = workspace_artifact_path(
             context.workspace_uri, context.document_id, self._label, "txt"
         )
-        text_path.write_text(text, encoding="utf-8")
+        # Octets écrits = octets hachés : jamais de traduction de fin de ligne.
+        text_path.write_bytes(text.encode("utf-8"))
         sidecar = json.dumps(
             [token.model_dump() for token in tokens], ensure_ascii=False
         ).encode("utf-8")

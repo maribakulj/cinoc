@@ -6,13 +6,19 @@ from pathlib import Path
 
 import pytest
 
-from cinoc.adapters.layout.to_text import LayoutToTextExtractor, _page_text
+from cinoc.adapters.layout.to_text import LayoutToTextExtractor
 from cinoc.domain.artifacts import Artifact, ArtifactType
 from cinoc.domain.errors import AdapterStepError
 from cinoc.domain.layout import CanonicalLayout, LayoutPage, Line, Region
+from cinoc.formats.layout_text import layout_text
 from cinoc.pipeline.protocols import Module
 from cinoc.pipeline.run_control import RunControl
 from cinoc.pipeline.types import RunContext
+
+
+def _page_text(page: LayoutPage) -> str:
+    """Le texte d'**une** page : l'unique projection (``formats.layout_text``)."""
+    return layout_text(CanonicalLayout(pages=(page,)))
 
 
 def _ctx(workspace: Path) -> RunContext:

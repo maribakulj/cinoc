@@ -57,6 +57,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "bench_state_cancelled": "Arrêté",
         "bench_outcome_ok": "fait",
         "bench_outcome_truncated": "tronquée",
+        "bench_outcome_partial": "partielle",
         "bench_outcome_failed": "échec",
         "bench_outcome_resumed": "relue de l'archive",
         "bench_cancelled_result": "Run arrêté à ta demande. Aucun rapport : un "
@@ -193,18 +194,19 @@ _STRINGS: dict[str, dict[str, str]] = {
         "history_title": "Historique",
         "history_desc": "Évolution des métriques par moteur au fil des runs ; "
         "régressions signalées entre les deux derniers runs. Une série = un "
-        "corpus, un profil de normalisation, un moteur et une vue : deux runs "
+        "corpus, un profil de normalisation, une politique d'échec (donc la "
+        "qualité principale qu'elle désigne), un moteur et une vue : deux runs "
         "ne se comparent que sous les mêmes.",
         "history_stat_runs": "mesures",
         "history_trends_title": "Tendances",
         "history_trends_desc": "Évolution du CER par moteur au fil des runs "
-        "(échelle locale). Pente par jour (moindres carrés) et son test : une "
-        "pente n'est une tendance que si elle est significative (p ≤ 0,05) ; "
-        "rupture signalée seulement si le test de Pettitt est significatif "
-        "(p ≤ 0,05).",
+        "(échelle locale). Pente par jour (moindres carrés) et rupture (test de "
+        "Pettitt), chacune avec sa p : ces tests sont exploratoires — la p est "
+        "un nombre publié tel quel, sans seuil ni décision, et la rupture est "
+        "affichée dès que le test est calculable (au moins 3 runs, série non "
+        "constante).",
         "history_slope": "pente/j",
-        "history_trend_significant": "significative (p ≤ 0,05)",
-        "history_trend_not_significant": "non significative",
+        "history_exploratory": "exploratoire",
         "history_trend_untested": "aucun test à 2 runs",
         "history_rupture": "rupture dès",
         "history_regressions_title": "Régressions",
@@ -223,10 +225,14 @@ _STRINGS: dict[str, dict[str, str]] = {
         "history_col_corpus": "Corpus",
         "history_col_profile": "Profil",
         "history_raw_profile": "brut",
+        "history_col_policy": "Politique d'échec",
+        "history_col_quality": "Qualité",
+        "history_quality_conditional": "conditionnelle",
+        "history_quality_operational": "opérationnelle",
         "history_legacy": "Base d'historique au format antérieur : ses séries "
-        "ne disent ni corpus ni profil de normalisation, elles ne sont pas "
-        "affichées. Déplacez le fichier history.db pour en commencer une "
-        "nouvelle.",
+        "ne disent ni profil de normalisation, ni politique d'échec, ni "
+        "qualité, elles ne sont pas affichées. Reconstruisez l'historique : "
+        "déplacez le fichier history.db pour en commencer un nouveau.",
         "library_eyebrow": "Vitrine · bibliothèque",
         "library_title": "Bibliothèque de corpus",
         "library_desc": "Corpus locaux et catalogues distants — toute la matière "
@@ -321,6 +327,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "bench_state_cancelled": "Stopped",
         "bench_outcome_ok": "done",
         "bench_outcome_truncated": "truncated",
+        "bench_outcome_partial": "partial",
         "bench_outcome_failed": "failed",
         "bench_outcome_resumed": "read from the archive",
         "bench_cancelled_result": "Run stopped at your request. No report: an "
@@ -452,17 +459,19 @@ _STRINGS: dict[str, dict[str, str]] = {
         "history_title": "History",
         "history_desc": "Per-engine metric evolution across runs; regressions "
         "flagged between the two most recent runs. A series = one corpus, one "
-        "normalisation profile, one engine and one view: two runs are only "
-        "compared under the same ones.",
+        "normalisation profile, one failure policy (hence the principal quality "
+        "it designates), one engine and one view: two runs are only compared "
+        "under the same ones.",
         "history_stat_runs": "records",
         "history_trends_title": "Trends",
         "history_trends_desc": "CER evolution per engine across runs "
-        "(local scale). Slope per day (least squares) and its test: a slope "
-        "is a trend only when it is significant (p ≤ 0.05); a change point is "
-        "flagged only when the Pettitt test is significant (p ≤ 0.05).",
+        "(local scale). Slope per day (least squares) and change point "
+        "(Pettitt test), each with its p: these tests are exploratory — the p "
+        "is a number published as is, with no threshold and no decision, and "
+        "the change point is shown as soon as the test can be computed (at "
+        "least 3 runs, non-constant series).",
         "history_slope": "slope/day",
-        "history_trend_significant": "significant (p ≤ 0.05)",
-        "history_trend_not_significant": "not significant",
+        "history_exploratory": "exploratory",
         "history_trend_untested": "no test with 2 runs",
         "history_rupture": "change point at",
         "history_regressions_title": "Regressions",
@@ -481,9 +490,14 @@ _STRINGS: dict[str, dict[str, str]] = {
         "history_col_corpus": "Corpus",
         "history_col_profile": "Profile",
         "history_raw_profile": "raw",
+        "history_col_policy": "Failure policy",
+        "history_col_quality": "Quality",
+        "history_quality_conditional": "conditional",
+        "history_quality_operational": "operational",
         "history_legacy": "History database in an earlier format: its series "
-        "name neither corpus nor normalisation profile, so they are not "
-        "shown. Move the history.db file aside to start a new one.",
+        "name neither normalisation profile, nor failure policy, nor quality, "
+        "so they are not shown. Rebuild the history: move the history.db file "
+        "aside to start a new one.",
         "library_eyebrow": "Showcase · library",
         "library_title": "Corpus library",
         "library_desc": "Local corpora and remote catalogues — all your material "

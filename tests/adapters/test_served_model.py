@@ -86,7 +86,9 @@ def test_the_llm_step_declares_what_was_served(tmp_path: Path) -> None:
     )
     assert served.served_models == ("gpt-4o-2024-08-06",)
     silent = run_llm_step(text_invoke=lambda _p: LLMCompletion("ok"), **kwargs)  # type: ignore[arg-type]
-    assert silent.served_models == ()
+    # Un modèle distant a répondu sans dire lequel : « inconnu » (``None``), jamais
+    # le modèle demandé ni ``()`` — qui est celui d'un moteur local (I7).
+    assert silent.served_models is None
 
 
 def test_mistral_ocr_declares_the_served_model(

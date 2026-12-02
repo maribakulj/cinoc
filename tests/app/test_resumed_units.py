@@ -111,7 +111,7 @@ def _run(spec: RunSpec, store: ResumeStore, *, offline: bool = False) -> RunResu
         code_version="t",
         resume_store=store,
         max_workers=1,
-        offline=offline,
+        mode=("rescore" if offline else "resume"),
     )
 
 
@@ -155,7 +155,12 @@ def test_a_json_without_the_flag_reads_as_not_resumed() -> None:
     from cinoc.evaluation.result import DocumentUsage
 
     unit = DocumentUsage.model_validate(
-        {"document_id": "d", "pipeline": "p", "usage": ResourceUsage().model_dump()}
+        {
+            "document_id": "d",
+            "pipeline": "p",
+            "usage": ResourceUsage().model_dump(),
+            "steps": [],
+        }
     )
     assert unit.resumed is False
 
@@ -191,9 +196,16 @@ def test_a_failed_unit_keeps_what_it_got_billed_through_the_archive(
     for offline in (False, True):
         result = run(
             spec, registry=registry, code_version="t", resume_store=store,
-            max_workers=1, offline=offline,
+            max_workers=1, mode=("rescore" if offline else "resume"),
         )
         (unit,) = result.usage
         assert unit.outcome == "failed"
-        assert unit.usage.billed_pages == 1 and unit.usage.tokens_in == 10
-        assert unit.usage.duration_seconds is None
+        # K4/A12 : ce que ce run engage, et — à part, par run d'origine — le coût
+        # historique de ce qu'il relit. Une relecture seule n'engage rien.
+        billed = (
+            unit.historical_usage[0].usage if offline else unit.usage
+        )
+        assert billed.billed_pages == 1 and billed.tokens_in == 10
+        assert billed.duration_seconds is None
+        if offline:
+            assert unit.usage.billed_pages is None and unit.usage.tokens_in is None

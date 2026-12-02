@@ -5,7 +5,12 @@ projetées vers le même vocabulaire neutre :
 
 - géométrie en **polygones** (``Coords``) → ``Geometry.polygon`` (pas de bbox PAGE) ;
 - lignes **et mots** (``<Word>`` → ``Word`` : texte, polygone, confiance) ;
-- **ordre de lecture en arbre** (``ReadingOrder``) → liste plate via ``flatten()`` ;
+- **ordre de lecture en arbre** (``ReadingOrder``) → ``reading_order`` : la suite
+  racine ordonnée, ses groupes (``OrderedGroup``/``UnorderedGroup``) en
+  ``OrderGroup`` ; une racine ``OrderedGroup`` se met à plat, une racine
+  ``UnorderedGroup`` devient un seul ``OrderGroup(ordered=False)`` ;
+- une page **sans** ``ReadingOrder`` n'a **aucun** ordre (``reading_order = ()``) :
+  l'ordre des éléments du fichier n'en écrit pas un ;
 - régions non-texte (``ImageRegion``…) → ``Region`` sans lignes, ``region_type``
   reprenant le type PAGE, à défaut le nom d'élément PRImA.
 
@@ -23,6 +28,7 @@ from cinoc.domain.layout import (
     Geometry,
     LayoutPage,
     Line,
+    OrderGroup,
     Region,
     Word,
 )
@@ -37,6 +43,7 @@ from cinoc.formats.pagexml.types import (
     PageTextRegion,
     PageWord,
     ReadingOrderGroup,
+    ReadingOrderNode,
     ReadingOrderRef,
 )
 from cinoc.formats.pagexml.writer import REGION_ELEMENTS, PageWriteError
@@ -92,12 +99,28 @@ def _region(region: PageRegion, counter: RegionIds) -> Region:
     raise AssertionError(f"région PAGE non gérée : {region!r}")  # pragma: no cover
 
 
+def _order_member(node: ReadingOrderNode) -> str | OrderGroup:
+    if isinstance(node, ReadingOrderRef):
+        return node.region_ref
+    return OrderGroup(
+        ordered=node.ordered, members=tuple(_order_member(c) for c in node.children)
+    )
+
+
+def _reading_order(root: ReadingOrderGroup) -> tuple[str | OrderGroup, ...]:
+    """La suite racine (toujours ordonnée) d'un ``ReadingOrder`` PAGE."""
+    if not root.ordered:
+        return (_order_member(root),)
+    return tuple(_order_member(child) for child in root.children)
+
+
 def _page(page: PagePage, counter: RegionIds) -> LayoutPage:
     regions = tuple(_region(region, counter) for region in page.regions)
+    # Sans ``ReadingOrder``, la page n'a **aucun ordre** : toutes ses régions sont
+    # non nommées. Ce n'est pas l'ordre du fichier XML qui en tient lieu.
+    reading_order: tuple[str | OrderGroup, ...] = ()
     if page.reading_order is not None:
-        reading_order = page.reading_order.flatten()
-    else:
-        reading_order = tuple(region.id for region in regions)
+        reading_order = _reading_order(page.reading_order)
     return LayoutPage(
         width=page.image_width,
         height=page.image_height,
@@ -214,7 +237,16 @@ def _page_reading_order(page: LayoutPage) -> ReadingOrderGroup | None:
         return None
     return ReadingOrderGroup(
         ordered=True,
-        children=tuple(ReadingOrderRef(region_ref=rid) for rid in page.reading_order),
+        children=tuple(_page_order_member(m) for m in page.reading_order),
+    )
+
+
+def _page_order_member(member: str | OrderGroup) -> ReadingOrderNode:
+    if isinstance(member, str):
+        return ReadingOrderRef(region_ref=member)
+    return ReadingOrderGroup(
+        ordered=member.ordered,
+        children=tuple(_page_order_member(m) for m in member.members),
     )
 
 

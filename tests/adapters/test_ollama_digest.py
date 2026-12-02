@@ -3,10 +3,10 @@ le **digest** de ses poids, pas par son tag.
 
 Un tag se réaffecte (``ollama pull qwen…:3b`` après une mise à jour amont) : le
 même nom désigne alors d'autres poids. Le digest lu dans ``/api/tags`` entre au
-manifeste (``system_binaries_lock``) et dans la **clé d'unité** — une archive
-produite sous un autre digest est ré-exécutée, pas relue comme si c'était le
-même modèle. C'est voulu : les archives Ollama antérieures à S22, sans digest,
-sont ré-exécutées une fois.
+manifeste (``system_binaries_lock``) et dans la **définition calculée** de
+l'étape (``identity_facts``, K4) — la clé ne le contient plus : un record
+produit sous un autre digest est **refusé à la validation**, ré-exécuté et
+remplacé, pas relu comme si c'était le même modèle.
 """
 
 from __future__ import annotations
@@ -19,7 +19,6 @@ import httpx
 import pytest
 
 from cinoc.adapters.llm.ollama import OllamaAdapter
-from cinoc.app.resume import declared_inputs, unit_key
 from cinoc.app.run_manifest import module_identities
 from cinoc.domain.artifacts import ArtifactType
 from cinoc.domain.corpus import CorpusSpec
@@ -27,6 +26,8 @@ from cinoc.domain.documents import DocumentRef
 from cinoc.domain.evaluation import EvaluationSpec, EvaluationView
 from cinoc.domain.pipeline import PipelineSpec, PipelineStep
 from cinoc.domain.run_spec import RunSpec
+from cinoc.pipeline.environment import IdentityProbe
+from cinoc.pipeline.fingerprint import StepDefinition, lookup_key
 
 _TAGS = json.loads(
     (
@@ -58,22 +59,22 @@ def test_the_digest_of_the_served_tag_is_recorded(
 ) -> None:
     _serve(monkeypatch, _TAGS)
     adapter = OllamaAdapter(label="o", model="qwen-test:3b")
-    assert adapter.system_binaries() == {"ollama:qwen-test:3b": _DIGEST}
+    assert adapter.identity_facts() == {"ollama:qwen-test:3b": _DIGEST}
 
 
 def test_a_name_without_tag_is_traced_as_latest(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _serve(monkeypatch, _TAGS)
-    binaries = OllamaAdapter(label="o", model="texte-test").system_binaries()
-    assert list(binaries) == ["ollama:texte-test:latest"]
+    facts = OllamaAdapter(label="o", model="texte-test").identity_facts()
+    assert list(facts) == ["ollama:texte-test:latest"]
 
 
 def test_an_absent_model_or_a_silent_server_records_nothing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _serve(monkeypatch, _TAGS)
-    assert OllamaAdapter(label="o", model="absent:1b").system_binaries() == {}
+    assert OllamaAdapter(label="o", model="absent:1b").identity_facts() == {}
     real = _REAL_CLIENT
 
     def refuse(request: httpx.Request) -> httpx.Response:
@@ -82,10 +83,11 @@ def test_an_absent_model_or_a_silent_server_records_nothing(
     monkeypatch.setattr(
         httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(refuse), **kw)
     )
-    assert OllamaAdapter(label="o", model="qwen-test:3b").system_binaries() == {}
+    assert OllamaAdapter(label="o", model="qwen-test:3b").identity_facts() == {}
 
 
-def _key(tmp_path: Path) -> str:
+def _key(tmp_path: Path) -> tuple[str, dict[str, str]]:
+    """``(lookup_key, faits de la définition calculée)`` de l'unique étape."""
     image = tmp_path / "d.png"
     image.write_bytes(b"\x89PNG\r\n\x1a\n")
     step = PipelineStep(
@@ -116,23 +118,29 @@ def _key(tmp_path: Path) -> str:
     modules = {
         "ollama:o": OllamaAdapter(label="o", model="qwen-test:3b", role="zero_shot")
     }
-    key = unit_key(
-        pipeline=pipeline,
-        identities=module_identities(spec, modules),
-        document=document,
-        inputs=declared_inputs(pipeline, modules, document),
+    identity = module_identities(spec, modules, probe=IdentityProbe())["ollama:o"]
+    key = lookup_key(
+        StepDefinition.of(step, identity),
+        pipeline_name=pipeline.name,
+        document_id=document.id,
+        consumed=[("image", "0" * 64)],
+        unit_inputs=[],
+        repetition_id=0,
     )
-    assert key is not None
-    return key
+    return key, dict(identity.computed.facts)
 
 
-def test_another_digest_under_the_same_tag_is_another_unit(
+def test_another_digest_under_the_same_tag_changes_the_definition_not_the_key(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _serve(monkeypatch, _TAGS)
-    before = _key(tmp_path)
-    assert _key(tmp_path) == before  # déterministe
+    key, facts = _key(tmp_path)
+    assert _key(tmp_path) == (key, facts)  # déterministe
     repulled = json.loads(json.dumps(_TAGS))
     repulled["models"][0]["digest"] = "f" * 64
     _serve(monkeypatch, repulled)
-    assert _key(tmp_path) != before
+    other_key, other_facts = _key(tmp_path)
+    # K4 : le digest est dans la partie calculée de la définition (validée avant
+    # une relecture), pas dans la clé de recherche.
+    assert other_key == key
+    assert other_facts != facts

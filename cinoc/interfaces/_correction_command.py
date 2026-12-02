@@ -25,6 +25,7 @@ from cinoc.app import run as run_orchestrator
 # une interface qui énumère est une interface qui dérive.
 from cinoc.app.alto_corpus import PRODUCERS, corpus_from_alto, truth_summary
 from cinoc.app.evaluation_views import EvaluationOptions
+from cinoc.app.interrupt import cancel_on_interrupt
 from cinoc.app.modules import (
     ModuleRegistry,
     discover_plugins,
@@ -111,6 +112,11 @@ def add_correct_parser(
     )
 
 
+#: Le nom français de la qualité que mesure une fourchette ou une série
+#: d'historique (lu aussi par ``cinoc history``).
+QUALITES_FR = {"conditional": "conditionnelle", "operational": "opérationnelle"}
+
+
 def write_variance(output: Path, variance: VarianceSummary) -> None:
     """Écrit la fourchette à côté du rapport et l'affiche.
 
@@ -129,7 +135,9 @@ def write_variance(output: Path, variance: VarianceSummary) -> None:
         ligne = (
             f"  {spread.pipeline} · {spread.view} · {spread.metric} : "
             f"{spread.minimum:.4f} – {spread.maximum:.4f} "
-            f"(médiane {spread.median_value:.4f}, étendue {spread.spread:.1%})"
+            f"({QUALITES_FR[spread.principal_quality]}, politique "
+            f"{spread.failure_policy} ; médiane {spread.median_value:.4f}, "
+            f"étendue {spread.spread:.1%})"
         )
         print(console_safe(ligne, sys.stdout))
     if pires:
@@ -205,11 +213,13 @@ def run_correction(
             spec,
             registry=registry,
             code_version=resolve_code_version(),
+            control=control,
             paths_root=root,
             on_progress=print_progress,
         )
 
-    results, variance = run_repeatedly(_once, repeat)
+    with cancel_on_interrupt() as control:  # Ctrl-C = annulation coopérative
+        results, variance = run_repeatedly(_once, repeat)
     if repeat > 1:
         write_variance(Path(output), variance)
     Path(output).write_text(

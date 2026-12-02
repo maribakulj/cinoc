@@ -12,15 +12,16 @@ aussitôt dans la vitrine read-only existante (preuve de bout en bout).
 
 La progression fine est diffusée via le journal du ``JobStore`` (SSE côté web).
 
-**Archive** : avec un ``archive_dir`` (le web le place dans ``app/data_dir``),
+**Cache** : avec un ``archive_dir`` (le web le place dans ``app/data_dir``),
 chaque job écrit ses sorties dans ``<archive_dir>/<job_id>`` — le cache de
-reprise du run, donc son archive : sidecars natifs, issues, binaires
-(``RunManifest.artifacts_dir``). Un dossier **par job**, pas un cache partagé
-entre runs : un corpus re-déposé sous les mêmes images mais d'autres sorties
-pré-calculées se verrait resservir les anciennes (la clé hache l'image, pas les
-fichiers qu'un module ``precomputed`` lit à côté), et deux visiteurs d'une
-instance publique partageraient leurs sorties. L'archive d'un run web se
-re-note sur le serveur par ``cinoc run --resume-dir <archive> --offline``.
+reprise du run : sidecars natifs, issues, records d'étape. Un dossier **par
+job**, pas un cache partagé entre runs : un corpus re-déposé sous les mêmes
+images mais d'autres sorties pré-calculées se verrait resservir les anciennes
+(la clé hache l'image, pas les fichiers qu'un module ``precomputed`` lit à
+côté), et deux visiteurs d'une instance publique partageraient leurs sorties.
+Ce dossier est un cache, pas une archive (K4) : il se re-note sur le serveur par
+``cinoc run --resume-dir <dossier> --offline``, et se scelle en archive par
+``cinoc archive seal``.
 """
 
 from __future__ import annotations
@@ -132,6 +133,18 @@ class JobRunner:
         control.trigger_cancel()
         return True
 
+    def cancel_all(self, timeout: float = 30.0) -> None:
+        """Annule **tous** les jobs en cours et attend leur fin (``timeout`` par
+        job). Posé à l'arrêt du serveur (``SIGINT`` compris) : un job ne démarre plus
+        d'étape, et ce qu'il a payé est dans son archive (record ``step_cancelled``)
+        au lieu de mourir avec le processus."""
+        with self._lock:
+            ids = tuple(self._controls)
+        for job_id in ids:
+            self.cancel(job_id)
+        for job_id in ids:
+            self.join(job_id, timeout)
+
     def join(self, job_id: str, timeout: float = 10.0) -> bool:
         """Attend la fin du thread du job (usage tests). ``True`` si terminé."""
         with self._lock:
@@ -171,6 +184,9 @@ class JobRunner:
                         if self._archive_dir is not None
                         else None
                     ),
+                    # Un job lance un run neuf, dans une archive qui est la sienne :
+                    # tout s'exécute, l'archive est écrite et jamais relue.
+                    mode="fresh",
                     paths_root=self._paths_root,
                 )
                 self._reports_dir.mkdir(parents=True, exist_ok=True)

@@ -1,8 +1,11 @@
 run_id: reference-bnl-sans-cle
 corpus:
   name: 37-GT-BNL
+  target_population: "les pages ; unité de rééchantillonnage : la grappe (page ALTO source)"
+  cluster_weighting: document
   documents:
   - id: '0000'
+    cluster: ALTO00003
     image_uri: 0000.png
     ground_truths:
     - type: raw_text
@@ -10,6 +13,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0001'
+    cluster: ALTO00001
     image_uri: 0001.png
     ground_truths:
     - type: raw_text
@@ -17,6 +21,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0002'
+    cluster: ALTO00002
     image_uri: 0002.png
     ground_truths:
     - type: raw_text
@@ -24,6 +29,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0003'
+    cluster: ALTO00002
     image_uri: 0003.png
     ground_truths:
     - type: raw_text
@@ -31,6 +37,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0004'
+    cluster: ALTO00004
     image_uri: 0004.png
     ground_truths:
     - type: raw_text
@@ -38,6 +45,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0006'
+    cluster: ALTO00004
     image_uri: 0006.png
     ground_truths:
     - type: raw_text
@@ -45,6 +53,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0007'
+    cluster: ALTO00003
     image_uri: 0007.png
     ground_truths:
     - type: raw_text
@@ -52,6 +61,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: 0008
+    cluster: ALTO00002
     image_uri: 0008.png
     ground_truths:
     - type: raw_text
@@ -59,6 +69,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: 0009
+    cluster: ALTO00001
     image_uri: 0009.png
     ground_truths:
     - type: raw_text
@@ -66,6 +77,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0010'
+    cluster: ALTO00003
     image_uri: 0010.png
     ground_truths:
     - type: raw_text
@@ -73,6 +85,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0011'
+    cluster: ALTO00004
     image_uri: 0011.png
     ground_truths:
     - type: raw_text
@@ -80,6 +93,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0012'
+    cluster: ALTO00003
     image_uri: 0012.png
     ground_truths:
     - type: raw_text
@@ -87,6 +101,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0013'
+    cluster: ALTO00003
     image_uri: 0013.png
     ground_truths:
     - type: raw_text
@@ -94,6 +109,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0014'
+    cluster: ALTO00002
     image_uri: 0014.png
     ground_truths:
     - type: raw_text
@@ -101,6 +117,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0015'
+    cluster: ALTO00001
     image_uri: 0015.png
     ground_truths:
     - type: raw_text
@@ -108,6 +125,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0016'
+    cluster: ALTO00004
     image_uri: 0016.png
     ground_truths:
     - type: raw_text
@@ -115,6 +133,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0017'
+    cluster: ALTO00002
     image_uri: 0017.png
     ground_truths:
     - type: raw_text
@@ -122,6 +141,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: 0018
+    cluster: ALTO00001
     image_uri: 0018.png
     ground_truths:
     - type: raw_text
@@ -129,6 +149,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: 0019
+    cluster: ALTO00003
     image_uri: 0019.png
     ground_truths:
     - type: raw_text
@@ -136,6 +157,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0020'
+    cluster: ALTO00001
     image_uri: 0020.png
     ground_truths:
     - type: raw_text
@@ -143,6 +165,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0021'
+    cluster: ALTO00004
     image_uri: 0021.png
     ground_truths:
     - type: raw_text
@@ -150,6 +173,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0022'
+    cluster: ALTO00001
     image_uri: 0022.png
     ground_truths:
     - type: raw_text
@@ -157,6 +181,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0023'
+    cluster: ALTO00001
     image_uri: 0023.png
     ground_truths:
     - type: raw_text
@@ -164,6 +189,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0024'
+    cluster: ALTO00002
     image_uri: 0024.png
     ground_truths:
     - type: raw_text
@@ -171,6 +197,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0025'
+    cluster: ALTO00002
     image_uri: 0025.png
     ground_truths:
     - type: raw_text
@@ -178,6 +205,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0026'
+    cluster: ALTO00001
     image_uri: 0026.png
     ground_truths:
     - type: raw_text
@@ -185,6 +213,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0027'
+    cluster: ALTO00002
     image_uri: 0027.png
     ground_truths:
     - type: raw_text
@@ -192,6 +221,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: 0028
+    cluster: ALTO00003
     image_uri: 0028.png
     ground_truths:
     - type: raw_text
@@ -199,6 +229,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: 0029
+    cluster: ALTO00003
     image_uri: 0029.png
     ground_truths:
     - type: raw_text
@@ -206,6 +237,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0030'
+    cluster: ALTO00004
     image_uri: 0030.png
     ground_truths:
     - type: raw_text
@@ -213,6 +245,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0031'
+    cluster: ALTO00003
     image_uri: 0031.png
     ground_truths:
     - type: raw_text
@@ -220,6 +253,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0032'
+    cluster: ALTO00008
     image_uri: 0032.png
     ground_truths:
     - type: raw_text
@@ -227,6 +261,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0033'
+    cluster: ALTO00003
     image_uri: 0033.png
     ground_truths:
     - type: raw_text
@@ -234,6 +269,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0035'
+    cluster: ALTO00003
     image_uri: 0035.png
     ground_truths:
     - type: raw_text
@@ -241,6 +277,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0036'
+    cluster: ALTO00002
     image_uri: 0036.png
     ground_truths:
     - type: raw_text
@@ -248,6 +285,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: '0037'
+    cluster: ALTO00002
     image_uri: 0037.png
     ground_truths:
     - type: raw_text
@@ -255,6 +293,7 @@ corpus:
     metadata:
       gt_source: layout
   - id: 0038
+    cluster: ALTO00002
     image_uri: 0038.png
     ground_truths:
     - type: raw_text
@@ -421,6 +460,14 @@ pipelines:
     inputs_from:
       image: __initial__
 evaluation:
+  hypotheses:
+    primary:
+    - view: texte
+      metric: cer
+      estimand: micro
+      pair:
+      - E5 · qwen2.5vl:3b (local)
+      - E0 · tesseract
   views:
   - name: texte
     description: 'Défaut (flat_text) : la sortie la plus aval de chaque chaîne. cer_diplo = convention

@@ -16,6 +16,7 @@ commune, et le rapport explicite ce que la vue ignore.
 
 from __future__ import annotations
 
+from collections.abc import Collection, Sequence
 from enum import StrEnum
 from typing import Any, Literal
 
@@ -27,6 +28,7 @@ from pydantic import (
     field_serializer,
     field_validator,
     model_serializer,
+    model_validator,
 )
 
 from cinoc.domain.artifacts import ArtifactType
@@ -62,9 +64,10 @@ class MetricCategory(StrEnum):
 
 
 class MetricUnit(StrEnum):
-    """Ce que dénombre le **poids** d'une métrique — le dénominateur de son
-    agrégat micro (D-016) : un CER compte des caractères de référence, un WER
-    des mots. C'est l'unité que la fiche du glossaire doit nommer."""
+    """Ce que dénombre la **statistique** d'une métrique — le dénominateur de
+    son agrégat micro (D-016, D-313) : un CER compte des caractères de
+    référence, un WER des mots, un F1 d'entités des entités. C'est l'unité que
+    la fiche du glossaire doit nommer."""
 
     CHARACTER = "character"
     WORD = "word"
@@ -95,7 +98,7 @@ class MetricSpec(BaseModel):
         :class:`MetricCategory` — **requise** : une métrique sans catégorie
         n'est pas enregistrable (D-289).
     unit:
-        :class:`MetricUnit` — **requise** : ce que compte le poids.
+        :class:`MetricUnit` — **requise** : ce que compte la statistique.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -221,7 +224,133 @@ class EvaluationView(BaseModel):
 
 
 #: Ce que devient une unité en échec dans les agrégats (cf. ``EvaluationSpec``).
-FailurePolicy = Literal["exclude", "max_error"]
+FailurePolicy = Literal["exclude", "empty_page"]
+
+#: Les deux qualités d'un agrégat (§ 2.1 c) : ``conditional`` (observations
+#: complètes) et ``operational`` (ce que l'utilisateur reçoit).
+PrincipalQuality = Literal["conditional", "operational"]
+
+
+class FailurePolicyError(CinocError):
+    """Une politique d'échec hors ``FailurePolicy`` (ni ``exclude`` ni
+    ``empty_page``) : elle ne désigne aucune qualité principale, et n'est jamais
+    lue comme une autre."""
+
+
+_PRINCIPAL_QUALITY: dict[str, PrincipalQuality] = {
+    "exclude": "conditional",
+    "empty_page": "operational",
+}
+
+
+def principal_quality(policy: FailurePolicy) -> PrincipalQuality:
+    """Le nom de la qualité que ``policy`` désigne comme **principale** :
+    ``exclude`` → ``conditional``, ``empty_page`` → ``operational``. La seule
+    table de cette correspondance : l'agrégat principal, l'historique (qui la
+    lit pour refuser une ligne incohérente) et le CSV la lisent ici ; elle vit en
+    ``domain`` parce que l'historique (couche 5) ne peut pas lire ``evaluation``.
+    Une politique hors ``FailurePolicy`` lève ``FailurePolicyError``."""
+    try:
+        return _PRINCIPAL_QUALITY[policy]
+    except KeyError:
+        raise FailurePolicyError(
+            f"politique d'échec {policy!r} inconnue : attendue ``exclude`` ou "
+            "``empty_page``"
+        ) from None
+
+
+#: Les deux estimandes de l'inférence appariée (``CONTRATS.md`` § 2.1 d) : le Δ
+#: **micro** (Σ(e_A − e_B) / Σ n : ratio de sommes) et le Δ **macro** (moyenne
+#: des différences de scalaires sur D^M_AB).
+InferenceEstimand = Literal["micro", "macro"]
+
+
+class Hypothesis(BaseModel):
+    """Une hypothèse **déclarée** : (vue, métrique, estimande, paire de pipelines).
+
+    Le premier pipeline de la paire est A : Δ = A − B. La déclaration est faite
+    **avant l'expérience** (B4) : elle fixe la famille que Holm corrige et sa
+    taille m, indépendamment des résultats.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    view: str = Field(min_length=1, max_length=128)
+    metric: str = Field(min_length=1, max_length=128)
+    estimand: InferenceEstimand
+    pair: tuple[str, str]
+
+    @field_validator("pair")
+    @classmethod
+    def _two_distinct_pipelines(cls, value: tuple[str, str]) -> tuple[str, str]:
+        a, b = value
+        if not a or not b or len(a) > 128 or len(b) > 128:
+            raise ValueError("une paire nomme deux pipelines (1 à 128 caractères)")
+        if a == b:
+            raise ValueError(f"une paire compare deux pipelines distincts, pas {a!r}")
+        return value
+
+    @property
+    def comparison(self) -> tuple[str, str, str, frozenset[str]]:
+        """Ce que l'hypothèse compare, sans l'orientation de la paire : deux
+        hypothèses de même ``comparison`` sont le même test (Δ et −Δ)."""
+        return (self.view, self.metric, self.estimand, frozenset(self.pair))
+
+
+class InferenceFamilies(BaseModel):
+    """Les familles **déclarées** de la spec : principale et secondaire.
+
+    Holm s'applique à chacune des deux, au niveau α (Q1) ; sans déclaration
+    aucune inférence confirmatoire n'est publiée (B4). ``seed`` est la graine
+    des tirages de SF et des permutations de rangs au-delà de 2^16 (A10).
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    primary: tuple[Hypothesis, ...] = ()
+    secondary: tuple[Hypothesis, ...] = ()
+    seed: int = Field(default=0, ge=0)
+
+    @model_validator(mode="after")
+    def _no_repeated_comparison(self) -> InferenceFamilies:
+        """Une comparaison n'est déclarée qu'**une** fois : la répéter (ou
+        l'inverser) gonflerait m sans un test de plus."""
+        seen: set[tuple[str, str, str, frozenset[str]]] = set()
+        for hypothesis in (*self.primary, *self.secondary):
+            if hypothesis.comparison in seen:
+                a, b = hypothesis.pair
+                raise ValueError(
+                    f"hypothèse déclarée deux fois : ({hypothesis.view!r}, "
+                    f"{hypothesis.metric!r}, {hypothesis.estimand!r}, "
+                    f"({a!r}, {b!r}))"
+                )
+            seen.add(hypothesis.comparison)
+        return self
+
+    def check_against(
+        self, views: Sequence[EvaluationView], pipelines: Collection[str]
+    ) -> None:
+        """Refuse une hypothèse qui nomme une vue, une métrique de cette vue ou un
+        pipeline que le run ne porte pas — au chargement, pas après un run payé."""
+        metrics = {view.name: view.metric_names for view in views}
+        for hypothesis in (*self.primary, *self.secondary):
+            if hypothesis.view not in metrics:
+                raise CinocError(
+                    f"hypothèse sur la vue {hypothesis.view!r} : la spec ne "
+                    f"déclare que {sorted(metrics)}."
+                )
+            if hypothesis.metric not in metrics[hypothesis.view]:
+                raise CinocError(
+                    f"hypothèse sur la métrique {hypothesis.metric!r} : la vue "
+                    f"{hypothesis.view!r} ne calcule que "
+                    f"{list(metrics[hypothesis.view])}."
+                )
+            unknown = [name for name in hypothesis.pair if name not in pipelines]
+            if unknown:
+                raise CinocError(
+                    f"hypothèse sur le pipeline {unknown[0]!r} : le run ne porte "
+                    f"que {sorted(pipelines)}."
+                )
 
 
 class EvaluationSpec(BaseModel):
@@ -233,10 +362,12 @@ class EvaluationSpec(BaseModel):
     ===================  ==========================================
     valeur               effet
     ===================  ==========================================
-    ``None`` (défaut)    **mode rapide** : les métriques déclarées
-                         et leurs tests inter-moteurs (payload
-                         ``inference`` sans IC bootstrap), rien d'autre
-    ``"toutes"``         mode détaillé : toutes les analyses
+    ``None`` (défaut)    **mode rapide** : les métriques déclarées,
+                         les analyses de rangs (``rank_analyses``) et
+                         l'inférence des hypothèses **déclarées**
+                         (``hypotheses``), rien d'autre
+    ``"toutes"``         mode détaillé : toutes les analyses, et les
+                         lignes **exploratoires** hors famille
     ``("diagnostics",)`` seulement celles nommées
     ``()``               aucune (identique au défaut, explicite)
     ===================  ==========================================
@@ -246,22 +377,27 @@ class EvaluationSpec(BaseModel):
     pesaient 98,6 % du temps : 13 secondes de métriques contre 15 minutes
     d'analyses, sur trente unités déjà exécutées. Produire par défaut ce que
     personne n'a demandé, puis offrir le moyen de l'éteindre, est l'ordre
-    inverse du bon — d'autant que le rapport qui en résulte pèse des dizaines
-    de méga-octets et devient illisible.
+    inverse du bon.
 
-    Le mode détaillé reste **entier** : c'est un choix au lancement, pas une
-    version dégradée. Les **tests** (Wilcoxon/Friedman, Holm, Nemenyi) ne sont
-    pas une option : leur coût est négligeable, et un rapport qui se tait sur
-    la significativité laisse lire un écart comme un verdict. L'analyse
-    ``inference`` ajoute l'IC bootstrap, qui, lui, coûte.
+    ``hypotheses`` déclare, **avant l'expérience**, les comparaisons dont on
+    veut une inférence confirmatoire : une famille principale et une famille
+    secondaire, chacune corrigée par Holm (``CONTRATS.md`` § 2.1 d, B4, Q1).
+    Sans déclaration, aucune p corrigée n'est publiée : une famille exhaustive
+    par défaut (720 tests sur ``dresden.yaml``) ne laisserait plus rien de
+    rejetable. Toute autre comparaison est un Δ ponctuel, ou — sur demande
+    (``analyses``) — une ligne exploratoire à p non corrigée.
 
     ``failure_policy`` dit ce que devient une unité **en échec** (aucune sortie)
     dans les agrégats. ``"exclude"`` (défaut) : elle sort de la moyenne, et
     chaque agrégat porte « n notés / n attendus » pour le montrer.
-    ``"max_error"`` : elle est notée à l'erreur maximale — 1 pour un taux
-    d'erreur, 0 pour un score —, pondérée par sa référence, comme une page
-    rendue vide. Ni l'une ni l'autre ne touche aux cas « vérité terrain absente »
-    ou « métrique inapplicable », qui restent non notés (``None``).
+    ``"empty_page"`` (sensibilité) : elle est notée **comme une page vide** —
+    la statistique de sa référence face à une sortie vide, sous ce nom (un CER
+    de 1, une exactitude de 0, un taux d'insertion de 0 : toute la référence
+    est en suppressions). Elle remplace ``max_error``, retiré avec la
+    statistique suffisante (D-313) : « la pire valeur de l'échelle » selon le
+    signe de la métrique n'est la statistique d'aucune sortie. Ni l'une ni
+    l'autre ne touche aux cas « vérité terrain absente » ou « métrique
+    inapplicable », qui restent non notés.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -269,6 +405,7 @@ class EvaluationSpec(BaseModel):
     views: tuple[EvaluationView, ...] = Field(default_factory=tuple)
     analyses: tuple[str, ...] | Literal["toutes"] | None = None
     failure_policy: FailurePolicy = "exclude"
+    hypotheses: InferenceFamilies | None = None
 
 
 __all__ = [
@@ -276,7 +413,13 @@ __all__ = [
     "EvaluationSpec",
     "EvaluationView",
     "FailurePolicy",
+    "FailurePolicyError",
+    "Hypothesis",
+    "InferenceEstimand",
+    "InferenceFamilies",
     "MetricCategory",
     "MetricSpec",
     "MetricUnit",
+    "PrincipalQuality",
+    "principal_quality",
 ]

@@ -32,13 +32,24 @@ recoupée par dinglehopper**, l'estimation du coût Mistral. Restent :
 | `dresden-sans-cle.yaml` | ses 4 pipelines sans clé — **exécutée en S30** |
 | `bnl-sans-cle.run_result.json` | `RunResult` v5 du run S30 (566 Ko, aucun chemin local) |
 | `dresden-sans-cle.run_result.json` | idem (169 Ko) |
+| `v6/` | les **réévaluations v6** des deux `RunResult` ci-dessus (code `abee7b5`, tranche 1a), à part, avec leur provenance ([`v6/PROVENANCE.md`](v6/PROVENANCE.md)) ; les v5 restent intacts |
+| `v7/` | les **réévaluations v7** (revue de 1a + 1b : deux qualités, couverture, macro, supports) des mêmes archives S30, à part, avec leur provenance ([`v7/PROVENANCE.md`](v7/PROVENANCE.md)) ; v5 et v6 restent intacts. **Réserve** : la qualité conditionnelle v7 de E3 et E4 est non conforme au § 2.1 f (sidecars en repli, état non porté par le cache) et ne doit pas être citée — voir la provenance |
+| `v8/` | la **relance** de la partie sans clé sous le code final de la refonte (`f193130`, schéma 8, gratuite : Tesseract et Ollama locaux) — une reproduction, pas une confirmation indépendante ; archives scellées et reproduites, empreintes racines, prévision BNL par grappe et relecture de structure, dans [`v8/PROVENANCE.md`](v8/PROVENANCE.md) |
+| `bnl-local.yaml` | campagne **locale** (S31L, D-311) : partie sans clé + E2 et E1 VLM sur `qwen2.5:3b` / `qwen2.5vl:3b`, 37 pages — **lancée** |
+| `bnl-local-saknussemm.yaml` | idem + E3/E4 `saknussemm` producteur `ollama`, sur 5 pages fixées par le rang — **lancée** |
+| `dresden-local.yaml` | partie sans clé + E2 locale, 10 pages — **lancée** |
 
 Chaque pipeline d'une spec sans clé est, au caractère près, un pipeline de la
 spec complète, avec les mêmes réglages de briques — la clé d'unité en dérive,
 donc la spec complète **relit** ces unités au lieu de les rejouer (vérifié :
 `cinoc run bnl.yaml --offline` sur l'archive S30 trouve les 185 unités sans clé
 et ne réclame que les 259 unités Mistral ; Dresden : 40 trouvées, 60
-réclamées). Verrouillé par `tests/app/test_campaign_specs.py`.
+réclamées). Verrouillé par `tests/app/test_campaign_specs.py`. **Depuis D-311**
+(`FANOUT_VERSION = "2"`, dans la définition des seules étapes `fanout`), les unités
+à fan-out (E1, E3, E4 Tesseract) d'un cache écrit avant ne sont plus trouvées et se
+ré-exécutent ; E0 et E5 restent relues. (Dans la refonte, l'archive de S30 est un
+cache de format 3, **refusé** — option 3 : la partie sans clé se relance sous le code
+final.)
 
 Les specs ne tournent qu'**à côté de leur corpus importé** (chemins relatifs) :
 
@@ -154,6 +165,46 @@ notée de la vue `texte (lignes)`, rapproché par la chaîne d'écarts du golden
 `invisibles` → `sbb` → `graphemes`), dans le venv d'oracle (extra `oracle` +
 dinglehopper/ocrd `--no-deps`).
 
+## Hypothèses déclarées (tranche I, D-313)
+
+**Antériorité.** Cette famille est déclarée **après** que les résultats de S30 sur
+les mêmes corpus ont été vus (E5 devant E0, les 37 pages, le CER micro ; `v6`, `v7`) :
+la relance v8 sous le code final est une **reproduction**, pas une expérience
+indépendante, et aucune ligne qu'elle publie ne se lit comme une confirmation
+indépendante. Numériquement, aucune n'est rejetable : les 5 grappes de BNL donnent
+p ≥ 1/16, et, à Dresden, E5 notée sur 3 pages seulement.
+
+Chaque spec déclare sa famille (`evaluation.hypotheses`, `CONTRATS.md` § 2.1 d) :
+sans elle, aucune p corrigée n'est publiable. Les quatre specs BNL et les trois
+specs Dresden portent **le même bloc** (la partie sans clé est une partie de la spec
+complète, `tests/app/test_campaign_specs.py`), donc il ne nomme que des pipelines de
+la partie sans clé :
+
+| famille | vue · métrique · estimande | paire (A − B) | question du protocole |
+|---|---|---|---|
+| principale (m = 1) | `texte` · `cer` · micro | `E5 · qwen2.5vl:3b (local)` − `E0 · tesseract` | le VLM direct bat-il l'OCR ? (la comparaison de tête) |
+
+**Unités.** Les quatre specs BNL déclarent la **grappe** de chacune des 37 pages : la
+page ALTO source de l'article (préfixe `ALTO0000k` du `<fileName>` de l'ALTO de la
+page : 5 grappes de 11, 11, 8, 6 et 1 pages), pondération `document`, population
+cible : les pages. SF échange A et B par grappe : **cinq unités, aucun rejet
+possible** (p ≥ 1/16, IC non borné). La spec locale de la correction structurée
+(5 pages) n'en porte que trois. Dresden ne déclare pas de grappe : l'unité est la
+page.
+
+Pour la famille d'une hypothèse, n₀ requis = 6 ; « aucun rejet possible » se dit
+dès que 2^(1 − n) > α/m, n étant le nombre d'unités à différence **non nulle**
+(`n_nonzero`) : BNL par grappe n'a que 5 unités, Dresden (E5 notée sur 3 pages) — le
+rapport le dit. **Aucune hypothèse secondaire déclarée** : le protocole ne justifie
+que la comparaison de tête. Ne sont **pas** déclarées : les comparaisons avec les
+chaînes qui n'existent que dans la spec complète ou locale (E2, E1 VLM, E3/E4 à
+producteur réel, Mistral) — leur contraste avec E0 ou E5 est dans les analyses de
+rangs et, sur demande (`--analyses toutes`), les lignes exploratoires — ni E3/E4
+« règles », qui valident la chaîne sans mesurer une correction, ni E1 − E0 (la
+segmentation pour l'OCR), ni la vue `lecture` (une ablation de **cible d'étape**, deux
+vues d'un même pipeline, pas une paire de pipelines). Déclarer l'une d'elles est un
+changement de spec avant l'exécution, au mainteneur (S31).
+
 ## Fait en S30 — la partie sans clé
 
 Versions : `tesseract 5.3.4`, `Fraktur.traineddata` `sha256:ac985c30…`,
@@ -199,6 +250,92 @@ langue essayé : `deu`, `Fraktur`, `deu+Fraktur`, `frk`) et le VLM local
 **hallucine** (CER > 1, une sortie bouclée jusqu'au plafond de 2 048 jetons) ou
 dépasse 600 s par page : Dresden mesure ce qu'un moteur généraliste ne sait pas
 faire, et c'est ce qu'E0/E5 Mistral y diront.
+
+## Campagne locale (S31L, D-311) — lancée, résultats attendus
+
+Sans clé Mistral, les expériences que S31 lui réservait tournent sur des
+modèles **locaux** (Ollama, CPU, 4 cœurs, sans GPU), gratuitement. Ce n'est pas
+S31 : Mistral reste l'option du mainteneur. Rien n'est publié ; les chiffres
+viendront avec les `RunResult`, à la session qui suivra la fin des runs.
+
+**Correspondance** — chaque pipeline local a la forme exacte d'un pipeline
+Mistral de `bnl.yaml` / `dresden.yaml`, seule la brique du modèle change
+(`test_campaign_specs`) :
+
+| Mistral (S31) | local (S31L) | BNL | Dresden |
+|---|---|---|---|
+| E0 · `mistral-ocr` | **aucun équivalent** — Tesseract reste E0 | — | — |
+| E2 · `tesseract → mistral` | `tesseract → qwen2.5:3b` (BNL : prompt curé `correction_press_19c_european` ; Dresden : générique) | 37 pages | 10 pages |
+| E2 · `mistral-ocr → mistral` | aucun (pas d'E0 local) | — | — |
+| E1 · `segmentation → mistral` (VLM par région) | `segmentation → qwen2.5vl:3b` | 37 pages | **retirée** |
+| E3 · `saknussemm (mistral)` | producteur `ollama`, `qwen2.5:3b` | 5 pages | **retirée** |
+| E4 · `saknussemm (mistral, QE dalembert)` | idem + QE `dalembert`, `qe_skip 0.5` | 5 pages | non déclarée |
+| E5 · `mistral` (VLM) | `qwen2.5vl:3b` (partie sans clé de S30) | 37 pages | 10 pages (6 échecs de S30 retentés) |
+
+**Pourquoi `qwen2.5:3b` seul comme producteur de `saknussemm`.** Le producteur
+`ollama` est **texte seul** : `LLMEditProducer` → `OllamaStructuredClient`,
+aucun octet d'image envoyé. La seule voie image de `saknussemm`
+(`VisionEditProducer`) n'est câblée dans Cinoc que pour Mistral
+(`mistral_vision`), et elle découpe chaque ligne dans le scan d'après sa
+géométrie — que les lignes d'une région lue par Tesseract n'ont pas.
+`qwen2.5vl:3b` n'y verrait que le texte, comme `qwen2.5:3b`, en plus lent.
+
+**Dresden.** E2 est gardée (≈ 1 h) : elle dit si un LLM rebâtit du Kurrent à
+partir d'un OCR à CER 0,76, le miroir d'E2 Mistral. E1 VLM est retirée : 23 min
+pour une page de 11 régions, sortie tronquée au plafond de 1 024 jetons (≈ 4 h
+pour les 132 régions), quand le même VLM sur la page entière hallucine (E5,
+CER 1,86). E3 aussi : corriger ligne à ligne un texte à CER 0,76 n'a pas de
+sens, pour ≈ 5-6 h de calcul.
+
+**Sous-ensemble de la correction structurée** — fixé d'avance par une règle,
+pas choisi après coup : rangs 0, 8, 16, 24, 32 de l'ordre des identifiants
+(`0000`, `0009`, `0017`, `0025`, `0033` ; 3 304 caractères sur 22 138). Sur
+CPU, une page de 28 lignes demande plus de 300 s par appel : le corpus entier
+ne tiendrait pas en 10 h (≈ 2 s de calcul par caractère).
+
+**Deux défauts corrigés en route** (D-311) : le fan-out donnait à une région
+lue par Tesseract ou un VLM **une** ligne contenant les sauts de ligne du bloc —
+`saknussemm` repliait alors chaque ligne (33 unités E3 « règles » sur 37 de
+S30 entièrement en repli : le « ne changent rien » de plus haut) ; et le délai
+d'un appel `ollama` de `saknussemm` était figé à 300 s (réglage `timeout`,
+commit **gelé** jusqu'à l'arbitrage du mainteneur). Un troisième, de méthode,
+reste ouvert : une unité entièrement en repli est archivée `ok`, et un délai
+hors empreinte la fige — 90 unités retirées à la main de l'archive locale, et
+le contrôle refait en fin de campagne.
+
+**Protocole.** Mêmes vues, pipelines sans clé identiques à ceux de S30
+(l'archive de S30 est relue, unités à fan-out exceptées) ; `temperature: 0`,
+`seed: 0` écrits pour chaque brique `ollama` ; `saknussemm` part à
+température 0 puis, sur une réponse refusée, 0,3 et 0,5 **sans graine** (son
+client n'en envoie pas) : sa reproductibilité se mesure, elle ne se suppose
+pas. `--workers 1`, un seul run lourd à la fois, une **répétition** ; preuve
+de déterminisme par un rejeu dans une archive neuve — BNL `0003`, `0006`,
+`0031` (E2, E1 VLM, E5), `0017` (E3, E4), Dresden `K80_177`-`179` (E2, E5) :
+hashes d'artefacts attendus identiques, sinon la dispersion de CER est
+rapportée. Lancé en tranches (avec le code d'alors, `cinoc run` n'écrivait son archive qu'en
+fin de run : une tranche tuée ne perdait qu'elle ; la refonte écrit chaque étape dès
+sa fin) ; `RunResult` finaux relus
+`--offline`, puis chaque score noté en ligne comparé au final, seconde
+re-notation hors ligne, oracle dinglehopper comme en S30.
+
+**Mesures sur deux pages** (non citables ; `--workers 1`) :
+
+| | BNL `0000` + `0001` (1 125 car.) | Dresden `K80_177` + `K80_178` |
+|---|---|---|
+| E2 · → `qwen2.5:3b` | 50 s | ≈ 11 min |
+| E1 · → `qwen2.5vl:3b` par région | 522 s au calme, 983 s sous charge | ≈ 23 min pour `K80_177` seule |
+| E3 · `saknussemm` `qwen2.5:3b` | `0000` : 28/28 lignes en repli par délai (300 s) ; `0001` : 504 s | — |
+| E4 · idem + QE `dalembert` | `0000` : 9 lignes en repli par délai ; `0001` : 177 s | — |
+| E5 · `qwen2.5vl:3b` (retentée, `--workers 1`) | — | ≈ 4,5 min, finie sous 600 s |
+
+« Sous charge » : un run de S31 (≈ 150 % CPU) tournait à côté de
+`llama-server` (≈ 190-260 %), de 12:28 à la fin de la mesure ; les résultats
+n'en dépendent pas, l'ETA si.
+
+**ETA** (au calme ; × 1,5 à 1,9 sous la même charge) : unités sans clé à
+fan-out ≈ 10 min, E2 BNL ≈ 16 min, E3 + E4 `qwen` ≈ 1,5-3 h, E5 Dresden
+≤ 1 h, E2 Dresden ≈ 1 h, E1 VLM BNL ≈ 2,75 h, rejeu de déterminisme
+≈ 1,2 h — **≈ 8 h**, jusqu'à ≈ 13 h si la charge persiste.
 
 ## Attend — S31 (exécution Mistral)
 

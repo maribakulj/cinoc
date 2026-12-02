@@ -26,9 +26,12 @@ def _result(run_id: str, cer: float | None) -> RunResult:
         manifest=manifest,
         pipelines=(
             PipelineResult(
+                line_outcomes_status=None,
                 pipeline="eng",
                 view="text",
-                aggregate=(MetricScore(metric="cer", value=cer, support=1),),
+                conditional_aggregate=(
+                    MetricScore(metric="cer", value=cer, support=1),
+                ),
             ),
         ),
     )

@@ -88,7 +88,10 @@ def _registry() -> ModuleRegistry:
 
 def _cer(result: RunResult) -> float | None:
     (score,) = (
-        s for p in result.pipelines for s in p.aggregate if s.metric == "cer"
+        s
+        for p in result.pipelines
+        for s in result.principal_aggregate(p)
+        if s.metric == "cer"
     )
     return score.value
 
@@ -99,7 +102,7 @@ def _run(spec: RunSpec, store: ResumeStore, *, offline: bool = False) -> RunResu
         registry=_registry(),
         code_version="1.0",
         resume_store=store,
-        offline=offline,
+        mode=("rescore" if offline else "resume"),
     )
 
 

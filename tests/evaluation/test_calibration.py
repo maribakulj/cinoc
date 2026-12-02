@@ -80,7 +80,7 @@ def _setup(
     return corpus, outputs
 
 
-def test_analysis_scores_tokens_against_reference_multiset(tmp_path: Path) -> None:
+def test_analysis_scores_tokens_against_reference_alignment(tmp_path: Path) -> None:
     # « chat » (0.9) est dans la GT → correct ; « chien » (0.7) absent → faux.
     corpus, outputs = _setup(
         tmp_path,
@@ -169,11 +169,11 @@ def test_chain_does_not_borrow_the_ocr_calibration(tmp_path: Path) -> None:
     l'étape LLM n'en a pas, le pipeline n'a pas de ligne ; nommer l'étape OCR
     en ``target_step`` la rend, attribuée à ``ocr``.
     """
-    from cinoc.domain.pipeline import PipelineSpec
     from cinoc.domain.run import RunManifest
     from cinoc.evaluation.analysis import CalibrationPayload
     from cinoc.evaluation.registry import MetricRegistry, register_default_metrics
     from cinoc.evaluation.runner import evaluate_run
+    from tests.declared_specs import declared_pipeline
 
     corpus, _ = _setup(tmp_path, [])
     tokens = json.dumps([{"text": "chat", "confidence": 0.9}])
@@ -208,9 +208,11 @@ def test_chain_does_not_borrow_the_ocr_calibration(tmp_path: Path) -> None:
             run_id="r",
             corpus_name="c",
             n_documents=1,
-            pipeline_specs=tuple(
-                PipelineSpec(name=n, initial_inputs=(ArtifactType.IMAGE,))
-                for n in ("tess", "chaine")
+            # La vue note l'étape que la spec désigne : l'étape finale de la
+            # chaîne est ``llm``, celle de ``tess`` est ``ocr``.
+            pipeline_specs=(
+                declared_pipeline("tess", ("ocr",)),
+                declared_pipeline("chaine", ("ocr", "llm")),
             ),
             code_version="1.0",
             started_at=when,

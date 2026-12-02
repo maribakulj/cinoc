@@ -167,14 +167,20 @@ def test_projection_deterministe() -> None:
 # --- L'adaptateur -----------------------------------------------------------
 
 
-def _execute(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scenario: str) -> Any:
+def _execute(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    scenario: str,
+    *,
+    layout: bool = True,
+) -> Any:
     image = tmp_path / "page.png"
     image.write_bytes(b"\x89PNG\r\n\x1a\n")
     monkeypatch.setattr(
         "cinoc.adapters.ocr.mistral_ocr._invoke_mistral_ocr",
         lambda **_: _response(scenario),
     )
-    return MistralOCRAdapter(model="m", label="ocr").execute(
+    return MistralOCRAdapter(model="m", label="ocr", layout=layout).execute(
         {
             ArtifactType.IMAGE: Artifact(
                 id="d1:img", document_id="d1", type=ArtifactType.IMAGE, uri=str(image)
@@ -221,7 +227,7 @@ def test_la_requete_demande_les_blocs_et_le_layout_arrive(
     monkeypatch.setenv("MISTRAL_API_KEY", "sk-test")
     image = tmp_path / "page.png"
     image.write_bytes(b"\x89PNG\r\n\x1a\n")
-    out = MistralOCRAdapter(model="m", label="ocr").execute(
+    out = MistralOCRAdapter(model="m", label="ocr", layout=True).execute(
         {
             ArtifactType.IMAGE: Artifact(
                 id="d1:img", document_id="d1", type=ArtifactType.IMAGE, uri=str(image)
@@ -262,9 +268,47 @@ def test_adaptateur_publie_le_layout_depuis_le_corps_garde(
 def test_adaptateur_sans_bloc_ne_publie_pas_de_layout(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    out = _execute(tmp_path, monkeypatch, "markdown")
+    out = _execute(tmp_path, monkeypatch, "markdown", layout=False)
     assert set(out.artifacts) == {ArtifactType.RAW_TEXT, ArtifactType.NATIVE_JSON}
     assert out.served_models == ("mistral-ocr-2512",)
+    assert out.partial is None
+
+
+def test_reglage_layout_declare_le_type_de_sortie() -> None:
+    """Le type de sortie est fonction du réglage : déclaré, jamais deviné de la
+    réponse (D-313) — le planificateur lit la même table."""
+    sans = MistralOCRAdapter(model="m", label="o")
+    assert ArtifactType.LAYOUT not in sans.output_types
+    assert ArtifactType.LAYOUT in MistralOCRAdapter(
+        model="m", label="o", layout=True
+    ).output_types
+    assert MistralOCRAdapter.OUTPUTS_BY_SETTING == {"layout": ArtifactType.LAYOUT}
+
+
+def test_reglage_eteint_les_blocs_restent_dans_le_sidecar(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Réponse avec blocs, réglage éteint : pas de ``LAYOUT``, le sidecar garde
+    le corps entier (la mise en page reste récupérable), rien de partiel."""
+    out = _execute(tmp_path, monkeypatch, "blocs", layout=False)
+    assert ArtifactType.LAYOUT not in out.artifacts
+    assert out.partial is None
+    native = json.loads(Path(out.artifacts[ArtifactType.NATIVE_JSON].uri).read_bytes())
+    assert layout_from_response(native) is not None
+
+
+def test_reglage_allume_sans_bloc_livre_le_texte_sans_layout_et_sans_partiel(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Réglage allumé, réponse sans bloc : le texte est livré, le ``LAYOUT``
+    déclaré manque. L'adaptateur ne se dit pas partiel (clôture de la tranche 2 :
+    « un texte complet ne sort pas du conditionnel parce qu'une mise en page
+    manque ») — c'est l'exécuteur qui constate l'absence et le record la nomme
+    (``missing_outputs``)."""
+    out = _execute(tmp_path, monkeypatch, "markdown", layout=True)
+    assert ArtifactType.LAYOUT not in out.artifacts
+    assert ArtifactType.RAW_TEXT in out.artifacts
+    assert out.partial is None
 
 
 # --- Ce que les métriques de structure en lisent ---------------------------
@@ -310,7 +354,9 @@ def test_en_fan_out_les_lignes_des_blocs_sont_greffees_a_la_region(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Reconnaisseur par région : une réponse à blocs donne ses lignes de
-    contenu (sans géométrie inventée) ; sans blocs, une ligne, comme avant."""
+    contenu (sans géométrie inventée) ; sans blocs, une ligne par ligne du
+    texte rendu — plus une seule « ligne » qui contiendrait des sauts de ligne
+    (D-311)."""
     from cinoc.domain.layout import Geometry, Region
     from cinoc.pipeline.fanout import _lignes_reconnues
 
@@ -322,8 +368,11 @@ def test_en_fan_out_les_lignes_des_blocs_sont_greffees_a_la_region(
     assert all(line.geometry is None for line in avec)
     (tmp_path / "b").mkdir()
     sans = _execute(tmp_path / "b", monkeypatch, "markdown")
-    (seule,) = _lignes_reconnues(sans.artifacts, region)
-    assert seule.text == _GT
+    lignes = _lignes_reconnues(sans.artifacts, region)
+    assert [line.text for line in lignes] == [
+        ligne for ligne in _GT.splitlines() if ligne.strip()
+    ]
+    assert all("\n" not in line.text for line in lignes)
 
 
 def test_un_jpeg_2000_part_annonce_image_jp2(

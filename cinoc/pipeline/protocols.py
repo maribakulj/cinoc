@@ -21,6 +21,21 @@ Garanties (contrat runner ↔ module) :
 deux exécutions ne sont comparables qu'à version de module égale
 (reproductibilité — CLAUDE.md §12).
 
+Une brique ``LAYOUT → LAYOUT`` qui ne change ni l'identifiant ni la géométrie des
+régions qu'elle reçoit le **déclare**, de même hors du ``Protocol`` : un
+``ClassVar[bool]`` facultatif ``preserves_region_ids = True`` (absent ou faux :
+non). C'est l'une des deux preuves de filiation d'une mise en page avec la vérité
+terrain (``app.filiation``, § 2.4 d) : sans cette déclaration, des identifiants
+partagés ne sont qu'une coïncidence.
+
+Le **niveau texte** de sa sortie ``LAYOUT`` se déclare de même, en attribut
+facultatif ``layout_text_level`` : ``"absent"`` (régions seules : un segmenteur),
+``"present"`` (défaut : elle produit ou lit du texte) ou ``"inherited"`` (une
+transformation qui n'ajoute ni ne retire de texte : le niveau de son entrée). C'est
+un fait déclaré, jamais lu dans le contenu : une page vide ou sans ligne, d'un module
+``present``, perd tout ce que la vérité terrain portait. Il peut dépendre des
+réglages, jamais de la réponse.
+
 Les **réglages** qu'une brique accepte se déclarent hors du ``Protocol``, en
 ``ClassVar`` facultatif ``PARAMS`` (``pipeline.params``) — comme ``LABELS`` sur
 les segmenteurs : le contrat d'exécution reste unique, et un module tiers écrit

@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 _FROZEN = ConfigDict(frozen=True, extra="forbid")
 
@@ -105,18 +105,54 @@ class Region(BaseModel):
     )
 
 
+class OrderGroup(BaseModel):
+    """Groupe de l'ordre de lecture : ses ``members`` (un ``id`` de région ou un
+    sous-groupe) sont ordonnés entre eux (``ordered``) ou non (PAGE
+    ``UnorderedGroup`` : marginalia, notes). ALTO ne sait écrire que des groupes
+    ordonnés."""
+
+    model_config = _FROZEN
+    ordered: bool
+    members: tuple[str | OrderGroup, ...] = ()
+
+
 class LayoutPage(BaseModel):
     """Page : dimensions, régions de premier niveau, ordre de lecture.
 
-    ``reading_order`` = liste **plate** d'``id`` de région (parcours profondeur
-    d'abord côté PAGE) ; vide → ordre des ``regions``.
+    ``reading_order`` : la suite **racine**, toujours ordonnée (l'ancienne liste
+    plate d'``id`` de région), dont chaque élément est un ``id`` ou un
+    :class:`OrderGroup` (ordonné ou non, imbriqué) ; un identifiant n'y figure
+    qu'**une fois**. La référence n'ordonne (a, b) qu'à travers un groupe ordonné ;
+    une région que l'ordre ne nomme pas n'est ordonnée avec aucune autre (la vue
+    texte la lit après les régions nommées, en ordre géométrique canonique).
     """
 
     model_config = _FROZEN
     width: int | None = None
     height: int | None = None
     regions: tuple[Region, ...] = ()
-    reading_order: tuple[str, ...] = ()
+    reading_order: tuple[str | OrderGroup, ...] = ()
+
+    @model_validator(mode="after")
+    def _names_each_region_once(self) -> LayoutPage:
+        """Un ordre qui cite deux fois un identifiant (membre répété d'un groupe,
+        PAGE mal formé) ordonnerait (a, b) et (b, a) : il est refusé."""
+        seen: set[str] = set()
+
+        def visit(element: str | OrderGroup) -> None:
+            if isinstance(element, str):
+                if element in seen:
+                    raise ValueError(
+                        f"reading_order cite deux fois l'identifiant {element!r}."
+                    )
+                seen.add(element)
+            else:
+                for member in element.members:
+                    visit(member)
+
+        for element in self.reading_order:
+            visit(element)
+        return self
 
     def leaf_regions(self) -> tuple[Region, ...]:
         """Régions **atomiques**, imbrication aplatie.
@@ -158,7 +194,15 @@ class CanonicalLayout(BaseModel):
     coordinate_unit: CoordinateUnit = "pixel"
 
 
+OrderGroup.model_rebuild()
 Region.model_rebuild()
+#: Le niveau texte **déclaré** d'une sortie ``LAYOUT`` : ``absent`` (régions seules, un
+#: segmenteur), ``present`` (elle produit ou lit du texte), ``inherited`` (une
+#: transformation qui n'ajoute ni ne retire de texte : le niveau de son entrée).
+LayoutTextLevel = Literal["absent", "present", "inherited"]
+#: Le même, une fois ``inherited`` résolu le long de la chaîne.
+ResolvedTextLevel = Literal["absent", "present"]
+
 LayoutPage.model_rebuild()
 CanonicalLayout.model_rebuild()
 
@@ -169,7 +213,10 @@ __all__ = [
     "Geometry",
     "Line",
     "LayoutPage",
+    "LayoutTextLevel",
+    "OrderGroup",
     "Point",
     "Region",
+    "ResolvedTextLevel",
     "Word",
 ]

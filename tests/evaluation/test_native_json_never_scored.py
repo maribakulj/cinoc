@@ -2,7 +2,7 @@
 
 C'est la réponse brute d'une API ; ce qui se note, c'est sa lecture en texte.
 Deux gardes : aucune vue ne peut le déclarer candidat (refus au chargement), et
-la règle par défaut de ``_candidate_for`` — l'étape la plus aval qui produit un
+la règle par défaut de ``scored_step_id`` — l'étape la plus aval qui produit un
 type candidat — choisit le texte d'une étape qui publie les deux.
 """
 
@@ -16,7 +16,8 @@ from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.documents import DocumentRef
 from cinoc.domain.errors import CinocError
 from cinoc.domain.evaluation import EvaluationView
-from cinoc.evaluation.runner import _candidate_for
+from cinoc.evaluation.step_reading import scored_artifact, scored_step_id
+from tests.declared_specs import declared_pipeline
 
 
 def _artifact(kind: ArtifactType, step: str) -> Artifact:
@@ -56,11 +57,19 @@ def test_the_text_of_a_remote_step_is_scored_not_its_native_response() -> None:
             ArtifactType.NATIVE_JSON: _artifact(ArtifactType.NATIVE_JSON, "llm"),
         },
     }
-    candidate = _candidate_for(view, "chaine", by_step)
-    assert candidate is not None and candidate.type is ArtifactType.CORRECTED_TEXT
+    chaine = declared_pipeline("chaine", ("ocr", "llm"))
+
+    def noted(v: EvaluationView) -> object:
+        """L'artefact noté : l'étape que la spec désigne, ses sorties publiées."""
+        step = scored_step_id(v, chaine)
+        assert step is not None
+        return scored_artifact(v, "chaine", by_step[step])
+
+    candidate = noted(view)
+    assert candidate is not None and candidate.type is ArtifactType.CORRECTED_TEXT  # type: ignore[attr-defined]
     cible = view.model_copy(update={"target_step": "ocr"})
-    amont = _candidate_for(cible, "chaine", by_step)
-    assert amont is not None and amont.type is ArtifactType.RAW_TEXT
+    amont = noted(cible)
+    assert amont is not None and amont.type is ArtifactType.RAW_TEXT  # type: ignore[attr-defined]
 
 
 def test_no_planned_view_takes_the_native_response(tmp_path: object) -> None:

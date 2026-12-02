@@ -86,8 +86,15 @@ def test_cache_and_reasoning_tokens_survive_the_archive(
         run_id="s22",
     )
     store = ResumeStore(tmp_path / "archive")
-    first = run(spec, registry=_registry(), code_version="1.0", resume_store=store)
+    first = run(
+        spec,
+        registry=_registry(),
+        code_version="1.0",
+        resume_store=store,
+        mode="resume",
+    )
     usage = _usage(first)
+
     # « vlm_seul · openai (gpt-4o-mini) » : la brique suit la recette (D-298).
     def _kind(name: str) -> str:
         return name.split(" · ", 1)[1].split(" ", 1)[0]
@@ -110,21 +117,32 @@ def test_cache_and_reasoning_tokens_survive_the_archive(
         registry=_registry(),
         code_version="1.0.1",
         resume_store=store,
-        offline=True,
+        mode="rescore",
     )
-    assert _usage(second) == usage
+    # K4/A12 : la relecture n'engage rien ; le coût d'origine est publié à part,
+    # par run d'origine — à l'identique des jetons du run qui les a payés.
+    assert {
+        u.pipeline: u.historical_usage[0].usage.model_copy(
+            update={"duration_seconds": None}
+        )
+        for u in second.usage
+    } == usage
+    assert all(u.usage.tokens_in is None for u in second.usage)
 
     series: dict[str, list[Any]] = {doc.pipeline: [] for doc in second.documents}
     for doc in second.documents:
         series[doc.pipeline].extend(s for s in doc.scores if s.metric == "cer")
-    analysis = economics_analysis(
-        "text", "cer", series, second.usage, second.manifest
-    )
+    analysis = economics_analysis("text", "cer", series, second.usage, second.manifest)
     assert analysis is not None and isinstance(analysis.payload, EconomicsPayload)
     rows = {_kind(r.pipeline): r for r in analysis.payload.pipelines}
-    assert rows["openai"].tokens_cache_read == 1536
-    assert rows["anthropic"].tokens_reasoning == 28
-    # Les deux modèles ont un tarif de lecture en cache sourcé : coût chiffré.
-    assert rows["openai"].cost_eur is not None
-    assert rows["anthropic"].cost_eur is not None
+    # Engagé / historique (CONTRATS.md, tranche 3) : la relecture n'engage rien, sa
+    # ligne est à zéro ; le coût de production, jetons de cache chiffrés au tarif de
+    # lecture sourcé de chaque modèle, est publié à part, par run d'origine.
+    for row in rows.values():
+        assert row.tokens_in is None and row.cost_eur == 0.0
+        (origin,) = row.historical
+        assert origin.produced_in == ("s22", 0)
+        assert origin.cost_eur is not None and origin.cost_eur > 0
+    assert rows["openai"].historical[0].tokens_in == 2048
+    assert rows["anthropic"].historical[0].tokens_in == 1905
     assert rows["openai"].unpriced_cache == ()

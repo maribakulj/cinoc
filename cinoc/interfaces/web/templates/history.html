@@ -41,6 +41,10 @@
           <span class="mono">{{ t.history_col_corpus }} {{ tr.corpus }}</span>
           <span class="mono">{{ t.history_col_profile }} {{ tr.profile or t.history_raw_profile }}</span>
         </div>
+        <div class="trend-meta">
+          <span class="mono">{{ t.history_col_quality }} {{ quality_names[tr.quality] }}</span>
+          <span class="mono">{{ t.history_col_policy }} {{ tr.failure_policy }}</span>
+        </div>
         <div class="trend-spark">{{ tr.svg|safe }}</div>
         <div class="trend-meta">
           {% if tr.latest is not none %}
@@ -52,10 +56,8 @@
             · R² {{ "%.2f"|format(tr.r_squared) }}</span>
           {% if tr.p_value is none %}
           <span class="mono">{{ t.history_trend_untested }}</span>
-          {% elif tr.significant %}
-          <span class="mono">p={{ "%.3f"|format(tr.p_value) }} · {{ t.history_trend_significant }}</span>
           {% else %}
-          <span class="mono">p={{ "%.3f"|format(tr.p_value) }} · {{ t.history_trend_not_significant }}</span>
+          <span class="mono">p={{ "%.3f"|format(tr.p_value) }} · {{ t.history_exploratory }}</span>
           {% endif %}
           {% endif %}
         </div>
@@ -63,7 +65,7 @@
         <div class="trend-meta">
           <span class="mono">{{ t.history_rupture }} {{ tr.rupture.run_id }}
             · Δ {{ "%+.4f"|format(tr.rupture.delta) }}
-            (p={{ "%.3f"|format(tr.rupture.p_value) }})</span>
+            (p={{ "%.3f"|format(tr.rupture.p_value) }}) · {{ t.history_exploratory }}</span>
         </div>
         {% endif %}
       </div>
@@ -88,6 +90,8 @@
           <tr>
             <th>{{ t.history_col_corpus }}</th>
             <th>{{ t.history_col_profile }}</th>
+            <th>{{ t.history_col_policy }}</th>
+            <th>{{ t.history_col_quality }}</th>
             <th>{{ t.history_col_pipeline }}</th>
             <th>{{ t.history_col_view }}</th>
             <th>{{ t.history_col_metric }}</th>
@@ -99,6 +103,8 @@
           <tr>
             <td>{{ r.corpus_name }}</td>
             <td>{{ r.normalization_profile or t.history_raw_profile }}</td>
+            <td>{{ r.failure_policy }}</td>
+            <td>{{ quality_names[r.principal_quality] }}</td>
             <td>{{ r.pipeline }}</td>
             <td>{{ r.view }}</td>
             <td>{{ r.metric }}</td>
@@ -134,6 +140,8 @@
             <th>{{ t.history_col_run }}</th>
             <th>{{ t.history_col_corpus }}</th>
             <th>{{ t.history_col_profile }}</th>
+            <th>{{ t.history_col_policy }}</th>
+            <th>{{ t.history_col_quality }}</th>
             <th>{{ t.history_col_pipeline }}</th>
             <th>{{ t.history_col_view }}</th>
             <th>{{ t.history_col_metric }}</th>
@@ -146,6 +154,8 @@
             <td class="mono">{{ r.run_id }}</td>
             <td>{{ r.corpus_name }}</td>
             <td>{{ r.normalization_profile or t.history_raw_profile }}</td>
+            <td>{{ r.failure_policy }}</td>
+            <td>{{ quality_names[r.principal_quality] }}</td>
             <td>{{ r.pipeline }}</td>
             <td>{{ r.view }}</td>
             <td>{{ r.metric }}</td>

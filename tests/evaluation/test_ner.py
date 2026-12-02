@@ -18,13 +18,12 @@ from cinoc.evaluation.ner import (
     EntitiesCollector,
     Entity,
     EntitySet,
-    align_entities,
     build_position_map,
     compute_ner,
     parse_entities,
-    prf,
     remap_entities,
 )
+from cinoc.evaluation.statistics import MatchCounts, f1, precision, recall
 
 
 def _es(text: str, *entities: tuple[str, int, int]) -> EntitySet:
@@ -92,13 +91,20 @@ class TestPositionMapAndRemap:
 
 
 class TestAlignAndCompute:
+    """**Appariement** (l'appariement unique de la tranche 4, M8, après
+    reprojection R14). ``test_prf_hand_derived`` lit la finalisation (P/R/F de
+    1a) sur les comptes qu'il produit."""
+
     def test_iou_threshold_and_label_casefold(self) -> None:
-        refs = [Entity("PER", 0, 10), Entity("LOC", 20, 30)]
+        text = "x" * 30
+        refs = EntitySet(text, (Entity("PER", 0, 10), Entity("LOC", 20, 30)))
         # hyp 0 overlaps ref0 at IoU 0.8 (label 'per' casefold) ; hyp 1 wrong label.
-        hyps = [Entity("per", 1, 9), Entity("ORG", 20, 30)]
-        matches, unmatched_refs, unmatched_hyps = align_entities(refs, hyps, 0.5)
-        assert matches == [(0, 0)]
-        assert unmatched_refs == {1} and unmatched_hyps == {1}
+        hyps = EntitySet(text, (Entity("per", 1, 9), Entity("ORG", 20, 30)))
+        counts = compute_ner(refs, hyps)
+        assert (counts.tp, counts.fp, counts.fn) == (1, 1, 1)
+        # Les entités gardent leur graphie ; les comptes sont sous le label casefold.
+        assert [e.label for e in counts.missed] == ["LOC"]
+        assert [e.label for e in counts.hallucinated] == ["ORG"]
 
     def test_r14_turns_a_miss_into_a_true_positive(self) -> None:
         # GT entity "Bourgogne" [9,18) ; hyp entity on OCR text [14,23). Raw IoU
@@ -107,9 +113,9 @@ class TestAlignAndCompute:
         ocr = "XXXXXMarie de Bourgogne"
         hyp = EntitySet(text=ocr, entities=(Entity("LOC", 14, 23, "Bourgogne"),))
         # Raw (no remap) would fail:
-        from cinoc.evaluation.ner import _iou
-
-        assert _iou(gt.entities[0], hyp.entities[0]) == pytest.approx(4 / 14)
+        raw = gt.entities[0], hyp.entities[0]
+        inter = min(raw[0].end, raw[1].end) - max(raw[0].start, raw[1].start)
+        assert inter / (raw[0].length + raw[1].length - inter) == pytest.approx(4 / 14)
         # With remap (compute_ner) → TP.
         counts = compute_ner(gt, hyp)
         assert (counts.tp, counts.fp, counts.fn) == (1, 0, 0)
@@ -129,17 +135,17 @@ class TestAlignAndCompute:
         )
         counts = compute_ner(gt, hyp)
         assert (counts.tp, counts.fp, counts.fn) == (2, 1, 1)
-        precision, recall, f1 = prf(counts.tp, counts.fp, counts.fn)
-        assert precision == pytest.approx(2 / 3)
-        assert recall == pytest.approx(2 / 3)
-        assert f1 == pytest.approx(2 / 3)
+        stat = MatchCounts(tp=counts.tp, fp=counts.fp, fn=counts.fn)
+        assert precision(stat).value == pytest.approx(2 / 3)
+        assert recall(stat).value == pytest.approx(2 / 3)
+        assert f1(stat).value == pytest.approx(2 / 3)
 
     def test_per_category_counts(self) -> None:
         gt = _es("aaaa bbbb", ("PER", 0, 4), ("LOC", 5, 9))
         hyp = _es("aaaa bbbb", ("PER", 0, 4))  # LOC missed
         counts = compute_ner(gt, hyp)
-        assert counts.cat_tp["PER"] == 1
-        assert counts.cat_fn["LOC"] == 1
+        assert counts.cat_tp["per"] == 1
+        assert counts.cat_fn["loc"] == 1
         assert [e.label for e in counts.missed] == ["LOC"]
 
     def test_empty_gt_has_no_tp_or_fn(self) -> None:
@@ -151,17 +157,17 @@ class TestAlignAndCompute:
 
 
 class TestEntitiesCollector:
+    """**Agrégation** (tranche 1a, M3) : comptes cumulés sur le corpus."""
+
     def test_micro_aggregate_and_payload(self) -> None:
         collector = EntitiesCollector()
         # doc1: 1 PER matched, 1 LOC missed. doc2: 1 PER matched.
-        collector.observe(
-            "alpha",
-            _es("aaaa bbbb", ("PER", 0, 4), ("LOC", 5, 9)),
-            _es("aaaa bbbb", ("PER", 0, 4)),
-        )
-        collector.observe(
-            "alpha", _es("cccc", ("PER", 0, 4)), _es("cccc", ("PER", 0, 4))
-        )
+        gt1 = _es("aaaa bbbb", ("PER", 0, 4), ("LOC", 5, 9))
+        gt2 = _es("cccc", ("PER", 0, 4))
+        collector.observe_reference(gt1)
+        collector.observe_reference(gt2)
+        collector.observe("alpha", gt1, _es("aaaa bbbb", ("PER", 0, 4)))
+        collector.observe("alpha", gt2, _es("cccc", ("PER", 0, 4)))
         analysis = collector.build("text")
         assert analysis is not None
         payload = analysis.payload
@@ -177,6 +183,7 @@ class TestEntitiesCollector:
         ) == (2, 0, 1)
         assert row.precision == pytest.approx(1.0)
         assert row.recall == pytest.approx(2 / 3)
+        # L'étiquette affichée est la graphie de la GT (« PER », « LOC »).
         cats = {c.label: c for c in row.per_category}
         assert cats["PER"].recall == 1.0 and cats["PER"].support == 2
         assert cats["LOC"].recall == 0.0 and cats["LOC"].support == 1
@@ -216,7 +223,8 @@ class TestExactName:
         span, exact = ner_f1.fn(ctx), ner_f1_exact.fn(ctx)
         assert span is not None and span.value == 1.0
         assert exact is not None and exact.value == 0.0
-        assert exact.weight == 1
+        # L'apparié mal écrit : manqué et ajouté (fn + fp) pour la forme exacte.
+        assert (exact.stat.tp, exact.stat.fp, exact.stat.fn) == (0, 1, 1)
         counts = compute_ner(gt, hyp)
         assert (counts.tp, counts.tp_exact) == (1, 0)
 
@@ -241,3 +249,45 @@ class TestExactName:
         hyp = _es("Jehan de Montfert et Marie", ("PER", 0, 17), ("PER", 21, 26))
         ctx = DocContext(document_id="d", reference=gt, hypothesis=hyp)
         assert ner_f1_exact.fn(ctx).value == pytest.approx(0.5)  # type: ignore[union-attr]
+
+
+class TestDisplayedLabel:
+    """§ 2.4 d : les comptes se font sous le label ``casefold`` ; l'étiquette
+    **affichée** d'une catégorie est la graphie la plus fréquente parmi les entités
+    de la GT **du corpus** (ex æquo : ordre des points de code), sinon parmi celles
+    de la sortie ; la GT se déclare par ``observe_reference``, une fois par document."""
+
+    def test_the_most_frequent_ground_truth_spelling_is_shown(self) -> None:
+        collector = EntitiesCollector()
+        gt = _es("aa bb cc dd", ("Per", 0, 2), ("PER", 3, 5), ("PER", 6, 8))
+        hyp = _es("aa bb cc dd", ("per", 0, 2), ("per", 3, 5), ("per", 6, 8))
+        collector.observe_reference(gt)
+        collector.observe("alpha", gt, hyp)
+        analysis = collector.build("text")
+        assert analysis is not None
+        (row,) = analysis.payload.pipelines  # type: ignore[union-attr]
+        assert [c.label for c in row.per_category] == ["PER"]  # 2 « PER » > 1 « Per »
+
+    def test_a_tie_goes_to_the_smallest_code_points(self) -> None:
+        collector = EntitiesCollector()
+        gt = _es("aa bb", ("PER", 0, 2), ("Per", 3, 5))
+        collector.observe_reference(gt)
+        collector.observe("alpha", gt, gt)
+        analysis = collector.build("text")
+        assert analysis is not None
+        (row,) = analysis.payload.pipelines  # type: ignore[union-attr]
+        assert [c.label for c in row.per_category] == ["PER"]  # « PER » < « Per »
+
+    def test_a_category_absent_from_the_ground_truth_takes_the_output_spelling(
+        self,
+    ) -> None:
+        collector = EntitiesCollector()
+        gt = _es("aa bb", ("PER", 0, 2))
+        hyp = _es("aa bb", ("PER", 0, 2), ("Loc", 3, 5), ("LOC", 3, 5))
+        collector.observe_reference(gt)
+        collector.observe("alpha", gt, hyp)
+        analysis = collector.build("text")
+        assert analysis is not None
+        (row,) = analysis.payload.pipelines  # type: ignore[union-attr]
+        labels = {c.label for c in row.per_category}
+        assert labels == {"PER", "LOC"}  # égalité de fréquence : « LOC » < « Loc »

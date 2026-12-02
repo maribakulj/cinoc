@@ -96,6 +96,9 @@ def test_layout_needs_an_output_and_a_ground_truth() -> None:
     assert structure.candidate_types == frozenset({ArtifactType.LAYOUT})
     assert structure.metric_names == (
         "region_detection",
+        "region_ref_overlap",
+        "region_merge_rate",
+        "region_split_rate",
         "region_cer",
         "line_identity_cer",
         "line_identity_coverage",

@@ -13,6 +13,8 @@ caller a besoin de discriminer.
 
 from __future__ import annotations
 
+from enum import Enum
+
 from cinoc.domain.usage import ResourceUsage
 
 
@@ -32,8 +34,27 @@ class ProjectionError(CinocError):
     """
 
 
+class ArtifactIntegrityError(CinocError):
+    """Un artefact déclare une empreinte qui n'est pas celle de ses octets.
+
+    Un module écrit ses fichiers en **octets** (ou sans traduction de fin de ligne) :
+    l'empreinte qu'il déclare est celle des octets du fichier, sur toutes les
+    plateformes. Le cache refuse (``commit``) un artefact dont ce n'est pas le cas.
+    """
+
+
 class CorpusSpecError(CinocError):
     """Le ``CorpusSpec`` est mal formé (id dupliqués, GT incohérente…)."""
+
+
+class Undeclared(Enum):
+    """Valeur de ce qu'une erreur n'a **pas déclaré** (≠ ``None``, qui est une
+    déclaration : « inconnu »)."""
+
+    UNDECLARED = "undeclared"
+
+
+UNDECLARED = Undeclared.UNDECLARED
 
 
 class AdapterStepError(CinocError):
@@ -47,11 +68,23 @@ class AdapterStepError(CinocError):
     refusée, une tentative coupée après envoi. L'unité est en échec (rien à
     noter), mais sa consommation facturable est comptée à l'économie. ``None``
     = rien de facturable connu.
+
+    ``served_models`` : les modèles qui ont **servi** l'étape avant l'échec, tels
+    que le module les connaît — ``()`` pour un moteur local, ``None`` pour
+    « inconnu » (un appel distant a eu lieu sans que l'on sache lequel). Sans
+    déclaration (``UNDECLARED``), l'exécuteur tranche : ``None`` si l'étape a fait
+    facturer, ``()`` sinon.
     """
 
-    def __init__(self, *args: object, billed: ResourceUsage | None = None) -> None:
+    def __init__(
+        self,
+        *args: object,
+        billed: ResourceUsage | None = None,
+        served_models: tuple[str, ...] | None | Undeclared = UNDECLARED,
+    ) -> None:
         super().__init__(*args)
         self.billed = billed
+        self.served_models = served_models
 
 
 class DeadlineExceeded(AdapterStepError):
@@ -86,7 +119,15 @@ class RunCancelledError(CinocError):
     Distincte de ``DeadlineExceeded`` : la cancellation est un signal
     explicite du caller (utilisateur, deadline globale du run), pas une
     expiration de la deadline du document en cours.
+
+    ``billed`` : ce que l'étape **interrompue** a fait facturer avant de
+    s'arrêter (comme ``AdapterStepError.billed``) — son record ``failed``, de
+    motif ``step_cancelled``, le garde. ``None`` = rien de facturable connu.
     """
+
+    def __init__(self, *args: object, billed: ResourceUsage | None = None) -> None:
+        super().__init__(*args)
+        self.billed = billed
 
 
 class FormatError(CinocError):
@@ -102,9 +143,12 @@ class FormatError(CinocError):
 __all__ = [
     "CinocError",
     "ArtifactValidationError",
+    "ArtifactIntegrityError",
     "ProjectionError",
     "CorpusSpecError",
     "AdapterStepError",
+    "UNDECLARED",
+    "Undeclared",
     "DeadlineExceeded",
     "RunCancelledError",
     "FormatError",

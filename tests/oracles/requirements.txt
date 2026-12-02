@@ -1,0 +1,29 @@
+# L'environnement des oracles : dinglehopper et OCR-D, **isolés** de Cinoc (K4).
+#
+# OCR-D tire `ocrd-fork-bagit`, qui fournit le module `bagit` — le même que la
+# dépendance `bagit` de Cinoc. Deux distributions qui écrivent le même fichier ne
+# cohabitent pas dans un environnement : celui-ci n'a pas Cinoc, et Cinoc n'a pas
+# celui-ci. Installation complète (avec dépendances, pour que `pip check` y soit
+# propre), jamais `--no-deps` :
+#
+#   python -m venv oracle-env
+#   oracle-env/bin/pip install -r tests/oracles/requirements.txt
+#   oracle-env/bin/pip check
+#   CINOC_ORACLE_PYTHON=$PWD/oracle-env/bin/python python -m pytest -m oracle
+#
+# Relever une version = régénérer le golden (tests/evaluation/test_dinglehopper_golden.py).
+dinglehopper==0.11.0
+ocrd==3.13.3
+
+# Les dépendances de dinglehopper que le golden fige (elles étaient l'extra
+# `oracle` avant l'isolement) : une `multimethod` plus récente casse son
+# dispatch (`word_error_rate`), un `uniseg` différent change ses graphèmes.
+uniseg==0.10.1
+multimethod==1.12
+attrs==26.1.0
+chardet==7.7.0
+frozendict==2.5.1
+filetype==1.2.0
+atomicwrites==1.4.1
+Deprecated==1.2.0
+wrapt==1.17.3

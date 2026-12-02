@@ -11,13 +11,13 @@ from cinoc.domain.artifacts import Artifact, ArtifactType
 from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.documents import DocumentRef, GroundTruthRef
 from cinoc.domain.evaluation import EvaluationSpec, EvaluationView
-from cinoc.domain.pipeline import PipelineSpec
 from cinoc.domain.run import RunManifest
-from cinoc.evaluation.analysis import DiagnosticsPayload, InferencePayload
+from cinoc.evaluation.analysis import DiagnosticsPayload, RankAnalysesPayload
 from cinoc.evaluation.errors import EvaluationError
 from cinoc.evaluation.registry import MetricRegistry, register_default_metrics
 from cinoc.evaluation.result import RunResult
 from cinoc.evaluation.runner import evaluate_run
+from tests.declared_specs import declared_pipeline
 
 FIXED = datetime(2026, 1, 1, tzinfo=UTC)
 TEXT_VIEW = EvaluationView(
@@ -48,8 +48,10 @@ def _candidate(document_id: str, uri: Path) -> Artifact:
     )
 
 
-def _manifest(n: int) -> RunManifest:
-    pipeline = PipelineSpec(name="eng", initial_inputs=(ArtifactType.IMAGE,))
+def _manifest(n: int, steps: tuple[str, ...] = ("ocr",)) -> RunManifest:
+    """Le manifeste du pipeline ``eng`` : ses étapes **déclarent** leurs types, et
+    la vue note l'étape que la spec désigne (cible, sinon la plus aval)."""
+    pipeline = declared_pipeline("eng", steps)
     return RunManifest(
         run_id="r",
         corpus_name="c",
@@ -87,17 +89,19 @@ def test_aggregate_and_per_document(tmp_path: Path) -> None:
         registry=_registry(),
         manifest=_manifest(2),
     )
-    aggregate = result.pipelines[0].aggregate[0]
+    aggregate = result.principal_aggregate(result.pipelines[0])[0]
     assert aggregate.metric == "cer"
     assert aggregate.support == 2
     # micro = Σ erreurs / Σ longueurs = (1 + 0) / (4 + 2) = 1/6, PAS la moyenne
     # macro mean(0.25, 0.0) = 0.125 : un long document pèse plus (cf. _aggregate).
     assert aggregate.value == pytest.approx(1 / 6)
     assert len(result.documents) == 2
-    # le détail par-document porte le poids (dénominateur) → macro reconstructible.
+    # le détail par-document porte la statistique (S, D, I, n_réf) → micro et
+    # macro reconstructibles ; ``support`` n'est plus un poids par document.
     doc1_cer = result.documents[0].scores[0]
     assert doc1_cer.value == pytest.approx(0.25)
-    assert doc1_cer.support == 4  # longueur de la référence "abcd"
+    assert doc1_cer.stat is not None and doc1_cer.stat.reference_length == 4
+    assert doc1_cer.support is None
 
 
 def test_missing_ground_truth_is_not_applicable(tmp_path: Path) -> None:
@@ -113,7 +117,7 @@ def test_missing_ground_truth_is_not_applicable(tmp_path: Path) -> None:
         registry=_registry(),
         manifest=_manifest(1),
     )
-    aggregate = result.pipelines[0].aggregate[0]
+    aggregate = result.principal_aggregate(result.pipelines[0])[0]
     assert aggregate.value is None
     assert aggregate.support == 0
     assert result.documents[0].scores[0].value is None
@@ -140,7 +144,7 @@ def test_normalization_profile_neutralises_case(tmp_path: Path) -> None:
         registry=_registry(),
         manifest=_manifest(1),
     )
-    assert result.pipelines[0].aggregate[0].value == 0.0
+    assert result.principal_aggregate(result.pipelines[0])[0].value == 0.0
 
 
 def test_unknown_normalization_profile_raises(tmp_path: Path) -> None:
@@ -193,7 +197,7 @@ def _two_text_views(
         evaluation=EvaluationSpec(views=views, analyses="toutes"),
         pipeline_outputs=outputs,
         registry=_registry(),
-        manifest=_manifest(1),
+        manifest=_manifest(1, ("ocr", "llm")),
     )
 
 
@@ -207,7 +211,8 @@ _MULTI = EvaluationView(
 def test_candidate_is_the_most_downstream_step(tmp_path: Path) -> None:
     # Sans cible : l'étape la plus aval (``llm``), pas l'ordre des types.
     result = _two_text_views(tmp_path, "beta", "alpha", _MULTI)
-    assert result.pipelines[0].aggregate[0].value == 0.0  # CORRECTED choisi
+    corrected = result.principal_aggregate(result.pipelines[0])[0]
+    assert corrected.value == 0.0  # CORRECTED choisi
 
 
 def test_target_step_scores_an_upstream_step(tmp_path: Path) -> None:
@@ -215,7 +220,9 @@ def test_target_step_scores_an_upstream_step(tmp_path: Path) -> None:
     réexécution (P5e 1b)."""
     ocr_seul = _MULTI.model_copy(update={"name": "ocr_seul", "target_step": "ocr"})
     result = _two_text_views(tmp_path, "alphb", "alpha", ocr_seul, _MULTI)
-    by_view = {p.view: p.aggregate[0].value for p in result.pipelines}
+    by_view = {
+        p.view: result.principal_aggregate(p)[0].value for p in result.pipelines
+    }
     assert by_view == {"ocr_seul": pytest.approx(0.2), "multi": 0.0}
 
 
@@ -259,10 +266,10 @@ def test_candidate_is_the_terminal_step_not_the_richest_type(tmp_path: Path) -> 
         evaluation=EvaluationSpec(views=(_MULTI,), analyses="toutes"),
         pipeline_outputs=outputs,
         registry=_registry(),
-        manifest=_manifest(1),
+        manifest=_manifest(1, ("corr", "txt")),
     )
     # L'étape terminale est ``txt`` : c'est son RAW_TEXT qui est noté.
-    assert result.pipelines[0].aggregate[0].value == 0.0
+    assert result.principal_aggregate(result.pipelines[0])[0].value == 0.0
 
 
 def test_one_step_publishing_two_candidate_types_is_refused(tmp_path: Path) -> None:
@@ -291,54 +298,14 @@ def test_one_step_publishing_two_candidate_types_is_refused(tmp_path: Path) -> N
             evaluation=EvaluationSpec(views=(_MULTI,)),
             pipeline_outputs=outputs,
             registry=_registry(),
-            manifest=_manifest(1),
+            manifest=_manifest(1, ("llm",)),
         )
 
 
-def test_cross_engine_significance_written(tmp_path: Path) -> None:
-    # 2 pipelines (a parfait, b avec erreurs) → RunResult.cross_engine peuplé
-    gt1 = _write(tmp_path / "d1.gt.txt", "abcd")
-    gt2 = _write(tmp_path / "d2.gt.txt", "abcd")
-    a1 = _write(tmp_path / "d1.a.txt", "abcd")
-    a2 = _write(tmp_path / "d2.a.txt", "abcd")
-    b1 = _write(tmp_path / "d1.b.txt", "xbcd")
-    b2 = _write(tmp_path / "d2.b.txt", "xycd")
-    corpus = CorpusSpec(name="c", documents=(_doc("d1", gt1), _doc("d2", gt2)))
-    manifest = RunManifest(
-        run_id="r",
-        corpus_name="c",
-        n_documents=2,
-        pipeline_specs=(
-            PipelineSpec(name="a", initial_inputs=(ArtifactType.IMAGE,)),
-            PipelineSpec(name="b", initial_inputs=(ArtifactType.IMAGE,)),
-        ),
-        code_version="1.0",
-        started_at=FIXED,
-        completed_at=FIXED,
-    )
-    outputs = {
-        "a": {
-            "d1": {"ocr": {ArtifactType.RAW_TEXT: _candidate("d1", a1)}},
-            "d2": {"ocr": {ArtifactType.RAW_TEXT: _candidate("d2", a2)}},
-        },
-        "b": {
-            "d1": {"ocr": {ArtifactType.RAW_TEXT: _candidate("d1", b1)}},
-            "d2": {"ocr": {ArtifactType.RAW_TEXT: _candidate("d2", b2)}},
-        },
-    }
-    result = evaluate_run(
-        corpus=corpus,
-        evaluation=EvaluationSpec(views=(TEXT_VIEW,), analyses="toutes"),
-        pipeline_outputs=outputs,
-        registry=_registry(),
-        manifest=manifest,
-    )
-    keys = {score.metric for score in result.cross_engine}
-    assert "text:cer:significance_p" in keys
-
-
 def test_inference_analyses_through_evaluate_run(tmp_path: Path) -> None:
-    """≥6 docs × 3 pipelines → le runner produit le payload ``inference``."""
+    """6 docs × 3 pipelines → le runner produit le payload ``rank_analyses`` ;
+    sans hypothèse déclarée, aucune ligne appariée n'est publiée (``analyses`` =
+    ``toutes`` demande des lignes exploratoires : elles, oui)."""
     gt_texts = ["abcdefgh", "ijklmnop", "qrstuvwx", "yzabcdef", "ghijklmn", "opqrstuv"]
     # alpha = parfait ; beta = 2 erreurs/doc ; gamma = 1 erreur/doc.
     documents = []
@@ -364,7 +331,7 @@ def test_inference_analyses_through_evaluate_run(tmp_path: Path) -> None:
         corpus_name="c",
         n_documents=6,
         pipeline_specs=tuple(
-            PipelineSpec(name=n, initial_inputs=(ArtifactType.IMAGE,))
+            declared_pipeline(n)
             for n in ("alpha", "beta", "gamma")
         ),
         code_version="1.0",
@@ -398,7 +365,9 @@ def test_inference_analyses_through_evaluate_run(tmp_path: Path) -> None:
     assert isinstance(flat_diagnostics, DiagnosticsPayload)
     assert flat_diagnostics.worst_lines == ()
     assert set(by_kind) == {
-        "inference",
+        "comparison",
+        "paired_inference",
+        "rank_analyses",
         "diagnostics",
         "taxonomy",
         "document_texts",
@@ -408,10 +377,14 @@ def test_inference_analyses_through_evaluate_run(tmp_path: Path) -> None:
         "lines",
         "word_errors",
     }
-    analysis = by_kind["inference"]
+    analysis = by_kind["rank_analyses"]
     assert analysis.view == "text" and analysis.scope == "corpus"
     payload = analysis.payload
-    assert payload.kind == "inference" and payload.metric == "cer"
+    assert isinstance(payload, RankAnalysesPayload)
+    friedman = next(
+        r for r in payload.rows if r.test == "friedman" and r.metric == "cer"
+    )
+    assert friedman.n_documents == 6
     # Le diagnostic voit les mêmes textes : beta (2 erreurs/doc) produit des
     # confusions X→i/j/q/y..., et les documents sont classés par CER moyen.
     diagnostics = by_kind["diagnostics"].payload
@@ -445,9 +418,11 @@ def test_inference_analyses_through_evaluate_run(tmp_path: Path) -> None:
     assert by_pipeline["beta"].mean_cer == 0.25
     assert by_pipeline["gamma"].mean_cer == 0.125
     assert by_pipeline["beta"].gini == 0.0  # erreurs uniformes (0.25 partout)
-    assert payload.n_documents == 6
-    assert payload.critical_distance is not None  # 3 pipelines → post-hoc
-    assert [r.pipeline for r in payload.mean_ranks] == ["alpha", "gamma", "beta"]
+    assert [r.pipeline for r in friedman.mean_ranks] == ["alpha", "beta", "gamma"]
+    assert friedman.pairwise and friedman.p is not None
+    paired = by_kind["paired_inference"].payload
+    assert {r.status for r in paired.rows} == {"exploratory"}  # rien n'est déclaré
+    assert paired.families == ()
     # Carte des mots : alpha parfait → 0 raté ; beta et gamma ratent l'unique mot
     # de chaque doc → 6 mots, chacun « partial » (2 moteurs sur 3, total 2).
     word_errors = by_kind["word_errors"].payload
@@ -465,10 +440,10 @@ def test_inference_analyses_through_evaluate_run(tmp_path: Path) -> None:
 
 
 def test_only_established_metrics_are_tested(tmp_path: Path) -> None:
-    """D-289 (réduit D-283) : la famille de Holm ne compte que les métriques
-    établies. ``cer_diplo`` (adaptée), ``unanchored_trigrams`` (exploratoire) et
-    ``char_accuracy`` (1 − CER borné, adaptée) sont notées, sans test : avant,
-    elles triplaient la famille et noyaient le CER dans la correction."""
+    """D-289 : les analyses de rangs ne portent que sur les métriques établies.
+    ``cer_diplo`` (adaptée), ``unanchored_trigrams`` (exploratoire) et
+    ``char_accuracy`` (1 − CER borné, adaptée) sont notées, sans analyse de rangs
+    (une hypothèse déclarée peut, elle, porter sur n'importe laquelle)."""
     gt_texts = ["abcdefgh", "ijklmnop", "qrstuvwx", "yzabcdef", "ghijklmn", "opqrstuv"]
     documents = []
     outputs: dict[str, dict[str, dict[str, dict[ArtifactType, Artifact]]]] = {
@@ -494,22 +469,16 @@ def test_only_established_metrics_are_tested(tmp_path: Path) -> None:
         manifest=RunManifest(
             run_id="r", corpus_name="c", n_documents=6,
             pipeline_specs=tuple(
-                PipelineSpec(name=n, initial_inputs=(ArtifactType.IMAGE,))
+                declared_pipeline(n)
                 for n in ("alpha", "beta", "gamma")
             ),
             code_version="1.0", started_at=FIXED, completed_at=FIXED,
         ),
     )
-    tested = {
-        a.payload.metric: a.payload
-        for a in result.analyses
-        if isinstance(a.payload, InferencePayload)
-    }
-    assert set(tested) == {"cer", "wer"}
-    assert {p.family_size for p in tested.values()} == {2}
-    assert {s.metric for s in result.cross_engine} == {
-        "text:cer:significance_p", "text:wer:significance_p",
-    }
+    (ranks,) = (
+        a.payload for a in result.analyses if isinstance(a.payload, RankAnalysesPayload)
+    )
+    assert {row.metric for row in ranks.rows} == {"cer", "wer"}
     # Toutes restent notées : le diagnostic ne perd rien.
-    aggregate = {s.metric for s in result.pipelines[0].aggregate}
+    aggregate = {s.metric for s in result.principal_aggregate(result.pipelines[0])}
     assert aggregate == set(view.metric_names)

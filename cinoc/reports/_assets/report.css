@@ -303,6 +303,7 @@ gap:10px;margin-bottom:16px;}
 text-transform:uppercase;color:var(--g-400);}
 .kpi-v{font-family:var(--display);font-weight:800;font-optical-sizing:auto;
 font-size:24px;font-variant-numeric:tabular-nums;color:var(--ink);}
+.kpi-o{font-family:var(--mono);font-size:10px;margin-top:4px;}
 .drill-caption{font-size:12px;color:var(--g-500);margin-bottom:6px;}
 .bars-svg{width:100%;height:120px;display:block;background:var(--surface);
 border-radius:var(--r-md);}
@@ -420,13 +421,6 @@ vertical-align:middle;margin-right:2px;}
 .dumb-dot{stroke-width:1;fill-opacity:0.9;}
 .dumb-label{font-family:var(--mono);font-size:9px;fill:var(--g-400);}
 .dumb-legend{text-align:center;}
-/* Dot plot classé (SVG serveur) : par moteur, moustache d'IC 95 % + point à la */
-/* moyenne, axe commun. Montre l'écart ET son incertitude, sans verdict. */
-.dot-svg{width:100%;max-width:340px;height:auto;display:block;margin:6px 0;}
-.dot-axis{stroke:var(--g-100);stroke-width:1;}
-.dot-ci{stroke-width:2.5;stroke-linecap:round;opacity:0.55;}
-.dot-pt{stroke:var(--paper);stroke-width:1;}
-.dot-lbl{font-family:var(--mono);font-size:10px;fill:var(--g-500);}
 /* Carte des mots (heatmap SVG) : mots verbatim en lignes, moteurs en colonnes, */
 /* cases teintées par compte. Compagnon visuel de la table (aria-hidden). */
 /* Diagramme de Venn du recouvrement (2-3 moteurs) : cercles teintés par */
@@ -567,6 +561,8 @@ z-index:50;}
 .compare-banner .cb-row .cb-delta{font-variant-numeric:tabular-nums;}
 .compare-banner .cb-row.worse .cb-delta{color:#E59A8A;}
 .compare-banner .cb-row.better .cb-delta{color:#9FC3A0;}
+.compare-banner .cb-detail,.compare-banner .cb-legend{opacity:0.85;}
+.compare-banner .cb-legend{flex-basis:100%;}
 /* Palette daltonien (``?palette=cb`` via report.js → classe sur <html>) : le */
 /* vert/rouge confusables → paire bleu/orange distinguable. Les badges moteur */
 /* portent une lettre → restent identifiables sans couleur. */

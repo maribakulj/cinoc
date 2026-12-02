@@ -27,7 +27,8 @@ from cinoc.domain.run import RunManifest
 from cinoc.domain.usage import ResourceUsage
 from cinoc.evaluation.analysis import EconomicsPayload, PipelineEconomics
 from cinoc.evaluation.economics import economics_analysis, load_pricing
-from cinoc.evaluation.result import DocumentUsage, MetricScore
+from cinoc.evaluation.result import MetricScore
+from tests.unit_support import unit_usage
 
 FIXED = datetime(2026, 6, 1, tzinfo=UTC)
 
@@ -86,7 +87,7 @@ def _row(
     table: dict[str, Any] | None = None,
 ) -> PipelineEconomics:
     usage = tuple(
-        DocumentUsage(document_id=f"d{i}", pipeline="vlm", usage=u)
+        unit_usage(document_id=f"d{i}", pipeline="vlm", usage=u, steps=("llm",))
         for i, u in enumerate(usages)
     )
     series = {"vlm": [MetricScore(metric="cer", value=0.1, support=100)]}

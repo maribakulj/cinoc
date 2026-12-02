@@ -104,6 +104,8 @@ def test_no_documents_returns_none() -> None:
     # des pipelines mais aucun détail par-document → section absente (no-orphan)
     result = RunResult(
         manifest=manifest,
-        pipelines=(PipelineResult(pipeline="t", view="text"),),
+        pipelines=(
+            PipelineResult(line_outcomes_status=None, pipeline="t", view="text"),
+        ),
     )
     assert DocumentSection().render(result, SectionContext()) is None

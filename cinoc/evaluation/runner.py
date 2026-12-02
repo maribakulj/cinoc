@@ -1,78 +1,93 @@
-"""``evaluate_run`` — le runner (par-document → agrégat → inter-moteurs).
+"""``evaluate_run`` — le runner (par-document → agrégat → inférence).
 
 Reçoit des **artefacts déjà produits** (couche 4, via l'app) : il n'exécute aucun
 moteur et n'importe pas ``pipeline``. **Trois passes** par vue : (1) par-document
-(``None`` = non applicable), (2) agrégat par pipeline (``None`` exclu, **support**
-exposé), (3) **inter-moteurs** — chaque ``CrossEngineMetric`` compare les
-pipelines et écrit dans ``RunResult.cross_engine``.
-
-Normalisation de la vue (``normalization_profile``/``char_exclude``) appliquée
-symétriquement GT/hyp ; représentation chargée+normalisée **une fois par
-signature** ``(ref, hyp)``.
+— la **statistique suffisante** de chaque métrique, son scalaire et ses axes ;
+(2) agrégat par pipeline — la finalisation de la **somme** des statistiques
+(micro exact, K1), **support** exposé ; (3) **inférence** — les hypothèses
+déclarées par la spec et les analyses de rangs, calculées sur les observations de
+l'agrégat principal (``evaluation.inference``, ``evaluation.rank_analyses``). La
+notation par document (statistique, scalaire, axes, normalisation de la vue)
+vit dans ``evaluation.scoring`` ; les agrégats (deux qualités, couverture, macro)
+et les supports apparié et global, dans ``evaluation.aggregation``.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 
-from cinoc.domain.artifacts import (
-    Artifact,
-    ArtifactType,
-    StepArtifacts,
-    latest_by_type,
-)
+from cinoc.domain.artifacts import ArtifactType, StepArtifacts
 from cinoc.domain.corpus import CorpusSpec
-from cinoc.domain.documents import DocumentRef, GroundTruthRef
-from cinoc.domain.evaluation import EvaluationSpec, EvaluationView
-from cinoc.domain.layout import CanonicalLayout
+from cinoc.domain.evaluation import EvaluationSpec
 from cinoc.domain.run import RunManifest
+from cinoc.domain.usage import LineOutcomes
 from cinoc.evaluation._view_collectors import COLLECTEURS, ViewCollectors
+from cinoc.evaluation.aggregation import (
+    ClusterKey,
+    cluster_key,
+    comparison_payload,
+    complete_statistic,
+    invention_payload,
+    publish,
+)
 from cinoc.evaluation.calibration import calibration_analysis
 from cinoc.evaluation.conformity import conformity_analysis
-from cinoc.evaluation.context import CrossEngineContext, DocContext
 from cinoc.evaluation.correction import correction_analysis
-from cinoc.evaluation.decisions import decisions_analysis
+from cinoc.evaluation.decisions import decisions_analysis, declared_line_outcomes
 from cinoc.evaluation.economics import economics_analysis
 from cinoc.evaluation.errors import EvaluationError
 from cinoc.evaluation.inference import (
-    InferenceEntry,
-    inference_analyses,
-    micro_ratio,
+    CorpusUnits,
+    MetricSeries,
+    paired_inference_analyses,
+    plan_of,
 )
-from cinoc.evaluation.ner import EntitySet
-from cinoc.evaluation.projectors import get_projector
+from cinoc.evaluation.metric import DocumentMetric
+from cinoc.evaluation.observation import ObservationIdentifier
+from cinoc.evaluation.protocol import ProtocolDefinition, ProtocolEnvironment
+from cinoc.evaluation.rank_analyses import rank_analyses
 from cinoc.evaluation.registry import MetricRegistry
-from cinoc.evaluation.representations import load_representation, prepare_text
 from cinoc.evaluation.result import (
     Analysis,
     DocumentUsage,
+    LineOutcomesStatus,
     MetricScore,
     PipelineResult,
     RunDocumentResult,
     RunResult,
+)
+from cinoc.evaluation.scoring import (
+    ReferenceProbe,
+    declares_view,
+    layout_facts,
+    lost_availability,
+    metric_of,
+    score_unit,
+    view_outcome,
+)
+from cinoc.evaluation.statistics import Counts, reference_defines
+from cinoc.evaluation.step_reading import (
+    correction_readings,
+    scored_artifact,
+    scored_outputs,
+    scored_step_id,
 )
 
 #: { pipeline_name: { document_id: { step_id: { ArtifactType: Artifact } } } } —
 #: les sorties de **chaque** étape (``by_step``), dans l'ordre d'exécution.
 PipelineOutputs = Mapping[str, Mapping[str, StepArtifacts]]
 
-#: Signature d'entrée d'une métrique : ``(type_référence, type_hypothèse)``.
-_Signature = tuple[ArtifactType, ArtifactType]
-
-#: { métrique : { pipeline : [score par doc, aligné, ``None`` inclus] } }
+#: { métrique : { pipeline : [score par doc, aligné] } }
 _Series = dict[str, dict[str, list[MetricScore]]]
 
-#: Types **inter-changeables au niveau représentation** : tous chargés en ``str``.
-#: Un candidat ``CORRECTED_TEXT`` est donc noté par une métrique ``RAW_TEXT`` sans
-#: projection (les post-corrections LLM passent telles quelles).
-_TEXT_LIKE = frozenset({ArtifactType.RAW_TEXT, ArtifactType.CORRECTED_TEXT})
-
+#: { métrique : { pipeline : [statistique opérationnelle par doc, alignée] } }
+_Operational = dict[str, dict[str, list[Counts | None]]]
 
 #: Les ``kind`` d'analyse que ce runner sait produire. Une spec qui en nomme un
 #: autre est refusée **au chargement** plutôt que de rendre un résultat
 #: silencieusement amputé — même contrat que ``metric_names`` face au registre.
 ANALYSES_CONNUES: frozenset[str] = frozenset(COLLECTEURS.values()) | frozenset(
-    {"calibration", "correction", "decisions", "economics", "hipe", "inference"}
+    {"calibration", "correction", "decisions", "economics", "hipe", "paired_inference"}
 )
 
 
@@ -101,7 +116,6 @@ def _analyses_actives(evaluation: EvaluationSpec) -> frozenset[str] | None:
     return voulues
 
 
-
 def evaluate_run(
     *,
     corpus: CorpusSpec,
@@ -118,92 +132,154 @@ def evaluate_run(
     document_id) pour un ordre déterministe.
     """
     pipeline_order = [spec.name for spec in manifest.pipeline_specs]
+    pipeline_specs = {spec.name: spec for spec in manifest.pipeline_specs}
+    protocol = ProtocolDefinition.of(evaluation, registry, manifest.metadata)
+    identifier = ObservationIdentifier(protocol.digest, registry)
     pipelines: list[PipelineResult] = []
     documents: list[RunDocumentResult] = []
-    cross_engine: list[MetricScore] = []
     analyses: list[Analysis] = []
-    #: Séries de chaque (vue × métrique **établie**) : la famille de Holm est
-    #: le run entier, réduit aux métriques établies (D-289).
-    tests: list[InferenceEntry] = []
+    #: Les observations de l'agrégat principal de chaque (vue × métrique) : ce que
+    #: lit l'inférence appariée (déclarée par la spec) et les analyses de rangs.
+    observed: list[MetricSeries] = []
     actives = _analyses_actives(evaluation)
-    failed = frozenset(
-        (u.pipeline, u.document_id) for u in usage if u.outcome == "failed"
+    if evaluation.hypotheses is not None:
+        evaluation.hypotheses.check_against(evaluation.views, set(pipeline_order))
+    plan = plan_of(
+        evaluation.hypotheses,
+        exploratory=actives is None or "paired_inference" in actives,
     )
-    max_error = evaluation.failure_policy == "max_error"
-    # Les analyses qui lisent la sortie **finale** d'un pipeline (calibration,
-    # correction, décisions) en lisent le pool : une lecture de ``by_step``.
-    pools = {
-        pipeline: {
-            document_id: latest_by_type(by_step)
-            for document_id, by_step in by_document.items()
-        }
-        for pipeline, by_document in pipeline_outputs.items()
-    }
-
+    empty_page = evaluation.failure_policy == "empty_page"
+    #: L'état d'exécution **déclaré** de chaque unité (issue, motif, issues de
+    #: lignes) : lu tel quel, jamais reconstruit d'après les textes (§ 2.1 f).
+    units = {(u.pipeline, u.document_id): u for u in usage}
+    document_ids = [document.id for document in corpus.documents]
+    #: Grappe de chaque document (un document sans grappe est la sienne, B3).
+    clusters = [
+        cluster_key(document.cluster, document.id) for document in corpus.documents
+    ]
+    units_of_inference = CorpusUnits(
+        document_ids,
+        clusters,
+        corpus.cluster_weighting,
+        any(document.cluster is not None for document in corpus.documents),
+    )
     for view in evaluation.views:
         series: _Series = {name: {} for name in view.metric_names}
+        operational: _Operational = {name: {} for name in view.metric_names}
         collectors = ViewCollectors(view, actives)
+        #: La **famille** de la vue : les pipelines dont une étape déclare un type
+        #: candidat. Un pipeline hors vue n'entre dans aucun agrégat, support,
+        #: tri ni test de cette vue, et ses échecs ne changent le support de
+        #: personne (D1).
+        family = [
+            name for name in pipeline_order if declares_view(view, pipeline_specs[name])
+        ]
+        # La référence de chaque document, lue **une fois** pour tous les pipelines.
+        probes = {
+            document.id: ReferenceProbe(view, document, registry)
+            for document in corpus.documents
+        }
+        #: L'étape que la vue note, pour chaque pipeline : lue sur la **spec**
+        #: (``target_step``, sinon l'étape la plus aval qui déclare un type
+        #: candidat), jamais sur ce qu'une unité a produit — c'est ce qui permet
+        #: de dire qu'elle a échoué, ou qu'elle n'a pas été atteinte.
+        if any(
+            metric_of(registry, name).input_types[0] == ArtifactType.ENTITIES
+            for name in view.metric_names
+        ):
+            for probe in probes.values():
+                collectors.observe_reference(probe.reference(ArtifactType.ENTITIES))
+        scored_ids = {
+            name: scored_step_id(view, pipeline_specs[name]) for name in pipeline_order
+        }
         for pipeline_name in pipeline_order:
             for name in view.metric_names:
                 series[name][pipeline_name] = []
-            #: Unités en échec qui **auraient** été notées, par métrique : la
-            #: différence entre « n attendus » et « n notés ».
-            missed = dict.fromkeys(view.metric_names, 0)
+                operational[name][pipeline_name] = []
+            by_document = pipeline_outputs.get(pipeline_name, {})
+            step_id = scored_ids[pipeline_name]
+            step_ids = [step.id for step in pipeline_specs[pipeline_name].steps]
             for document in corpus.documents:
-                if (pipeline_name, document.id) in failed:
-                    scores = _score_failed(view, document, registry, max_error)
-                    for score in scores:
-                        if score.value is None and _expects(
-                            view, document, registry, score.metric
-                        ):
-                            missed[score.metric] += 1
-                    # Rien n'a été produit : aucune analyse ne s'en nourrit,
-                    # même notée à l'erreur maximale (pas de texte fabriqué).
-                    text_context = entity_context = None
-                else:
-                    candidate = _candidate_for(
-                        view,
-                        pipeline_name,
-                        pipeline_outputs.get(pipeline_name, {}).get(document.id, {}),
-                    )
-                    scores, text_context, entity_context = _score_document(
-                        view, document, candidate, registry
-                    )
+                by_step = by_document.get(document.id, {})
+                candidate = scored_artifact(
+                    view, pipeline_name, by_step.get(step_id or "", {})
+                )
+                unit = units.get((pipeline_name, document.id))
+                scored = score_unit(
+                    view,
+                    probes[document.id],
+                    candidate,
+                    pipeline_name in family,
+                    view_outcome(unit, step_ids, step_id),
+                    lost_availability(unit, step_id),
+                    registry,
+                    empty_page,
+                    *layout_facts(unit, step_id),
+                )
+                identified = identifier.identify(
+                    scored.scores, view, document, candidate
+                )
                 collectors.observe(
                     pipeline_name,
                     document.id,
-                    scores,
-                    text_context,
-                    entity_context,
+                    identified,
+                    scored.text_context,
+                    scored.entity_context,
                 )
-                for score in scores:
-                    series[score.metric][pipeline_name].append(score)
+                for name, score, stat in zip(
+                    view.metric_names, identified, scored.operational, strict=True
+                ):
+                    series[name][pipeline_name].append(score)
+                    operational[name][pipeline_name].append(stat)
                 documents.append(
                     RunDocumentResult(
                         document_id=document.id,
                         pipeline=pipeline_name,
                         view=view.name,
-                        scores=scores,
+                        scores=identified,
                         stratum=document.metadata.get("stratum"),
+                        cluster=document.cluster,
                         image_ref=document.image_uri,
                     )
                 )
-            pipelines.append(
-                PipelineResult(
-                    pipeline=pipeline_name,
-                    view=view.name,
-                    aggregate=tuple(
-                        _aggregate(name, series[name][pipeline_name], missed[name])
-                        for name in view.metric_names
-                    ),
+            if pipeline_name in family:
+                pipelines.append(
+                    _pipeline_result(
+                        pipeline_name,
+                        view.name,
+                        [metric_of(registry, name) for name in view.metric_names],
+                        series,
+                        operational,
+                        clusters,
+                        corpus,
+                        *declared_line_outcomes(pipeline_specs[pipeline_name], units),
+                    )
                 )
+        metric_series = _metric_series(
+            view.name,
+            [metric_of(registry, name) for name in view.metric_names],
+            family,
+            series,
+            operational,
+            empty_page,
+        )
+        observed.extend(metric_series)
+        analyses.extend(
+            _support_analyses(
+                view.name,
+                metric_series,
+                series,
+                operational,
+                document_ids,
+                clusters,
+                corpus.cluster_weighting,
+                probes,
             )
-        cross_engine.extend(_cross_engine_scores(view, series, registry))
-        tests.extend(_inference_entries(view, series, registry))
+        )
         analyses.extend(
             collectors.build(
                 view.name,
-                [document.id for document in corpus.documents],
+                document_ids,
                 series.get("cer", {}),
             )
         )
@@ -214,52 +290,77 @@ def evaluate_run(
             # Les confiances de l'étape **notée** (D-285, D9) : celles d'un OCR
             # ne disent rien du texte qu'un LLM a corrigé derrière lui.
             calibration = calibration_analysis(
-                view, corpus, _scored_steps(view, pipeline_outputs)
+                view, corpus, scored_outputs(scored_ids, pipeline_outputs)
             )
         if calibration is not None:
             analyses.append(calibration)
         if "cer" in view.metric_names and (actives is None or "economics" in actives):
             economics = economics_analysis(
-                view.name, "cer", series["cer"], usage, manifest
+                view.name, "cer", series["cer"], usage, manifest, scored=scored_ids
             )
             if economics is not None:
                 analyses.append(economics)
         correction = None
         if actives is None or "correction" in actives:
-            correction = correction_analysis(view, corpus, pools)
+            correction = correction_analysis(
+                view,
+                corpus,
+                correction_readings(
+                    view, scored_ids, pipeline_specs, pipeline_outputs
+                ),
+            )
         if correction is not None:
             analyses.append(correction)
         # Ce qu'un correcteur a **refusé** de changer : invisible dans le texte
         # de sortie, donc invisible partout ailleurs.
         decisions = None
         if actives is None or "decisions" in actives:
-            decisions = decisions_analysis(view.name, pools)
+            undeclared = frozenset(
+                name
+                for name in pipeline_order
+                if declared_line_outcomes(pipeline_specs[name], units)[1] != "declared"
+            )
+            decisions = decisions_analysis(
+                view.name,
+                {
+                    pipeline: {
+                        document: by_step.get(scored_ids[pipeline] or "", {})
+                        for document, by_step in by_document.items()
+                    }
+                    for pipeline, by_document in pipeline_outputs.items()
+                },
+                undeclared,
+            )
         if decisions is not None:
             analyses.append(decisions)
 
-    # Tests inter-moteurs **toujours** calculés (coût négligeable), corrigés
-    # sur le run entier ; l'IC bootstrap, lui, reste au mode détaillé.
-    analyses.extend(
-        inference_analyses(
-            tests, with_intervals=actives is None or "inference" in actives
-        )
-    )
+    # Inférence appariée des hypothèses **déclarées** (Holm par famille) et, sur
+    # demande, des comparaisons hors famille (exploratoires) ; analyses de rangs
+    # **toujours** calculées (coût négligeable) — chacune a son payload.
+    analyses.extend(paired_inference_analyses(observed, units_of_inference, plan))
+    analyses.extend(rank_analyses(observed, units_of_inference, plan))
 
     # Post-passe cross-vues : la conformité HIPE lit les résultats des vues
     # raw/hipe/heritage déjà calculés (zéro re-scoring) — cf. ``conformity``.
     conformity = (
-        conformity_analysis(evaluation.views, pipelines, documents)
+        conformity_analysis(
+            evaluation.views, pipelines, documents, evaluation.failure_policy
+        )
         if actives is None or "hipe" in actives
         else None
     )
     if conformity is not None:
         analyses.append(conformity)
 
+    # Protocole, et environnement **à la fin** : ses extensions ont noté.
+    published = {
+        "protocol": protocol.model_dump(mode="json"),
+        "protocol_environment": ProtocolEnvironment.current().model_dump(mode="json"),
+    }
     return RunResult(
-        manifest=manifest,
+        manifest=manifest.model_copy(update=published),
         pipelines=tuple(pipelines),
         documents=tuple(documents),
-        cross_engine=tuple(cross_engine),
         usage=tuple(sorted(usage, key=lambda u: (u.pipeline, u.document_id))),
         analyses=tuple(
             sorted(
@@ -274,325 +375,182 @@ def evaluate_run(
     )
 
 
-def _inference_entries(
-    view: EvaluationView, series: _Series, registry: MetricRegistry
-) -> list[InferenceEntry]:
-    """(vue, métrique, séries alignées, poids) de chaque métrique **établie**
-    de la vue — les seules qu'un test départage (D-289) : une adaptée ou une
-    exploratoire reste au diagnostic et ne grossit pas la famille de Holm.
+def _pipeline_result(
+    pipeline: str,
+    view: str,
+    metrics: list[DocumentMetric],
+    series: _Series,
+    operational: _Operational,
+    clusters: list[ClusterKey],
+    corpus: CorpusSpec,
+    line_outcomes: LineOutcomes | None,
+    line_status: LineOutcomesStatus | None,
+) -> PipelineResult:
+    """Les agrégats d'un pipeline : les deux qualités.
 
-    Les **mêmes séries** que la passe inter-moteurs : même index = même
-    document, ``None`` = non applicable — un seul calcul des scores, deux
-    lectures (scalaire ``significance_p`` + payload ``inference``). Les poids
-    (``support`` par document) sont ceux de l'agrégat : l'IC rééchantillonne
-    le ratio que le tableau affiche.
+    **Conditionnelle** : la finalisation de la **somme** des statistiques des
+    observations complètes (le micro, K1 : Σ erreurs / Σ longueurs de référence
+    pour un taux d'erreur, F1(Σtp, Σfp, Σfn) pour un F1, max(0, 1 − Σe/Σn) pour
+    une exactitude — plancher au corpus, B1) ; une page à référence vide y entre
+    par sa statistique. **Opérationnelle** : ce que l'utilisateur reçoit — les
+    partielles et tronquées telles que produites, les échecs comme une sortie
+    vide. Les deux portent la **même** couverture (« n notés / n attendus » et
+    ses motifs). ``failure_policy`` choisit la principale, que
+    ``RunResult.principal_aggregate`` dérive : ``exclude`` → conditionnelle,
+    ``empty_page`` → opérationnelle (§ 2.1 e, f) ; elle n'est pas stockée.
     """
-    return [
-        (
-            view.name,
-            metric_name,
-            {
-                pipeline: [score.value for score in scores]
-                for pipeline, scores in series[metric_name].items()
-            },
-            {
-                pipeline: [score.support or 0 for score in scores]
-                for pipeline, scores in series[metric_name].items()
-            },
+    conditional: list[MetricScore] = []
+    operational_scores: list[MetricScore] = []
+    for metric in metrics:
+        scores = series[metric.name][pipeline]
+        conditional.append(
+            publish(
+                metric,
+                [
+                    (index, stat)
+                    for index, score in enumerate(scores)
+                    if (stat := complete_statistic(score)) is not None
+                ],
+                scores,
+                clusters,
+                corpus.cluster_weighting,
+            )
         )
-        for metric_name in registry.established(view.metric_names)
-    ]
-
-
-def _aggregate(name: str, scores: list[MetricScore], missed: int) -> MetricScore:
-    """Agrégat **micro** : Σ(valeur·poids)/Σpoids — la métrique au niveau corpus.
-
-    Micro (et non la moyenne *macro* des taux par-document) est la métrique
-    conventionnelle au niveau corpus, comparable à ``jiwer`` sur le corpus
-    entier : un long document pèse à proportion de sa taille. La moyenne macro
-    reste reconstructible depuis le détail par-document (``RunResult.documents``).
-    Les documents à poids nul (référence vide) sont exclus du micro ; ``value``
-    vaut ``None`` si aucun poids (toutes réfs vides). ``support`` = nombre de
-    documents notés ; ``expected`` = ``support`` + les unités en échec qui
-    auraient pu l'être (``missed``) — « n notés / n attendus » (arbitrage A3).
-    """
-    pairs = [
-        (score.value, score.support or 0)
-        for score in scores
-        if score.value is not None
-    ]
-    micro = micro_ratio([v for v, _ in pairs], [w for _, w in pairs])
-    return MetricScore(
-        metric=name, value=micro, support=len(pairs), expected=len(pairs) + missed
+        operational_scores.append(
+            publish(
+                metric,
+                [
+                    (index, stat)
+                    for index, stat in enumerate(operational[metric.name][pipeline])
+                    if stat is not None
+                ],
+                scores,
+                clusters,
+                corpus.cluster_weighting,
+            )
+        )
+    return PipelineResult(
+        pipeline=pipeline,
+        view=view,
+        conditional_aggregate=tuple(conditional),
+        operational_aggregate=tuple(operational_scores),
+        target_population=corpus.target_population,
+        cluster_weighting=corpus.cluster_weighting,
+        line_outcomes=line_outcomes,
+        line_outcomes_status=line_status,
     )
 
 
-def _empty_hypothesis(hypothesis_type: ArtifactType) -> object | None:
-    """Hypothèse **vide** du type : ce qu'aurait rendu un moteur sans sortie.
+def _metric_series(
+    view: str,
+    metrics: list[DocumentMetric],
+    family: list[str],
+    series: _Series,
+    operational: _Operational,
+    empty_page: bool,
+) -> list[MetricSeries]:
+    """Les observations de l'agrégat **principal** de chaque métrique de la vue.
 
-    Sert uniquement à demander à la métrique le **poids** de la référence ; la
-    valeur notée, elle, est la borne de l'échelle (cf. ``_score_failed``).
+    Seuls les pipelines de la **famille** de la vue y entrent (un pipeline hors
+    vue n'est comparable à personne et ne change le support de personne), et,
+    parmi eux, ceux que la métrique lit. Les observations sont celles de
+    l'agrégat principal : complètes sous ``exclude``, opérationnelles sous
+    ``empty_page`` — le Δ, le tri et le test qui l'accompagne ont ainsi le même
+    support (§ 2.1 c, A4, A6 ; D10).
     """
-    if hypothesis_type in _TEXT_LIKE:
-        return ""
-    if hypothesis_type is ArtifactType.LAYOUT:
-        return CanonicalLayout()
-    if hypothesis_type is ArtifactType.ENTITIES:
-        return EntitySet(text="", entities=())
-    return None
-
-
-def _reference_for(
-    view: EvaluationView, document: DocumentRef, reference_type: ArtifactType
-) -> object | None:
-    """Référence chargée, projetée et préparée comme au scoring, ou ``None``."""
-    resolved = _resolve_ground_truth(document, view, reference_type)
-    if resolved is None:
-        return None
-    ground_truth, gt_native_type = resolved
-    reference = _project_side(ground_truth.uri, gt_native_type, reference_type, view)
-    return None if reference is None else _prepare(reference, view)
-
-
-def _expects(
-    view: EvaluationView, document: DocumentRef, registry: MetricRegistry, name: str
-) -> bool:
-    """Une unité de ce document est-elle **attendue** pour cette métrique ?
-
-    Oui si sa vérité terrain l'alimente : c'est ce qui sépare un échec (l'unité
-    aurait été notée) d'un cas que la métrique ne couvre de toute façon pas.
-    """
-    metric = registry.document_metric(name)
-    if metric is None:
-        raise EvaluationError(f"métrique inconnue : {name!r}.")
-    return _resolve_ground_truth(document, view, metric.input_types[0]) is not None
-
-
-def _score_failed(
-    view: EvaluationView,
-    document: DocumentRef,
-    registry: MetricRegistry,
-    max_error: bool,
-) -> tuple[MetricScore, ...]:
-    """Scores d'une unité **en échec**, selon la politique d'échec.
-
-    ``exclude`` : tout ``None`` — l'unité sort de la moyenne, et « n attendus »
-    le dit. ``max_error`` : la pire valeur de l'échelle — 1 pour un taux
-    d'erreur, 0 pour un score —, avec le **poids** que la métrique donne à la
-    référence face à une sortie vide (la longueur de la référence pour le CER :
-    exactement le CER d'une page rendue vide). Une métrique qui ne sait pas
-    peser une sortie vide reste ``None`` : on ne fabrique pas de poids.
-    """
-    scores: list[MetricScore] = []
-    for name in view.metric_names:
-        metric = registry.document_metric(name)
-        if metric is None:
-            raise EvaluationError(f"métrique inconnue : {name!r}.")
-        if not max_error:
-            scores.append(MetricScore(metric=name))
-            continue
-        reference_type, hypothesis_type = metric.input_types
-        reference = _reference_for(view, document, reference_type)
-        empty = _empty_hypothesis(hypothesis_type)
-        observation = (
-            metric.fn(
-                DocContext(
-                    document_id=document.id, reference=reference, hypothesis=empty
-                )
+    out: list[MetricSeries] = []
+    for metric in metrics:
+        viewed = [
+            pipeline
+            for pipeline in family
+            if any(
+                score.applicability != "not_in_view"
+                for score in series[metric.name][pipeline]
             )
-            if reference is not None and empty is not None
-            else None
-        )
-        if observation is None:
-            scores.append(MetricScore(metric=name))
-            continue
-        worst = 0.0 if metric.spec.higher_is_better else 1.0
-        scores.append(
-            MetricScore(metric=name, value=worst, support=observation.weight)
-        )
-    return tuple(scores)
-
-
-def _cross_engine_scores(
-    view: EvaluationView, series: _Series, registry: MetricRegistry
-) -> list[MetricScore]:
-    metrics = registry.cross_engine_metrics()
-    if not metrics:
-        return []
-    scores: list[MetricScore] = []
-    # Le scalaire ``significance_p`` est la p du même test : établies seules.
-    for base_metric in registry.established(view.metric_names):
-        per_pipeline = {
-            pipeline: tuple(score.value for score in scores_list)
-            for pipeline, scores_list in series[base_metric].items()
-        }
-        context = CrossEngineContext(metric=base_metric, per_pipeline=per_pipeline)
-        for metric in metrics:
-            value, support = metric.fn(context)
-            scores.append(
-                MetricScore(
-                    metric=f"{view.name}:{base_metric}:{metric.name}",
-                    value=value,
-                    support=support,
-                )
-            )
-    return scores
-
-
-def _candidate_for(
-    view: EvaluationView, pipeline_name: str, by_step: StepArtifacts
-) -> Artifact | None:
-    """L'artefact à noter (cf. :func:`_scored_step`)."""
-    scored = _scored_step(view, pipeline_name, by_step)
-    return None if scored is None else scored[1][scored[2]]
-
-
-def _scored_step(
-    view: EvaluationView, pipeline_name: str, by_step: StepArtifacts
-) -> tuple[str, Mapping[ArtifactType, Artifact], ArtifactType] | None:
-    """``(étape, ses sorties, type noté)`` : l'étape dont la vue note la sortie.
-
-    ``view.target_step`` nommée → cette étape. Sinon, l'étape la plus **aval**
-    (``by_step`` est dans l'ordre d'exécution) qui produit un type candidat.
-    Choisir par *type* notait un intermédiaire dès qu'une étape en aval
-    reproduisait un type plus « brut » (``… → correction VLM → ordre de lecture
-    → projection`` : texte corrigé noté **avant** la remise en ordre, CER 0,8842
-    au lieu de 0,8079) — et rendait l'étape amont d'un type répété impossible à
-    noter. Il n'y a plus de précédence par type : une étape qui publie plusieurs
-    types candidats rend la vue ambiguë (refusée au chargement pour les types
-    déclarés, ici pour ceux qu'un module publierait sans les déclarer).
-    """
-    if view.target_step is not None:
-        steps: list[tuple[str, Mapping[ArtifactType, Artifact]]] = [
-            (view.target_step, by_step.get(view.target_step, {}))
         ]
-    else:
-        steps = list(reversed(list(by_step.items())))
-    for step_id, outputs in steps:
-        présents = sorted(
-            (t for t in outputs if t in view.candidate_types), key=lambda t: t.value
-        )
-        if len(présents) > 1:
-            raise EvaluationError(
-                f"vue {view.name!r}, pipeline {pipeline_name!r} : une même étape "
-                f"publie plusieurs types candidats ({', '.join(présents)}) — "
-                "restreignez 'candidate_types' à celui qui doit être noté."
-            )
-        if présents:
-            return step_id, outputs, présents[0]
-    return None
-
-
-def _score_document(
-    view: EvaluationView,
-    document: DocumentRef,
-    candidate: Artifact | None,
-    registry: MetricRegistry,
-) -> tuple[tuple[MetricScore, ...], DocContext | None, DocContext | None]:
-    # Représentation chargée + normalisée une seule fois par signature, partagée
-    # par toutes les métriques qui la consomment (CER/WER/MER). Les contextes
-    # **texte** et **entités** sont aussi renvoyés : les collecteurs (confusions,
-    # pires lignes, NER) les consomment sans recharger ni renormaliser.
-    contexts: dict[_Signature, DocContext | None] = {}
-    scores: list[MetricScore] = []
-    for name in view.metric_names:
-        metric = registry.document_metric(name)
-        if metric is None:
-            raise EvaluationError(f"métrique inconnue : {name!r}.")
-        signature = metric.input_types
-        if signature not in contexts:
-            contexts[signature] = _context_for(view, document, candidate, signature)
-        context = contexts[signature]
-        observation = metric.fn(context) if context is not None else None
-        scores.append(
-            MetricScore(
-                metric=name,
-                value=observation.value if observation is not None else None,
-                support=observation.weight if observation is not None else None,
+        out.append(
+            MetricSeries(
+                view,
+                metric,
+                tuple(viewed),
+                {
+                    pipeline: (
+                        list(operational[metric.name][pipeline])
+                        if empty_page
+                        else [
+                            complete_statistic(score)
+                            for score in series[metric.name][pipeline]
+                        ]
+                    )
+                    for pipeline in viewed
+                },
             )
         )
-    text_context = contexts.get((ArtifactType.RAW_TEXT, ArtifactType.RAW_TEXT))
-    entity_context = contexts.get((ArtifactType.ENTITIES, ArtifactType.ENTITIES))
-    return tuple(scores), text_context, entity_context
-
-
-def _context_for(
-    view: EvaluationView,
-    document: DocumentRef,
-    candidate: Artifact | None,
-    signature: _Signature,
-) -> DocContext | None:
-    reference_type, hypothesis_type = signature
-    if candidate is None or candidate.uri is None:
-        return None
-    if _resolve_ground_truth(document, view, reference_type) is None:
-        return None
-    reference = _reference_for(view, document, reference_type)
-    hypothesis = _project_side(candidate.uri, candidate.type, hypothesis_type, view)
-    if reference is None or hypothesis is None:
-        return None
-    return DocContext(
-        document_id=document.id,
-        reference=reference,
-        hypothesis=_prepare(hypothesis, view),
-    )
-
-
-def _resolve_ground_truth(
-    document: DocumentRef, view: EvaluationView, reference_type: ArtifactType
-) -> tuple[GroundTruthRef, ArtifactType] | None:
-    """GT dont le type natif **alimente** ``reference_type`` (direct ou projeté)."""
-    direct = document.gt_for(reference_type)
-    if direct is not None:
-        return direct, reference_type
-    for gt in document.ground_truths:
-        spec = view.projection_for(gt.type)
-        if spec is not None and spec.target_type == reference_type:
-            return gt, gt.type
-    return None
-
-
-def _project_side(
-    uri: str,
-    native_type: ArtifactType,
-    target_type: ArtifactType,
-    view: EvaluationView,
-) -> object | None:
-    """Charge ``uri`` dans son type natif, projette vers ``target_type`` si besoin.
-
-    Identité si types égaux ou tous deux *text-like* (même représentation ``str``).
-    Sinon une ``ProjectionSpec`` de la vue doit pont(er) ``native → target`` ; à
-    défaut, ``None`` (jonction non applicable, pas de comparaison factice).
-    """
-    representation = load_representation(uri, native_type)
-    if native_type == target_type or (
-        native_type in _TEXT_LIKE and target_type in _TEXT_LIKE
-    ):
-        return representation
-    spec = view.projection_for(native_type)
-    if spec is None or spec.target_type != target_type:
-        return None
-    return get_projector(spec.projector_name)(representation, spec.params)
-
-
-def _scored_steps(
-    view: EvaluationView, pipeline_outputs: PipelineOutputs
-) -> dict[str, dict[str, tuple[str, Mapping[ArtifactType, Artifact]]]]:
-    """``{pipeline: {document: (étape notée, ses sorties)}}`` pour la vue."""
-    out: dict[str, dict[str, tuple[str, Mapping[ArtifactType, Artifact]]]] = {}
-    for pipeline, by_document in pipeline_outputs.items():
-        for document_id, by_step in by_document.items():
-            scored = _scored_step(view, pipeline, by_step)
-            if scored is not None:
-                out.setdefault(pipeline, {})[document_id] = scored[:2]
     return out
 
 
-def _prepare(representation: object, view: EvaluationView) -> object:
-    """Applique la normalisation de la vue (profil + ``char_exclude``) au texte."""
-    if not isinstance(representation, str):
-        return representation
-    return prepare_text(representation, view)
+def _support_analyses(
+    view: str,
+    observed: list[MetricSeries],
+    series: _Series,
+    operational: _Operational,
+    document_ids: list[str],
+    clusters: list[ClusterKey],
+    weighting: str,
+    probes: Mapping[str, ReferenceProbe],
+) -> list[Analysis]:
+    """Supports apparié et global, et invention hors référence, par métrique
+    (aucune p : ce sont des supports, pas de l'inférence)."""
+    out: list[Analysis] = []
+    for item in observed:
+        metric, viewed, stats = item.metric, list(item.pipelines), item.stats
+        if len(viewed) < 2:
+            continue
+        comparison = comparison_payload(
+            metric, viewed, stats, document_ids, clusters, weighting
+        )
+        if comparison is not None:
+            out.append(Analysis(scope="corpus", view=view, payload=comparison))
+        applicable = {
+            pipeline: [
+                s.applicability == "applicable" for s in series[metric.name][pipeline]
+            ]
+            for pipeline in viewed
+        }
+        without = [
+            _without_reference(
+                metric,
+                probes[document_id],
+                [operational[metric.name][p][index] for p in viewed],
+                any(applicable[p][index] for p in viewed),
+            )
+            for index, document_id in enumerate(document_ids)
+        ]
+        invention = invention_payload(
+            metric, viewed, stats, document_ids, without, applicable
+        )
+        if invention is not None:
+            out.append(Analysis(scope="corpus", view=view, payload=invention))
+    return out
+
+
+def _without_reference(
+    metric: DocumentMetric,
+    probe: ReferenceProbe,
+    stats: list[Counts | None],
+    applicable: bool,
+) -> bool:
+    """La **référence** du document ne définit pas le scalaire de la métrique.
+
+    Lu sur la statistique d'un pipeline qui en a une (elle porte n_réf, ou
+    tp + fn), sinon sur la référence face à une sortie vide : jamais sur le
+    scalaire d'un pipeline (R5)."""
+    if not applicable:
+        return False
+    found = next((stat for stat in stats if stat is not None), None)
+    if found is None:
+        found = probe.empty_statistic(metric)
+    return found is not None and not reference_defines(found)
 
 
 __all__ = ["PipelineOutputs", "evaluate_run"]

@@ -22,8 +22,14 @@ from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.documents import DocumentRef, GroundTruthRef
 from cinoc.domain.errors import AdapterStepError
 from cinoc.domain.evaluation import EvaluationSpec, EvaluationView
-from cinoc.domain.layout import CanonicalLayout, LayoutPage, Line, Region
-from cinoc.domain.pipeline import PipelineSpec
+from cinoc.domain.layout import (
+    BBox,
+    CanonicalLayout,
+    Geometry,
+    LayoutPage,
+    Line,
+    Region,
+)
 from cinoc.domain.run import RunManifest
 from cinoc.evaluation.context import DocContext
 from cinoc.evaluation.metrics.layout import region_cer
@@ -33,6 +39,7 @@ from cinoc.pipeline.fanout import run_region_fanout
 from cinoc.pipeline.run_control import RunControl
 from cinoc.pipeline.types import RunContext
 from cinoc.reports.renderer import default_report_renderer
+from tests.declared_specs import declared_pipeline
 
 FIXED = datetime(2026, 1, 1, tzinfo=UTC)
 LAYOUT_VIEW = EvaluationView(
@@ -42,14 +49,22 @@ LAYOUT_VIEW = EvaluationView(
 )
 
 
+def _box(rank: int) -> Geometry:
+    """Une région sur deux : l'appariement lit la **géométrie** (tranche 4), jamais
+    l'identifiant — la vérité terrain et la segmentation partagent donc les boîtes."""
+    return Geometry(bbox=BBox(x=0, y=60 * rank, width=100, height=40))
+
+
 def _segmentation_layout() -> CanonicalLayout:
     """Sortie de segmentation : 2 régions, **aucune ligne** (texte à remplir)."""
     return CanonicalLayout(
         pages=(
             LayoutPage(
+                width=100,
+                height=120,
                 regions=(
-                    Region(id="r1", region_type="text"),
-                    Region(id="r2", region_type="text"),
+                    Region(id="r1", region_type="text", geometry=_box(0)),
+                    Region(id="r2", region_type="text", geometry=_box(1)),
                 ),
                 reading_order=("r1", "r2"),
             ),
@@ -62,9 +77,15 @@ def _gt_layout() -> CanonicalLayout:
     return CanonicalLayout(
         pages=(
             LayoutPage(
+                width=100,
+                height=120,
                 regions=(
-                    Region(id="r1", lines=(Line(text="hello world"),)),
-                    Region(id="r2", lines=(Line(text="second block"),)),
+                    Region(
+                        id="r1", geometry=_box(0), lines=(Line(text="hello world"),)
+                    ),
+                    Region(
+                        id="r2", geometry=_box(1), lines=(Line(text="second block"),)
+                    ),
                 ),
             ),
         )
@@ -134,7 +155,7 @@ def _manifest() -> RunManifest:
         corpus_name="c",
         n_documents=1,
         pipeline_specs=(
-            PipelineSpec(name="seg", initial_inputs=(ArtifactType.IMAGE,)),
+            declared_pipeline("seg"),
         ),
         code_version="1.0",
         started_at=FIXED,
@@ -191,13 +212,14 @@ def test_end_to_end_region_cer(tmp_path: Path) -> None:
         tmp_path, {"r1": "hello world", "r2": "second blocX"}
     )
     result = _evaluate(tmp_path, filled)
-    aggregate = result.pipelines[0].aggregate[0]  # type: ignore[attr-defined]
+    aggregate = result.principal_aggregate(result.pipelines[0])[0]  # type: ignore[attr-defined]
     assert aggregate.metric == "region_cer"
     assert aggregate.value == pytest.approx(1 / 23)
     assert aggregate.support == 1
     doc_score = result.documents[0].scores[0]  # type: ignore[attr-defined]
     assert doc_score.value == pytest.approx(1 / 23)
-    assert doc_score.support == 23  # Σ caractères de référence (11 + 12)
+    # Σ caractères de référence (11 + 12), dans la statistique (K1).
+    assert doc_score.stat.reference_length == 23
     # C7 : la colonne de la métrique de structure apparaît sans rendu modifié.
     html = default_report_renderer().render(result)  # type: ignore[arg-type]
     assert "region_cer" in html
@@ -211,7 +233,7 @@ def test_partial_failure_does_not_abort_page(tmp_path: Path) -> None:
     assert page.regions[1].lines == ()  # r2 laissée vide, page non abattue
     # r1 exact (0/11) ; r2 vide → suppression totale de "second block" (12/12).
     result = _evaluate(tmp_path, filled)
-    aggregate = result.pipelines[0].aggregate[0]  # type: ignore[attr-defined]
+    aggregate = result.principal_aggregate(result.pipelines[0])[0]  # type: ignore[attr-defined]
     assert aggregate.value == pytest.approx(12 / 23)
 
 
@@ -222,11 +244,12 @@ def test_fanout_is_deterministic(tmp_path: Path) -> None:
 
 
 def test_segmentation_only_layout_is_not_applicable() -> None:
-    # hypothèse = régions sans lignes (niveau texte absent) → None.
+    # le module déclare ``layout_text_level = "absent"`` (niveau texte déclaré) → None.
     ctx = DocContext(
         document_id="doc1",
         reference=_gt_layout(),
         hypothesis=_segmentation_layout(),
+        layout_text_level="absent",
     )
     assert region_cer.fn(ctx) is None
 

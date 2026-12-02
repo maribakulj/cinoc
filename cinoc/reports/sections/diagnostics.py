@@ -9,12 +9,18 @@ prominents, barre de fréquence — « voir les symboles » et leur direction.
 
 from __future__ import annotations
 
-from cinoc.evaluation.analysis import CharConfusion, DiagnosticsPayload, WorstLine
+from cinoc.evaluation.analysis import (
+    CharConfusion,
+    DiagnosticsPayload,
+    PipelineConfusions,
+    WorstLine,
+)
 from cinoc.evaluation.result import RunResult
 from cinoc.reports._numbers import localize_decimal
 from cinoc.reports.engine_badges import engine_cell, engine_order
 from cinoc.reports.html import escape, localized, view_prefix
 from cinoc.reports.section import Html, SectionContext
+from cinoc.reports.sections._alignment_note import alignment_note
 from cinoc.reports.text_diff import char_diff
 
 #: Libellés bilingues du **flux de confusion** (#8) ; les pires lignes le sont
@@ -26,8 +32,10 @@ _CONFUSION_TEXT: dict[str, dict[str, str]] = {
         "intro": (
             "Le glyphe attendu (vérité-terrain) → le glyphe produit par le "
             "moteur ; la barre indique la fréquence. La <strong>direction</strong> "
-            "compte : « ſ → f » (long s lu f) n'est pas « f → ſ ». Ce sont les "
-            "substitutions que compte le CER, ni plus ni moins."
+            "compte : « ſ → f » (long s lu f) n'est pas « f → ſ »."
+        ),
+        "decomposes": (
+            " Ce sont les substitutions que compte le CER, ni plus ni moins."
         ),
     },
     "en": {
@@ -35,9 +43,9 @@ _CONFUSION_TEXT: dict[str, dict[str, str]] = {
         "intro": (
             "The expected glyph (ground truth) → the glyph the engine produced; "
             "the bar shows frequency. <strong>Direction</strong> matters: "
-            "“ſ → f” (long s read as f) is not “f → ſ”. These are exactly the "
-            "substitutions the CER counts."
+            "“ſ → f” (long s read as f) is not “f → ſ”."
         ),
+        "decomposes": " These are exactly the substitutions the CER counts.",
     },
 }
 
@@ -53,6 +61,27 @@ def _confusion_chip(pair: CharConfusion, max_count: int) -> str:
         f'<span class="cf-bar" style="width:{width}px"></span>'
         f'<span class="cf-count">{pair.count}</span></div>'
     )
+
+
+def _is_truncated(block: PipelineConfusions) -> bool:
+    """La liste est tronquée : moins de paires montrées que de paires distinctes."""
+    return len(block.pairs) < block.n_pairs
+
+
+def _truncation_note(block: PipelineConfusions, lang: str) -> str:
+    """« les k plus fréquentes sur N » : une liste tronquée ne se présente pas
+    comme la décomposition des comptes (N7)."""
+    if not _is_truncated(block):
+        return ""
+    k, n, s = len(block.pairs), block.n_pairs, block.n_substitutions
+    text = localized(
+        lang,
+        f"Liste tronquée : les {k} paires les plus fréquentes sur {n} paires "
+        f"distinctes ({s} substitutions).",
+        f"Truncated list: the {k} most frequent of {n} distinct pairs "
+        f"({s} substitutions).",
+    )
+    return f'<p class="muted cf-truncated">{text}</p>'
 
 
 def _confusion_flow(
@@ -72,14 +101,28 @@ def _confusion_flow(
         badge = engine_cell(block.pipeline, order.get(block.pipeline, 0))
         groups.append(
             f'<div class="cf-engine"><span class="cf-eng-name">{badge}</span>'
+            f"{_truncation_note(block, lang)}"
             f'<div class="cf-grid">{chips}</div></div>'
         )
     if not groups:
         return ""
     text = _CONFUSION_TEXT.get(lang, _CONFUSION_TEXT["fr"])
+    # Ces confusions ne sont les substitutions du CER que si l'alignement qui les
+    # nomme égale les comptes canoniques (``matches_canonical_counts``, D8) **et**
+    # que la liste est complète : une liste tronquée ne décompose rien (N7).
+    complete = not any(_is_truncated(block) for block in payload.confusions)
+    decomposes = (
+        text["decomposes"] if payload.matches_canonical_counts and complete else ""
+    )
     return (
         f"<h4>{text['title']}</h4>\n"
-        f'<p class="muted">{text["intro"]}</p>\n' + "".join(groups)
+        f'<p class="muted">{text["intro"]}{decomposes}</p>\n'
+        + alignment_note(
+            payload.alignment_path,
+            lang,
+            concordant=payload.matches_canonical_counts,
+        )
+        + "".join(groups)
     )
 
 

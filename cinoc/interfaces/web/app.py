@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import os
 import tempfile
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import jinja2
@@ -181,7 +183,15 @@ def create_app(
     runtime = resolve_data_dir(data_dir, public=is_public)
     runtime_dir = runtime.path
     seed_reports(catalog_dir, runtime_dir)
-    app = FastAPI(title="Cinoc", version=API_VERSION)
+    on_shutdown: list[Callable[[], None]] = []
+
+    @asynccontextmanager
+    async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        yield
+        for hook in on_shutdown:
+            hook()
+
+    app = FastAPI(title="Cinoc", version=API_VERSION, lifespan=_lifespan)
     # Ordre : le limiteur (ajouté en dernier) s'exécute en premier → il borne
     # avant tout traitement ; les en-têtes habillent la réponse qui remonte.
     app.add_middleware(SecurityHeadersMiddleware)
@@ -261,6 +271,9 @@ def create_app(
         paths_root=uploads_root,
     )
     corpus_store = CorpusStore(uploads_root)
+    # L'arrêt du serveur (Ctrl-C : uvicorn le reçoit) annule les jobs en vol
+    # coopérativement : ils ne démarrent plus d'étape, leurs records sont durables.
+    on_shutdown.append(runner.cancel_all)
 
     # Un seul fournisseur de statuts moteurs (même mode) partagé par le lanceur
     # et l'onglet Moteurs → pas de closures jumelles qui pourraient diverger.

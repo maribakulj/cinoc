@@ -23,6 +23,9 @@ from cinoc.evaluation.economics import (
     pareto_front,
 )
 from cinoc.evaluation.result import DocumentUsage, MetricScore
+from cinoc.evaluation.statistics import EditCounts
+from tests.evaluation.served_support import with_served
+from tests.unit_support import unit_usage
 
 FIXED = datetime(2026, 6, 1, tzinfo=UTC)
 
@@ -89,41 +92,44 @@ def _usage() -> tuple[DocumentUsage, ...]:
     # ocr_seul : 2 docs × 90 s, pas de jetons. ocr_llm : 2 docs × 270 s,
     # 500k jetons in + 100k out au total.
     return (
-        DocumentUsage(
+        unit_usage(
             document_id="d1", pipeline="ocr_seul",
             usage=ResourceUsage(duration_seconds=90.0),
         ),
-        DocumentUsage(
+        unit_usage(
             document_id="d2", pipeline="ocr_seul",
             usage=ResourceUsage(duration_seconds=90.0),
         ),
-        DocumentUsage(
+        unit_usage(
             document_id="d1", pipeline="ocr_llm",
             usage=ResourceUsage(
                 duration_seconds=270.0, tokens_in=250_000, tokens_out=50_000
-            ),
-        ),
-        DocumentUsage(
+            ), steps=("ocr", "llm")),
+        unit_usage(
             document_id="d2", pipeline="ocr_llm",
             usage=ResourceUsage(
                 duration_seconds=270.0, tokens_in=250_000, tokens_out=50_000
-            ),
-        ),
+            ), steps=("ocr", "llm")),
     )
 
 
 def _series() -> dict[str, list[MetricScore]]:
     # ocr_seul : CER 0.10 sur 1000 chars + 0.20 sur 500 → 200 erreurs.
     # ocr_llm  : CER 0.05 sur 1000 + 0.10 sur 500 → 100 erreurs.
+    # Les erreurs se lisent dans la statistique du CER (K1), plus dans un poids.
+    def score(errors: int, length: int) -> MetricScore:
+        return MetricScore(
+            metric="cer",
+            value=errors / length,
+            stat=EditCounts(
+                substitutions=errors, deletions=0, insertions=0,
+                reference_length=length,
+            ),
+        )
+
     return {
-        "ocr_seul": [
-            MetricScore(metric="cer", value=0.10, support=1000),
-            MetricScore(metric="cer", value=0.20, support=500),
-        ],
-        "ocr_llm": [
-            MetricScore(metric="cer", value=0.05, support=1000),
-            MetricScore(metric="cer", value=0.10, support=500),
-        ],
+        "ocr_seul": [score(100, 1000), score(100, 500)],
+        "ocr_llm": [score(50, 1000), score(50, 500)],
     }
 
 
@@ -165,7 +171,7 @@ def test_throughput_effective_hand_computed() -> None:
 def test_failed_unit_is_not_counted_as_a_processed_page() -> None:
     """Une unité en échec n'a rien produit ni rien mesuré : la compter dans le
     débit inventerait une page traitée en zéro seconde."""
-    failed = DocumentUsage(
+    failed = unit_usage(
         document_id="d3", pipeline="ocr_seul", usage=ResourceUsage(),
         outcome="failed", reason="engine", message="boom",
     )
@@ -384,13 +390,11 @@ def _llm_row(
     """``(coût, basis)`` du pipeline ``ocr_llm`` : ``requested`` demandé,
     ``served`` servi selon la réponse du fournisseur."""
     manifest = _manifest().model_copy(
-        update={
-            "adapter_kwargs": {"openai:gpt": {"model": requested}},
-            "served_models": {"openai:gpt": (served,)},
-        }
+        update={"adapter_kwargs": {"openai:gpt": {"model": requested}}}
     )
+    usage = with_served(_usage(), manifest, {"openai:gpt": (served,)})
     analysis = economics_analysis(
-        "text", "cer", _series(), _usage(), manifest,
+        "text", "cer", _series(), usage, manifest,
         pricing=pricing if pricing is not None else _PRICING,
     )
     assert analysis is not None
@@ -500,11 +504,11 @@ def test_mistral_latest_to_yymm_is_not_taken_for_a_snapshot() -> None:
                 ocr_llm.model_copy(update={"steps": (ocr_llm.steps[0], step)}),
             ),
             "adapter_kwargs": {"mistral:c0": {"model": "mistral-small-latest"}},
-            "served_models": {"mistral:c0": ("mistral-small-2506",)},
         }
     )
+    usage = with_served(_usage(), manifest, {"mistral:c0": ("mistral-small-2506",)})
     analysis = economics_analysis(
-        "text", "cer", _series(), _usage(), manifest, pricing=pricing
+        "text", "cer", _series(), usage, manifest, pricing=pricing
     )
     assert analysis is not None
     rows = {r.pipeline: r for r in analysis.payload.pipelines}  # type: ignore[union-attr]
@@ -554,11 +558,11 @@ def test_every_billed_page_is_counted_not_one_per_document() -> None:
     tentative facturée avant le succès) en coûte trois, pas une. Machine :
     180 s × 0,10 €/h = 0,005 € ; pages : (3 + 1) / 1000 × 1 € = 0,004 €."""
     usage = (
-        DocumentUsage(
+        unit_usage(
             document_id="d1", pipeline="ocr_seul",
             usage=ResourceUsage(duration_seconds=90.0, billed_pages=3),
         ),
-        DocumentUsage(
+        unit_usage(
             document_id="d2", pipeline="ocr_seul",
             usage=ResourceUsage(duration_seconds=90.0, billed_pages=1),
         ),
@@ -575,16 +579,15 @@ def test_a_failed_unit_s_billed_consumption_is_paid_not_processed() -> None:
     """Une unité en échec n'est pas une page traitée (débit, durée) — mais ce
     qu'elle a fait facturer est payé : la page soumise à Azure avant une sonde
     perdue, les jetons d'une réponse refusée."""
-    failed_page = DocumentUsage(
+    failed_page = unit_usage(
         document_id="d3", pipeline="ocr_seul",
         usage=ResourceUsage(billed_pages=1),
         outcome="failed", reason="engine", message="sonde perdue",
     )
-    refused = DocumentUsage(
+    refused = unit_usage(
         document_id="d3", pipeline="ocr_llm",
         usage=ResourceUsage(tokens_in=1_000_000, tokens_out=0),
-        outcome="failed", reason="engine", message="refus",
-    )
+        outcome="failed", reason="engine", message="refus", steps=("ocr", "llm"))
     rows = _rows((*_usage(), failed_page, refused), _page_manifest())
     ocr = rows["ocr_seul"]
     assert ocr.n_documents == 2  # type: ignore[attr-defined]
@@ -598,9 +601,18 @@ def test_a_failed_unit_s_billed_consumption_is_paid_not_processed() -> None:
 
 
 def test_resumed_units_are_counted() -> None:
-    usage = tuple(
-        u.model_copy(update={"resumed": u.document_id == "d1"}) for u in _usage()
-    )
+    def resumed(u: DocumentUsage) -> DocumentUsage:
+        again = u.document_id == "d1"
+        return u.model_copy(
+            update={
+                "resumed": again,
+                "steps": tuple(
+                    line.model_copy(update={"reread": again}) for line in u.steps
+                ),
+            }
+        )
+
+    usage = tuple(resumed(u) for u in _usage())
     analysis = economics_analysis(
         "text", "cer", _series(), usage, _manifest(), pricing=_PRICING
     )
@@ -609,3 +621,42 @@ def test_resumed_units_are_counted() -> None:
         "ocr_llm": 1,
         "ocr_seul": 1,
     }
+
+
+def test_pareto_and_marginal_cost_are_not_computed_on_a_run_that_rereads() -> None:
+    """Un run qui relit répartit le coût de production sur plusieurs runs : Pareto
+    et coût marginal ne lisent jamais le seul engagé (un pipeline relu paraîtrait
+    gratuit) ; ils sont publiés « non calculé », avec le coût par run d'origine."""
+    whole = economics_analysis(
+        "text", "cer", _series(), _usage(), _manifest(), pricing=_PRICING
+    )
+    assert whole is not None and isinstance(whole.payload, EconomicsPayload)
+    assert whole.payload.marginal and whole.payload.not_computed is None
+
+    def reread(u: DocumentUsage) -> DocumentUsage:
+        again = u.document_id == "d1"
+        return u.model_copy(
+            update={
+                "resumed": again,
+                "steps": tuple(
+                    line.model_copy(update={"reread": again}) for line in u.steps
+                ),
+            }
+        )
+
+    usage = tuple(reread(u) for u in _usage())
+    analysis = economics_analysis(
+        "text", "cer", _series(), usage, _manifest(), pricing=_PRICING
+    )
+    assert analysis is not None and isinstance(analysis.payload, EconomicsPayload)
+    payload = analysis.payload
+    assert payload.not_computed is not None
+    assert payload.not_computed.startswith(
+        "non calculé : coûts répartis sur plusieurs runs"
+    )
+    assert (payload.pareto_cost, payload.pareto_speed, payload.marginal) == (
+        (),
+        (),
+        (),
+    )
+    assert all(row.historical for row in payload.pipelines)

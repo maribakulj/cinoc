@@ -126,6 +126,28 @@ self.name)` — that is what applies the score threshold, removes redundant
 detections and sorts the regions into a deterministic reading order, the same
 way as the built-in segmenters.
 
+What `StepOutput` carries besides the artifacts — all of it **declared by the
+module**, because only the module knows:
+
+- **`usage`** — the tokens (and billed pages) of the call; the duration is measured
+  by the runner, never by the module.
+- **`truncation`** — why the output was cut (a model stopped by its token cap), or
+  `None`. A truncated output is still an output: it is scored, and the step is
+  marked `truncated`.
+- **`served_models`** — the model(s) the provider says it **served** (`response.model`,
+  not the alias you asked for): a tuple, several values for a fan‑out. `()` means a
+  local engine with no served model and **requires a step that bills nothing**;
+  `None` means "unknown" — a remote model was called and its answer does not say
+  which. Left undeclared, a step that **billed** (tokens or cost) publishes `None`,
+  on success and on failure alike, and a step that billed nothing publishes `()`.
+  A step that **declares** `()` but bills anyway is contradicted by its own bill:
+  Cinoc publishes `None` (unknown) — a local engine bills nothing.
+- **`partial`** — a non‑empty reason says the output is **incomplete** (regions or
+  lines lost): the step is `partial`, scored as what it is, never as complete.
+- **`line_outcomes`** — the per‑line outcomes of a structured correction
+  (`LineOutcomes`: `corrected`, `review_required`, `abstained`, `refused`, `fallback`
+  — a `fallback` makes the step `partial`), read by the evaluation and never rebuilt.
+
 What the runner and the module promise each other: the runner provides every
 `input_types` artifact, a `Deadline` and cooperative cancellation; the module
 fills every one of its `output_types`, swallows no exception, raises
@@ -168,7 +190,7 @@ result = run(
 )
 report.write_text(default_report_renderer().render(result), encoding="utf-8")
 for pipeline in result.pipelines:
-    for score in pipeline.aggregate:
+    for score in result.principal_aggregate(pipeline):
         print(pipeline.pipeline, pipeline.view, score.metric, score.value)
 ```
 
@@ -272,7 +294,88 @@ not ignored.
 2. **In-process execution**: in public mode, discovery is **disabled** (the
    safety of an exposed server).
 3. **A declared version**: it goes to the manifest's `module_versions` and
-   into the archive key (reproducibility).
+   into the cache key (reproducibility).
+
+## What Cinoc reads of your brick — its identity
+
+A record of your step is read back instead of re-run only if it is **found**
+(the key: your version, the settings sent, what the step consumed) **and
+validated**. Validation compares what Cinoc reads on the disk **now** with what
+the record holds, and needs nothing from you except these optional hooks:
+
+- **Sources — automatic.** The `.py` files of your top-level package that your
+  brick's module reaches through its `import`s (read from the AST, resolved by
+  name **without importing** — an `import` inside a function counts) are hashed.
+  A third-party distribution those files import is recorded with its version; a
+  **local** module — neither standard library nor an installed distribution — enters
+  by its sources too. "Standard library" is decided **by location** (the resolved
+  file is under the interpreter's `stdlib`/`platstdlib`): a `colorsys.py` next to
+  your code that shadows the real one is local, and forbids reusing a record.
+  Two written limits. A **dynamic** import of a standard-library name that the brick
+  has not declared (an undeclared `importlib.import_module`) escapes detection: a
+  homonym that appears after the record was written, shadowing the standard library,
+  is missed — the brick must declare its dynamic imports. And an interpreter installed
+  under a path containing `site-packages` has its standard library treated as local:
+  its sources enter the definition (caution, at a cost). A
+  package that rewrites its `__path__` at run time is labelled
+  `resolution_statique`; a **dynamic** `importlib.import_module(name)` escapes the
+  AST (the loaded file is still caught by the environment snapshot below) — declare
+  it with `dynamic_modules`.
+- **`dynamic_modules: tuple[str, ...]`** (optional attribute) — the modules your
+  brick imports dynamically, extra **roots** of its source closure. A module of
+  your package enters the closure with its own imports; a module of another
+  top-level package counts as a third-party distribution. Without the declaration
+  the validation still catches a change of the loaded file through the
+  environment, but the *definition* does not name it.
+- **`preserves_region_ids: ClassVar[bool]`** (optional attribute, `LAYOUT → LAYOUT`
+  bricks) — `True` when your brick keeps the identifier **and the geometry** of
+  every region it receives and only changes what is inside (the text of a line,
+  the reading order). It is half of the proof that a layout **descends from the
+  ground truth** (the other half: the chain read the ground truth's bytes, through
+  `files_read`): then the inherited regions are matched first,
+  `region_detection` and the merge/split metrics are *not applicable*
+  (`regions_inherited`) and `line_identity_*` apply. Absent or `False`: an
+  identifier your brick shares with the ground truth is a coincidence, not a proof.
+- **`layout_text_level: ClassVar[str]`** (optional attribute, `IMAGE → LAYOUT` and
+  `LAYOUT → LAYOUT` bricks) — whether the layout your brick returns has **text**:
+  `"absent"` (regions only: a segmenter, a replayed pre-computed layout),
+  `"present"` (the default: it recognizes or reads text — a recognizer, a fan-out,
+  `alto_source`, a correction) or `"inherited"` (a transformation that neither adds
+  nor removes text, like `reading_order`: the level of its output is the level of its
+  input, followed along the step records). The text level is a **declared** fact,
+  never read from the content: for a step whose level is `absent`, the structure
+  metrics that need text (`region_cer`, `line_identity_*`) are *not applicable*;
+  otherwise an empty page, or a region without a line, loses everything the ground
+  truth carried there — a pipeline that loses everything ranks last instead of
+  dropping out of the ranking. The fact may depend on **settings** (`cli_layout` and
+  `ocrd`, which segment or recognize depending on the tool plugged in, *require* the
+  `layout_text_level` setting, `absent` or `present`, and are refused before any
+  execution without it), never on the answer. The declaration is part of the computed
+  definition: a record produced under another declaration is not reread (`resume`),
+  and `rescore` reads the one the record carries.
+- **`files_read(self, document) -> tuple[Path, ...]`** (optional hook, next to
+  `unit_inputs`) — the files your brick **actually reads** for a document, when
+  `unit_inputs` also lists locations it merely probes (`alto_source`: `<stem>.xml`
+  then `<stem>.alto.xml`). Probed files enter the resume key; only the files read
+  count as consumed by the filiation proof (`StepRecord.reads`). Without the hook,
+  the brick has read **nothing** as far as the filiation is concerned (safe default:
+  a location `unit_inputs` probes is never taken for a read).
+- **`weight_paths(self, settings) -> tuple[Path, ...]`** — the weight files your
+  brick loads (static: derived from its effective settings). Their SHA‑256 is
+  part of the definition; without the hook, the definition says *weights not
+  declared*.
+- **`system_binaries(self) -> iterable of names`** — the **names** of the
+  binaries it runs. Cinoc resolves them with `shutil.which`, runs `--version`
+  itself, keeps the full output, and hashes the executable and the libraries it
+  loads (`ld.so --list`, `otool -L`). A binary of the same name resolved elsewhere
+  in the `PATH` — even byte-identical — is re-run (caution; a written limit).
+- **`identity_facts(self) -> dict[str, str]`** — what the module knows before the
+  call and that is not a file (the digest of a model a local server serves).
+
+Whatever your process had loaded when the step ended — every non‑stdlib module
+file, every mapped shared library — is recorded too (the **environment**); a
+file changed since forbids reusing the record, even one your brick loaded
+dynamically or that another step imported.
 
 ## In the package, or a plugin?
 
@@ -307,6 +410,7 @@ adapter_kwargs:
   cli_layout:eynollah:
     label: eynollah
     command: "eynollah -i {image} -o {out} -m ~/models/eynollah"
+    layout_text_level: absent   # required: the tool only segments
 ```
 
 `{image}` is the page, `{out}` an **empty** folder Cinoc allocates and cleans.
@@ -379,6 +483,7 @@ adapter_kwargs:
   ocrd:segment:
     label: segment
     processor: ocrd-tesserocr-segment
+    layout_text_level: absent       # required: segments only, or `present`
     bin_dir: ~/tools/ocrd-env/bin   # optional: otherwise the PATH
 ```
 

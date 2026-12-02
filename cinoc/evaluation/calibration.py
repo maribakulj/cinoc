@@ -7,19 +7,38 @@ maximal. Référence : Guo et al. 2017 (*On Calibration of Modern Neural
 Networks*) — formules publiées, vérifiables à la main.
 
 **Bins** : dix bins de largeur 0,1, le bin *b* = [b/10 ; (b+1)/10[, le dernier
-**fermé** [0,9 ; 1,0] — indice ``min(⌊10·c⌋, 9)``, si bien qu'une confiance de
-1,0 tombe dans le dernier, une de 0,3 dans [0,3 ; 0,4[. Un bin vide n'entre ni
-dans l'ECE ni dans le MCE.
+**fermé** [0,9 ; 1,0]. Les **bornes** sont les binary64 les plus proches de
+k/10 — les littéraux ``0.1`` … ``0.9`` — et la confiance leur est comparée
+**exactement** (D14) : une confiance de 0,3 (le binaire ``0.3``) tombe dans
+[0,3 ; 0,4[, ``0.8999999999999999`` dans [0,8 ; 0,9[, une de 1,0 dans le dernier.
+Ni ``int(c·10)`` en flottant (il arrondit ``0.8999999999999999`` à la classe du
+dessus), ni une borne rationnelle 3/10 (elle chasserait le ``0.3`` déclaré dans
+la classe du dessous). Un bin vide n'entre ni dans l'ECE ni dans le MCE.
 
-« Correct » = le mot du jeton apparaît **exactement** dans le multi-ensemble
-des mots de la référence du document — proxy volontairement simple et
-auditable (pas d'alignement positionnel : un mot juste mais déplacé reste
-juste pour la recherche). Heuristique maison pour ce choix de proxy →
-valeurs de test dérivées à la main (règle D-068). **Mot et référence
-sont préparés comme au scoring** (``prepare_text`` de la vue) : sous le profil
-par défaut, un « é » décomposé du moteur et le « é » composé de la GT sont le
-même mot, comme pour le CER (D-285). Un jeton que la vue efface entièrement
-(``char_exclude``) n'est pas jugé.
+**Arithmétique exacte (M6, R1).** Chaque bin porte sa statistique suffisante :
+``count`` et ``correct`` entiers, ``confidence_sum`` en ``Fraction`` (la somme
+exacte des confiances). **Entrée** : une confiance est lue comme la valeur
+exacte de son binaire IEEE 754, ``Fraction(c)`` — jamais un arrondi décimal à
+k chiffres, convention de plus qui confondrait deux jetons distincts ; c'est
+le flottant que le moteur a écrit et que le JSON a relu. **Sortie** : ECE =
+(1/N)·Σ_b |correct_b − Σconf_b| et MCE = max_b |correct_b − Σconf_b| / n_b sont
+calculés sur ces valeurs exactes, puis convertis **une** fois, au plus proche
+(``float(Fraction)``, arrondi correct) ; de même la confiance moyenne et
+l'exactitude d'un bin. Coût mesuré (D-313) : 0,37 s pour 200 000 jetons
+(0,05 s en flottants), 1,9 ko de payload ; l'histogramme
+est le même — et l'ECE identique bit à bit — quel que soit l'ordre des jetons
+ou des documents. (Une moyenne flottante par bin, pondérée en flottants, rend
+0,36666666666666664 là où la valeur exacte s'arrondit à 0,3666666666666667.)
+
+« Correct » (O3) = chacun des mots du jeton est **aligné en égalité** sur la
+référence du document par l'alignement canonique de M1 au niveau du mot (les mots
+des jetons, dans l'ordre des jetons, contre ceux de la VT). Le proxy précédent —
+la présence du mot dans le multi-ensemble de la VT — jugeait « juste » un mot
+déplacé ou répété hors de sa place, et la confiance du moteur semblait mieux
+calibrée qu'elle ne l'est. **Mot et référence sont préparés comme au scoring**
+(``prepare_text`` de la vue) : sous le profil par défaut, un « é » décomposé du
+moteur et le « é » composé de la GT sont le même mot, comme pour le CER (D-285).
+Un jeton que la vue efface entièrement (``char_exclude``) n'est pas jugé.
 
 **Quelle étape.** Les confiances sont celles de l'**étape que la vue note**
 (``target_step``, sinon la plus aval qui produit un type candidat) : sous une
@@ -35,8 +54,9 @@ d'analyse (``None``), jamais un score fabriqué.
 
 from __future__ import annotations
 
-from collections import Counter
+from bisect import bisect_right
 from collections.abc import Mapping
+from fractions import Fraction
 from pathlib import Path
 
 from pydantic import TypeAdapter, ValidationError
@@ -45,6 +65,7 @@ from cinoc.domain.artifacts import Artifact, ArtifactType
 from cinoc.domain.confidence import ConfidenceToken
 from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.evaluation import EvaluationView
+from cinoc.evaluation._alignment import canonical_equal
 from cinoc.evaluation.analysis import (
     Analysis,
     CalibrationBin,
@@ -77,39 +98,41 @@ def load_confidence_tokens(artifact: Artifact) -> list[ConfidenceToken]:
 def calibration_from_pairs(
     pairs: list[tuple[float, bool]], n_bins: int = N_BINS
 ) -> tuple[float, float, tuple[CalibrationBin, ...]]:
-    """``(ece, mce, bins)`` depuis des paires (confiance, correct)."""
-    buckets: list[list[tuple[float, bool]]] = [[] for _ in range(n_bins)]
+    """``(ece, mce, bins)`` depuis des paires (confiance, correct), en
+    arithmétique exacte (une conversion flottante par valeur publiée)."""
+    counts = [0] * n_bins
+    corrects = [0] * n_bins
+    sums = [Fraction(0)] * n_bins
+    #: Bornes intérieures : ``float(k / n_bins)``, comparées exactement (D14).
+    bounds = [k / n_bins for k in range(1, n_bins)]
     for confidence, correct in pairs:
-        index = min(int(confidence * n_bins), n_bins - 1)
-        buckets[index].append((confidence, correct))
-    bins: list[CalibrationBin] = []
-    ece = 0.0
-    mce = 0.0
-    total = len(pairs)
-    for index, bucket in enumerate(buckets):
-        if not bucket:
-            continue
-        mean_confidence = sum(c for c, _ in bucket) / len(bucket)
-        accuracy = sum(1 for _, ok in bucket if ok) / len(bucket)
-        gap = abs(accuracy - mean_confidence)
-        ece += len(bucket) / total * gap
-        mce = max(mce, gap)
-        bins.append(
-            CalibrationBin(
-                lower=index / n_bins,
-                upper=(index + 1) / n_bins,
-                mean_confidence=mean_confidence,
-                accuracy=accuracy,
-                count=len(bucket),
-            )
+        index = min(bisect_right(bounds, confidence), n_bins - 1)
+        counts[index] += 1
+        corrects[index] += int(correct)
+        sums[index] += Fraction(confidence)
+    occupied = [index for index in range(n_bins) if counts[index]]
+    gaps = {index: abs(corrects[index] - sums[index]) for index in occupied}
+    ece = sum(gaps.values(), Fraction(0)) / len(pairs)
+    mce = max((gaps[index] / counts[index] for index in occupied), default=Fraction(0))
+    bins = tuple(
+        CalibrationBin(
+            lower=index / n_bins,
+            upper=(index + 1) / n_bins,
+            mean_confidence=float(sums[index] / counts[index]),
+            accuracy=corrects[index] / counts[index],
+            count=counts[index],
+            correct=corrects[index],
+            confidence_sum=sums[index],
         )
-    return ece, mce, tuple(bins)
+        for index in occupied
+    )
+    return float(ece), float(mce), bins
 
 
 def _reference_words(
     document_id: str, corpus: CorpusSpec, view: EvaluationView
-) -> Counter[str] | None:
-    """Multi-ensemble des mots de la GT ``RAW_TEXT`` préparée par la vue."""
+) -> list[str] | None:
+    """Les mots de la GT ``RAW_TEXT`` préparée par la vue, dans l'ordre."""
     for document in corpus.documents:
         if document.id != document_id:
             continue
@@ -119,22 +142,8 @@ def _reference_words(
                     text = read_plaintext(Path(truth.uri).read_bytes())
                 except (OSError, ValueError):
                     return None
-                return Counter(prepare_text(text, view).split())
+                return prepare_text(text, view).split()
     return None
-
-
-def _judge(words: list[str], remaining: Counter[str]) -> bool:
-    """Le jeton est juste si **tous** ses mots préparés restent dans la GT.
-
-    Un jeton tient presque toujours en un mot ; un profil qui remplace la
-    ponctuation par une espace peut en faire deux (« l'homme » → « l homme »).
-    Juste, il consomme ses mots du multi-ensemble.
-    """
-    needed = Counter(words)
-    if any(remaining[word] < count for word, count in needed.items()):
-        return False
-    remaining.subtract(needed)
-    return True
 
 
 def calibration_analysis(
@@ -158,13 +167,24 @@ def calibration_analysis(
             reference = _reference_words(document_id, corpus, view)
             if reference is None:
                 continue
-            remaining = reference.copy()
+            # Les mots préparés des jetons, dans l'ordre des jetons, alignés à ceux
+            # de la VT par l'alignement canonique de M1 au mot (O3) : un jeton est
+            # juste si chacun de ses mots est aligné **en égalité** — un mot
+            # déplacé ou répété hors de sa place n'est pas juste.
+            judged = [
+                (token.confidence, prepare_text(token.text, view).split())
+                for token in tokens
+            ]
+            spoken = [word for _, words in judged for word in words]
+            aligned = canonical_equal(reference, spoken)
             pairs = pairs_by_row.setdefault((pipeline, step), [])
-            for token in tokens:
-                words = prepare_text(token.text, view).split()
+            rank = 0
+            for confidence, words in judged:
                 if not words:
                     continue
-                pairs.append((token.confidence, _judge(words, remaining)))
+                span = range(rank, rank + len(words))
+                rank += len(words)
+                pairs.append((confidence, all(k in aligned for k in span)))
     rows: list[PipelineCalibration] = []
     for (pipeline, step), pairs in sorted(pairs_by_row.items()):
         if not pairs:

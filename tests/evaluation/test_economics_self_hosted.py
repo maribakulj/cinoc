@@ -19,7 +19,9 @@ from cinoc.domain.run import RunManifest
 from cinoc.domain.usage import ResourceUsage
 from cinoc.evaluation.analysis import EconomicsPayload, PipelineEconomics
 from cinoc.evaluation.economics import economics_analysis, load_pricing
-from cinoc.evaluation.result import DocumentUsage, MetricScore
+from cinoc.evaluation.result import MetricScore
+from tests.evaluation.served_support import with_served
+from tests.unit_support import unit_usage
 
 FIXED = datetime(2026, 6, 1, tzinfo=UTC)
 _OPENAI = "https://api.openai.com/v1"
@@ -59,21 +61,20 @@ def _row(kwargs: dict[str, object], served: str | None = None) -> PipelineEconom
             ),
         ),
         adapter_kwargs={"openai:vlm": kwargs},
-        served_models={"openai:vlm": (served,)} if served else {},
         code_version="1.0",
         started_at=FIXED,
         completed_at=FIXED,
     )
     # 360 s = 0,1 h × 0,10 €/h = 0,01 € ; 0,5 MTok in + 0,1 MTok out.
     usage = (
-        DocumentUsage(
+        unit_usage(
             document_id="d1",
             pipeline="vlm",
             usage=ResourceUsage(
                 duration_seconds=360.0, tokens_in=500_000, tokens_out=100_000
-            ),
-        ),
+            ), steps=("vlm",)),
     )
+    usage = with_served(usage, manifest, {"openai:vlm": (served,)} if served else {})
     series = {"vlm": [MetricScore(metric="cer", value=0.1, support=100)]}
     analysis = economics_analysis(
         "text", "cer", series, usage, manifest, pricing=_PRICING

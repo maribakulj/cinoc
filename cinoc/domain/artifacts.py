@@ -75,8 +75,8 @@ class ArtifactType(StrEnum):
     #: pour un fan-out (ordre de lecture), ``{"responses": [...]}`` pour la
     #: correction structurée (ordre d'appel). **Jamais noté** : une vue qui le
     #: déclarerait candidat est refusée (``EvaluationView``). Ne voyage pas dans
-    #: le ``RunResult`` ; il vit dans le dossier d'artefacts du run
-    #: (``RunManifest.artifacts_dir``) quand il en a un.
+    #: le ``RunResult`` ; il vit dans le cache du run, puis dans son archive
+    #: scellée (``cinoc archive seal``), quand il en a un.
     NATIVE_JSON = "native_json"
 
     #: **Décisions ligne à ligne** d'une étape de post-correction : ce qu'elle a
@@ -217,6 +217,14 @@ Artifact.model_rebuild()
 StepArtifacts = Mapping[str, Mapping[ArtifactType, Artifact]]
 
 
+#: Les **annexes** d'une étape : sidecars qu'un module publie à côté de sa sortie
+#: sans que l'étape les déclare — la réponse brute d'un moteur distant
+#: (``NATIVE_JSON``, jamais notée) et les confiances par mot (``CONFIDENCES``).
+#: Elles voyagent avec leur étape (records, relecture) mais n'entrent pas dans
+#: « produit ⊆ déclaré » : ce ne sont pas des sorties que l'étape promet.
+SIDECAR_TYPES = frozenset({ArtifactType.NATIVE_JSON, ArtifactType.CONFIDENCES})
+
+
 def latest_by_type(by_step: StepArtifacts) -> dict[ArtifactType, Artifact]:
     """Le **pool** : dernier artefact de chaque type, dans l'ordre d'exécution.
 
@@ -232,6 +240,7 @@ def latest_by_type(by_step: StepArtifacts) -> dict[ArtifactType, Artifact]:
 
 
 __all__ = [
+    "SIDECAR_TYPES",
     "Artifact",
     "ArtifactType",
     "StepArtifacts",

@@ -22,7 +22,9 @@ _SECTION_LABELS = {
     "key_measures": "Mesures clés",
     "overview": "Vue d'ensemble",
     "corpus_composition": "Composition",
+    "applicability": "Applicabilité",
     "by_engine": "Par moteur",
+    "paired_comparison": "Comparaison appariée",
     "engine_profiles": "Profils moteur",
     "document_details": "Détail document",
     "documents": "Par document",
@@ -53,7 +55,9 @@ _SECTION_LABELS_EN = {
     "key_measures": "Key measures",
     "overview": "Overview",
     "corpus_composition": "Composition",
+    "applicability": "Applicability",
     "by_engine": "By engine",
+    "paired_comparison": "Paired comparison",
     "engine_profiles": "Engine profiles",
     "document_details": "Document detail",
     "documents": "By document",
@@ -100,10 +104,12 @@ _SPINE_LABEL = {"fr": "Sommaire", "en": "Contents"}
 #: ``methodology``). Garde-fou : ``test_groups_cover_grouped_sections``.
 _GROUPS: tuple[tuple[str, str, str, str, tuple[str, ...]], ...] = (
     ("rapport", "key", "Mesures clés", "Key measures",
-     ("key_measures", "overview", "corpus_composition", "composition")),
+     ("key_measures", "overview", "corpus_composition", "composition",
+      "applicability")),
     ("rapport", "compare", "Comparaison", "Engine comparison",
-     ("by_engine", "dispersion")),
-    ("rapport", "crosses", "Significativité & recouvrement", "Significance & overlap",
+     ("by_engine", "paired_comparison", "dispersion")),
+    ("rapport", "crosses", "Inférence et recouvrement",
+     "Inference and overlap",
      ("cross_engine", "engine_duel", "word_errors")),
     ("rapport", "errors", "Familles d'erreurs & analyses fines",
      "Error families & fine-grained analyses",
@@ -135,7 +141,8 @@ _WIDE_SECTIONS: frozenset[str] = frozenset({
     # replie sur trois lignes et le montage devient illisible — c'est-à-dire
     # que la section rate précisément ce pour quoi elle existe.
     "composition",
-    "key_measures", "overview", "by_engine", "engine_profiles", "conformity",
+    "key_measures", "overview", "by_engine", "paired_comparison",
+    "engine_profiles", "conformity",
     "structured_data", "ner", "lines", "economics", "cross_engine",
     "word_errors", "taxonomy", "correction", "decisions", "textual_fidelity",
     "documents",
@@ -297,7 +304,7 @@ class ReportRenderer:
         known = {
             score.metric
             for pipeline in result.pipelines
-            for score in pipeline.aggregate
+            for score in result.principal_aggregate(pipeline)
         }
         ctx = SectionContext(
             title=title,
@@ -323,7 +330,7 @@ class ReportRenderer:
         # Pied : widget « comparer un run » + dialog glossaire + script (onglets +
         # dialog + nav clavier + palette). Tous client-side, déterministes, inlinés.
         footer = Html(
-            compare_widget(result) + gloss_dialog + inline_script("report.js")
+            compare_widget(result, lang) + gloss_dialog + inline_script("report.js")
         )
         return render_document(
             title, Html(body), footer=footer, lang=lang, tabs=switch, meta=meta
@@ -333,6 +340,7 @@ class ReportRenderer:
 def default_report_renderer() -> ReportRenderer:
     """Socle : synthèse, overview, par-moteur/document, stats, économie,
     diagnostic. Le glossaire est **hors sections** (dialog du chrome)."""
+    from cinoc.reports.sections.applicability import ApplicabilitySection
     from cinoc.reports.sections.by_engine import EngineSection
     from cinoc.reports.sections.calibration import CalibrationSection
     from cinoc.reports.sections.composition import CompositionSection
@@ -353,6 +361,7 @@ def default_report_renderer() -> ReportRenderer:
     from cinoc.reports.sections.methodology import MethodologySection
     from cinoc.reports.sections.ner import NerSection
     from cinoc.reports.sections.overview import OverviewSection
+    from cinoc.reports.sections.paired_comparison import PairedComparisonSection
     from cinoc.reports.sections.philology import PhilologySection
     from cinoc.reports.sections.structure import StructureSection
     from cinoc.reports.sections.structured_data import StructuredDataSection
@@ -366,7 +375,9 @@ def default_report_renderer() -> ReportRenderer:
             OverviewSection(),
             CorpusCompositionSection(),
             CompositionSection(),
+            ApplicabilitySection(),
             EngineSection(),
+            PairedComparisonSection(),
             EngineProfileSection(),
             DispersionSection(),
             DocumentsSection(),

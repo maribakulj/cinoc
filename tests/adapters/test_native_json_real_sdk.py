@@ -158,7 +158,9 @@ def test_mistral_ocr_blocks_reach_the_layout(
         return httpx2.Response(200, json=body)
 
     real_sdk_transport(monkeypatch, "mistralai", httpx2.MockTransport(handle))
-    module = MistralOCRAdapter(model="m", label="m")
+    # Mise en page demandée par le réglage (CONTRATS.md, « Après la CI de la
+    # tranche 2 » : les types de sortie suivent les réglages, jamais la réponse).
+    module = MistralOCRAdapter(model="m", label="m", layout=True)
     artifacts = _run(tmp_path, monkeypatch, "MISTRAL_API_KEY", module)
     (sent,) = requests
     assert sent["include_blocks"] is True

@@ -435,7 +435,8 @@ def write_text_artifact(
     output_path = workspace_artifact_path(
         workspace_uri, document_id, label, suffix
     )
-    output_path.write_text(text, encoding="utf-8")
+    # Octets écrits = octets hachés : jamais de traduction de fin de ligne.
+    output_path.write_bytes(text.encode("utf-8"))
     return {
         output_type: Artifact(
             id=f"{document_id}:{adapter_name}:{output_type.value}",
@@ -536,7 +537,9 @@ def run_llm_step(
             label=label,
             adapter_name=name,
         )
-    served = (completion.model,) if completion.model else ()
+    # Un modèle distant a répondu : sa réponse dit lequel (``response.model``),
+    # sinon « inconnu » (``None``), jamais le modèle demandé.
+    served = (completion.model,) if completion.model else None
     truncation = None
     if completion.stop_reason == "length":
         plafond = f", max_tokens={max_tokens}" if max_tokens is not None else ""

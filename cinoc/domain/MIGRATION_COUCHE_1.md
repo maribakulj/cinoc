@@ -193,6 +193,9 @@ backlog inexistant. **Aucune logique ne change.**
 
 > **S22 fin (D-294, P5f 8)** : `usage.py` — `ResourceUsage.tokens_cache_read`, `.tokens_cache_write`, `.tokens_reasoning` : **parties** de `tokens_in` (désormais toute l'entrée, cache compris) et de `tokens_out` (toute la sortie, raisonnement compris) ; `None` = non rendu (jamais 0 supposé), sommés `None`-tolérants par `merged_with`. Champs additifs : une archive ou un JSON antérieur les lit `None`. Preuve : `tests/adapters/test_cache_reasoning_tokens.py::test_usage_sums_the_parts_and_keeps_none`, `tests/app/test_cache_tokens_archive.py`.
 
+> **Refonte des contrats, tranche 1a (D-313)** : `evaluation.py` — `FailurePolicy` = `exclude` · `empty_page` (`max_error` retiré : « la pire valeur selon le signe » n'est la statistique d'aucune sortie) ; `MetricUnit` nomme ce que compte la **statistique** (plus « le poids »). Preuves : `tests/app/test_unit_outcome.py`, `tests/reports/test_metric_cards.py::test_the_declared_unit_is_what_the_statistic_counts`.
+> **Refonte des contrats, tranche 1b (D-313, K2)** : `usage.py` — `UnitOutcome` gagne `partial` (sortie déclarée incomplète par l'étape, jamais reconstruite en aval) ; `LineOutcomes` (corrigées · `review_required` · abstentions disjointes, refus et replis par code) et `StepIssue` (`partial` · `truncated`, l'état déclaré par étape que l'unité porte jusqu'au `StepRecord` de la tranche 2). `documents.py` : `GroundTruthRef.status` (`transcribed` · `not_transcribed`, déclaré par l'importeur — ≠ page blanche), `DocumentRef.cluster` (B3). `corpus.py` : `CorpusSpec.target_population` et `cluster_weighting` (`document` · `cluster`, refusé sans aucune grappe déclarée). Aucun type n'a été créé sans consommateur : `evaluation.scoring`, `evaluation.aggregation`, l'exécuteur et l'adaptateur `saknussemm` les lisent. Preuves : `tests/adversarial/applicabilite_echecs/`, `tests/evaluation/test_unit_states.py`.
+
 > Tri-état : `[x]` fait **+ preuve** · `[ ]` à faire · `[~]` différé/réserve + raison.
 > Mise à jour dans le **même commit** que le code (règle d'or anti-dérive).
 > **Statut couche 1 : ✅ vert** (vérifié 2026-05-31).
@@ -227,3 +230,9 @@ backlog inexistant. **Aucune logique ne change.**
 - **`RunContext`** : ne PAS le placer en `domain`. Il fait paire avec `RunControl`
   (threading, couche 4) et c'est l'argument de `execute()` → **couche 4**. Noté
   ici pour éviter une future tentation de rapatriement.
+
+> **Refonte des contrats, tranche 2 (D-313)** : `FailureReason` gagne `step_cancelled` et `undeclared_output_type` ; `RunCancelledError.billed` ; `PipelineSpec.source_step` (l'entrée déclarée d'une étape, lue sur la spec) ; `SIDECAR_TYPES` (annexes `NATIVE_JSON`, `CONFIDENCES`) ; `ProvenanceRecord.served_models` et `RunManifest.served_models` retirés (le modèle servi vit dans le record de l'étape).
+
+> **Refonte des contrats, tranche 3 (D-313, K4)** : empreintes en `domain` — `DocumentRef.image_sha256`, `GroundTruthRef.content_sha256`, `identity.py` (`CorpusIdentity`, `ObservationId`, SHA-256 de listes canoniques), `RunManifest.corpus`, `corpus_identity`, `protocol`, `protocol_environment` (forme publiée : ces types sont de la couche `evaluation`), `derived_from`, `modified_during_run` (`ModifiedFile` : nature, nom, deux empreintes). `RunManifest.artifacts_dir` est **retiré** (le cache n'est pas l'archive).
+
+> **Refonte des contrats, tranche 4 (D-313, K5)** : `layout.py` — `OrderGroup(ordered, members)` et `LayoutPage.reading_order : tuple[str | OrderGroup, ...]` (la suite racine est ordonnée ; un groupe non ordonné n'ordonne aucun de ses membres) ; `usage.py` — `StepIssue` gagne `line_split` (informative).

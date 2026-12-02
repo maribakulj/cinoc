@@ -102,8 +102,11 @@ LAYERS: dict[str, Layer] = {
     # (jiwer/rapidfuzz) ni un moteur OCR.
     "formats": Layer(("domain", "formats"), ALLOWED_EXT | {"lxml", "yaml"}),
     "evaluation": Layer(("domain", "formats", "evaluation"), EVAL_ALLOWED_EXT),
-    # Aucune lib de moteur ni de métrique : l'exécution est agnostique.
-    "pipeline": Layer(("domain", "pipeline"), ALLOWED_EXT),
+    # Aucune lib de moteur ni de métrique : l'exécution est agnostique. ``evaluation``
+    # : l'index des distributions installées (``evaluation/distributions.py``), qui
+    # n'existe qu'une fois — l'environnement du protocole et les dépendances d'une
+    # brique l'interrogent tous deux (CONTRATS.md, D11).
+    "pipeline": Layer(("domain", "evaluation", "pipeline"), ALLOWED_EXT),
     "adapters": Layer(
         ("domain", "pipeline", "formats", "adapters"), ADAPTERS_ALLOWED_EXT
     ),
@@ -112,7 +115,10 @@ LAYERS: dict[str, Layer] = {
     "prompts": Layer(("domain",), ALLOWED_EXT),
     # app câble les couches internes ; il orchestre, ne calcule pas. Pas de lib
     # métier directe (métriques/moteurs) — il délègue. ``yaml`` : specs.
-    "app": Layer((*_INNER, "app", "prompts"), ALLOWED_EXT | {"yaml"}),
+    # ``bagit`` : l'archive scellée (K4, CONTRATS.md § 2.3 e) — seuls ``app/archive.py``
+    # (écriture du sac) et ``app/archive_check.py`` (sa vérification) l'importent
+    # (``test_ce_tranche_3_parite``).
+    "app": Layer((*_INNER, "app", "prompts"), ALLOWED_EXT | {"yaml", "bagit"}),
     # reports lit le RunResult : domain + evaluation seulement (jamais app/
     # pipeline/adapters). Pas de data-layer, pas de moteur. ``yaml`` : glossaire.
     "reports": Layer(("domain", "evaluation", "reports"), ALLOWED_EXT | {"yaml"}),

@@ -40,8 +40,11 @@ from cinoc.evaluation.analysis import (
     PipelineNer,
 )
 from cinoc.evaluation.errors import EvaluationError
+from cinoc.evaluation.matching import Candidate, match
+from cinoc.evaluation.statistics import MatchCounts, f1, precision, recall
 
-#: Seuil d'IoU pour qu'un appariement compte. Convention **de Cinoc** — ni
+#: Seuil d'IoU (θ_m, **inclusif**) pour qu'un appariement compte : 2·|∩| ≥ |∪|
+#: (O2), le même que celui des boîtes. Convention **de Cinoc** — ni
 #: celle de CoNLL (empans exacts), ni celles de HIPE (strict : empans exacts ;
 #: fuzzy : tout recouvrement) : la mention « CoNLL/HIPE » qu'elle portait était
 #: inexacte (D-288).
@@ -166,44 +169,6 @@ def remap_entities(
     return remapped
 
 
-def _iou(a: Entity, b: Entity) -> float:
-    inter = max(0, min(a.end, b.end) - max(a.start, b.start))
-    union = a.length + b.length - inter
-    return inter / union if union > 0 else 0.0
-
-
-def align_entities(
-    references: list[Entity], hypotheses: list[Entity], iou_threshold: float
-) -> tuple[list[tuple[int, int]], set[int], set[int]]:
-    """Appariement glouton par IoU décroissant (chaque entité appariée ≤ 1 fois).
-
-    Renvoie ``(matches, unmatched_refs, unmatched_hyps)`` ; ``matches`` = paires
-    ``(ref_idx, hyp_idx)``. Labels comparés **casefold** ; tri déterministe
-    ``(−iou, ref_idx, hyp_idx)``.
-    """
-    candidates: list[tuple[float, int, int]] = []
-    for i, ref in enumerate(references):
-        for j, hyp in enumerate(hypotheses):
-            if ref.label.casefold() != hyp.label.casefold():
-                continue
-            score = _iou(ref, hyp)
-            if score >= iou_threshold:
-                candidates.append((score, i, j))
-    candidates.sort(key=lambda c: (-c[0], c[1], c[2]))
-    matched_refs: set[int] = set()
-    matched_hyps: set[int] = set()
-    matches: list[tuple[int, int]] = []
-    for _score, i, j in candidates:
-        if i in matched_refs or j in matched_hyps:
-            continue
-        matched_refs.add(i)
-        matched_hyps.add(j)
-        matches.append((i, j))
-    unmatched_refs = set(range(len(references))) - matched_refs
-    unmatched_hyps = set(range(len(hypotheses))) - matched_hyps
-    return matches, unmatched_refs, unmatched_hyps
-
-
 @dataclass(frozen=True)
 class NerCounts:
     """Comptes d'appariement d'un document (accumulables sur un corpus)."""
@@ -219,6 +184,29 @@ class NerCounts:
     #: Appariés dont la **forme écrite** dans la sortie est celle de la GT,
     #: caractère pour caractère (``ner_f1_exact``) ; ``≤ tp``.
     tp_exact: int = 0
+    #: Les graphies de label des entités de la sortie : de quoi choisir l'étiquette
+    #: **affichée** d'une catégorie absente de la GT (``display_labels``).
+    hyp_spellings: Counter[str] = field(default_factory=Counter)
+
+
+def display_labels(
+    ref_spellings: Counter[str], hyp_spellings: Counter[str]
+) -> dict[str, str]:
+    """L'étiquette affichée de chaque catégorie, indexée par son label ``casefold`` :
+    la graphie la plus fréquente parmi les entités de la **GT du corpus** de la
+    catégorie (ex æquo : l'ordre des points de code), ou, si la GT n'en a aucune,
+    parmi celles de la sortie. Une fonction des données — jamais de l'ordre de
+    lecture — et stable d'un pipeline à l'autre pour toute catégorie présente dans la
+    GT. Les comptes, eux,
+    restent indexés par le label ``casefold``, la clé de l'appariement."""
+    shown: dict[str, str] = {}
+    for spellings in (hyp_spellings, ref_spellings):  # la GT l'emporte, écrite après
+        by_key: dict[str, list[tuple[int, str]]] = {}
+        for spelling, count in spellings.items():
+            by_key.setdefault(spelling.casefold(), []).append((count, spelling))
+        for key, candidates in by_key.items():
+            shown[key] = min(candidates, key=lambda c: (-c[0], c[1]))[1]
+    return shown
 
 
 def _surface(entity_set: EntitySet, entity: Entity) -> str:
@@ -226,23 +214,45 @@ def _surface(entity_set: EntitySet, entity: Entity) -> str:
     return entity_set.text[entity.start : entity.end]
 
 
-def compute_ner(
-    reference: EntitySet,
-    hypothesis: EntitySet,
-    iou_threshold: float = DEFAULT_IOU_THRESHOLD,
-) -> NerCounts:
-    """Apparie les entités après reprojection R14 ; renvoie les comptes du doc."""
+def compute_ner(reference: EntitySet, hypothesis: EntitySet) -> NerCounts:
+    """Apparie les entités après reprojection R14 ; renvoie les comptes du doc.
+
+    L'appariement est **le même** que celui des boîtes de régions
+    (``evaluation.matching``, P20) : un empan est une boîte de hauteur 1, de même
+    label (``casefold``, règle de Cinoc) ; admissible quand 2·|∩| ≥ |∪| (IoU ≥ 1/2,
+    en entiers) ; l'optimum maximise le nombre de paires, puis Σ IoU, puis
+    minimise Σ distance d'édition des **formes** (le texte lu aux offsets, dans
+    **son** texte : ``_surface``), puis l'ordre canonique. Aucun glouton.
+    """
     position_map = build_position_map(reference.text, hypothesis.text)
     hyps = remap_entities(hypothesis.entities, position_map)
     refs = list(reference.entities)
-    matches, unmatched_refs, unmatched_hyps = align_entities(
-        refs, hyps, iou_threshold
-    )
-    cat_tp: Counter[str] = Counter(refs[i].label for i, _ in matches)
-    cat_fn: Counter[str] = Counter(refs[i].label for i in unmatched_refs)
-    cat_fp: Counter[str] = Counter(hyps[j].label for j in unmatched_hyps)
     # La forme se lit aux offsets **d'origine** de la sortie (avant R14) : le
     # span reprojeté est en coordonnées GT, pas dans le texte du moteur.
+    pairs = match(
+        [
+            Candidate(
+                (e.start, 0, e.end, 1), _surface(reference, e), e.label.casefold()
+            )
+            for e in refs
+        ],
+        [
+            Candidate(
+                (h.start, 0, h.end, 1),
+                _surface(hypothesis, original),
+                h.label.casefold(),
+            )
+            for h, original in zip(hyps, hypothesis.entities, strict=True)
+        ],
+    )
+    matches = pairs
+    unmatched_refs = set(range(len(refs))) - {i for i, _ in matches}
+    unmatched_hyps = set(range(len(hyps))) - {j for _, j in matches}
+    # Les catégories se comptent sous le label ``casefold`` — la clé d'appariement :
+    # « PER » et « per » sont **une** catégorie, quel que soit l'ordre des entités.
+    cat_tp: Counter[str] = Counter(refs[i].label.casefold() for i, _ in matches)
+    cat_fn: Counter[str] = Counter(refs[i].label.casefold() for i in unmatched_refs)
+    cat_fp: Counter[str] = Counter(hyps[j].label.casefold() for j in unmatched_hyps)
     tp_exact = sum(
         1
         for i, j in matches
@@ -259,19 +269,8 @@ def compute_ner(
         missed=[refs[i] for i in sorted(unmatched_refs)],
         hallucinated=[hyps[j] for j in sorted(unmatched_hyps)],
         tp_exact=tp_exact,
+        hyp_spellings=Counter(e.label for e in hypothesis.entities),
     )
-
-
-def prf(tp: int, fp: int, fn: int) -> tuple[float, float, float]:
-    """Précision, rappel, F1 (chacun ``0.0`` si son dénominateur est nul)."""
-    precision = tp / (tp + fp) if tp + fp > 0 else 0.0
-    recall = tp / (tp + fn) if tp + fn > 0 else 0.0
-    f1 = (
-        2 * precision * recall / (precision + recall)
-        if precision + recall > 0
-        else 0.0
-    )
-    return precision, recall, f1
 
 
 @dataclass
@@ -286,19 +285,27 @@ class _PipelineAccumulator:
     cat_fn: Counter[str] = field(default_factory=Counter)
     missed: list[Entity] = field(default_factory=list)
     hallucinated: list[Entity] = field(default_factory=list)
+    hyp_spellings: Counter[str] = field(default_factory=Counter)
 
 
 class EntitiesCollector:
     """Accumule les appariements NER (avec R14) au fil du scoring d'une vue."""
 
-    def __init__(self, iou_threshold: float = DEFAULT_IOU_THRESHOLD) -> None:
-        self._threshold = iou_threshold
+    def __init__(self) -> None:
         self._pipelines: dict[str, _PipelineAccumulator] = {}
+        #: Les graphies de label de la GT de **tout le corpus de la vue**, notée ou
+        #: non par un pipeline : l'étiquette affichée n'en dépend pas.
+        self._reference_spellings: Counter[str] = Counter()
+
+    def observe_reference(self, reference: EntitySet) -> None:
+        """Compte les graphies de label d'un document de la GT (une fois par
+        document de la vue, quels que soient les pipelines qui l'ont noté)."""
+        self._reference_spellings.update(e.label for e in reference.entities)
 
     def observe(
         self, pipeline: str, reference: EntitySet, hypothesis: EntitySet
     ) -> None:
-        counts = compute_ner(reference, hypothesis, self._threshold)
+        counts = compute_ner(reference, hypothesis)
         acc = self._pipelines.setdefault(pipeline, _PipelineAccumulator())
         acc.tp += counts.tp
         acc.fp += counts.fp
@@ -306,6 +313,7 @@ class EntitiesCollector:
         acc.cat_tp.update(counts.cat_tp)
         acc.cat_fp.update(counts.cat_fp)
         acc.cat_fn.update(counts.cat_fn)
+        acc.hyp_spellings.update(counts.hyp_spellings)
         acc.missed.extend(counts.missed[: _MAX_MISSED - len(acc.missed)])
         acc.hallucinated.extend(
             counts.hallucinated[: _MAX_HALLUCINATED - len(acc.hallucinated)]
@@ -323,20 +331,31 @@ class EntitiesCollector:
         return Analysis(
             scope="corpus",
             view=view,
-            payload=NerPayload(iou_threshold=self._threshold, pipelines=tuple(rows)),
+            payload=NerPayload(
+                iou_threshold=DEFAULT_IOU_THRESHOLD, pipelines=tuple(rows)
+            ),
         )
 
     def _row(self, pipeline: str) -> PipelineNer:
         acc = self._pipelines[pipeline]
-        precision, recall, f1 = prf(acc.tp, acc.fp, acc.fn)
+        total = MatchCounts(tp=acc.tp, fp=acc.fp, fn=acc.fn)
         categories = sorted(set(acc.cat_tp) | set(acc.cat_fp) | set(acc.cat_fn))
+        shown = display_labels(self._reference_spellings, acc.hyp_spellings)
         per_category: list[EntityCategoryScore] = []
         for label in categories:
-            ctp, cfp, cfn = acc.cat_tp[label], acc.cat_fp[label], acc.cat_fn[label]
-            cp, cr, cf = prf(ctp, cfp, cfn)
+            # Une catégorie seulement prédite (support 0) : P = 0, R indéfini —
+            # le scalaire indéfini se dit ``None``, jamais un faux 0 ni une
+            # erreur (M3).
+            counts = MatchCounts(
+                tp=acc.cat_tp[label], fp=acc.cat_fp[label], fn=acc.cat_fn[label]
+            )
             per_category.append(
                 EntityCategoryScore(
-                    label=label, precision=cp, recall=cr, f1=cf, support=ctp + cfn
+                    label=shown.get(label, label),
+                    precision=precision(counts).value,
+                    recall=recall(counts).value,
+                    f1=f1(counts).value,
+                    support=counts.tp + counts.fn,
                 )
             )
         return PipelineNer(
@@ -345,15 +364,22 @@ class EntitiesCollector:
             true_positives=acc.tp,
             false_positives=acc.fp,
             false_negatives=acc.fn,
-            precision=precision,
-            recall=recall,
-            f1=f1,
+            precision=precision(total).value,
+            # Une ligne n'existe qu'avec des entités GT (tp + fn ≥ 1) : rappel
+            # et F1 y sont toujours définis.
+            recall=acc.tp / (acc.tp + acc.fn),
+            f1=2 * acc.tp / (2 * acc.tp + acc.fp + acc.fn),
             per_category=tuple(per_category),
             missed=tuple(
-                EntityMention(label=e.label, text=e.text[:128]) for e in acc.missed
+                EntityMention(
+                    label=shown.get(e.label.casefold(), e.label), text=e.text[:128]
+                )
+                for e in acc.missed
             ),
             hallucinated=tuple(
-                EntityMention(label=e.label, text=e.text[:128])
+                EntityMention(
+                    label=shown.get(e.label.casefold(), e.label), text=e.text[:128]
+                )
                 for e in acc.hallucinated
             ),
         )
@@ -365,10 +391,9 @@ __all__ = [
     "Entity",
     "EntitySet",
     "NerCounts",
-    "align_entities",
     "build_position_map",
+    "display_labels",
     "compute_ner",
     "parse_entities",
-    "prf",
     "remap_entities",
 ]

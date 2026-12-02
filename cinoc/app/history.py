@@ -19,7 +19,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from cinoc.adapters.storage.history_store import HistoryRecord, HistoryStore
+from cinoc.domain.evaluation import principal_quality
 from cinoc.evaluation.longitudinal import (
+    MIN_POINTS_FOR_TEST,
     PettittResult,
     TrendResult,
     linear_trend,
@@ -34,14 +36,17 @@ def records_from_run(run_result: RunResult) -> tuple[HistoryRecord, ...]:
     """Aplatit un ``RunResult`` en lignes d'historique (métriques applicables).
 
     Chaque ligne porte le **profil de normalisation** de sa vue, lu dans
-    ``manifest.view_specs`` (D-288) : c'est, avec le corpus, ce qui distingue
-    deux séries. Une vue que le manifeste ne déclare pas n'a pas de profil
-    connu : ses agrégats ne sont **pas** enregistrés (avertissement), plutôt
-    que rangés sous un profil deviné.
+    ``manifest.view_specs`` (D-288), la **politique d'échec** du run et le nom de
+    la qualité principale qu'elle désigne (D-313) : c'est, avec le corpus, ce qui
+    distingue deux séries — la valeur enregistrée est l'agrégat principal, et deux
+    politiques ne mesurent pas la même quantité. Une vue que le manifeste ne
+    déclare pas n'a pas de profil connu : ses agrégats ne sont **pas** enregistrés
+    (avertissement), plutôt que rangés sous un profil deviné.
     """
     manifest = run_result.manifest
     completed_at = manifest.completed_at.isoformat()
     profiles = {view.name: view.normalization_profile for view in manifest.view_specs}
+    quality = principal_quality(manifest.failure_policy)
     records: list[HistoryRecord] = []
     for pipeline in run_result.pipelines:
         if pipeline.view not in profiles:
@@ -53,7 +58,7 @@ def records_from_run(run_result: RunResult) -> tuple[HistoryRecord, ...]:
                 pipeline.pipeline,
             )
             continue
-        for score in pipeline.aggregate:
+        for score in run_result.principal_aggregate(pipeline):
             if score.value is None:
                 continue
             records.append(
@@ -62,6 +67,8 @@ def records_from_run(run_result: RunResult) -> tuple[HistoryRecord, ...]:
                     completed_at=completed_at,
                     corpus_name=manifest.corpus_name,
                     normalization_profile=profiles[pipeline.view],
+                    failure_policy=manifest.failure_policy,
+                    principal_quality=quality,
                     code_version=manifest.code_version,
                     pipeline=pipeline.pipeline,
                     view=pipeline.view,
@@ -79,11 +86,15 @@ def record_run(store: HistoryStore, run_result: RunResult) -> int:
 
 @dataclass(frozen=True)
 class SeriesInsight:
-    """Tendance + rupture d'une série (corpus, profil, pipeline, vue) d'historique.
+    """Tendance + rupture d'une série d'historique (corpus, profil, politique,
+    qualité, pipeline, vue).
 
-    ``rupture_run_id`` = le **premier run du nouveau régime**, renseigné
-    seulement quand la rupture est significative (p ≤ α) — sinon il n'y a
-    rien à pointer, quelle que soit l'ampleur du delta.
+    ``rupture_run_id`` = le **premier run du nouveau régime**, renseigné dès que
+    le test de Pettitt est calculable — **au moins** ``MIN_POINTS_FOR_TEST``
+    (3) runs, comme la p de la pente : à 2 points la p vaut 1 par construction,
+    la rupture est alors ``None`` — et **quelle que soit sa p** : filtrer sur la
+    significativité serait une décision implicite. La rupture est publiée avec sa
+    p, étiquetée exploratoire (``CONTRATS.md`` § 2.1 f, révision n° 7).
     """
 
     trend: TrendResult | None
@@ -114,12 +125,12 @@ def series_insight(records: Sequence[HistoryRecord]) -> SeriesInsight:
         rows.append((stamp, record.run_id, record.value))
     rows.sort(key=lambda row: (row[0], row[1]))
     trend = linear_trend([(stamp, value) for stamp, _, value in rows])
-    rupture = pettitt([value for _, _, value in rows])
-    rupture_run_id = (
-        rows[rupture.boundary][1]
-        if rupture is not None and rupture.significant
+    rupture = (
+        pettitt([value for _, _, value in rows])
+        if len(rows) >= MIN_POINTS_FOR_TEST
         else None
     )
+    rupture_run_id = rows[rupture.boundary][1] if rupture is not None else None
     return SeriesInsight(trend=trend, rupture=rupture, rupture_run_id=rupture_run_id)
 
 

@@ -11,6 +11,8 @@ from cinoc.domain import (
     MetricUnit,
     ProjectionSpec,
 )
+from cinoc.domain.errors import CinocError
+from cinoc.domain.evaluation import FailurePolicyError, principal_quality
 
 #: Catégorie et unité requises (D-289) : le minimum d'une fiche valide.
 _DECLARED = {"category": MetricCategory.ESTABLISHED, "unit": MetricUnit.CHARACTER}
@@ -135,3 +137,15 @@ def test_view_without_profile_gets_the_default_and_null_means_raw() -> None:
     assert raw.normalization_profile is None
     assert '"normalization_profile":null' in raw.model_dump_json()
     assert EvaluationView.model_validate_json(raw.model_dump_json()) == raw
+
+
+def test_principal_quality_follows_the_policy() -> None:
+    assert principal_quality("exclude") == "conditional"
+    assert principal_quality("empty_page") == "operational"
+
+
+def test_principal_quality_refuses_an_unknown_policy() -> None:
+    """Une politique hors ``FailurePolicy`` n'est pas lue comme ``exclude``."""
+    with pytest.raises(FailurePolicyError):
+        principal_quality("foo")  # type: ignore[arg-type]
+    assert issubclass(FailurePolicyError, CinocError)

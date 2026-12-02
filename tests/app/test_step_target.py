@@ -22,7 +22,7 @@ from cinoc.adapters.ocr.precomputed import PrecomputedTextAdapter
 from cinoc.app import run
 from cinoc.app.loader import load_run_spec
 from cinoc.app.modules.registry import ModuleRegistry, register_default_modules
-from cinoc.app.resume import CACHE_FORMAT, ResumeStore
+from cinoc.app.resume import CACHE_FORMAT, CacheFormatError, ResumeStore
 from cinoc.domain.errors import CinocError
 from cinoc.evaluation.result import MetricScore, RunResult
 from cinoc.interfaces.cli import main
@@ -97,12 +97,15 @@ def _run(config: Path, resume_store: ResumeStore | None = None) -> RunResult:
         code_version="test",
         max_workers=1,
         resume_store=resume_store,
+        mode="resume" if resume_store is not None else "fresh",
     )
 
 
 def _cer(result: RunResult, view: str) -> MetricScore:
     (entry,) = [p for p in result.pipelines if p.view == view]
-    return next(s for s in entry.aggregate if s.metric == "cer")
+    return next(
+        s for s in result.principal_aggregate(entry) if s.metric == "cer"
+    )
 
 
 def _single_engine_cer(engine: str) -> float:
@@ -115,7 +118,9 @@ def _single_engine_cer(engine: str) -> float:
     )
     for entry in result.pipelines:
         if entry.pipeline == engine and entry.view == "texte":
-            value = next(s for s in entry.aggregate if s.metric == "cer").value
+            value = next(
+                s for s in result.principal_aggregate(entry) if s.metric == "cer"
+            ).value
             assert value is not None
             return value
     raise AssertionError(engine)
@@ -215,26 +220,59 @@ def test_resume_cache_keeps_every_step(
 
     assert _cer(second, "etape1").value == _cer(first, "etape1").value
     assert _cer(second, "etape2").value == _cer(first, "etape2").value
-    assert [u.usage for u in second.usage] == [u.usage for u in first.usage]
+    # K4/A12 : la relecture n'engage rien ; le coût d'origine est publié à part.
+    assert [u.historical_usage[0].usage for u in second.usage] == [
+        u.usage for u in first.usage
+    ]
+    assert all(u.usage.tokens_in is None for u in second.usage)
 
 
-def test_resume_cache_of_the_previous_format_is_re_executed(tmp_path: Path) -> None:
-    """Un index d'avant (pool par type, usage agrégé) est **invalidé** : il ne
-    dit pas ce que chaque étape a produit, et l'en déduire serait inventer."""
+def test_resume_cache_of_the_previous_format_is_refused(tmp_path: Path) -> None:
+    """Un cache d'un format antérieur (une unité par dossier, ``index.json``) n'est
+    ni relu ni converti : il est **refusé**, d'une erreur typée qui nomme le marqueur
+    absent (``cache.json`` est le seul témoin du format : le refus ne prétend pas
+    reconnaître « format 3 » — D7, option 3)."""
+    legacy = tmp_path / "cache" / ("a" * 64)
+    legacy.mkdir(parents=True)
+    (legacy / "index.json").write_text(
+        json.dumps({"format": 3, "steps": [], "outcome": "ok"}), encoding="utf-8"
+    )
+
+    with pytest.raises(CacheFormatError, match=r"sans cache\.json"):
+        ResumeStore(tmp_path / "cache")
+    # Un marqueur d'un autre format est refusé de même.
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "cache.json").write_text(json.dumps({"format": 99}), encoding="utf-8")
+    with pytest.raises(CacheFormatError, match="format 99"):
+        ResumeStore(other)
+    # Un dossier neuf, lui, prend le format courant.
+    fresh = ResumeStore(tmp_path / "neuf")
+    assert json.loads((fresh.base_dir / "cache.json").read_bytes()) == {
+        "format": CACHE_FORMAT
+    }
+
+
+def test_a_corrupted_record_is_re_executed_and_rewritten(tmp_path: Path) -> None:
+    """Un record illisible n'est pas un record : l'étape est ré-exécutée, puis
+    réécrite sous la même clé."""
     store = ResumeStore(tmp_path / "cache")
     config = _config(tmp_path, [_view("etape1", "ocr1")])
     _images(config)
     _run(config, store)
-    indexes = list((tmp_path / "cache").glob("*/index.json"))
-    assert len(indexes) == 5
-    for index in (tmp_path / "cache").glob("*/index.json"):
-        index.write_text(json.dumps({"artifacts": {}, "usage": {}}), encoding="utf-8")
+    records = list((tmp_path / "cache" / "records").glob("*.json"))
+    assert len(records) == 10  # 5 pages × 2 étapes
+    for record in records:
+        record.write_text(json.dumps({"artifacts": {}, "usage": {}}), encoding="utf-8")
 
     result = _run(config, store)
 
     assert _cer(result, "etape1").support == 5
-    for index in (tmp_path / "cache").glob("*/index.json"):
-        assert json.loads(index.read_text(encoding="utf-8"))["format"] == CACHE_FORMAT
+    for record in records:
+        assert json.loads(record.read_text(encoding="utf-8"))["step_id"] in (
+            "ocr1",
+            "ocr2",
+        )
 
 
 def test_check_shows_the_scored_step(

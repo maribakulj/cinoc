@@ -1,9 +1,14 @@
 """Bilan de **correction** : que vaut l'étage LLM d'un pipeline ? (couche 3)
 
 Fonction d'analyse par vue (pattern ``calibration_analysis``) : pour chaque
-pipeline **2 étages** (au moins un ``CORRECTED_TEXT`` produit), charge les
-textes GT / brut / corrigé, les prépare **comme au scoring** (même
-``prepare_text`` que le runner), et mesure sur les paires alignées :
+pipeline dont l'**étape notée** par la vue est un correcteur, charge les textes
+GT / avant / après, les prépare **comme au scoring** (même ``prepare_text`` que
+le runner), et mesure sur les paires alignées. Le « après » est la sortie de
+l'étape notée ; le « avant » est son **entrée déclarée** — ``RAW_TEXT`` après un
+OCR, ``CORRECTED_TEXT`` pour un correcteur qui en reprend un autre, ``LAYOUT``
+pour un correcteur structuré, lu en texte (A11) —, jamais le dernier texte brut du
+pipeline. Une vue qui note l'OCR n'a donc pas de bilan
+de correction : son étape n'en corrige rien.
 
 - **triplet de non-régression** (signe de Δcmer par document, égalités
   strictes) + ``pref = improvement − regression`` + taux catastrophique ;
@@ -27,6 +32,7 @@ from __future__ import annotations
 import logging
 from collections import Counter
 from collections.abc import Mapping
+from dataclasses import dataclass
 from statistics import fmean, median
 
 from rapidfuzz.distance import Levenshtein
@@ -35,7 +41,11 @@ from cinoc.domain.artifacts import Artifact, ArtifactType
 from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.documents import DocumentRef
 from cinoc.domain.evaluation import EvaluationView
-from cinoc.evaluation._alignment import aligned_to_reference, char_counts, char_mer
+from cinoc.evaluation._alignment import (
+    aligned_to_reference,
+    canonical_counts,
+    char_mer,
+)
 from cinoc.evaluation.analysis import (
     Analysis,
     CorrectionPayload,
@@ -43,6 +53,8 @@ from cinoc.evaluation.analysis import (
     PipelineCorrection,
     RegressionSample,
 )
+from cinoc.evaluation.errors import EvaluationError
+from cinoc.evaluation.projectors import get_projector
 from cinoc.evaluation.representations import load_representation, prepare_text
 
 logger = logging.getLogger(__name__)
@@ -62,7 +74,19 @@ _MAX_TOKEN_SAMPLES = 12
 _MAX_WORD_SAMPLES = 12
 _MAX_REGRESSIONS = 10
 
-_Outputs = Mapping[str, Mapping[str, Mapping[ArtifactType, Artifact]]]
+
+
+@dataclass(frozen=True)
+class CorrectionReading:
+    """Ce que le bilan lit d'une unité : l'entrée **déclarée** de l'étape notée
+    (``before``) et sa sortie (``after``). ``None`` : l'étage manque (étape en
+    échec, sortie absente) — matérialisé vide et compté (R-1.8)."""
+
+    before: Artifact | None
+    after: Artifact | None
+
+
+_Readings = Mapping[str, Mapping[str, CorrectionReading]]
 
 
 def _edit_runs(reference: str, hypothesis: str) -> list[int]:
@@ -95,36 +119,48 @@ def _missing(reference_words: list[str], words: list[str]) -> Counter[str]:
 
 
 def _text_of(
-    outputs: _Outputs,
+    artifact: Artifact | None,
+    kind: ArtifactType,
     pipeline: str,
     document_id: str,
-    kind: ArtifactType,
     view: EvaluationView,
 ) -> str | None:
-    artifact = outputs.get(pipeline, {}).get(document_id, {}).get(kind)
     if artifact is None or artifact.uri is None:
         return None
-    return prepare_text(str(load_representation(artifact.uri, kind)), view)
+    try:
+        representation = load_representation(artifact.uri, kind)
+        if kind is ArtifactType.LAYOUT:
+            # Une entrée **de mise en page** (un correcteur structuré lit un
+            # LAYOUT) se lit en texte par la projection de l'évaluation.
+            representation = get_projector("layout_to_text")(representation, {})
+        return prepare_text(str(representation), view)
+    except EvaluationError as exc:
+        # Une sortie illisible prive ce bilan d'un étage ; elle ne perd pas le
+        # run (D9) : l'étage compte comme absent.
+        logger.warning(
+            "[correction] dégradé : sortie illisible (%s, %s) : %s",
+            pipeline,
+            document_id,
+            exc,
+        )
+        return None
 
 
 def _ground_truth(document: DocumentRef, view: EvaluationView) -> str | None:
     reference = document.gt_for(ArtifactType.RAW_TEXT)
     if reference is None:
         return None
-    return prepare_text(
-        str(load_representation(reference.uri, ArtifactType.RAW_TEXT)), view
-    )
-
-
-def _two_stage_pipelines(outputs: _Outputs) -> list[str]:
-    return [
-        pipeline
-        for pipeline, by_document in outputs.items()
-        if any(
-            ArtifactType.CORRECTED_TEXT in artifacts
-            for artifacts in by_document.values()
+    try:
+        return prepare_text(
+            str(load_representation(reference.uri, ArtifactType.RAW_TEXT)), view
         )
-    ]
+    except EvaluationError as exc:
+        logger.warning(
+            "[correction] dégradé : vérité terrain illisible (%s) : %s",
+            document.id,
+            exc,
+        )
+        return None
 
 
 def _safe_ratio(numerator: float, denominator: float) -> float | None:
@@ -188,7 +224,7 @@ class _CorrectionAccumulator:
         cmer_raw, raw_doc_edits, raw_doc_total = char_mer(reference, raw)
         self.raw_edits += raw_doc_edits
         self.raw_total += raw_doc_total
-        s, d, i = char_counts(reference, corrected)
+        s, d, i = canonical_counts(reference, corrected)
         sys_edits, sys_denom = s + d + i, len(reference) + i
         cmer_corrected = sys_edits / sys_denom if sys_denom else 0.0
         self.sys_insertions += i
@@ -322,29 +358,45 @@ class _CorrectionAccumulator:
 
 
 def _pipeline_correction(
-    pipeline: str, corpus: CorpusSpec, outputs: _Outputs, view: EvaluationView
+    pipeline: str,
+    corpus: CorpusSpec,
+    readings: Mapping[str, CorrectionReading],
+    view: EvaluationView,
 ) -> PipelineCorrection | None:
     acc = _CorrectionAccumulator(pipeline)
     for document in corpus.documents:
         reference = _ground_truth(document, view)
-        if reference is None:
+        reading = readings.get(document.id)
+        if reference is None or reading is None:
             continue
-        raw = _text_of(outputs, pipeline, document.id, ArtifactType.RAW_TEXT, view)
-        corrected = _text_of(
-            outputs, pipeline, document.id, ArtifactType.CORRECTED_TEXT, view
+        before = _text_of(
+            reading.before,
+            reading.before.type if reading.before else ArtifactType.RAW_TEXT,
+            pipeline,
+            document.id,
+            view,
         )
-        acc.add(document.id, reference, raw, corrected)
+        after = _text_of(
+            reading.after,
+            reading.after.type if reading.after else ArtifactType.CORRECTED_TEXT,
+            pipeline,
+            document.id,
+            view,
+        )
+        acc.add(document.id, reference, before, after)
     return acc.build()
 
 
 def correction_analysis(
-    view: EvaluationView, corpus: CorpusSpec, outputs: _Outputs
+    view: EvaluationView, corpus: CorpusSpec, readings: _Readings
 ) -> Analysis | None:
-    """Payload ``correction`` de la vue, ou ``None`` sans pipeline 2 étages."""
+    """Payload ``correction`` de la vue, ou ``None`` sans pipeline dont l'étape
+    notée est un correcteur. ``readings`` : ``{pipeline: {document: lecture}}``,
+    construit par le runner depuis l'étape notée et son entrée déclarée."""
     rows = [
         row
-        for pipeline in _two_stage_pipelines(outputs)
-        if (row := _pipeline_correction(pipeline, corpus, outputs, view))
+        for pipeline in readings
+        if (row := _pipeline_correction(pipeline, corpus, readings[pipeline], view))
         is not None
     ]
     if not rows:
@@ -363,4 +415,4 @@ def correction_analysis(
     )
 
 
-__all__ = ["correction_analysis"]
+__all__ = ["CorrectionReading", "correction_analysis"]

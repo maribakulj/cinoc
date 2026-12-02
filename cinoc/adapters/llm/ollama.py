@@ -467,12 +467,12 @@ class OllamaAdapter:
     def version(self) -> str:
         return _VERSION
 
-    def system_binaries(self) -> dict[str, str]:
-        """Le **digest** des poids servis sous ce tag (``/api/tags``), sondé
-        une fois avant la première page : au manifeste
-        (``system_binaries_lock``) et dans la clé d'unité. Un tag se réaffecte
-        (``ollama pull``) : deux digests sont deux modèles, et une archive d'un
-        autre digest est ré-exécutée, pas relue. Relu de l'archive hors ligne.
+    def identity_facts(self) -> dict[str, str]:
+        """Le **digest** des poids servis sous ce tag (``/api/tags``), sondé une
+        fois avant la première page : dans la définition de l'étape (partie
+        calculée) et au manifeste (``system_binaries_lock``). Un tag se réaffecte
+        (``ollama pull``) : deux digests sont deux modèles, et un record d'un autre
+        digest est ré-exécuté, pas relu. Hors ligne (``rescore``), rien n'est sondé.
 
         Best-effort comme le binaire de Tesseract : serveur injoignable ou
         modèle absent → ``{}`` (l'unité échouera alors en le nommant).

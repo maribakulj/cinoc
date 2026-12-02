@@ -65,9 +65,9 @@ def _result() -> RunResult:
     return RunResult(
         manifest=_manifest(),
         pipelines=(
-            PipelineResult(pipeline="alpha", view="text"),
-            PipelineResult(pipeline="beta", view="text"),
-            PipelineResult(pipeline="gamma", view="text"),
+            PipelineResult(line_outcomes_status=None, pipeline="alpha", view="text"),
+            PipelineResult(line_outcomes_status=None, pipeline="beta", view="text"),
+            PipelineResult(line_outcomes_status=None, pipeline="gamma", view="text"),
         ),
         analyses=(Analysis(scope="corpus", view="text", payload=payload),),
     )
@@ -143,7 +143,10 @@ def _overlap_result() -> RunResult:
     return RunResult(
         manifest=_manifest(),
         pipelines=tuple(
-            PipelineResult(pipeline=name, view="text") for name in ("a", "b", "c", "d")
+            PipelineResult(
+                line_outcomes_status=None, pipeline=name, view="text"
+            )
+            for name in ("a", "b", "c", "d")
         ),
         analyses=(Analysis(scope="corpus", view="text", payload=payload),),
     )

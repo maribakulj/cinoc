@@ -78,9 +78,12 @@ def run_remote_image_to_text(
     texte n'est jamais lu ailleurs que par ``extract`` — c'est ce qui rend la
     relecture du sidecar identique à l'exécution. ``served``, pour un
     fournisseur qui le rend, lit dans ce même corps le modèle **servi**.
-    ``layout``, de même, en projette la mise en page : un ``LAYOUT`` est publié
-    **en plus** quand elle rend un ``CanonicalLayout``, rien quand elle rend
-    ``None`` (la réponse n'en porte pas). ``confidences`` en lit les confiances
+    ``layout``, de même, en projette la mise en page : il n'est donné que si le
+    réglage de la brique la **demande** (la sortie est alors déclarée par
+    l'étape). Un ``LAYOUT`` est publié quand elle rend un ``CanonicalLayout`` ; si
+    elle rend ``None`` (la réponse n'a pas de blocs), l'étape n'a pas ce
+    type : elle reste ``ok``, son record nomme le type manquant
+    (``missing_outputs``). ``confidences`` en lit les confiances
     par mot : un sidecar ``CONFIDENCES`` est **toujours** publié quand elle est
     donnée (vide si la réponse n'en porte pas, comme celui de Tesseract).
     """
@@ -116,7 +119,9 @@ def run_remote_image_to_text(
     modele = served(corps[0]) if served is not None and corps else None
     return StepOutput(
         artifacts=artifacts,
-        served_models=(modele,) if modele is not None else (),
+        # Un OCR distant a répondu : le modèle servi, ou « inconnu » (``None``)
+        # quand son corps ne le dit pas.
+        served_models=(modele,) if modele is not None else None,
         usage=meter.usage(),
     )
 
@@ -196,7 +201,8 @@ def _run(
     output_path = workspace_artifact_path(
         context.workspace_uri, context.document_id, label, "txt"
     )
-    output_path.write_text(text, encoding="utf-8")
+    # Octets écrits = octets hachés : jamais de traduction de fin de ligne.
+    output_path.write_bytes(text.encode("utf-8"))
     artifacts = {
         ArtifactType.RAW_TEXT: Artifact(
             id=f"{context.document_id}:{name}:raw_text",

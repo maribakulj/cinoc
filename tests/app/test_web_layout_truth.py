@@ -37,7 +37,8 @@ def _alto(*lines: str) -> bytes:
     return (
         '<alto xmlns="http://www.loc.gov/standards/alto/ns-v4#"><Layout>'
         '<Page ID="p" WIDTH="100" HEIGHT="100"><PrintSpace>'
-        f'<TextBlock ID="b1">{strings}</TextBlock>'
+        '<TextBlock ID="b1" HPOS="0" VPOS="0" WIDTH="100" HEIGHT="50">'
+        f"{strings}</TextBlock>"
         "</PrintSpace></Page></Layout></alto>"
     ).encode()
 
@@ -144,4 +145,9 @@ def test_alto_corrige_is_scored_against_the_named_truth(tmp_path: Path) -> None:
     (structure,) = (d for d in result.documents if d.view == "structure")
     scores = {s.metric: s.value for s in structure.scores}
     assert scores["region_cer"] == pytest.approx(1 / 28)
-    assert scores["line_identity_coverage"] == 1.0
+    # L'ALTO corrigé (``p1.xml``) n'a pas les octets de la vérité nommée
+    # (``p1.gt.xml``) : la chaîne n'en descend pas. Des lignes de même identifiant ne
+    # prouvent alors aucune homologie (tranche 4, P19) : ni la CER ni la couverture
+    # par identité ne s'appliquent.
+    assert scores["line_identity_coverage"] is None
+    assert scores["line_identity_cer"] is None

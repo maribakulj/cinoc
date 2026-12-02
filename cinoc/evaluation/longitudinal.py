@@ -10,7 +10,7 @@ multi-runs), deux questions :
   **significative seulement si p ≤ α** (D-287 ; l'OLS maison d'avant donnait
   la même pente, à 4e-12, mais aucune p : une pente au hasard s'affichait
   comme une tendance). Conventions : à **2 points**, aucun test possible
-  (zéro degré de liberté) → ``p_value = None``, jamais significative ; série
+  (zéro degré de liberté) → ``p_value = None`` ; série
   **constante** → pente 0, ``r_squared = 0.0``, ``p_value = 1.0`` (ce que rend
   ``linregress`` quand il ne tombe pas sur ``nan``, ce qu'il fait selon la
   constante) ; < 2 points ou horodatages tous identiques → ``None``.
@@ -19,9 +19,21 @@ multi-runs), deux questions :
 - **Y a-t-il une rupture ?** ``pettitt`` — **vrai test de rupture**
   (Pettitt 1979, non paramétrique, fondé sur les rangs) : ``U_t = Σ_{i≤t}
   Σ_{j>t} sgn(x_j − x_i)``, ``K = max|U_t|``, approximation asymptotique
-  publiée ``p ≈ 2·exp(−6K²/(n³+n²))`` (clampée ≤ 1) ; rupture **significative
-  seulement si p ≤ α** — le max-diff de la source « détectait » toujours
-  quelque chose (aucune statistique de test) ; réparation R11.
+  publiée ``p ≈ 2·exp(−6K²/(n³+n²))`` (clampée ≤ 1) — le max-diff de la source
+  « détectait » toujours quelque chose (aucune statistique de test) ;
+  réparation R11. Une série sans
+  variation (K = 0) n'a pas de rupture : la position n'en est pas définie, le
+  test n'est pas calculé.
+
+**Exploratoire (rév. 7, ``CONTRATS.md`` § 2.1 d et f).** Aucun de ces deux
+résultats ne porte de booléen « significatif » (verdict implicite, sans
+consommateur) : l'historique publie la p comme un nombre, avec ``alpha``,
+étiquetée *exploratoire*, et affiche la rupture dès qu'elle est calculable,
+quelle que soit sa p. « Calculable » =
+au moins ``MIN_POINTS_FOR_TEST`` (3) points pour la rupture *publiée*, comme
+pour la p de la pente (le seuil est appliqué par ``app.history`` ; ``pettitt``
+reste calculable dès 2 points, sa p y valant 1 par construction) et une série
+non constante.
 
 Entrées **déjà parsées** (``datetime``/``float``) : le parsing tolérant
 multi-formats à skip silencieux de la source n'est pas porté — la conversion
@@ -41,6 +53,12 @@ from scipy import stats  # type: ignore[import-untyped]
 #: Seuil de signification par défaut (pente et rupture).
 _DEFAULT_ALPHA = 0.05
 
+#: Nombre minimal de points pour qu'un test existe : à 2 points la pente n'a
+#: aucun degré de liberté (``p`` absente) et la p de Pettitt est fixée à 1 par
+#: construction. Règle commune à la pente et à la rupture publiées par
+#: l'historique (``app.history``) ; ``pettitt`` reste calculable dès 2 points.
+MIN_POINTS_FOR_TEST = 3
+
 #: Secondes par jour (pente exprimée par jour).
 _DAY_SECONDS = 86400.0
 
@@ -50,8 +68,8 @@ class TrendResult:
     """Régression linéaire d'une série temporelle (pente par **jour**).
 
     ``p_value`` : test bilatéral de pente nulle (``None`` à 2 points, où aucun
-    test n'est possible) ; ``significant`` n'est vrai que si
-    ``p_value ≤ alpha`` — sinon la pente n'est pas une tendance établie.
+    test n'est possible) ; ``alpha`` est le seuil de référence que le lecteur
+    compare à la p, sans que le résultat ne porte de verdict.
     """
 
     slope_per_day: float
@@ -60,7 +78,6 @@ class TrendResult:
     n_points: int
     p_value: float | None
     alpha: float
-    significant: bool
 
 
 @dataclass(frozen=True)
@@ -70,9 +87,8 @@ class PettittResult:
     ``boundary`` = taille du premier segment : la série se lit
     ``série[:boundary]`` (avant) / ``série[boundary:]`` (après) — le point
     d'indice ``boundary`` est le **premier du nouveau régime**. À égalité de
-    ``|U|``, la plus petite frontière gagne (déterministe). ``significant``
-    n'est vrai que si ``p_value ≤ alpha`` — sinon il n'y a **pas** de rupture
-    à signaler, quelle que soit l'ampleur de ``delta``.
+    ``|U|``, la plus petite frontière gagne (déterministe). La p est publiée
+    avec ``alpha`` ; ``delta`` seul n'établit aucune rupture.
     """
 
     n_points: int
@@ -80,7 +96,6 @@ class PettittResult:
     u_statistic: int
     p_value: float
     alpha: float
-    significant: bool
     mean_before: float
     mean_after: float
     delta: float
@@ -113,10 +128,9 @@ def linear_trend(
             n_points=len(points),
             p_value=1.0,
             alpha=alpha,
-            significant=False,
         )
     fit = stats.linregress(xs, ys)
-    p_value = float(fit.pvalue) if len(points) > 2 else None
+    p_value = float(fit.pvalue) if len(points) >= MIN_POINTS_FOR_TEST else None
     return TrendResult(
         slope_per_day=float(fit.slope),
         intercept=float(fit.intercept),
@@ -124,7 +138,6 @@ def linear_trend(
         n_points=len(points),
         p_value=p_value,
         alpha=alpha,
-        significant=p_value is not None and p_value <= alpha,
     )
 
 
@@ -140,8 +153,9 @@ def pettitt(
 
     ``U`` est balayé incrémentalement (O(n²) : à chaque déplacement de la
     frontière, seules les paires impliquant l'élément déplacé changent).
-    ``None`` si moins de 2 points. ``K = 0`` (série constante) → ``p``
-    clampée à 1.0, jamais significatif.
+    ``None`` si moins de 2 points, **ou si K = max|U_t| = 0** (série sans
+    variation : la position de la rupture n'est pas définie — rien n'est publié,
+    pas une « rupture » arbitraire à p = 1, Q8).
     """
     n = len(values)
     if n < 2:
@@ -155,6 +169,8 @@ def pettitt(
         if abs(u) > abs(best_u):
             best_u, best_boundary = u, boundary
     k = abs(best_u)
+    if k == 0:
+        return None
     p_value = min(1.0, 2.0 * math.exp(-6.0 * k * k / (n**3 + n**2)))
     mean_before = fmean(values[:best_boundary])
     mean_after = fmean(values[best_boundary:])
@@ -164,11 +180,16 @@ def pettitt(
         u_statistic=k,
         p_value=p_value,
         alpha=alpha,
-        significant=p_value <= alpha,
         mean_before=mean_before,
         mean_after=mean_after,
         delta=mean_after - mean_before,
     )
 
 
-__all__ = ["PettittResult", "TrendResult", "linear_trend", "pettitt"]
+__all__ = [
+    "MIN_POINTS_FOR_TEST",
+    "PettittResult",
+    "TrendResult",
+    "linear_trend",
+    "pettitt",
+]

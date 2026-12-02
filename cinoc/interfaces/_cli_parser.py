@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 
 from cinoc.app.evaluation_views import METRIC_PROFILES
 from cinoc.app.recipes import roles
+from cinoc.interfaces._archive_command import add_archive_parser
 from cinoc.interfaces._corpus_command import add_standardize_parser
 from cinoc.interfaces._correction_command import add_correct_parser
 
@@ -337,17 +338,20 @@ def build_parser() -> argparse.ArgumentParser:
     run_cmd.add_argument(
         "--resume-dir",
         default=None,
-        help="Cache de reprise et dossier d'artefacts du run : les (pipeline × "
-        "document) déjà produits à l'identique y sont rechargés au lieu d'être "
-        "ré-exécutés, et les sorties y survivent au run — réponses natives des "
-        "moteurs distants et unités en échec comprises. C'est l'archive du run.",
+        help="Cache de reprise et dossier d'artefacts du run : un enregistrement "
+        "par ÉTAPE y est écrit à la fin de chacune (un run interrompu ne perd "
+        "aucune étape payée), et les étapes déjà produites à l'identique, "
+        "réussies ou coupées, y sont rechargées au lieu d'être ré-exécutées ; "
+        "une étape partielle ou en échec est retentée. Les sorties y survivent "
+        "au run — réponses natives des moteurs distants et étapes en échec "
+        "comprises. C'est l'archive du run.",
     )
     run_cmd.add_argument(
         "--offline",
         action="store_true",
         help="Avec --resume-dir : re-note l'archive SANS aucun appel de moteur "
         "(après une montée de version d'une métrique, ou chez un tiers qui a "
-        "reçu l'archive). Une unité absente de l'archive — jamais produite, ou "
+        "reçu l'archive). Une étape absente de l'archive — jamais produite, ou "
         "produite par une autre version d'un module ou d'un binaire — fait "
         "échouer le run au lieu d'être exécutée.",
     )
@@ -356,9 +360,10 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Analyses détaillées : 'toutes', ou une liste séparée par des "
         "virgules ('diagnostics,word_errors'). Par défaut le run est en mode "
-        "rapide — seules les métriques déclarées par les vues et leurs tests "
-        "inter-moteurs sont calculés ('inference' y ajoute l'IC bootstrap). "
-        "Prime sur ce que dit la spec.",
+        "rapide — seules les métriques déclarées par les vues, les analyses de "
+        "rangs et l'inférence des hypothèses déclarées par la spec sont "
+        "calculées ('paired_inference' y ajoute les comparaisons exploratoires "
+        "hors famille). Prime sur ce que dit la spec.",
     )
     run_cmd.add_argument(
         "--csv",
@@ -398,9 +403,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Exécute la même spec N fois et écrit une FOURCHETTE par métrique "
         "au lieu d'une décimale isolée (≥5 recommandé). Le rapport et le JSON "
         "portent le dernier run ; le bilan de variance va dans "
-        "<sortie>.variance.json. Avec --resume-dir, chaque répétition archive "
-        "dans son dossier neuf (<archive>/repetition-<k>) : aucune ne relit "
-        "une autre, et --offline les re-note toutes.",
+        "<sortie>.variance.json. Avec --resume-dir, toutes les répétitions "
+        "archivent dans le même dossier : l'indice de répétition entre dans la "
+        "clé de chaque étape, aucune ne relit une autre, et --offline les "
+        "re-note toutes.",
     )
     run_cmd.add_argument(
         "--check",
@@ -426,8 +432,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     history_cmd = subparsers.add_parser(
         "history",
-        help="Historique longitudinal : séries (corpus, profil, pipeline, vue) "
-        "d'un pipeline, ou régressions.",
+        help="Historique longitudinal : séries (corpus, profil, politique d'échec, "
+        "qualité, pipeline, vue) d'un pipeline, ou régressions.",
+        description="Historique longitudinal d'un pipeline ou régressions. Une série "
+        "est indexée par six champs : corpus, profil de normalisation, politique "
+        "d'échec, qualité, pipeline et vue. La qualité est celle que désigne la "
+        "politique (conditionnelle sous exclude, opérationnelle sous empty_page) : "
+        "deux politiques ne sont jamais dans la même série, et une régression ne "
+        "se lit qu'à politique égale.",
     )
     history_cmd.add_argument("db", help="Base SQLite de l'historique.")
     history_cmd.add_argument("--view", default="texte")
@@ -516,6 +528,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     add_correct_parser(subparsers, _add_scoring)
+    add_archive_parser(subparsers)
     _add_corpus(subparsers)
     _add_list(subparsers)
     serve_cmd = subparsers.add_parser(
@@ -551,6 +564,7 @@ SUBCOMMANDS: tuple[str, ...] = (
     "compare",
     "corpus",
     "list",
+    "archive",
     "serve",
 )
 

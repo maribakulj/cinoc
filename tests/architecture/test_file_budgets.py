@@ -33,7 +33,35 @@ FILE_BUDGETS: dict[str, int] = {
     # par famille (axe 2). Budget re-basé aux payloads **par document**
     # (``document_lines`` + ``document_taxonomy``, vue document recentrée :
     # 1102 LOC) + ~15 %.
-    "evaluation/analysis.py": 1265,
+    # Rév. n° 7 / tranche 1b : statut ``exploratory`` de l'inférence, chemin
+    # d'alignement et concordance des confusions / taxonomie / diff (1295 LOC ;
+    # les deux payloads de supports vivent à part, ``evaluation/comparison.py``).
+    # Revue de 1a + 1b : chemin d'alignement de ``word_errors``, ``textual_
+    # fidelity`` et ``correction`` (D8), classes déclarées du bilan des décisions
+    # (D6) — moins le booléen de Nemenyi (D11) : 1316 LOC.
+    # Tranche 3 : le coût de production des étapes relues, par run d'origine
+    # (``HistoricalEconomics``, ``PipelineEconomics.historical``) : 1378 LOC.
+    "evaluation/analysis.py": 1400,
+    # Économie d'un run : coût d'un préfixe de vue, engagé et historique par run
+    # d'origine (tranche 3), Pareto et coût marginal non calculés sur un run qui
+    # relit : un seul calcul de coût, 612 LOC.
+    "evaluation/economics.py": 650,
+    # Orchestrateur de run (couche 6) : la boucle de reprise, d'exécution
+    # parallèle et d'assemblage déterministe forme un seul flux. Tranche 1b :
+    # refus des vérités terrain absentes avant le premier appel, issues de
+    # lignes et états d'étape portés par l'unité (605 LOC). Tranche 2 : un
+    # ledger par unité, les records d'étape et leur relecture par mode (643 LOC).
+    "app/orchestrator.py": 700,
+    # Notation par document (couche 3) : la référence d'un document, lue une fois,
+    # les trois axes de chaque observation, les étiquettes des projections
+    # (``order_by_id``) et la filiation d'une mise en page y forment un seul flux
+    # (tranche 4 : 585 → 627 LOC). Éclater ``ReferenceProbe`` ou la lecture de l'état
+    # d'exécution par étape séparerait ce qui se lit ensemble.
+    "evaluation/scoring.py": 650,
+    # Exécuteur déclaratif (couche 4) : le record d'une étape, sa relecture, ses
+    # échecs et ce que le record garde (``reads``, tranche 4 : 599 → 616 LOC) sont
+    # un seul parcours ; le fan-out et la fermeture des sources vivent déjà à part.
+    "pipeline/executor.py": 650,
     # Helpers SVG **serveur** déterministes (un par type de graphe : dispersion,
     # Venn, barres, calibration, heatmap, radar, bulles, box plot, camembert,
     # haltère, colonnes groupées, bump). Cohésion d'un même contrat de rendu

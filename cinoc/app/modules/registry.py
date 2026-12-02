@@ -34,6 +34,7 @@ from cinoc.app.modules.params import (
     check_settings,
     closest_hint,
 )
+from cinoc.domain.artifacts import ArtifactType
 from cinoc.domain.run_spec import RunSpec
 from cinoc.pipeline.params import Param, declared_params
 from cinoc.pipeline.protocols import Module, ParamValue
@@ -247,6 +248,11 @@ def check_spec_settings(spec: RunSpec, registry: ModuleRegistry) -> None:
     Refuse aussi des réglages posés pour une brique qu'**aucune étape**
     n'emploie (``ollama:qwen`` pour une étape ``ollama:qwen_vlm``) : ils
     seraient ignorés de la même façon, en silence.
+
+    Confronte enfin, pour chaque étape, les types qu'elle **déclare** à ceux que
+    ses réglages font produire (``OUTPUTS_BY_SETTING``) : une étape qui ne déclare
+    pas ``alto_xml`` alors que ``alto=true`` fait produire un ALTO à Tesseract est
+    refusée ici, avant tout appel — pas après avoir payé (F8).
     """
     used = sorted({s.adapter_name for p in spec.pipelines for s in p.steps})
     for name in sorted(set(spec.adapter_kwargs) - set(used)):
@@ -256,6 +262,23 @@ def check_spec_settings(spec: RunSpec, registry: ModuleRegistry) -> None:
         )
     for name in used:
         registry.build(name, spec.adapter_kwargs.get(name, {}))
+    for pipeline in spec.pipelines:
+        for step in pipeline.steps:
+            module = registry.build(
+                step.adapter_name, spec.adapter_kwargs.get(step.adapter_name, {})
+            )
+            by_setting = getattr(module, "OUTPUTS_BY_SETTING", {})
+            settings = spec.adapter_kwargs.get(step.adapter_name, {})
+            for setting, produced in by_setting.items():
+                if settings.get(setting) and produced not in step.output_types:
+                    raise ModuleSettingsError(
+                        f"pipeline {pipeline.name!r}, étape {step.id!r} : le réglage "
+                        f"{setting}=true de {step.adapter_name!r} fait produire "
+                        f"{produced.value!r}, que l'étape ne déclare pas "
+                        f"(output_types : "
+                        f"{', '.join(t.value for t in step.output_types)}). "
+                        "Déclarez-le, ou retirez le réglage."
+                    )
 
 
 def check_replay_sources(spec: RunSpec, registry: ModuleRegistry) -> None:
@@ -323,6 +346,23 @@ def socle_params(kind: str) -> tuple[Param, ...] | None:
     return None
 
 
+def socle_extra_outputs(
+    kind: str, settings: Mapping[str, object]
+) -> tuple[ArtifactType, ...]:
+    """Les types qu'une brique du **socle** publie en plus de la sortie de son
+    rôle **à cause de ses réglages** (``OUTPUTS_BY_SETTING`` : ``alto=true`` fait
+    produire un ``ALTO_XML`` à Tesseract), sans registre à construire. Le
+    planificateur les **déclare** sur l'étape : une étape déclare ce qu'elle
+    produit, c'est son réglage qui le décide."""
+    for socle_kind, path, _ in _SOCLE:
+        if socle_kind == kind:
+            by_setting = getattr(_load_class(_A + path), "OUTPUTS_BY_SETTING", {})
+            return tuple(
+                dict.fromkeys(t for name, t in by_setting.items() if settings.get(name))
+            )
+    return ()
+
+
 def register_default_modules(registry: ModuleRegistry) -> None:
     """Enregistre le socle (starter pack). Aucun effet de bord à l'import."""
     for kind, path, builder in _SOCLE:
@@ -338,6 +378,7 @@ __all__ = [
     "ModuleRegistry",
     "ModuleResolutionError",
     "register_default_modules",
+    "socle_extra_outputs",
     "socle_ocr_engines",
     "socle_params",
 ]

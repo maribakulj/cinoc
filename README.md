@@ -108,13 +108,14 @@ Each of these is run end to end on the **installed wheel** by CI
 | Command | What it does |
 |---|---|
 | `cinoc demo` | a demo report, no engine required |
-| `cinoc run` | run a spec or a queue of recipes; `--check` reads the plan without running it, `--resume-dir` archives every unit, `--offline` re‑scores the archive without calling any engine |
+| `cinoc run` | run a spec or a queue of recipes; `--check` reads the plan without running it, `--resume-dir` keeps every step in a cache, `--offline` re‑scores the cache without calling any engine |
 | `cinoc correct` | structured post‑correction of existing ALTO, line by line |
 | `cinoc hybrid` | segment, then OCR each block, then one ALTO per page |
 | `cinoc compare` | compare two `RunResult` (deltas) |
 | `cinoc history` | one pipeline over time, or which pipelines regressed |
 | `cinoc corpus` | import (IIIF, Gallica, eScriptorium, HuggingFace, ZIP), search, standardize |
 | `cinoc list` | engines, models, profiles, prompts, recipes — what this install can do |
+| `cinoc archive` | `seal` a campaign into a BagIt archive, `verify` it (with its published root fingerprint), `rescore` it without any engine, `reproduce` it |
 | `cinoc serve` | the local web app (extra `[serve]`) |
 
 ## Documentation

@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from scipy import stats
 
-from cinoc.evaluation.longitudinal import linear_trend, pettitt
+from cinoc.evaluation.longitudinal import TrendResult, linear_trend, pettitt
 
 _T0 = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -23,6 +23,12 @@ _T0 = datetime(2026, 1, 1, tzinfo=UTC)
 def _points(values: list[float]) -> list[tuple[datetime, float]]:
     """Un point par jour, à partir du 2026-01-01."""
     return [(_T0 + timedelta(days=i), v) for i, v in enumerate(values)]
+
+
+def _p_le_alpha(trend: TrendResult) -> bool:
+    """Ce que disait l'ancien champ ``significant`` (retiré, rév. 7) : ``p ≤ α``,
+    faux quand la p est absente."""
+    return trend.p_value is not None and trend.p_value <= trend.alpha
 
 
 class TestLinearTrend:
@@ -67,7 +73,7 @@ class TestLinearTrend:
                 assert trend.slope_per_day == 0.0
                 assert trend.r_squared == 0.0
                 assert trend.p_value == 1.0
-                assert not trend.significant
+                assert not _p_le_alpha(trend)
 
     def test_a_slope_carries_its_test(self) -> None:
         """Défaut 10 de l'audit D-264 : une pente s'affichait sans test. Ici
@@ -80,13 +86,13 @@ class TestLinearTrend:
         assert trend.p_value == pytest.approx(oracle.pvalue)
         assert trend.p_value == pytest.approx(0.1864, abs=1e-4)
         assert trend.alpha == 0.05
-        assert not trend.significant
+        assert not _p_le_alpha(trend)
 
     def test_a_clear_slope_is_significant(self) -> None:
         trend = linear_trend(_points([0.30, 0.27, 0.25, 0.22, 0.20, 0.17]))
         assert trend is not None
         assert trend.p_value is not None and trend.p_value < 0.001
-        assert trend.significant
+        assert _p_le_alpha(trend)
 
     def test_two_points_give_a_slope_but_no_test(self) -> None:
         """À deux points la droite passe par les deux : zéro degré de liberté,
@@ -95,7 +101,7 @@ class TestLinearTrend:
         assert trend is not None
         assert trend.slope_per_day == pytest.approx(-0.10)
         assert trend.p_value is None
-        assert not trend.significant
+        assert not _p_le_alpha(trend)
 
     def test_slope_is_per_day_with_intraday_spacing(self) -> None:
         # 2 points à 12 h d'écart, +0.1 → pente +0.2 par jour.
@@ -130,7 +136,7 @@ class TestPettitt:
         assert result.boundary == 6
         assert result.u_statistic == 36
         assert result.p_value == pytest.approx(0.0314, abs=1e-3)
-        assert result.significant is True
+        assert result.p_value <= result.alpha
         assert result.mean_before == pytest.approx(0.1)
         assert result.mean_after == pytest.approx(0.5)
         assert result.delta == pytest.approx(0.4)
@@ -143,14 +149,12 @@ class TestPettitt:
         assert result is not None
         assert result.u_statistic == 9 and result.boundary == 3
         assert result.p_value == pytest.approx(0.2907, abs=1e-3)
-        assert result.significant is False
+        assert not result.p_value <= result.alpha
 
-    def test_constant_series_never_significant(self) -> None:
-        result = pettitt([0.2] * 8)
-        assert result is not None
-        assert result.u_statistic == 0
-        assert result.p_value == 1.0  # clampée (la formule donnerait 2)
-        assert result.significant is False
+    def test_constant_series_has_no_change_point(self) -> None:
+        # K = max|U_t| = 0 : la position de la rupture n'est pas définie, rien
+        # n'est publié (Q8) — pas une « rupture » arbitraire à p = 1.
+        assert pettitt([0.2] * 8) is None
 
     def test_p_value_clamped_at_one(self) -> None:
         result = pettitt([0.1, 0.5])  # K=1, formule → 2·e^(−0.5) ≈ 1.21
