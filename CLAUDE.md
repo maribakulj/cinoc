@@ -62,6 +62,17 @@ avant d'écrire la moindre ligne.**
   « absent de l'app web » bien après la livraison — c'est l'exemplaire le plus
   net du statut recopié qui pourrit, et dans le sens rassurant. Voir le roll-up
   §« Axe correction structurée ».
+- **Refonte des contrats, menée sur la branche `claude/refonte-contrats`**
+  (contre-expertise `04a1c17b`), en attente de la décision de fusion du
+  mainteneur. Contrat de référence et état de reprise :
+  [`tests/adversarial/CONTRATS.md`](tests/adversarial/CONTRATS.md) § 5 — ce
+  bloc ne le recopie pas. Elle remplace l'observation par des statistiques
+  suffisantes, porte la non-mesure sur quatre axes, enregistre chaque étape
+  (`StepRecord`), calcule l'identité d'exécution et scelle des archives BagIt,
+  apparie régions et entités par un seul optimum exact, et ne publie
+  d'inférence confirmatoire que pour une famille déclarée (schéma `RunResult` 8).
+  La campagne de référence y est relancée sous son code final
+  (`campaigns/2026-11-26-reference/v8/`).
 - **Garde-fous d'archi actifs** : `tests/architecture/` —
   `layer_dependencies`, `no_legacy_imports`, `no_side_effect_imports`,
   `file_budgets`, `no_broad_except`, `single_version_source`, `status_freshness`,
