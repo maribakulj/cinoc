@@ -58,14 +58,20 @@ def load_representation(uri: str, artifact_type: ArtifactType) -> object:
     )
 
 
+#: Marque d'ordre des octets UTF-8 : certains outils d'édition de vérité terrain
+#: l'écrivent en tête du PAGE ; elle masquait le ``<`` du flair (D-314).
+_UTF8_BOM = b"\xef\xbb\xbf"
+
+
 def _load_layout(uri: str, data: bytes) -> CanonicalLayout:
     """Charge un ``CanonicalLayout`` depuis du JSON natif, de l'ALTO ou du PAGE.
 
-    XML (premier octet non-blanc ``<``) → ALTO ou PAGE selon le marqueur de
-    racine (``PcGts``/``pagecontent`` = PAGE, sinon ALTO) ; autrement JSON
-    sérialisé d'un ``CanonicalLayout``.
+    XML (premier octet non-blanc ``<``, après un éventuel BOM UTF-8) → ALTO ou
+    PAGE selon le marqueur de racine (``PcGts``/``pagecontent`` = PAGE, sinon
+    ALTO) ; autrement JSON sérialisé d'un ``CanonicalLayout``. Le BOM n'est
+    qu'écarté du flair : le parseur XML le lit lui-même (D-314).
     """
-    if data.lstrip()[:1] == b"<":
+    if data.removeprefix(_UTF8_BOM).lstrip()[:1] == b"<":
         try:
             return parse_layout_xml(data)
         except (ValueError, FormatError) as exc:

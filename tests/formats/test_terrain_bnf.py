@@ -17,6 +17,8 @@ forme exacte du fichier qui a fait défaut :
 
 from __future__ import annotations
 
+from cinoc.domain.artifacts import ArtifactType
+from cinoc.evaluation.representations import load_representation
 from cinoc.formats.layout_text import layout_text
 from cinoc.formats.layout_xml import parse_layout_xml
 
@@ -64,3 +66,11 @@ def test_line_text_still_wins_over_region_text() -> None:
         "<TextEquiv><Unicode>texte de région</Unicode></TextEquiv></TextRegion>"
     )
     assert layout_text(parse_layout_xml(xml)) == "ligne"
+
+
+def test_bom_prefixed_xml_truth_loads(tmp_path) -> None:  # noqa: ANN001
+    """Un BOM UTF-8 en tête ne fait plus prendre le XML pour du JSON."""
+    path = tmp_path / "gt.xml"
+    path.write_bytes(b"\xef\xbb\xbf" + _REGION_TEXT_ONLY)
+    layout = load_representation(str(path), ArtifactType.LAYOUT)
+    assert layout_text(layout).startswith("Le Journal")
