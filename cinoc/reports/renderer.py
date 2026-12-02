@@ -22,6 +22,7 @@ _SECTION_LABELS = {
     "key_measures": "Mesures clés",
     "overview": "Vue d'ensemble",
     "corpus_composition": "Composition",
+    "applicability": "Applicabilité",
     "by_engine": "Par moteur",
     "paired_comparison": "Comparaison appariée",
     "engine_profiles": "Profils moteur",
@@ -54,6 +55,7 @@ _SECTION_LABELS_EN = {
     "key_measures": "Key measures",
     "overview": "Overview",
     "corpus_composition": "Composition",
+    "applicability": "Applicability",
     "by_engine": "By engine",
     "paired_comparison": "Paired comparison",
     "engine_profiles": "Engine profiles",
@@ -102,7 +104,8 @@ _SPINE_LABEL = {"fr": "Sommaire", "en": "Contents"}
 #: ``methodology``). Garde-fou : ``test_groups_cover_grouped_sections``.
 _GROUPS: tuple[tuple[str, str, str, str, tuple[str, ...]], ...] = (
     ("rapport", "key", "Mesures clés", "Key measures",
-     ("key_measures", "overview", "corpus_composition", "composition")),
+     ("key_measures", "overview", "corpus_composition", "composition",
+      "applicability")),
     ("rapport", "compare", "Comparaison", "Engine comparison",
      ("by_engine", "paired_comparison", "dispersion")),
     ("rapport", "crosses", "Inférence et recouvrement",
@@ -337,6 +340,7 @@ class ReportRenderer:
 def default_report_renderer() -> ReportRenderer:
     """Socle : synthèse, overview, par-moteur/document, stats, économie,
     diagnostic. Le glossaire est **hors sections** (dialog du chrome)."""
+    from cinoc.reports.sections.applicability import ApplicabilitySection
     from cinoc.reports.sections.by_engine import EngineSection
     from cinoc.reports.sections.calibration import CalibrationSection
     from cinoc.reports.sections.composition import CompositionSection
@@ -371,6 +375,7 @@ def default_report_renderer() -> ReportRenderer:
             OverviewSection(),
             CorpusCompositionSection(),
             CompositionSection(),
+            ApplicabilitySection(),
             EngineSection(),
             PairedComparisonSection(),
             EngineProfileSection(),

@@ -540,6 +540,26 @@ suivantes ne les répètent pas.
       n'a rien lu au sens de la filiation (plus de repli sur `unit_inputs`) ;
     - `CACHE_FORMAT` passe à **9** (la définition calculée porte `layout_text_level`) ;
       `demonstration.json` régénéré.
+- **Validation d'intégration** (contre-expertise globale de `31677e3`, § 5 du 02/12) :
+  - `line_identity_*` lisent le niveau texte **déclaré** comme `region_cer` ; sous
+    filiation, une sortie de niveau `present` qui perd toutes ses lignes les perd
+    toutes (numérateur = toute la VT) au lieu de sortir des attendus ;
+  - axe 1 : nouvelle valeur `level_absent` d'`Applicability` — le niveau que lit la
+    métrique manque **pour ce document** (VT ou sortie non localisée, niveau texte
+    absent, VT sans le niveau, pas de filiation pour `line_identity_*`) ;
+    `not_in_view` reste la propriété du pipeline. Une valeur Literal ajoutée : un
+    JSON v8 existant se relit tel quel, le schéma reste **8** ;
+  - rapport : section *Applicabilité et qualificatifs* — pour chaque vue qui a des
+    observations non applicables ou qualifiées, le motif et les qualificatifs
+    (`unlocalized_reference`, `unlocalized_hypothesis`, `order_by_id`) comptés en
+    **documents** par pipeline ; une vue sans observation applicable reste visible ;
+  - une étape qui facture (jetons, pages) sans déclarer `served_models` publie `None`
+    (inconnu), en succès comme en échec ; `()` (local) exige une étape qui ne facture
+    rien. `docs/PLUGINS.md` documente `served_models`, `partial`, `line_outcomes` ;
+  - `archive rescore --spec` refuse (nommé) un document ou une vérité terrain d'un
+    type que l'archive n'a pas, et republie les références de VT **déclarées** du run,
+    jamais `sha256:…` ;
+  - `docs/guide.md` : section « Known limits » ; `PageMatch.matched_refs` retiré.
 - `RunResult` passe en version **8** (voir plus bas) : ajouts de la tranche 4
     (`qualifiers`, `layout_inherited`, `regions_inherited`, trois métriques) ;
   - surcoût mesuré (médiane de 5, machine au repos) : les six métriques de structure

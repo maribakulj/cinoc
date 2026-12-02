@@ -346,7 +346,7 @@ region_cer:
   limits: >-
     Dépend de la qualité de la segmentation amont ; non applicable sans
     couche structurelle, ni pour une étape dont le module **déclare** une mise
-    en page sans texte (segmenteur : niveau texte « absent » — un fait déclaré,
+    en page sans texte (segmenteur : niveau texte « absent », motif ``level_absent`` — un fait déclaré,
     jamais lu dans la sortie : une page vide d'un module qui devrait lire du
     texte perd toute la référence). Dépasse 1 quand la sortie invente plus de texte
     que la référence n'en porte. Sous filiation vérifiée (la mise en page

@@ -26,6 +26,7 @@ from cinoc.domain.artifacts import (
     latest_by_type,
 )
 from cinoc.domain.deadline import Deadline
+from cinoc.domain.errors import UNDECLARED, Undeclared
 from cinoc.domain.usage import (
     FailureReason,
     LineOutcomes,
@@ -72,20 +73,38 @@ class StepOutput:
     dit avoir **servis** (``response.model``) — pas l'alias demandé, qui peut
     désigner un autre modèle d'un mois à l'autre ; plusieurs valeurs pour un
     fan-out (un appel par région) ou un lot de correction. ``()`` pour un moteur
-    sans modèle servi (local). ``None`` quand un modèle **distant** a été appelé
-    et que sa réponse ne dit pas lequel : publié « inconnu », jamais le modèle
-    demandé. Aucune autre copie n'en est stockée.
+    sans modèle servi (local) : il **exige** une étape qui ne facture rien. ``None``
+    quand un modèle **distant** a été appelé et que sa réponse ne dit pas lequel :
+    publié « inconnu », jamais le modèle demandé. Un module qui ne déclare rien
+    (``UNDECLARED``, le défaut) et qui a **facturé** (jetons, pages) est « inconnu »
+    (``None``), en succès comme en échec ; qui n'a rien facturé, local (``()``) —
+    :func:`resolve_served`. Aucune autre copie n'en est stockée.
+
+    ``partial`` : une raison non vide dit que la sortie est **incomplète** (des
+    régions ou des lignes perdues) ; ``line_outcomes`` : l'issue de chaque ligne
+    d'une correction structurée. Seul le module le sait : il les déclare.
     """
 
     artifacts: Mapping[ArtifactType, Artifact]
     usage: ResourceUsage | None = None
     truncation: str | None = None
-    served_models: tuple[str, ...] | None = ()
+    served_models: tuple[str, ...] | None | Undeclared = UNDECLARED
     partial: str | None = None
     line_outcomes: LineOutcomes | None = None
     #: Le fan-out a **scindé** des lignes à séparateurs (issue informative
     #: ``line_split`` : rien n'est perdu, l'issue du record reste ``ok``).
     line_split: bool = False
+
+
+def resolve_served(
+    declared: tuple[str, ...] | None | Undeclared, billed: ResourceUsage | None
+) -> tuple[str, ...] | None:
+    """Les modèles servis d'une étape : ce que le module **déclare**, sinon
+    « inconnu » (``None``) s'il a facturé — un appel distant a eu lieu —, ``()``
+    (local) s'il n'a rien facturé (I7)."""
+    if not isinstance(declared, Undeclared):
+        return declared
+    return None if billed is not None and billed != ResourceUsage() else ()
 
 
 def combine_served(

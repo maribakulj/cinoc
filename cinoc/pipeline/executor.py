@@ -66,6 +66,7 @@ from cinoc.pipeline.types import (
     RunContext,
     StepOutput,
     StepRecord,
+    resolve_served,
 )
 
 
@@ -374,11 +375,8 @@ class PipelineExecutor:
             if "truncated" in issues
             else "ok"
         )
-        served = (
-            None
-            if output.served_models is None
-            else tuple(sorted(set(output.served_models)))
-        )
+        declared = resolve_served(output.served_models, output.usage)
+        served = None if declared is None else tuple(sorted(set(declared)))
         return StepRecord(
             step_id=step.id,
             outcome=outcome,
@@ -412,9 +410,7 @@ class PipelineExecutor:
         servi : ce que l'erreur du module déclare ; à défaut « inconnu » (``None``)
         si l'étape a facturé — un appel distant a eu lieu —, ``()`` sinon (D8)."""
         reason, message = failure
-        if isinstance(served, Undeclared):
-            charged = billed is not None and billed != ResourceUsage()
-            served = None if charged else ()
+        served = resolve_served(served, billed)
         return StepRecord(
             step_id=step.id,
             outcome="failed",

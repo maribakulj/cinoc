@@ -98,6 +98,7 @@ from cinoc.app.archive_observations import (
     check_observations,
     check_record,
 )
+from cinoc.app.archive_rescore import refuse_undeclared, with_declared_truths
 from cinoc.app.corpus_hashes import file_sha256
 from cinoc.app.metric_registry import metric_registry_for
 from cinoc.app.modules.registry import ModuleRegistry
@@ -380,8 +381,9 @@ class Archive:
         base = self._with_declared_images(self.spec)
         effective = base
         if spec is not None:
+            refuse_undeclared(self.path, self.spec, spec)
             effective = base.model_copy(update={"evaluation": spec.evaluation})
-        return run(
+        result = run(
             effective,
             code_version=resolve_code_version(),
             mode="rescore",
@@ -389,6 +391,7 @@ class Archive:
             derived_from=self.root_fingerprint,
             archive_verdict=self._verdict_name,
         )
+        return with_declared_truths(result, self.run_result)
 
     def _with_declared_images(self, spec: RunSpec) -> RunSpec:
         """``spec`` dont l'image de chaque document est la **référence déclarée** que

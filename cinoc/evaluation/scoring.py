@@ -6,9 +6,9 @@ et les trois axes de l'observation (``CONTRATS.md`` § 2.1 b) :
 
 - **applicabilité** — la vérité terrain du document alimente-t-elle la
   métrique, la voit-elle (``applicable`` · ``no_ground_truth`` ·
-  ``not_transcribed`` · ``not_in_view``). ``not_in_view`` est une propriété du
-  **pipeline** (``declares_view``) : lue sur les types de sortie déclarés de ses
-  étapes, jamais sur ce qu'une unité a produit (D1) ;
+  ``not_transcribed`` · ``not_in_view`` · ``level_absent``). ``not_in_view`` est
+  une propriété du **pipeline** (``declares_view``) : lue sur les types de sortie
+  déclarés de ses étapes, jamais sur ce qu'une unité a produit (D1) ;
 - **disponibilité** — la sortie existe-t-elle et se lit-elle dans le type de
   la métrique (``available`` · ``output_missing`` · ``output_unreadable`` ·
   ``gt_unreadable`` · ``step_failed`` · ``step_cancelled`` ·
@@ -345,7 +345,7 @@ def score_unit(
             observation = None if context is None else metric.fn(context)
             if context is not None and observation is None:
                 # Niveau absent (``CLAUDE.md`` §3) : la métrique n'a rien à lire.
-                applicability = "not_in_view"
+                applicability = "level_absent"
         applicable = applicability == "applicable"
         # Aucune sortie **exploitable** : l'exécution n'a rien rendu, ou ce
         # qu'elle a rendu ne se lit pas. Une sortie illisible est un échec de

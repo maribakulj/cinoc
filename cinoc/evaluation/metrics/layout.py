@@ -239,8 +239,8 @@ def line_identity_cer(ctx: DocContext) -> ErrorCounts | None:
         return None
     reference, hypothesis = _layout_pair(ctx)
     ref_lines, hyp_lines = _lines(reference), _lines(hypothesis)
-    if not ref_lines or not (hyp_lines or ctx.partial):
-        return None
+    if not ref_lines:
+        return None  # la VT n'a aucune ligne : pas de niveau texte à lire
     errors = length = 0
     for key, ref in ref_lines.items():
         hyp = hyp_lines.get(key)

@@ -33,7 +33,12 @@ from cinoc.domain.layout import CanonicalLayout, LayoutPage, Line, Region
 from cinoc.domain.usage import ResourceUsage
 from cinoc.pipeline.protocols import Module, ParamValue
 from cinoc.pipeline.run_control import RunControl
-from cinoc.pipeline.types import RunContext, StepOutput, combine_served
+from cinoc.pipeline.types import (
+    RunContext,
+    StepOutput,
+    combine_served,
+    resolve_served,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -264,7 +269,7 @@ def _fill_region(
     if native is not None and natives is not None:
         natives.append({"region_id": region.id, "response": native})
     if served is not None:
-        served.append(output.served_models)
+        served.append(resolve_served(output.served_models, output.usage))
     return region.model_copy(update={"lines": lignes}), output.usage
 
 

@@ -56,8 +56,10 @@ RENOTATION = (
 #: vérité terrain est vide parce que personne ne l'a saisie (déclaré par
 #: l'importeur, P7 — ≠ une page blanche, applicable) ; ``not_in_view`` : la vue
 #: ne voit pas ce que le pipeline produit (aucune étape ne rend un type
-#: candidat de la vue), ou la métrique n'a pas de niveau à lire (« niveau absent
-#: → non applicable », ``CLAUDE.md`` §3) ; ``regions_inherited`` : les régions
+#: candidat de la vue) — une propriété du **pipeline** ; ``level_absent`` : la
+#: métrique n'a pas de niveau à lire **pour ce document** (« niveau absent → non
+#: applicable », ``CLAUDE.md`` §3) : vérité terrain ou sortie non localisée, niveau
+#: texte absent, vérité terrain sans le niveau lu ; ``regions_inherited`` : les régions
 #: de l'hypothèse viennent de la vérité terrain (filiation vérifiée de la chaîne,
 #: § 2.4 d) — les mesurer contre elle ne mesure aucune segmentation.
 Applicability = Literal[
@@ -65,6 +67,7 @@ Applicability = Literal[
     "no_ground_truth",
     "not_transcribed",
     "not_in_view",
+    "level_absent",
     "regions_inherited",
 ]
 

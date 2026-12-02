@@ -337,7 +337,7 @@ region_cer:
   limits: >-
     Depends on upstream segmentation quality; not applicable without a
     structural layer, nor for a step whose module **declares** a layout with
-    no text (a segmenter: text level "absent" — a declared fact, never read
+    no text (a segmenter: text level "absent", reason ``level_absent`` — a declared fact, never read
     from the output: an empty page from a module that should read text loses
     the whole reference). Exceeds 1 when the output invents more text than the
     reference holds. Under verified filiation (the layout descends from the

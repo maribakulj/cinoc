@@ -75,10 +75,6 @@ class PageMatch:
     hyp_boxes: tuple[Box, ...]
 
     @property
-    def matched_refs(self) -> frozenset[int]:
-        return frozenset(i for i, _ in self.pairs)
-
-    @property
     def matched_hyps(self) -> frozenset[int]:
         return frozenset(j for _, j in self.pairs)
 

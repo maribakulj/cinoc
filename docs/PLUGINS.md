@@ -126,6 +126,26 @@ self.name)` — that is what applies the score threshold, removes redundant
 detections and sorts the regions into a deterministic reading order, the same
 way as the built-in segmenters.
 
+What `StepOutput` carries besides the artifacts — all of it **declared by the
+module**, because only the module knows:
+
+- **`usage`** — the tokens (and billed pages) of the call; the duration is measured
+  by the runner, never by the module.
+- **`truncation`** — why the output was cut (a model stopped by its token cap), or
+  `None`. A truncated output is still an output: it is scored, and the step is
+  marked `truncated`.
+- **`served_models`** — the model(s) the provider says it **served** (`response.model`,
+  not the alias you asked for): a tuple, several values for a fan‑out. `()` means a
+  local engine with no served model and **requires a step that bills nothing**;
+  `None` means "unknown" — a remote model was called and its answer does not say
+  which. Left undeclared, a step that **billed** (tokens or cost) publishes `None`,
+  on success and on failure alike, and a step that billed nothing publishes `()`.
+- **`partial`** — a non‑empty reason says the output is **incomplete** (regions or
+  lines lost): the step is `partial`, scored as what it is, never as complete.
+- **`line_outcomes`** — the per‑line outcomes of a structured correction
+  (`LineOutcomes`: `corrected`, `review_required`, `abstained`, `refused`, `fallback`
+  — a `fallback` makes the step `partial`), read by the evaluation and never rebuilt.
+
 What the runner and the module promise each other: the runner provides every
 `input_types` artifact, a `Deadline` and cooperative cancellation; the module
 fills every one of its `output_types`, swallows no exception, raises

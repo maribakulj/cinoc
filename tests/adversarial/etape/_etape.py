@@ -55,6 +55,7 @@ from cinoc.app import run
 from cinoc.app.modules.registry import ModuleRegistry
 from cinoc.app.resume import ResumeStore
 from cinoc.domain.documents import DocumentRef
+from cinoc.domain.errors import UNDECLARED
 from cinoc.domain.pipeline import PipelineSpec, PipelineStep
 from cinoc.domain.run_spec import RunSpec
 from cinoc.domain.usage import LineOutcomes, ResourceUsage
@@ -216,7 +217,7 @@ class Brique:
             artifacts=artefacts,
             usage=self.usage,
             truncation=None if self.troncature is None else self.troncature(appel),
-            served_models=() if self.servi is None else self.servi(appel),  # type: ignore[arg-type]
+            served_models=UNDECLARED if self.servi is None else self.servi(appel),  # type: ignore[arg-type]
             partial=None if self.partielle is None else self.partielle(appel),
             line_outcomes=self.lignes,
         )
