@@ -34,6 +34,7 @@ recoupée par dinglehopper**, l'estimation du coût Mistral. Restent :
 | `dresden-sans-cle.run_result.json` | idem (169 Ko) |
 | `v6/` | les **réévaluations v6** des deux `RunResult` ci-dessus (code `abee7b5`, tranche 1a), à part, avec leur provenance ([`v6/PROVENANCE.md`](v6/PROVENANCE.md)) ; les v5 restent intacts |
 | `v7/` | les **réévaluations v7** (revue de 1a + 1b : deux qualités, couverture, macro, supports) des mêmes archives S30, à part, avec leur provenance ([`v7/PROVENANCE.md`](v7/PROVENANCE.md)) ; v5 et v6 restent intacts. **Réserve** : la qualité conditionnelle v7 de E3 et E4 est non conforme au § 2.1 f (sidecars en repli, état non porté par le cache) et ne doit pas être citée — voir la provenance |
+| `v8/` | la **relance** de la partie sans clé sous le code final de la refonte (`f193130`, schéma 8, gratuite : Tesseract et Ollama locaux) — une reproduction, pas une confirmation indépendante ; archives scellées et reproduites, empreintes racines, prévision BNL par grappe et relecture de structure, dans [`v8/PROVENANCE.md`](v8/PROVENANCE.md) |
 | `bnl-local.yaml` | campagne **locale** (S31L, D-311) : partie sans clé + E2 et E1 VLM sur `qwen2.5:3b` / `qwen2.5vl:3b`, 37 pages — **lancée** |
 | `bnl-local-saknussemm.yaml` | idem + E3/E4 `saknussemm` producteur `ollama`, sur 5 pages fixées par le rang — **lancée** |
 | `dresden-local.yaml` | partie sans clé + E2 locale, 10 pages — **lancée** |

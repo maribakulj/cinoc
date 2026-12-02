@@ -1,0 +1,65 @@
+# Relance v8 de la campagne de référence (S30) sous le code final de la refonte — provenance
+
+Ces fichiers sont une **reproduction** de la partie sans clé de S30, **réexécutée**
+sous le code qui clôt les tranches 4 et I de la refonte des contrats
+(`tests/adversarial/CONTRATS.md` § 5, arbitrage « option 3 » du 29/11). Ce n'est
+ni une réévaluation des archives S30 (format 3, refusé), ni une expérience
+indépendante : les chiffres d'origine (`../`, `../v6/`, `../v7/`) restent cités
+comme tels, et les sorties non déterministes peuvent différer.
+
+| fichier | `RunResult` | code | unités | SHA-256 |
+|---|---|---|---|---|
+| `bnl-sans-cle.run_result.json` | schéma 8 | `0.1.1.dev434+gf1931302e` (commit `f193130`) | 185/185, aucune en échec | `945bb29e…` |
+| `dresden-sans-cle.run_result.json` | schéma 8 | idem | 40 ; 6 « arrêtée (délai) » (E5), 1 tronquée | `8afaeba7…` |
+| `bnl-structure.run_result.json` | schéma 8 | idem | 185/185, relues (aucun appel) | `cbbfea2e…` |
+| `bnl-structure.yaml` | spec de la relecture de structure | — | — | `ccda214e…` |
+
+## Comment
+
+- **Code** : worktree détaché à `f193130` (CI : les 9 jobs de test n'échouent que
+  sur `test_prevision_bnl__v8`, attendu faute de cette v8), installé dans un venv
+  neuf (Python 3.13, `pip install -e ".[saknussemm,images]"`, sans paquet
+  d'oracle). `dependencies_lock` : `bagit`, `cinoc`, `httpcore`, `httpx`, `lxml`,
+  `numpy`, `pillow`, `pydantic`, `pyyaml`, `rapidfuzz`, `saknussemm` 0.9.0, `scipy`.
+- **Specs** : `../bnl-sans-cle.yaml` et `../dresden-sans-cle.yaml` **à l'octet près**
+  (vérifié par `cmp`) ; leurs grappes BNL et leur famille principale sont celles
+  du commit.
+- **Moteurs** : Tesseract (binaire local) ; E5 `qwen2.5vl:3b` par Ollama local
+  (0.40.18, modèle déjà présent) ; aucun service payant, aucune clé. Images de
+  Dresden lues sur le dépôt public Hugging Face (révision épinglée de la spec).
+- **Commande**, depuis le dossier de chaque corpus : `cinoc run <spec> --workers 2
+  --resume-dir <cache neuf> --json … -o …`. Durées : BNL 35 min, Dresden 48 min
+  (CPU, 4 cœurs).
+- **Archives** : chaque cache est scellé (`cinoc archive seal`), vérifié
+  (`archive verify`) et **reproduit** (`archive reproduce --anchor`, égalité stricte
+  des documents et des pipelines) sous le code de `59fad32`, qui corrige la
+  référence d'image d'une re-notation (une image locale y redevenait `None`,
+  défaut trouvé par cette validation). Empreintes racines, publiées ici comme canal
+  indépendant de l'ancre voisine :
+  - BNL : `08f3a1601c44603fda2e4bef9cdbb68a1c663936c5aee6a377f599e74c76d185`
+  - Dresden : `f8fe0ddbfed4e265d679d82015db3f3fca56b114381e61372c90002150bdd0f0`
+  Les archives (109 Mo et 15 Mo) ne sont pas commitées.
+- Les fichiers ne contiennent **aucun chemin local**.
+
+## Ce que la v8 établit
+
+- **Prévision de la tranche I (§ 5)** : Δ micro du CER, E5 − E0, BNL =
+  −0,024257 (−537/22 138, égal à la v7) ; par les 5 grappes déclarées, p = 1/16,
+  IC non borné, « aucun rejet possible » (`n_nonzero` = 5 < n₀ requis = 6). Dresden
+  (pages, E5 notée sur 3 pages) : Δ = −0,2136, p = 0,25, IC non borné. Aucune
+  ligne n'est rejetée. La famille a été déclarée **après** que les résultats de
+  S30 ont été vus : cette reproduction n'est pas une confirmation indépendante
+  (`../README.md`).
+- **Échecs** : les 6 échecs E5 de Dresden sont des délais dépassés
+  (`DeadlineExceeded`) du modèle local sur CPU, comme en S30 ; ils sont publiés
+  dans la couverture, jamais imputés.
+- **Critère de fin de la tranche 4 (« CER par région E1/E3/E4 re-notés »)** :
+  `bnl-structure.yaml` est la spec commise, plus la VT ALTO de chaque page
+  (`<id>.xml`) et une vue `structure` ; la relecture du cache v8 (`--offline`,
+  aucun appel) laisse inchangées les 1 110 statistiques communes. Résultat : les
+  métriques de structure sont **non applicables** pour E1, E3 et E4 sur les 37
+  pages, qualifiées `unlocalized_reference` (E0 et E5 ne produisent pas de mise en
+  page). Cause, dans la VT elle-même : ses ALTO sont en `mm10`, sans dimensions
+  de page, et leurs 37 blocs n'ont pas de coordonnées — aucune région n'est
+  localisable (§ 2.4 d). Le CER par région de BNL n'est donc pas mesurable sous
+  le contrat final ; les vues texte, elles, le sont.
