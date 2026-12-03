@@ -166,6 +166,31 @@ def clusters_declared(result: RunResult) -> bool:
     return any(d.cluster is not None for d in result.documents)
 
 
+def independence_note(result: RunResult, lang: str) -> str:
+    """Sans grappe déclarée, ce que tout test du rapport **suppose** : des pages
+    indépendantes. Cinoc ne crée jamais de grappe (il ne sait pas ce qui lie deux
+    pages) ; il dit l'hypothèse, pour que 100 pages de deux journaux ne se lisent
+    pas comme 100 preuves indépendantes (D-315). Vide quand des grappes sont
+    déclarées : l'unité du test est alors la grappe, dite par
+    :func:`test_unit_label`."""
+    if clusters_declared(result) or len(result.documents) == 0:
+        return ""
+    txt = localized(
+        lang,
+        "Unité des tests : le document, <strong>supposé indépendant des "
+        "autres</strong>. Aucune grappe n'est déclarée : si des documents "
+        "viennent d'une même source (journal, fascicule, manuscrit), déclarez-la "
+        "dans <code>cluster</code>, sinon les p et les intervalles sont "
+        "optimistes. Les scores par document n'en dépendent pas.",
+        "Test unit: the document, <strong>assumed independent of the "
+        "others</strong>. No cluster is declared: if documents come from the "
+        "same source (newspaper, issue, manuscript), declare it in "
+        "<code>cluster</code>, otherwise p-values and intervals are "
+        "optimistic. Per-document scores do not depend on it.",
+    )
+    return f'<p class="muted">{txt}</p>\n'
+
+
 def test_unit_label(result: RunResult, lang: str) -> str:
     """Ce que décrit le libellé écrit à côté d'une analyse de rangs : le **nombre**
     affiché et l'**unité du test**, dits séparément quand ils diffèrent. Sans grappe,
@@ -314,6 +339,7 @@ __all__ = [
     "reason_text",
     "role_label",
     "status_label",
+    "independence_note",
     "test_unit_label",
     "support_label",
     "support_name",
