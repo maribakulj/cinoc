@@ -33,6 +33,7 @@ from cinoc.reports.sections._inference_tables import (
     paired_prose,
     rank_analyses_html,
 )
+from cinoc.reports.sections._inference_text import independence_note
 
 
 def _complementarity_block(
@@ -252,7 +253,10 @@ class CrossEngineSection:
             "Paired inference and rank analyses",
         )
         prose = paired_prose(lang) if paired else ""
-        return Html(f"<h2>{title}</h2>\n" + prose + paired + ranks + inter_engine)
+        unit = independence_note(result, lang)
+        return Html(
+            f"<h2>{title}</h2>\n" + prose + unit + paired + ranks + inter_engine
+        )
 
 
 __all__ = ["CrossEngineSection"]

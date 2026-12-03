@@ -40,6 +40,7 @@ from cinoc.reports.sections._inference_text import (
     exploratory_label,
     families,
     global_rank_row,
+    independence_note,
     interval_text,
     omnibus_label,
     p_text,
@@ -324,7 +325,10 @@ class KeyMeasuresSection:
         lines = "".join(
             f"<li>{KeyMeasuresSection._line(row, n0, order, lang)}</li>" for row in rows
         )
-        return f'<p class="muted">{head}</p>\n<ul class="muted">{lines}</ul>\n'
+        return (
+            f'<p class="muted">{head}</p>\n<ul class="muted">{lines}</ul>\n'
+            + independence_note(result, lang)
+        )
 
     @staticmethod
     def _rank_test(

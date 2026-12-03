@@ -239,7 +239,7 @@ def _print_plan(spec: RunSpec, registry: ModuleRegistry) -> int:
     """
     from cinoc.app.models import check_spec_models  # noqa: PLC0415
     from cinoc.app.modules.registry import check_spec_settings  # noqa: PLC0415
-    from cinoc.app.spec_coherence import check  # noqa: PLC0415
+    from cinoc.app.spec_coherence import check, independence_note  # noqa: PLC0415
 
     check(spec)
     # Chaque modèle nommé est demandé **en direct** au fournisseur (D13) : un
@@ -260,6 +260,8 @@ def _print_plan(spec: RunSpec, registry: ModuleRegistry) -> int:
         print(f"  {view.name} — {metriques}{cible}")
     for note in notes:
         print(f"Attention  : {note}")
+    if unite := independence_note(spec):
+        print(f"Unité      : {unite}")
     print("\nSpec valide. Rien n'a été exécuté (--check).")
     return 0
 

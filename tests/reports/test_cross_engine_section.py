@@ -303,3 +303,43 @@ def test_divergence_without_max_pair_says_identical_profiles() -> None:
     assert html is not None
     assert "identiques" in html  # pas de « paire la plus divergente » inventée
     assert "0,0000" in html
+
+
+def _with_documents(result: RunResult, *clusters: str | None) -> RunResult:
+    from cinoc.evaluation.result import RunDocumentResult
+
+    documents = tuple(
+        RunDocumentResult(
+            document_id=f"d{i}", pipeline="alpha", view="text", cluster=cluster
+        )
+        for i, cluster in enumerate(clusters)
+    )
+    return result.model_copy(update={"documents": documents})
+
+
+def test_without_declared_cluster_documents_are_said_independent() -> None:
+    """Cinoc ne crée aucune grappe ; sans déclaration, il dit ce que ses tests
+    supposent — des documents indépendants — et que les scores par document
+    n'en dépendent pas (D-315)."""
+    ctx = SectionContext(lang="fr")
+    html = str(
+        CrossEngineSection().render(_with_documents(_paired(_row()), None, None), ctx)
+    )
+    assert "supposé indépendant des" in html
+    assert "<code>cluster</code>" in html
+    en = str(
+        CrossEngineSection().render(
+            _with_documents(_paired(_row()), None, None), SectionContext(lang="en")
+        )
+    )
+    assert "assumed independent of the" in en
+
+
+def test_with_declared_clusters_the_independence_note_is_absent() -> None:
+    html = str(
+        CrossEngineSection().render(
+            _with_documents(_paired(_row()), "journal-a", "journal-b"),
+            SectionContext(lang="fr"),
+        )
+    )
+    assert "supposé indépendant" not in html

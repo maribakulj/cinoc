@@ -124,9 +124,24 @@ def check(spec: RunSpec) -> None:
     refuse_self_reference(spec)
 
 
+def independence_note(spec: RunSpec) -> str | None:
+    """Sans grappe déclarée, l'hypothèse que feront les tests : des documents
+    indépendants. Cinoc ne crée jamais de grappe ; il la dit avant le run, pour
+    que 100 pages de deux journaux ne passent pas pour 100 preuves (D-315)."""
+    documents = spec.corpus.documents
+    if len(documents) < 2 or any(doc.cluster for doc in documents):
+        return None
+    return (
+        "le document, supposé indépendant des autres (aucune grappe déclarée). "
+        "Des documents d'une même source (journal, fascicule, manuscrit) ? "
+        "Déclarez-la dans `cluster`, sinon les p sont optimistes."
+    )
+
+
 __all__ = [
     "SpecCoherenceError",
     "check",
     "check_region_class_settings",
     "declared_labels",
+    "independence_note",
 ]
