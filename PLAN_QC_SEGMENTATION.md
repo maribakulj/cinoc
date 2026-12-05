@@ -296,7 +296,7 @@ au-delà de ceux nommés en Q6.
 | Q6 Lignes figées | livrée (cœur) | #199 | — |
 | Q7 Recette | livrée (Q7a, Q7b) | #201, #202 | — |
 | Q8 Attribution et tri | livrée (Q8a, Q8b) | #205, #206 | — |
-| Q9 Rapport | livrée (Q9a, Q9b) | #207 | — |
+| Q9 Rapport | livrée (Q9a, Q9b) | #207, #208 | — |
 | Q10 Échelle | à faire | | |
 | Q11 Validation ArGiMi | à faire | | |
 | Q12 Documentation | à faire | | |
