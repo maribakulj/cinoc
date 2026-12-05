@@ -146,6 +146,21 @@ def test_a_truth_copied_from_the_source_is_flagged(tmp_path: Path) -> None:
     assert suspect.share >= LINEAGE_SUSPECT_SHARE
 
 
+def test_a_copied_truth_in_columns_is_flagged(tmp_path: Path) -> None:
+    """Deux colonnes, la VT reprise de la source : chaque ligne doit être retrouvée,
+    quelle que soit sa colonne (Q11, D-333 — sur ArGiMi, les lignes de la colonne de
+    droite échappaient à la recherche : la source était triée par abscisse)."""
+    lines = tuple(
+        (100 + 450 * (k % 2), 100 + 60 * (k // 2), 400, 40) for k in range(20)
+    )
+    _page(
+        tmp_path, "colonnes", source=_alto(1000, 1500, lines),
+        truth=_alto(1000, 1500, lines),
+    )  # fmt: skip
+    (suspect,) = qc_corpus(tmp_path).lineage_suspects
+    assert suspect.share == 1.0
+
+
 def test_metadata_gives_cluster_and_strata(tmp_path: Path) -> None:
     _ok(tmp_path, "p1")
     _ok(tmp_path, "p2")

@@ -63,6 +63,34 @@ def test_blocks_without_printspace_are_read() -> None:
     assert block.id == "b1"
 
 
+def test_margin_blocks_are_read_in_page_order() -> None:
+    """FineReader (l'ALTO Gallica) range titre courant et folio dans les marges :
+    les ignorer faisait passer un en-tête lu pour une région oubliée (QC
+    segmentation Q11, D-333). Ordre : haut, gauche, zone d'impression, droite, bas,
+    quel que soit l'ordre des éléments dans le fichier."""
+
+    def block(name: str) -> str:
+        return f'<TextBlock ID="{name}"><TextLine><String CONTENT="{name}"/>' \
+            "</TextLine></TextBlock>"
+
+    data = (
+        f"<alto {_NS}><Layout><Page>"
+        f"<BottomMargin>{block('bas')}</BottomMargin>"
+        f"<RightMargin>{block('droite')}</RightMargin>"
+        f"<TopMargin>{block('haut')}</TopMargin>"
+        f"<LeftMargin>{block('gauche')}</LeftMargin>"
+        f"<PrintSpace>{block('corps')}</PrintSpace>"
+        f"</Page></Layout></alto>"
+    ).encode()
+    ids = [b.id for b in parse_alto(data).pages[0].blocks]
+    assert ids == ["haut", "gauche", "corps", "droite", "bas"]
+    loose = (
+        f"<alto {_NS}><Layout><Page><TopMargin>{block('haut')}</TopMargin>"
+        f"{block('corps')}</Page></Layout></alto>"
+    ).encode()
+    assert [b.id for b in parse_alto(loose).pages[0].blocks] == ["haut", "corps"]
+
+
 def test_writer_always_writes_alto_4() -> None:
     """Un document lu en v2 ou sans namespace ressort en ALTO 4 (seule cible)."""
     for version in ("v2", "none"):

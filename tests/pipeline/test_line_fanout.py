@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 
 from cinoc.domain.artifacts import Artifact, ArtifactType, compute_content_hash
-from cinoc.domain.errors import AdapterStepError, CinocError
+from cinoc.domain.errors import AdapterStepError, CinocError, EngineUnavailableError
 from cinoc.domain.layout import (
     BBox,
     CanonicalLayout,
@@ -207,6 +207,25 @@ def test_a_failed_line_is_lost_and_the_others_are_read(tmp_path: Path) -> None:
     textes = [line.text for r in rempli.pages[0].regions for line in r.lines]
     assert textes == ["un", "", "trois", ""]
     assert sortie.partial is not None and "2 ligne(s) perdue(s)" in sortie.partial
+
+
+class _Absent(_Lecteur):
+    """Un moteur qui ne peut tourner pour aucune ligne (binaire absent)."""
+
+    def execute(self, inputs: Any, params: Any, context: Any, control: Any) -> Any:
+        self.vus.append(str(inputs[ArtifactType.IMAGE].region_id))
+        raise EngineUnavailableError("binaire absent")
+
+
+def test_an_unavailable_engine_fails_the_step_at_the_first_line(
+    tmp_path: Path,
+) -> None:
+    """Q11, D-333 : sur ArGiMi sans Tesseract, chaque ligne de chaque page était
+    découpée puis perdue une à une — l'échec était connu dès la première."""
+    lecteur = _Absent(_TEXTES)
+    with pytest.raises(EngineUnavailableError):
+        _run(tmp_path, lecteur)
+    assert lecteur.vus == ["TB1.TL1"]
 
 
 def test_a_complete_page_is_not_partial(tmp_path: Path) -> None:

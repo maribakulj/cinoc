@@ -28,7 +28,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from cinoc.domain.artifacts import Artifact, ArtifactType, compute_content_hash
-from cinoc.domain.errors import AdapterStepError
+from cinoc.domain.errors import AdapterStepError, EngineUnavailableError
 from cinoc.domain.layout import CanonicalLayout, Geometry, LayoutPage, Line, Region
 from cinoc.domain.usage import ResourceUsage
 from cinoc.pipeline.fanout import RegionCropper
@@ -138,6 +138,8 @@ def _fill_line(
             {ArtifactType.IMAGE: image}, dict(run.params), run.context, run.control
         )
         text = _read_line(output)
+    except EngineUnavailableError:
+        raise
     except AdapterStepError as exc:
         logger.warning("[fanout ligne] %r non reconnue : %s", key, exc)
         run.lost.append(f"ligne {key!r} : {exc}")

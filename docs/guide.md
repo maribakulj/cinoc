@@ -475,7 +475,7 @@ To decide whether a page can be re-OCRed while **keeping the segmentation of its
 cinoc corpus qc pages/ --metadata pages/meta.csv --output corpus.yaml
 ```
 
-It reads the folder **in place** and writes the YAML of the pages it keeps, plus `corpus.controle.json`: every excluded page with its reason (no source, no ground truth, unreadable file, page without dimensions, **inconsistent proportions** between image, source and ground truth), and every ground truth **suspected of reusing the source's lines** (≥ 80 % of identical lines), which would judge the source against itself. Nothing is dropped silently. The campaign workflow is described in [`qc-segmentation.md`](qc-segmentation.md) (French).
+It reads the folder **in place** and writes the YAML of the pages it keeps, plus `corpus.controle.json`: every excluded page with its reason (no source, no ground truth, unreadable file, page without dimensions, **inconsistent proportions** between image, source and ground truth), and every ground truth **suspected of reusing the source's lines** (≥ 70 % of identical lines), which would judge the source against itself. Nothing is dropped silently. The campaign workflow is described in [`qc-segmentation.md`](qc-segmentation.md) (French).
 
 ---
 

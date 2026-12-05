@@ -64,6 +64,14 @@ par dinglehopper, et l'estimation du coût Mistral (2,14 € central, plafond
 3,74 €). L'exécution Mistral (S31) et la publication (S32) attendent le
 mainteneur.
 
+## `qc-segmentation-argimi/`
+
+La validation du contrôle de segmentation (Q11, D-333) sur la presse ArGiMi :
+lots A (`bnf.zip`) et B (NewsEye), filiation, chaîne G0 contre la VT, quatre
+corrections trouvées sur pièces. Sans moteur sur la VM : les chaînes à moteur
+attendent le mainteneur (`PLAN_QC_SEGMENTATION.md` § 8.8). Données et sorties
+sous `Num_Datasets`.
+
 ## Ce qu'elles impliquent ici
 
 Une campagne rejouée sur ce banc devra fournir ce qu'aucune des deux archives

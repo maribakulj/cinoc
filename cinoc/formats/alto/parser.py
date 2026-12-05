@@ -2,8 +2,8 @@
 
 Extrait toute la structure mesurable : régions de tout type (TextBlock,
 ComposedBlock récursif, Illustration, GraphicalElement), géométrie numérique
-(bbox + polygone + baseline), confidence de mot. Les éléments non modélisés
-(contenu de marge…) sont signalés par un ``warning``, jamais perdus en silence.
+(bbox + polygone + baseline), confidence de mot. Les blocs des **marges** sont lus
+comme ceux de la zone d'impression, dans l'ordre de la page (D-333).
 
 Tolérant **par décision** (arbitrage A9) : la vérité terrain réelle n'est pas
 toujours conforme au XSD, et rien n'est validé à l'entrée. Le type d'un
@@ -37,7 +37,9 @@ from cinoc.formats.alto.types import (
 
 logger = logging.getLogger(__name__)
 
-_MARGINS = {"TopMargin", "LeftMargin", "RightMargin", "BottomMargin"}
+#: Les zones d'une page dans l'ordre où elle se lit (D-333) : FineReader range titre
+#: courant, folio et notes marginales dans les marges.
+_ZONES = ("TopMargin", "LeftMargin", "PrintSpace", "RightMargin", "BottomMargin")
 _BLOCK_NAMES = {"TextBlock", "ComposedBlock", "Illustration", "GraphicalElement"}
 
 
@@ -267,20 +269,21 @@ def _parse_blocks(parent: etree._Element, tags: _TagLabels) -> tuple[AltoBlock, 
 
 
 def _parse_page(el: etree._Element, tags: _TagLabels) -> AltoPage:
-    print_space: etree._Element | None = None
-    for child in el:
-        name = _lname(child)
-        if name == "PrintSpace":
-            print_space = child
-        elif name in _MARGINS and any(_lname(g) in _BLOCK_NAMES for g in child):
-            logger.warning("[alto] contenu de %s non modélisé (ignoré)", name)
-    container = print_space if print_space is not None else el
+    zones = {_lname(child): child for child in el if _lname(child) in _ZONES}
+    # Sans ``PrintSpace``, les blocs posés sous ``Page`` en tiennent lieu.
+    zones.setdefault("PrintSpace", el)
+    blocks = tuple(
+        block
+        for name in _ZONES
+        if name in zones
+        for block in _parse_blocks(zones[name], tags)
+    )
     return AltoPage(
         id=el.get("ID"),
         width=_int_attr(el, "WIDTH"),
         height=_int_attr(el, "HEIGHT"),
         physical_img_nr=_float_attr(el, "PHYSICAL_IMG_NR"),
-        blocks=_parse_blocks(container, tags),
+        blocks=blocks,
     )
 
 

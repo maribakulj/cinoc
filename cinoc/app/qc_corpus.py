@@ -54,9 +54,12 @@ from cinoc.formats.images import IMAGE_SUFFIXES
 
 #: Part des lignes de la VT retrouvées dans la source (IoU ≥ :data:`_SAME_LINE_IOU`)
 #: au-delà de laquelle la VT est **suspecte de filiation**. Deux segmenteurs
-#: indépendants ne tombent presque jamais au pixel près sur 8 lignes sur 10 ; les
-#: VT presse BnF reprises de Gallica en sont à 94–100 % (``analyse-ocr/rapports/08``).
-LINEAGE_SUSPECT_SHARE = 0.8
+#: indépendants ne tombent presque jamais au pixel près sur 7 lignes sur 10. Mesuré
+#: sur ArGiMi (Q11, D-333) : les VT presse BnF reprises de Gallica en sont à 78–100 %
+#: (``bnf.zip``, 32 pages), NewsEye à ≥ 80 % (38 pages) ; 0,8 en laissait passer deux.
+#: Signaler n'exclut rien : un faux signal coûte un coup d'œil, un oubli une mesure
+#: circulaire.
+LINEAGE_SUSPECT_SHARE = 0.7
 
 #: Recouvrement à partir duquel deux lignes sont « la même ligne, au pixel près ».
 _SAME_LINE_IOU = 0.9
@@ -301,8 +304,10 @@ def _lineage_share(source: LayoutPage, truth: LayoutPage) -> float | None:
     ]
     if not truth_lines:
         return None
+    # Triées par **haut** de ligne : la recherche des candidates en dépend (Q11).
     source_lines = sorted(
-        b for b in (scale(x, *s_factors) for x in _lines(source.regions)) if b
+        (b for b in (scale(x, *s_factors) for x in _lines(source.regions)) if b),
+        key=lambda b: b[1],
     )
     tops = [b[1] for b in source_lines]
     tallest = max((b[3] - b[1] for b in source_lines), default=0)

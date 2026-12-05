@@ -39,7 +39,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from cinoc.adapters._process import wait_or_stop
-from cinoc.domain.errors import AdapterStepError
+from cinoc.domain.errors import AdapterStepError, EngineUnavailableError
 from cinoc.pipeline.run_control import RunControl
 
 logger = logging.getLogger(__name__)
@@ -245,7 +245,7 @@ def run_tesseract(
     exigée. Binaire absent, code de sortie non nul → ``AdapterStepError``."""
     binary = tesseract_binary()
     if binary is None:
-        raise AdapterStepError(
+        raise EngineUnavailableError(
             f"{what} : binaire « tesseract » introuvable dans le PATH "
             "(installer Tesseract 5 et ses données de langue)."
         )

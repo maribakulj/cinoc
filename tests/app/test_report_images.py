@@ -65,3 +65,19 @@ def test_missing_file_silently_skipped(tmp_path: Path) -> None:
         _result(_doc("ok", 0.1, ok), _doc("gone", 0.2, str(tmp_path / "gone.png")))
     )
     assert set(thumbs) == {"ok"}  # référence morte ignorée (dégradé gracieux)
+
+
+def test_a_byte_budget_keeps_the_worst_pages_within_it(tmp_path: Path) -> None:
+    """QC segmentation Q11, D-333 : sur la presse ArGiMi, 60 fac-similés de ~400 Ko
+    faisaient 23 Mo de rapport. Le budget garde les pires pages tant qu'il tient."""
+    docs = [_doc(f"d{i}", i / 10, _png(tmp_path / f"d{i}.png")) for i in range(4)]
+    one = len(build_thumbnails(_result(docs[0]))["d0"])
+    kept = build_thumbnails(_result(*docs), max_bytes=2 * one + one // 2)
+    assert set(kept) == {"d3", "d2"}
+    assert sum(len(v) for v in kept.values()) <= 2 * one + one // 2
+
+
+def test_embedded_facsimiles_have_a_byte_budget() -> None:
+    from cinoc.app import report_images
+
+    assert 0 < report_images.FACSIMILE_MAX_BYTES <= 10_000_000
