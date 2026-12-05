@@ -51,6 +51,16 @@ jobs:
         # Le gate (coverage + seuil 85 %) est injecté ICI, pas dans addopts —
         # ainsi les runs locaux restent rapides par défaut (cf. Makefile/pyproject).
         run: python -m pytest -q --cov=cinoc --cov-report=term-missing --cov-fail-under=85
+      # L'essai à blanc du contrôle de segmentation (QC Q12, D-334) lance la campagne
+      # pour de vrai : il lui faut Tesseract, que le job n'installe pas ailleurs. Une
+      # seule cellule de la matrice ; sans le binaire, le test échoue au lieu de sauter.
+      - name: Essai à blanc QC segmentation (Tesseract réel)
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
+        env:
+          CINOC_REQUIRE_TESSERACT: "1"
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr
+          python -m pytest -q -p no:cacheprovider -rs tests/app/test_qc_dry_run.py
 
   # Oracles externes EXÉCUTÉS (P5e 10, D-290) : dinglehopper (golden CER/WER sur
   # bnl_mini, parité de convention) et le paquet `roman` (numéraux). Les tests

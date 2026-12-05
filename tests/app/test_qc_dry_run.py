@@ -12,6 +12,7 @@ chose."""
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from pathlib import Path
 
@@ -19,8 +20,21 @@ import pytest
 
 from tests.app.test_qc_corpus import _alto
 
+#: En CI (job ``test``, Linux), ``CINOC_REQUIRE_TESSERACT=1`` : le binaire DOIT être
+#: là — un essai à blanc qui saute en silence ne prouve rien (comme
+#: ``CINOC_REQUIRE_SAKNUSSEMM``).
 pytestmark = pytest.mark.skipif(
-    shutil.which("tesseract") is None, reason="Tesseract requis (essai à blanc réel)"
+    shutil.which("tesseract") is None and not os.environ.get("CINOC_REQUIRE_TESSERACT"),
+    reason="Tesseract requis (essai à blanc réel)",
+)
+
+
+#: Avec Tesseract (ou en CI, où il est exigé), toutes les unités réussissent : 0 ;
+#: sans lui (essai local de la seule mécanique), ses chaînes échouent : 3.
+_EXIT = (
+    (0,)
+    if shutil.which("tesseract") or os.environ.get("CINOC_REQUIRE_TESSERACT")
+    else (0, 3)
 )
 
 _LINES = ((100, 100, 800, 60), (100, 200, 800, 60), (100, 300, 800, 60))
@@ -84,7 +98,7 @@ def test_a_campaign_runs_end_to_end_and_resumes_after_an_interruption(
         "--json", str(tmp_path / "a.json"), "--csv", str(tmp_path / "a.csv"),
         "-o", str(tmp_path / "a.html"),
     ]  # fmt: skip
-    assert main(first) in (0, 3)
+    assert main(first) in _EXIT
     for name in ("a.json", "a.csv", "a.regions.csv", "a.pages.csv", "a.html"):
         assert (tmp_path / name).stat().st_size > 0, name
     result = json.loads((tmp_path / "a.json").read_text(encoding="utf-8"))
@@ -104,7 +118,7 @@ def test_a_campaign_runs_end_to_end_and_resumes_after_an_interruption(
         *campaign, "--workers", "2", "--resume-dir", str(cache),
         "--json", str(tmp_path / "b.json"),
     ]  # fmt: skip
-    assert main(again) in (0, 3)
+    assert main(again) in _EXIT
     progress = capsys.readouterr().err
     assert "relue de l'archive" in progress
     assert _scores(tmp_path / "b.json") == _scores(tmp_path / "a.json")
