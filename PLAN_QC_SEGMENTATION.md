@@ -260,6 +260,9 @@ région VT et document, profil de métriques `segmentation`.
 - Dry-run complet sur un mini-corpus QC fabriqué à la main (fixtures).
 - Ce dry-run rejoue aussi l'interruption et la reprise (`--resume-dir`) et
   `--workers` sur la campagne (critère § 4.1 ; Q10b, D-332).
+> **Livrée sauf v9 (D-334)** : guide complet (§ 6 échelle, § 7 limites), CHANGELOG,
+> essai à blanc `tests/app/test_qc_dry_run.py` (interruption et reprise,
+> `--workers 2`). Le passage à v9 attend les archives de référence (§ 8.9).
 
 ## 4. Critère « prêt pour la campagne »
 
@@ -313,7 +316,7 @@ au-delà de ceux nommés en Q6.
 | Q9 Rapport | livrée (Q9a, Q9b) | #207, #208 | — |
 | Q10 Échelle | livrée (Q10a, Q10b) | #209, #210 | — |
 | Q11 Validation ArGiMi | livrée sans moteur (D-333) ; partie à moteur : § 8.8 | | |
-| Q12 Documentation | à faire | | |
+| Q12 Documentation | livrée sauf v9 (D-334) ; v9 : § 8.9 | | |
 
 Dépendances : Q1 → Q3, Q4 ; Q2 → Q3, Q7 ; Q3 + Q4 → Q5 ; Q6 → Q7 ; Q5 + Q7 → Q8 ;
 Q8 → Q9 ; Q2…Q9 → Q10 ; Q5…Q8 → Q11 ; tout → Q12.
@@ -369,3 +372,11 @@ Valeurs par défaut appliquées tant qu'il n'a pas tranché :
    commande (`campaigns/qc-segmentation-argimi/README.md`).* Le lot C (imprimés
    anciens, lignes indépendantes) attend en plus l'ALTO Gallica de ses pages,
    absent du disque (rapport 08, question 2).
+9. **Passage de `RunResult` à v9 (Q12, § 8.4).** Le défaut rendu le veut **unique,
+   renotation des campagnes de référence comprise**. Les archives scellées de
+   `campaigns/2026-11-26-reference/` (S30, v8) ne sont pas sur la VM, et le test
+   d'intégration du rapport lit leur `RunResult` v8 commité : passer à v9 sans les
+   renoter le casserait. *Défaut : le passage à v9 et la renotation se font
+   ensemble, sur la machine qui a les archives (`cinoc archive rescore --anchor`
+   sous le code de `main`) ; d'ici là `main` écrit des « v8 » enrichis (D-317),
+   comme depuis le début de l'axe.*
