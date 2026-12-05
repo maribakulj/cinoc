@@ -311,3 +311,7 @@ def test_cli_check_prints_the_campaign_warnings(
     out = capsys.readouterr().out
     assert "Attention  : 1 page(s) ne sont plus mesurables (no_source" in out
     assert "qc_vv" in out and "Rien n'a été exécuté" in out
+
+
+def test_the_campaign_publishes_the_missed_regions_by_type() -> None:
+    assert _plan().evaluation.analyses == ("region_types",)

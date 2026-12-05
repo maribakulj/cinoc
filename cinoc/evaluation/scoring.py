@@ -283,6 +283,8 @@ class UnitScores:
     operational: tuple[Counts | None, ...]
     text_context: DocContext | None
     entity_context: DocContext | None
+    #: La mise en page notée (``region_types``, D-326), aux mêmes conditions.
+    layout_context: DocContext | None = None
 
 
 def score_unit(
@@ -399,6 +401,7 @@ def score_unit(
     analyse = not failed and (validity == "valid" or empty_page)
     text_context = contexts.get((ArtifactType.RAW_TEXT, ArtifactType.RAW_TEXT))
     entity_context = contexts.get((ArtifactType.ENTITIES, ArtifactType.ENTITIES))
+    layout_context = contexts.get((ArtifactType.LAYOUT, ArtifactType.LAYOUT))
     return UnitScores(
         scores=tuple(scores),
         operational=tuple(operational),
@@ -407,6 +410,9 @@ def score_unit(
         ),
         entity_context=(
             entity_context[0] if analyse and entity_context is not None else None
+        ),
+        layout_context=(
+            layout_context[0] if analyse and layout_context is not None else None
         ),
     )
 

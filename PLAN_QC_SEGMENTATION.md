@@ -139,11 +139,12 @@ Ce fichier ; D-316 ; aucun code.
 > `line_cross_region_rate` ; avec Q3a, `line_outside_reference_rate` (la restriction
 > aux blocs de la VT s'applique à toutes). **Q5b livrée (D-325)** :
 > `baseline_deviation_rate` et `line_misorder_rate` (statistiques suffisantes à la
-> place de l'écart médian et du tau, qui n'en sont pas). **Reste (Q5c)** : la
-> ventilation par région de la VT, et les régions de la VT manquées **par type**
-> (vocabulaire commun SegmOnto / PAGE, « non typée » comprise), demandée par le
-> mainteneur le 2026-12-05 : une colonne oubliée et une publicité écartée ne
-> pèsent pas pareil dans le tri.
+> place de l'écart médian et du tau, qui n'en sont pas). **Q5c livrée (D-326)** :
+> l'analyse `region_types`, régions de la VT manquées **par type** (vocabulaire
+> commun SegmOnto / PAGE, « non typée » comprise), demandée par le mainteneur le
+> 2026-12-05 — sans paire, non couvertes, et leurs caractères. La ventilation des
+> métriques de lignes par région de la VT est laissée au rapport (Q9), qui lit
+> les mêmes appariements.
 Toutes en statistiques suffisantes (K1), niveau absent ⇒ `level_absent`, par page,
 région VT et document, profil de métriques `segmentation`.
 
@@ -277,7 +278,7 @@ au-delà de ceux nommés en Q6.
 | Q2 Lecture du corpus | livrée | #196 | — |
 | Q3 Couverture VT | livrée (Q3a, Q3b) | #198, #200 | — |
 | Q4 Appariement de lignes | livrée | #197 | — |
-| Q5 Métriques de lignes | en cours : sept métriques (#197, #198), Q5b (D-325) ; reste Q5c (ventilation par région et par type) | #197, #198, #203 | — |
+| Q5 Métriques de lignes | livrée (Q5a avec Q4, Q5b, Q5c) | #197, #198, #203, (PR de Q5c) | — |
 | Q6 Lignes figées | livrée (cœur) | #199 | — |
 | Q7 Recette | livrée (Q7a, Q7b) | #201, #202 | — |
 | Q8 Attribution et tri | à faire | | |

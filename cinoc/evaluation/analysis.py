@@ -422,6 +422,38 @@ class DocumentLinesPayload(BaseModel):
     documents: tuple[DocumentLines, ...] = ()
 
 
+class RegionTypeCounts(BaseModel):
+    """Les régions de la VT d'**un** type (vocabulaire commun), pour un pipeline.
+
+    ``regions`` : régions feuilles localisées de la VT ; ``unpaired`` : sans
+    correspondant dans la bijection (``region_detection``) ; ``uncovered`` : moins de
+    la moitié de leur aire sous une région de la sortie — le bloc **oublié** (une
+    région fusionnée avec sa voisine est sans paire, mais couverte) ; ``chars`` /
+    ``uncovered_chars`` : leurs caractères."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    pipeline: str = Field(min_length=1, max_length=128)
+    region_type: str = Field(min_length=1, max_length=64)
+    regions: int = Field(ge=0)
+    unpaired: int = Field(ge=0)
+    uncovered: int = Field(ge=0)
+    chars: int = Field(ge=0)
+    uncovered_chars: int = Field(ge=0)
+
+
+class RegionTypesPayload(BaseModel):
+    """Régions de la VT manquées, **par type** de région (QC segmentation Q5c,
+    D-326) : une colonne de texte oubliée et une publicité écartée ne pèsent pas
+    pareil dans le tri. Le type est celui que la VT **déclare**, ramené au
+    vocabulaire commun (``evaluation.region_types``)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: Literal["region_types"] = "region_types"
+    rows: tuple[RegionTypeCounts, ...] = ()
+
+
 class PipelineConformity(BaseModel):
     """Scores de conformité HIPE d'un pipeline (vue ``hipe``).
 
@@ -1165,6 +1197,7 @@ AnalysisPayload = Annotated[
     | DocumentHallucinationPayload
     | DocumentTextsPayload
     | DocumentLinesPayload
+    | RegionTypesPayload
     | ConformityPayload
     | CorrectionPayload
     | StructuredDataPayload
@@ -1245,6 +1278,8 @@ __all__ = [
     "PipelineTaxonomy",
     "PipelineTextualFidelity",
     "RankAnalysesPayload",
+    "RegionTypeCounts",
+    "RegionTypesPayload",
     "RegressionSample",
     "RomanNumeralsPayload",
     "StructuredDataPayload",

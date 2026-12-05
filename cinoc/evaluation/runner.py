@@ -225,6 +225,7 @@ def evaluate_run(
                     identified,
                     scored.text_context,
                     scored.entity_context,
+                    scored.layout_context,
                 )
                 for name, score, stat in zip(
                     view.metric_names, identified, scored.operational, strict=True
