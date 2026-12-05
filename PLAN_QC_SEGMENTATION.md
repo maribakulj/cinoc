@@ -227,8 +227,11 @@ région VT et document, profil de métriques `segmentation`.
 > **Q10a livrée (D-331)** : évaluation et rapport mesurés à 1 000 et 5 000 pages
 > synthétiques (linéaires) ; exports embarqués du rapport sous budget d'octets
 > (50 → 5,6 Mo à 1 000 pages) ; `tests/scale/` verrouille les tailles (toujours) et
-> le temps et la mémoire (`CINOC_SCALE_PAGES=5000`, hors CI). **Q10b reste** : le
-> côté exécution (reprise, `--workers`, `--check` à 5 000 pages, découpes de lignes).
+> le temps et la mémoire (`CINOC_SCALE_PAGES=5000`, hors CI). **Q10b livrée
+> (D-332)** : une page décodée une fois pour toutes ses lignes (40 découpes : 3,1 →
+> 0,44 s), au plus huit pages gardées ; `corpus qc` et `--check` mesurés (0,004 s par
+> page) et verrouillés hors CI. Reprise et `--workers` : ceux de `cinoc run`, rejoués
+> sur la campagne au dry-run de Q12.
 - Corpus synthétique de **5 000 pages** (générateur de test, marqueur `slow`) :
   temps et mémoire bornés (cibles à mesurer en début de phase puis verrouillées par
   test), reprise après interruption (`--resume-dir`), `--workers`, rapport dans son
@@ -251,6 +254,8 @@ région VT et document, profil de métriques `segmentation`.
   → `--check` → run → rapport → exports), format du fichier de zones exclues ; `CHANGELOG` ;
   statut dans `CLAUDE.md` § 0 (délégué au roll-up) ; journal `D-3xx`.
 - Dry-run complet sur un mini-corpus QC fabriqué à la main (fixtures).
+- Ce dry-run rejoue aussi l'interruption et la reprise (`--resume-dir`) et
+  `--workers` sur la campagne (critère § 4.1 ; Q10b, D-332).
 
 ## 4. Critère « prêt pour la campagne »
 
@@ -302,7 +307,7 @@ au-delà de ceux nommés en Q6.
 | Q7 Recette | livrée (Q7a, Q7b) | #201, #202 | — |
 | Q8 Attribution et tri | livrée (Q8a, Q8b) | #205, #206 | — |
 | Q9 Rapport | livrée (Q9a, Q9b) | #207, #208 | — |
-| Q10 Échelle | Q10a livrée ; Q10b à faire | #209 | — |
+| Q10 Échelle | livrée (Q10a, Q10b) | #209 | — |
 | Q11 Validation ArGiMi | à faire | | |
 | Q12 Documentation | à faire | | |
 

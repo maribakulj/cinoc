@@ -76,3 +76,43 @@ def test_a_campaign_of_thousands_of_pages_holds_its_targets(tmp_path: Path) -> N
     assert elapsed <= SECONDS_PER_PAGE * pages
     rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
     assert rss <= RSS_FIXED_BYTES + RSS_BYTES_PER_PAGE * pages
+
+
+#: ``cinoc corpus qc`` et ``--check`` relisent chaque page (en-tête d'image, ALTO de
+#: la VT et de Gallica, filiation) : mesuré à 0,004 s par page sur la VM.
+CHECK_SECONDS_PER_PAGE = 0.02
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(
+    not os.environ.get("CINOC_SCALE_PAGES"),
+    reason="CINOC_SCALE_PAGES=5000 pour la mesure d'échelle (hors CI)",
+)
+def test_reading_and_checking_thousands_of_pages_is_fast(tmp_path: Path) -> None:
+    import shutil
+
+    from PIL import Image
+
+    from cinoc.app.qc_corpus import qc_corpus, recheck_documents
+    from tests.app.test_qc_corpus import _alto
+
+    pages = int(os.environ["CINOC_SCALE_PAGES"])
+    lines = tuple(
+        (100 + 500 * (k // 20), 100 + 45 * (k % 20), 400, 35) for k in range(40)
+    )
+    source = _alto(1000, 1100, lines)
+    truth = _alto(1000, 1100, tuple((x, y + 10, w, h) for x, y, w, h in lines))
+    image = tmp_path / "_.png"
+    Image.new("L", (1000, 1100), 255).save(image)
+    folder = tmp_path / "corpus"
+    folder.mkdir()
+    for i in range(pages):
+        shutil.copyfile(image, folder / f"p{i:05d}.png")
+        (folder / f"p{i:05d}.xml").write_text(source, encoding="utf-8")
+        (folder / f"p{i:05d}.gt.xml").write_text(truth, encoding="utf-8")
+    started = time.perf_counter()
+    corpus = qc_corpus(folder)
+    excluded, suspects = recheck_documents(corpus.corpus.documents)
+    elapsed = time.perf_counter() - started
+    assert len(corpus.corpus.documents) == pages and not excluded and not suspects
+    assert elapsed <= 2 * CHECK_SECONDS_PER_PAGE * pages
