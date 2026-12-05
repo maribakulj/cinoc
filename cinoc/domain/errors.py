@@ -87,6 +87,14 @@ class AdapterStepError(CinocError):
         self.served_models = served_models
 
 
+class EngineUnavailableError(AdapterStepError):
+    """Le moteur ne peut tourner pour **aucune** unité : binaire ou bibliothèque
+    absents. Un fan-out (par région, par ligne) la laisse remonter dès la première
+    unité au lieu de la perdre unité par unité : l'échec est celui de l'étape, pas
+    d'une région (QC segmentation Q11, D-333 — sur une VM sans Tesseract, chaque
+    ligne de chaque page était découpée puis perdue)."""
+
+
 class DeadlineExceeded(AdapterStepError):
     """Un adapter a détecté l'expiration de la ``Deadline`` reçue.
 

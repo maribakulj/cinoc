@@ -40,6 +40,9 @@ _DEFAULT_MAX_DOCS = 300
 #: Fac-similés medium (détail) : plus grands → plafond plus serré.
 _FACSIMILE_MAX_PX = 1100
 _FACSIMILE_MAX_DOCS = 60
+#: Et un **budget d'octets** des fac-similés embarqués : une page de presse en fait
+#: ~400 Ko, 60 faisaient 23 Mo de rapport (ArGiMi, QC segmentation Q11, D-333).
+FACSIMILE_MAX_BYTES = 8_000_000
 #: Variante de stem des fac-similés (medium) : évite la collision avec la vignette
 #: du même document dans le même ``report-assets/``.
 _FACSIMILE_SUFFIX = "-fac"
@@ -105,8 +108,10 @@ def build_thumbnails(
     max_px: int = 280,
     max_docs: int = _DEFAULT_MAX_DOCS,
     image_root: Path | None = None,
+    max_bytes: int | None = None,
 ) -> dict[str, str]:
-    """``{document_id: data-URI}`` des vignettes résolues (plafonné, pires-d'abord).
+    """``{document_id: data-URI}`` des vignettes résolues (plafonné, pires-d'abord ;
+    ``max_bytes`` : s'arrête à la première qui dépasserait le budget).
 
     ``image_root`` : racine contre laquelle se lisent les références relatives
     (le ``paths_root`` du run) — commun à toutes les saveurs ci-dessous."""
@@ -115,8 +120,13 @@ def build_thumbnails(
         result, max_docs=max_docs, image_root=image_root
     ):
         uri = thumbnail_data_uri(ref, max_px=max_px)
-        if uri is not None:
-            out[doc_id] = uri
+        if uri is None:
+            continue
+        if max_bytes is not None:
+            max_bytes -= len(uri)
+            if max_bytes < 0:
+                break
+        out[doc_id] = uri
     return out
 
 
@@ -132,8 +142,9 @@ def build_facsimiles(
     Même résolution que ``build_thumbnails`` mais plus grands et plus plafonnés
     (le détail montre une image, pas une grille)."""
     return build_thumbnails(
-        result, max_px=max_px, max_docs=max_docs, image_root=image_root
-    )
+        result, max_px=max_px, max_docs=max_docs, image_root=image_root,
+        max_bytes=FACSIMILE_MAX_BYTES,
+    )  # fmt: skip
 
 
 def _build_sidecar(

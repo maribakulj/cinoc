@@ -28,7 +28,7 @@ from cinoc.domain.artifacts import (
     compute_content_hash,
     native_json_bytes,
 )
-from cinoc.domain.errors import AdapterStepError
+from cinoc.domain.errors import AdapterStepError, EngineUnavailableError
 from cinoc.domain.layout import CanonicalLayout, LayoutPage, Line, Region
 from cinoc.domain.usage import ResourceUsage
 from cinoc.pipeline.protocols import Module, ParamValue
@@ -256,6 +256,8 @@ def _fill_region(
         )
         lignes = _lignes_reconnues(output.artifacts, region, split)
         native = _read_native(output.artifacts, region)
+    except EngineUnavailableError:
+        raise
     except AdapterStepError as exc:
         logger.warning(
             "[fanout] région %r non reconnue (ignorée) : %s", region.id, exc

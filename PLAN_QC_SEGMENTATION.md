@@ -91,7 +91,7 @@ Ce fichier ; D-316 ; aucun code.
 - **`cinoc corpus qc DOSSIER`** (`app/qc_corpus.py`) : lecture en place, YAML du corpus
   retenu + `<nom>.controle.json`. **Exclusion avec motif** (`no_source`,
   `no_ground_truth`, `unreadable`, `no_frame`, `frame_mismatch` entre image, source
-  et VT) ; **filiation suspecte** signalée (≥ 80 % de lignes VT identiques à la
+  et VT) ; **filiation suspecte** signalée (≥ 70 % de lignes VT identiques à la
   source, IoU ≥ 0,9) — avancée de Q3 ici, où elle sert avant toute mesure.
 - Verbe sans pendant web, assumé comme `standardize` (parité, D-318).
 - Défaut corrigé en route : `dump_corpus_spec` perdait la grappe.
@@ -246,6 +246,10 @@ région VT et document, profil de métriques `segmentation`.
 - Moteurs CPU sur la VM (kraken, Tesseract). GPU Coder seulement avec l'accord du
   mainteneur.
 - Livrable : un court rapport de validation (ce qui marche, limites).
+> **Livrée sans moteur (D-333)** : `campaigns/qc-segmentation-argimi/README.md`.
+> Lots A et B, filiation signalée (31/31, 38/38), G0 contre la VT ; quatre défauts
+> corrigés (filiation en colonnes, moteur absent, marges ALTO, fac-similés). Les
+> chaînes à moteur et le tri attendent Tesseract (§ 8.8) ; le lot C, l'ALTO Gallica.
 
 ### Q12 — Documentation et maturité
 - Passage unique de `RunResult` à **v9** (§ 8.4) et renotation hors ligne des
@@ -308,7 +312,7 @@ au-delà de ceux nommés en Q6.
 | Q8 Attribution et tri | livrée (Q8a, Q8b) | #205, #206 | — |
 | Q9 Rapport | livrée (Q9a, Q9b) | #207, #208 | — |
 | Q10 Échelle | livrée (Q10a, Q10b) | #209, #210 | — |
-| Q11 Validation ArGiMi | à faire | | |
+| Q11 Validation ArGiMi | livrée sans moteur (D-333) ; partie à moteur : § 8.8 | | |
 | Q12 Documentation | à faire | | |
 
 Dépendances : Q1 → Q3, Q4 ; Q2 → Q3, Q7 ; Q3 + Q4 → Q5 ; Q6 → Q7 ; Q5 + Q7 → Q8 ;
@@ -354,3 +358,14 @@ Valeurs par défaut appliquées tant qu'il n'a pas tranché :
    comptées par région ; Parquet et le grain ligne se décident en Q10, sur les
    tailles mesurées.*
 
+8. **Moteurs CPU pour Q11.** Ni Tesseract ni kraken ne sont installés sur la VM, et
+   la boucle n'installe rien depuis le réseau. Q11 valide donc tout ce qui se
+   passe de moteur (corpus, filiation, chaîne G0, attribution par région, rapport)
+   sur les lots A (presse `bnf.zip`, 72 pages) et B (NewsEye, 38 pages), rangés
+   sous `Num_Datasets/ArGiMi/benchmarks/qc-segmentation/` ; les chaînes GG, GN, NN,
+   VV et le tri y échouent proprement (moteur absent, D-333). Installer Tesseract
+   (paquet système) ou kraken (pip), ou lancer sur une machine qui les a ?
+   *Défaut : la validation à moteur est faite par le mainteneur, avec la même
+   commande (`campaigns/qc-segmentation-argimi/README.md`).* Le lot C (imprimés
+   anciens, lignes indépendantes) attend en plus l'ALTO Gallica de ses pages,
+   absent du disque (rapport 08, question 2).

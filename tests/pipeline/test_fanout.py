@@ -14,8 +14,10 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from cinoc.domain.artifacts import Artifact, ArtifactType
-from cinoc.domain.errors import AdapterStepError
+from cinoc.domain.errors import AdapterStepError, EngineUnavailableError
 from cinoc.domain.layout import (
     BBox,
     CanonicalLayout,
@@ -143,6 +145,30 @@ def test_a_failing_region_does_not_abort_the_page(tmp_path: Any) -> None:
     assert rendue.id == "r1"
     assert rendue.lines == (), "aucune ligne n'a pu être lue."
     assert usage is None
+
+
+class _Absent(_Espion):
+    def execute(self, inputs: Any, params: Any, context: Any, control: Any) -> Any:
+        self.vus.append(params.get(REGION_TYPE_PARAM))
+        raise EngineUnavailableError("binaire absent")
+
+
+def test_an_unavailable_engine_is_not_one_lost_region(tmp_path: Any) -> None:
+    """Un moteur qui ne peut tourner pour aucune région fait échouer l'étape : la
+    perdre région par région répéterait l'échec sur toute la page (Q11, D-333)."""
+    page = LayoutPage(width=100, height=100, regions=())
+    region = Region(
+        id="r1", region_type="text",
+        geometry=Geometry(bbox=BBox(x=0, y=0, width=10, height=10)),
+    )  # fmt: skip
+    image = Artifact(
+        id="i", document_id="d", type=ArtifactType.IMAGE,
+        uri=str(tmp_path / "p.png"), content_hash="0" * 64,
+    )  # fmt: skip
+    with pytest.raises(EngineUnavailableError):
+        _fill_region(
+            region, page, image, _Absent(), _contexte(tmp_path), RunControl(), {}, None
+        )
 
 
 # --------------------------------------------------------------------------- #

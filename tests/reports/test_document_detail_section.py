@@ -144,6 +144,22 @@ def test_facsimile_shown_when_provided() -> None:
     assert plain is not None and "dd-fac-img" not in plain
 
 
+def test_an_embedded_facsimile_is_not_embedded_twice() -> None:
+    """Un lien vers une image ``data:`` ne s'ouvre pas (navigation bloquée par les
+    navigateurs) et doublait les octets du fac-similé (Q11, D-333). Une image servie
+    ou en dossier garde son lien."""
+    embedded = DocumentDetailSection().render(
+        _result(), SectionContext(facsimiles={"folio_1": "data:image/jpeg;base64,ZZZ"})
+    )
+    assert embedded is not None
+    assert embedded.count("base64,ZZZ") == 1 and "dd-fac-full" not in embedded
+    linked = DocumentDetailSection().render(
+        _result(), SectionContext(facsimiles={"folio_1": "report-assets/f.jpg"})
+    )
+    assert linked is not None
+    assert 'class="dd-fac-full" href="report-assets/f.jpg"' in linked
+
+
 def test_full_page_diff_with_engine_selector() -> None:
     base = _result()
     texts = DocumentTextsPayload(

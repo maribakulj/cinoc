@@ -56,7 +56,7 @@ Le dossier est lu **en place**. Sortent :
 
 Une simple différence d'échelle ou d'unité (image réduite, ALTO en mm10) est neutre.
 
-**Filiation suspecte** : au moins 80 % des lignes de la vérité terrain coïncident au
+**Filiation suspecte** : au moins 70 % des lignes de la vérité terrain coïncident au
 pixel près (IoU ≥ 0,9) avec des lignes de la source. La page est gardée mais signalée :
 à vérifier avant de conclure quoi que ce soit sur elle.
 

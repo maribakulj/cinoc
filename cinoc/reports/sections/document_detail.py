@@ -331,10 +331,18 @@ class DocumentDetailSection:
             zin = localized(lang, "Zoom avant", "Zoom in")
             zout = localized(lang, "Zoom arrière", "Zoom out")
             zreset = localized(lang, "Réinitialiser le zoom", "Reset zoom")
+            # Une image embarquée (``data:``) ne s'ouvre pas dans un onglet (les
+            # navigateurs bloquent cette navigation) : pas de lien, qui doublait
+            # ses octets (Q11, D-333).
+            full = (
+                ""
+                if facsimile.startswith("data:")
+                else f'<a class="dd-fac-full" href="{escape(facsimile)}" '
+                f'target="_blank" rel="noopener noreferrer">{open_lbl} ↗</a>'
+            )
             fac_block = (
                 f'<div class="dd-fac-top"><div class="drill-caption">{fac_title}'
-                f'<a class="dd-fac-full" href="{escape(facsimile)}" target="_blank" '
-                f'rel="noopener noreferrer">{open_lbl} ↗</a>'
+                f"{full}"
                 '</div><div class="dd-fac-zoom">'
                 f'<img class="dd-fac-img" src="{escape(facsimile)}" alt="" '
                 'loading="lazy" decoding="async">'
