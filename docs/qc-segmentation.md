@@ -1,7 +1,8 @@
 # Contrôle qualité de la segmentation Gallica — guide de campagne
 
 > Guide de l'axe décrit par [`PLAN_QC_SEGMENTATION.md`](../PLAN_QC_SEGMENTATION.md).
-> Il grandit avec les phases ; la version complète, de bout en bout, vient en Q12.
+> Il suffit pour mener une campagne sans lire le code : ranger (§ 1), contrôler (§ 2),
+> lancer et lire (§ 5), à l'échelle (§ 6), en connaissant ses limites (§ 7).
 
 ## 1. Ranger le corpus
 
@@ -240,3 +241,51 @@ En plus du plan, `--check` avertit (sans rien refuser) quand :
 - une page n'est **plus mesurable** depuis `cinoc corpus qc` (fichier disparu ou
   illisible, repères incohérents) : relancer le contrôle ;
 - aucune règle de tri n'est déclarée : les pages ne seront pas étiquetées.
+
+## 6. Mener une campagne de milliers de pages
+
+```bash
+cinoc corpus qc pages/ --metadata pages.csv           # → pages/corpus.yaml + controle.json
+cinoc run pages/corpus.yaml --qc-segmentation --brick seg=doclayout_yolo \
+    --triage-threshold 2 --triage-confidence 0.95 --check
+cinoc run pages/corpus.yaml --qc-segmentation --brick seg=doclayout_yolo \
+    --triage-threshold 2 --triage-confidence 0.95 \
+    --workers 4 --resume-dir cache/ \
+    --json qc.json --csv qc.csv --report-dir qc-rapport/
+```
+
+- **`--resume-dir`** garde une trace de chaque étape terminée. Un run interrompu
+  (Ctrl-C, machine arrêtée) se relance **avec la même commande** : ce qui est fait
+  est relu (« relue de l'archive »), le reste est exécuté, et les chiffres sont les
+  mêmes. `--offline` renote le cache sans rien exécuter (nouvelle règle de tri,
+  nouvelle métrique).
+- **`--workers`** : unités (chaîne × page) en parallèle. Tesseract tourne avec un
+  fil par processus ; compter un *worker* par cœur.
+- **Le rapport** reste lisible à l'échelle : six superpositions, dix pages les plus
+  coûteuses, des fac-similés plafonnés. Au-delà de 4 millions de caractères, le
+  JSON et le CSV ne sont plus embarqués dans le rapport : ils sont dans les
+  fichiers de `--json` et `--csv`. `--report-dir` écrit le rapport avec ses images
+  dans un dossier, avec des plafonds d'images relâchés (les octets sont sur disque).
+- **Ordres de grandeur** mesurés sur une VM à 8 cœurs (corpus synthétique, hors
+  moteur) : évaluation 0,11 s par page, `RunResult` ~28 Ko par page, rapport
+  ~6 Ko par page, mémoire ≤ 0,8 Mo par page. `corpus qc` et `--check` : 0,004 s
+  par page. Le temps des moteurs s'y ajoute : c'est lui qui domine.
+- Un moteur **absent** (binaire non installé) fait échouer ses étapes dès la
+  première unité, sans découper chaque ligne ; `--check` le dit avant le run.
+
+## 7. Limites connues
+
+Établies par la validation sur la presse ArGiMi
+([`campaigns/qc-segmentation-argimi/`](../campaigns/qc-segmentation-argimi/README.md)) :
+
+- Une vérité terrain **reprise de Gallica** (lignes au pixel près) ne juge pas les
+  lignes de Gallica : coupures et fusions y sont circulaires. Le texte perdu par
+  région, lui, reste informatif. `corpus qc` et `--check` les signalent ; les
+  écarter ou non est une décision du mainteneur.
+- Une vérité terrain **sans lignes** (texte au niveau de la région) n'a ni verdict
+  de filiation ni chaîne VV : ses pages sont partielles pour VV, et le tri ne les
+  étiquette pas.
+- Les **intervalles par page** traitent les caractères comme indépendants : ils
+  sont optimistes. L'intervalle par strate, sur les grappes, ne l'est pas.
+- L'ALTO livré à la numérisation peut différer de celui que Gallica sert
+  aujourd'hui, si la page a été retraitée.
