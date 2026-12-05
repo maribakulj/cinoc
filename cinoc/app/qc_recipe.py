@@ -39,6 +39,7 @@ from cinoc.app.recipe_queue import RecipeEntry, plan_recipe_run, recipe_entries
 from cinoc.app.recipes import RECIPES_DIR, RecipeError, roles
 from cinoc.domain.artifacts import ArtifactType
 from cinoc.domain.corpus import CorpusSpec
+from cinoc.domain.evaluation import EvaluationSpec
 from cinoc.domain.run_spec import RunSpec
 from cinoc.formats.layout_xml import declared_software
 
@@ -169,7 +170,16 @@ def plan_qc_segmentation(
         corpus, entries, run_id=run_id, options=options, directory=QC_RECIPES_DIR
     )
     check_constant_recognizer(spec)
-    return spec
+    return spec.model_copy(update={"evaluation": _with_region_types(spec.evaluation)})
+
+
+def _with_region_types(evaluation: EvaluationSpec) -> EvaluationSpec:
+    """La campagne publie toujours les régions de la VT manquées par type (Q5c,
+    D-326) : c'est l'une de ses lectures essentielles, pas un détail."""
+    wanted = evaluation.analyses
+    if wanted == "toutes" or (isinstance(wanted, tuple) and "region_types" in wanted):
+        return evaluation
+    return evaluation.model_copy(update={"analyses": (*(wanted or ()), "region_types")})
 
 
 # --------------------------------------------------------------------------- #

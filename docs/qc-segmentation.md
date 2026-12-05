@@ -92,7 +92,39 @@ Les zones s'appliquent aux mises en page (vue `structure`). Le texte d'une sorti
 n'est pas une mise en page (le texte Gallica seul) ne se situe pas sur la page : les
 zones n'y peuvent rien retirer.
 
-## 4. Lancer la campagne
+## 4. Les types de régions
+
+La campagne publie les régions de la vérité terrain que chaque chaîne **manque**,
+**par type** de région : une colonne de texte oubliée et une publicité écartée ne
+pèsent pas pareil. Cinoc ne devine pas un type : il lit celui que la vérité terrain
+**déclare** — ALTO `TYPE` ou `TAGREFS` (vers un `OtherTag`), PAGE `@type` — et le
+ramène à un vocabulaire commun :
+
+| Catégorie | Exemples d'étiquettes déclarées |
+|---|---|
+| `main_text` | SegmOnto `MainZone`, PAGE `paragraph` |
+| `text` | bloc ALTO sans type déclaré (texte, sans précision) |
+| `title` | `TitlePageZone`, `heading`, `Title1` |
+| `running_title` | `RunningTitleZone`, `header` |
+| `page_number` | `NumberingZone`, `page-number` |
+| `note` | `MarginTextZone`, `footnote`, `marginalia` |
+| `caption` | `caption` |
+| `signature` | `QuireMarksZone`, `Signatures`, `catch-word` |
+| `table` | `TableZone`, `table` |
+| `illustration` | `GraphicZone`, `figure`, `image` |
+| `decoration` | `DecorationZone`, `drop-capital` |
+| `advertisement` | `advertisement` |
+| `other` | toute autre étiquette |
+| `untyped` | aucune étiquette |
+
+Pour chaque type : les régions, celles **sans paire** dans la sortie, celles **non
+couvertes** (moins de la moitié de leur aire sous une région de la sortie : le bloc
+oublié ; deux colonnes fusionnées sont sans paire, mais couvertes), et leurs
+caractères. Une vérité terrain sans types donne tout en `untyped` : la mesure reste
+juste, la ventilation est perdue. Le producteur de la vérité terrain gagne donc à
+écrire le type de chaque région.
+
+## 5. Lancer la campagne
 
 ```bash
 cinoc run corpus.yaml --qc-segmentation \
