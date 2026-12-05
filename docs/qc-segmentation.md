@@ -92,3 +92,34 @@ Les zones s'appliquent aux mises en page (vue `structure`). Le texte d'une sorti
 n'est pas une mise en page (le texte Gallica seul) ne se situe pas sur la page : les
 zones n'y peuvent rien retirer.
 
+## 4. Lancer la campagne
+
+```bash
+cinoc run corpus.yaml --qc-segmentation \
+    --brick reco=tesseract_layout --set reco.lang=fra \
+    --brick seg=doclayout_yolo --output qc.html
+```
+
+Cinq chaînes, comparées dans un seul run, **toutes lues par le même reconnaisseur R** :
+
+| Chaîne | Blocs | Lignes | Ce qu'elle mesure |
+|---|---|---|---|
+| `qc_g0` | Gallica | Gallica | le texte Gallica tel quel, sans R |
+| `qc_gg` | Gallica | Gallica, figées, relues une à une | réocriser sans resegmenter |
+| `qc_gn` | Gallica | refaites par R dans chaque bloc | garder les blocs, refaire les lignes |
+| `qc_nn` | segmenteur S | refaites par R | tout resegmenter |
+| `qc_vv` | vérité terrain | vérité terrain, relues une à une | le plafond, à segmentation idéale |
+
+- `--brick reco=…` choisit R, `--set reco.…=…` le règle : pour **toutes** les chaînes.
+  Un reconnaisseur de bloc qui refait ses lignes (`tesseract_layout`, le défaut) lit
+  les lignes de GG et VV sous sa forme ligne (`tesseract`, `psm` 7) : même moteur,
+  mêmes réglages.
+- Une campagne où R diffère d'une chaîne à l'autre (un réglage visé par rang,
+  `--set 3:reco.lang=deu`) est **refusée** : ses écarts de CER ne mesureraient plus la
+  segmentation.
+- `--brick seg=…` choisit le segmenteur S de NN.
+- VV part de la vérité terrain : sa structure est reconnue comme héritée et n'est
+  jamais notée comme une segmentation ; seul son texte compte.
+
+Le coût de la segmentation Gallica se lit `CER(GG) − CER(VV)`, le gain de la
+resegmentation `CER(GG) − CER(NN)`.

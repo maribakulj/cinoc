@@ -43,6 +43,8 @@ ROLE_LABELS: dict[str, tuple[str, str]] = {
     "ocr": ("Reconnaissance (OCR)", "Recognition (OCR)"),
     "segmenter": ("Segmentation", "Segmentation"),
     "alto_source": ("ALTO existant", "Existing ALTO"),
+    "truth_source": ("Mise en page de la vérité terrain", "Ground-truth layout"),
+    "line_recognizer": ("Reconnaissance par ligne", "Recognition per line"),
     "region_recognizer": ("Reconnaissance par région", "Recognition per region"),
     "reading_order": ("Ordre de lecture", "Reading order"),
     "structured_correction": ("Correction structurée", "Structured correction"),

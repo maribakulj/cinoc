@@ -1,0 +1,19 @@
+# Chaîne VV : les lignes de la vérité terrain, relues par R. Le plafond : ce que
+# R lit quand la segmentation est idéale. Sa structure, héritée de la vérité
+# terrain, n'est jamais notée comme une segmentation (app.filiation).
+name: qc_vv
+title:
+  fr: Contrôle de segmentation, VV (lignes de la vérité terrain)
+  en: Segmentation check, VV (ground-truth lines)
+description:
+  fr: >-
+    Chaque ligne de la vérité terrain, découpée et relue seule par le
+    reconnaisseur : le plafond, à segmentation idéale.
+  en: >-
+    Each ground-truth line, cropped and re-read on its own by the recognizer:
+    the ceiling, with an ideal segmentation.
+steps:
+  - id: vt
+    role: truth_source
+  - id: reco
+    role: line_recognizer

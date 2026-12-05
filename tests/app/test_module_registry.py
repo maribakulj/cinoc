@@ -57,6 +57,7 @@ def test_kinds_listed() -> None:
         "tesseract",
         "tesseract_layout",
         "text_confidences",
+        "truth_layout",
         "vote",
     )
 

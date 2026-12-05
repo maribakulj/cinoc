@@ -108,7 +108,7 @@ def test_every_segmenter_of_the_registry_is_offered() -> None:
     page figée. Ce ne sont pas des détecteurs, et les proposer comme tels
     tromperait.
     """
-    propres = {"alto_source", "precomputed_layout"}
+    propres = {"alto_source", "precomputed_layout", "truth_layout"}
     detecteurs = {
         kind
         for kind, (entrees, sorties) in _briques_construisibles().items()

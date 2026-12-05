@@ -39,6 +39,7 @@ from typing import Literal
 
 from cinoc.adapters.images import image_size
 from cinoc.adapters.layout.alto_source import alto_candidates
+from cinoc.adapters.layout.truth_layout import TRUTH_SUFFIX
 from cinoc.domain.artifacts import ArtifactType
 from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.documents import DocumentRef, GroundTruthRef
@@ -61,7 +62,8 @@ LINEAGE_SUSPECT_SHARE = 0.8
 _SAME_LINE_IOU = 0.9
 
 #: Suffixe de la vérité terrain de mise en page (la règle de ``truths_beside``).
-_TRUTH_SUFFIX = ".gt.xml"
+#: Celui que lit la chaîne VV (``truth_layout``) : un seul nom pour les deux.
+_TRUTH_SUFFIX = TRUTH_SUFFIX
 
 #: Suffixe du fichier facultatif de zones exclues de la VT (D-322).
 _ZONES_SUFFIX = ".exclusions.json"

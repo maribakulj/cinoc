@@ -310,11 +310,20 @@ def build_parser() -> argparse.ArgumentParser:
         "se comparent dans un seul run.",
     )
     run_cmd.add_argument(
+        "--qc-segmentation",
+        action="store_true",
+        help="Instancie la campagne de contrôle de la segmentation Gallica sur le "
+        "corpus de CONFIG (`cinoc corpus qc`) : les chaînes G0, GG, GN, NN, VV, "
+        "un même reconnaisseur (--brick reco=…, --set reco.…=…) et un segmenteur "
+        "(--brick seg=…). Voir docs/qc-segmentation.md.",
+    )
+    run_cmd.add_argument(
         "--brick",
         action="append",
         default=[],
         metavar="[N:]ÉTAPE=BRIQUE",
-        help="Avec --recipe : la brique d'une étape (ocr=kraken). Sans N:, "
+        help="Avec --recipe ou --qc-segmentation : la brique d'une "
+        "étape (ocr=kraken). Sans N:, "
         "chaque recette qui a l'étape ; N: vise la N-ième.",
     )
     run_cmd.add_argument(
@@ -322,7 +331,8 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         metavar="[N:]ÉTAPE.RÉGLAGE=VALEUR",
-        help="Avec --recipe : un réglage d'étape (ocr.lang=fra+deu, "
+        help="Avec --recipe ou --qc-segmentation : un réglage d'étape "
+        "(ocr.lang=fra+deu, "
         "vlm.model=MODÈLE), valeur lue comme en YAML. "
         "`cinoc list engines <brique>` liste les réglages.",
     )

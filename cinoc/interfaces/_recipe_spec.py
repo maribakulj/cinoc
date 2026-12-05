@@ -18,6 +18,7 @@ from pathlib import Path
 from cinoc.app import load_run_spec
 from cinoc.app.evaluation_views import EvaluationOptions
 from cinoc.app.loader import load_corpus_spec
+from cinoc.app.qc_recipe import plan_qc_segmentation, qc_segmentation_entries
 from cinoc.app.recipe_queue import plan_recipe_run, recipe_entries
 from cinoc.domain.errors import CinocError
 from cinoc.domain.run_spec import RunSpec
@@ -39,6 +40,8 @@ def spec_loader(args: argparse.Namespace) -> Callable[[str | Path], RunSpec]:
     ou de notation serait les ignorer en silence — refusé, nommé.
     """
     options = scoring_options(args)
+    if getattr(args, "qc_segmentation", False):
+        return _qc_loader(args, options)
     if not args.recipe:
         orphelines = [
             nom
@@ -73,6 +76,27 @@ def spec_loader(args: argparse.Namespace) -> Callable[[str | Path], RunSpec]:
         )
 
     return _recette
+
+
+def _qc_loader(
+    args: argparse.Namespace, options: EvaluationOptions
+) -> Callable[[str | Path], RunSpec]:
+    """``--qc-segmentation`` : les cinq chaînes, par la même fonction que tout
+    appelant (``plan_qc_segmentation``) ; une recette ou une étape facultative en
+    plus n'aurait pas de sens dans la campagne — refusées, nommées."""
+    if args.recipe or args.with_steps:
+        raise CinocError(
+            "--qc-segmentation instancie ses propres chaînes : sans --recipe ni "
+            "--with."
+        )
+    entries = qc_segmentation_entries(bricks=args.brick, settings=args.set)
+
+    def _campagne(path: str | Path) -> RunSpec:
+        return plan_qc_segmentation(
+            load_corpus_spec(path), entries, run_id=None, options=options
+        )
+
+    return _campagne
 
 
 __all__ = ["scoring_options", "spec_loader"]
