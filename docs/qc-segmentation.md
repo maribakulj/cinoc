@@ -123,3 +123,18 @@ Cinq chaînes, comparées dans un seul run, **toutes lues par le même reconnais
 
 Le coût de la segmentation Gallica se lit `CER(GG) − CER(VV)`, le gain de la
 resegmentation `CER(GG) − CER(NN)`.
+
+Avant de lancer, relire la campagne sans rien exécuter :
+
+```bash
+cinoc run corpus.yaml --qc-segmentation --brick seg=doclayout_yolo --check
+```
+
+En plus du plan, `--check` avertit (sans rien refuser) quand :
+
+- le segmenteur S est celui que **déclare** la vérité terrain dans ses métadonnées
+  (`softwareName` d'un ALTO, `Creator` d'un PAGE) : NN y serait jugé contre sa propre
+  sortie ;
+- une vérité terrain est **suspecte de filiation** avec l'ALTO Gallica (§ 2) ;
+- une page n'est **plus mesurable** depuis `cinoc corpus qc` (fichier disparu ou
+  illisible, repères incohérents) : relancer le contrôle.

@@ -20,8 +20,9 @@ from cinoc.app.qc_recipe import (
     qc_segmentation_entries,
 )
 from cinoc.app.recipes import RecipeError, load_recipes
+from cinoc.domain.artifacts import ArtifactType
 from cinoc.domain.corpus import CorpusSpec
-from cinoc.domain.documents import DocumentRef
+from cinoc.domain.documents import DocumentRef, GroundTruthRef
 from cinoc.domain.run_spec import RunSpec
 
 _CORPUS = CorpusSpec(
@@ -222,3 +223,91 @@ def test_the_cli_campaign_refuses_extra_recipes(
     args = build_parser().parse_args(["run", str(corpus), "--qc-segmentation", *extra])
     with pytest.raises(CinocError, match="qc-segmentation"):
         spec_loader(args)
+
+
+# --------------------------------------------------------------------------- #
+# ``--check`` : les avertissements de la campagne (Q7b)
+# --------------------------------------------------------------------------- #
+
+_DECLARED = _ALTO.replace(
+    b"<Layout>",
+    b"<Description><OCRProcessing ID='o'><ocrProcessingStep><processingSoftware>"
+    b"<softwareName>Tesseract  5.3</softwareName></processingSoftware>"
+    b"</ocrProcessingStep></OCRProcessing></Description><Layout>",
+)
+
+
+def test_declared_software_is_read_from_alto_and_page() -> None:
+    from cinoc.formats.layout_xml import declared_software
+
+    assert declared_software(_DECLARED) == ("Tesseract 5.3",)
+    page = (
+        b'<PcGts xmlns="http://schema.primaresearch.org/PAGE/gts/pagecontent/'
+        b'2019-07-15"><Metadata><Creator>kraken 5</Creator></Metadata></PcGts>'
+    )
+    assert declared_software(page) == ("kraken 5",)
+    assert declared_software(_ALTO) == ()
+    assert declared_software(b"<pas du xml") == ()
+
+
+def _campaign(tmp_path: Path, *, truth: bytes, source: bytes | None) -> RunSpec:
+    (tmp_path / "p.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 32)
+    (tmp_path / "p.gt.xml").write_bytes(truth)
+    if source is not None:
+        (tmp_path / "p.xml").write_bytes(source)
+    corpus = CorpusSpec(
+        name="c",
+        documents=(
+            DocumentRef(
+                id="p",
+                image_uri=str(tmp_path / "p.png"),
+                ground_truths=(
+                    GroundTruthRef(
+                        type=ArtifactType.LAYOUT, uri=str(tmp_path / "p.gt.xml")
+                    ),
+                ),
+            ),
+        ),
+    )
+    return plan_qc_segmentation(corpus, qc_segmentation_entries(), run_id="r")
+
+
+def test_check_warns_on_the_declared_segmenter_and_on_lineage(tmp_path: Path) -> None:
+    """La VT déclare Tesseract, et ses lignes sont celles de la source : les deux
+    se disent ; rien n'est refusé."""
+    from cinoc.app.qc_recipe import qc_check_notes
+
+    notes = qc_check_notes(_campaign(tmp_path, truth=_DECLARED, source=_ALTO))
+    assert any("'tesseract_layout'" in n and "NN" in n for n in notes)
+    assert any("filiation" in n and "p" in n for n in notes)
+    assert not any("plus mesurables" in n for n in notes)
+
+
+def test_check_says_a_page_is_no_longer_measurable(tmp_path: Path) -> None:
+    from cinoc.app.qc_recipe import qc_check_notes
+
+    notes = qc_check_notes(_campaign(tmp_path, truth=_ALTO, source=None))
+    assert notes == (
+        "1 page(s) ne sont plus mesurables (no_source : 1 ; p) : relancer cinoc "
+        "corpus qc.",
+    )
+
+
+def test_check_says_nothing_for_another_spec() -> None:
+    from cinoc.app.qc_recipe import qc_check_notes
+    from cinoc.app.recipe_queue import RecipeEntry, plan_recipe_run
+
+    spec = plan_recipe_run(_CORPUS, (RecipeEntry(recipe="ocr_simple"),), run_id="r")
+    assert qc_check_notes(spec) == ()
+
+
+def test_cli_check_prints_the_campaign_warnings(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from cinoc.interfaces.cli import main
+
+    corpus = _corpus_file(tmp_path)  # VT sans source Gallica : page non mesurable
+    assert main(["run", str(corpus), "--qc-segmentation", "--check"]) == 0
+    out = capsys.readouterr().out
+    assert "Attention  : 1 page(s) ne sont plus mesurables (no_source" in out
+    assert "qc_vv" in out and "Rien n'a été exécuté" in out

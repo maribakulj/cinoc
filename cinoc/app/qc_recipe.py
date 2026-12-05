@@ -28,13 +28,19 @@ s'appliquent déjà aux quatre chaînes qui ont l'étape ``reco`` ; deux choses 
 
 from __future__ import annotations
 
+import re
+from collections import Counter
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 
 from cinoc.app.evaluation_views import EvaluationOptions
+from cinoc.app.qc_corpus import recheck_documents
 from cinoc.app.recipe_queue import RecipeEntry, plan_recipe_run, recipe_entries
 from cinoc.app.recipes import RECIPES_DIR, RecipeError, roles
+from cinoc.domain.artifacts import ArtifactType
 from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.run_spec import RunSpec
+from cinoc.formats.layout_xml import declared_software
 
 QC_RECIPES_DIR = RECIPES_DIR / "qc_segmentation"
 
@@ -166,11 +172,101 @@ def plan_qc_segmentation(
     return spec
 
 
+# --------------------------------------------------------------------------- #
+# ``--check`` : ce qui fausserait la campagne sans l'empêcher (Q7b)
+# --------------------------------------------------------------------------- #
+
+#: Ce que le nom d'un segmenteur devient dans la déclaration d'une VT (minuscules,
+#: lettres et chiffres seuls). Un segmenteur absent d'ici (``cli_layout``,
+#: ``ocrd``, ``remote_segmenter`` : l'outil réel est un réglage) n'est pas comparé.
+_DECLARED_AS: Mapping[str, tuple[str, ...]] = {
+    "tesseract_layout": ("tesseract",),
+    "doclayout_yolo": ("doclayout",),
+    "pp_doclayout": ("ppdoclayout", "paddle"),
+}
+
+#: Pages nommées au plus dans un avertissement : le reste se compte.
+_NAMED = 5
+
+_STEM = re.compile(r"[^a-z0-9]+")
+
+
+def _named(ids: Sequence[str]) -> str:
+    shown = ", ".join(ids[:_NAMED])
+    return shown + (f" et {len(ids) - _NAMED} autre(s)" if len(ids) > _NAMED else "")
+
+
+def _segmenter(spec: RunSpec) -> str | None:
+    for pipeline in spec.pipelines:
+        if pipeline.name.split(" ", 1)[0] == QC_CHAINS["NN"]:
+            step = pipeline.step_by_id("seg")
+            return None if step is None else step.adapter_name.split(":", 1)[0]
+    return None
+
+
+def _declares(spec: RunSpec, segmenter: str) -> list[str]:
+    """Les pages dont la VT déclare avoir été produite par ``segmenter``."""
+    keys = _DECLARED_AS.get(segmenter, ())
+    pages: list[str] = []
+    for document in spec.corpus.documents:
+        truth = document.gt_for(ArtifactType.LAYOUT)
+        if not keys or truth is None or truth.uri is None:
+            continue
+        try:
+            software = declared_software(Path(truth.uri).read_bytes())
+        except OSError:
+            continue  # illisible : le contrôle des pages le dit déjà
+        if any(k in _STEM.sub("", name.lower()) for name in software for k in keys):
+            pages.append(document.id)
+    return pages
+
+
+def qc_check_notes(spec: RunSpec) -> tuple[str, ...]:
+    """Les avertissements de ``--check`` pour une campagne de contrôle de
+    segmentation ; ``()`` pour toute autre spec. Ils n'empêchent rien : ils disent
+    ce qui fausserait la lecture des résultats.
+
+    - le segmenteur S de NN est celui que **déclare** la VT : NN serait jugé contre
+      sa propre sortie (``PLAN_QC_SEGMENTATION.md`` § 1.2) ;
+    - une VT suspecte de **filiation** avec l'ALTO Gallica (§ 1.1) ;
+    - une page qui n'est plus mesurable : fichier disparu ou illisible, repères
+      incohérents (Q1) — le contrôle de ``cinoc corpus qc``, refait sur les
+      fichiers tels qu'ils sont.
+    """
+    names = {p.name.split(" ", 1)[0] for p in spec.pipelines}
+    if not names & set(QC_CHAINS.values()):
+        return ()
+    notes: list[str] = []
+    segmenter = _segmenter(spec)
+    if segmenter is not None and (pages := _declares(spec, segmenter)):
+        notes.append(
+            f"le segmenteur {segmenter!r} est celui que déclare la vérité terrain "
+            f"de {len(pages)} page(s) ({_named(pages)}) : NN y serait jugé contre "
+            "sa propre sortie."
+        )
+    excluded, suspects = recheck_documents(spec.corpus.documents)
+    if suspects:
+        notes.append(
+            f"{len(suspects)} vérité(s) terrain suspecte(s) de filiation avec "
+            f"l'ALTO Gallica ({_named([s.document for s in suspects])}) : leurs "
+            "lignes coïncident au pixel près avec celles de la source."
+        )
+    if excluded:
+        reasons = Counter(e.reason for e in excluded)
+        detail = ", ".join(f"{r} : {n}" for r, n in sorted(reasons.items()))
+        notes.append(
+            f"{len(excluded)} page(s) ne sont plus mesurables ({detail} ; "
+            f"{_named([e.document for e in excluded])}) : relancer cinoc corpus qc."
+        )
+    return tuple(notes)
+
+
 __all__ = [
     "QC_CHAINS",
     "QC_RECIPES_DIR",
     "RECOGNIZER_STEP",
     "check_constant_recognizer",
+    "qc_check_notes",
     "plan_qc_segmentation",
     "qc_segmentation_entries",
 ]

@@ -174,7 +174,8 @@ région VT et document, profil de métriques `segmentation`.
 ### Q7 — Recette de campagne `qc_segmentation` (couches 5–7)
 > Q7a livrée (D-323) : `cinoc run CONFIG --qc-segmentation`, cinq recettes
 > `recipes/qc_segmentation/`, brique `truth_layout` (VV), rôle `line_recognizer`,
-> forme ligne d'un reconnaisseur de bloc, refus d'un R qui diffère. Q7b : `--check`.
+> forme ligne d'un reconnaisseur de bloc, refus d'un R qui diffère. Q7b livrée
+> (D-324) : avertissements de `--check` (segmenteur déclaré, filiation, pages).
 - Instancie G0, GG, GN, NN, VV (§ 2) pour un reconnaisseur R et un segmenteur S
   choisis ; vérifie que R est **identique** d'une chaîne à l'autre.
 - `--check` : avertit si S est le segmenteur déclaré de la VT (§ 1.2), si la VT est
@@ -272,7 +273,7 @@ au-delà de ceux nommés en Q6.
 | Q4 Appariement de lignes | livrée | #197 | — |
 | Q5 Métriques de lignes | en cours : six métriques livrées avec Q4 (#197), une avec Q3a | #197 | — |
 | Q6 Lignes figées | livrée (cœur) | #199 | — |
-| Q7 Recette | en cours : Q7a livrée (chaînes, R constant, D-323) ; reste Q7b (`--check`) | #201 | — |
+| Q7 Recette | livrée (Q7a, Q7b) | #201, #202 | — |
 | Q8 Attribution et tri | à faire | | |
 | Q9 Rapport | à faire | | |
 | Q10 Échelle | à faire | | |
