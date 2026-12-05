@@ -103,12 +103,20 @@ METRIC_PROFILES: dict[str, tuple[str, ...]] = {
 #: **identité** (exact là où l'alignement devine : mesuré sur 37-GT-BNL, la
 #: devinette diverge sur 57 lignes de 522), ordre de lecture et sa couverture —
 #: chaque mesure avec son compagnon obligatoire (D-289). Un niveau absent des
-#: deux côtés donne « non applicable », pas un zéro.
+#: deux côtés donne « non applicable », pas un zéro. Les lignes **localisées**
+#: (QC segmentation, D-319) : détection, coupures, fusions, texte manqué, lignes en
+#: trop et lignes qui traversent des blocs — non applicables sans géométrie de ligne.
 _STRUCTURE_METRICS = (
     "region_detection",
     "region_ref_overlap",
     "region_merge_rate",
     "region_split_rate",
+    "line_detection",
+    "line_split_rate",
+    "line_merge_rate",
+    "line_missed_char_rate",
+    "line_spurious_rate",
+    "line_cross_region_rate",
     "region_cer",
     "line_identity_cer",
     "line_identity_coverage",

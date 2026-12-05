@@ -54,6 +54,9 @@ CATEGORIES: dict[str, MetricCategory] = {
     "unanchored_trigrams": X, "numseq_strict": X, "numseq_value": X,
     "line_identity_coverage": X, "reading_order_coverage": X,
     "region_ref_overlap": X, "region_merge_rate": X, "region_split_rate": X,
+    "line_detection": A, "line_split_rate": X, "line_merge_rate": X,
+    "line_missed_char_rate": X, "line_spurious_rate": X,
+    "line_cross_region_rate": X,
 }
 
 _FIELDS = ("title", "definition", "measures", "limits", "oracle")
@@ -142,6 +145,37 @@ _LAYOUT = CanonicalLayout(
     )
 )
 _LAYOUT_COUNTS = {MetricUnit.REGION: 3, MetricUnit.LINE: 4}
+
+
+def _placed(region: Region, *boxes: tuple[int, int]) -> Region:
+    """La même région, ses lignes localisées : ``(x, y)`` de chacune, 40 × 15."""
+    lines = tuple(
+        line.model_copy(
+            update={"geometry": Geometry(bbox=BBox(x=x, y=y, width=40, height=15))}
+        )
+        for line, (x, y) in zip(region.lines, boxes, strict=True)
+    )
+    return region.model_copy(update={"lines": lines})
+
+
+#: ``_LAYOUT`` aux lignes localisées : les métriques de lignes (D-319) ne lisent
+#: que des lignes qui ont une géométrie.
+_LINE_LAYOUT = CanonicalLayout(
+    pages=(
+        _LAYOUT.pages[0].model_copy(
+            update={
+                "regions": tuple(
+                    _placed(region, *boxes)
+                    for region, boxes in zip(
+                        _LAYOUT.pages[0].regions,
+                        (((0, 0),), ((50, 0),), ((100, 0), (100, 20))),
+                        strict=True,
+                    )
+                )
+            }
+        ),
+    )
+)
 _ENTITIES = EntitySet(
     text="Jean à Paris",
     entities=(Entity("PER", 0, 4, "Jean"), Entity("LOC", 7, 12, "Paris")),
@@ -177,6 +211,14 @@ SAMPLES: list[tuple[str, object, object, dict[MetricUnit, int]]] = [
     *(
         (name, _LAYOUT, _LAYOUT, {**_LAYOUT_COUNTS, MetricUnit.CHARACTER: 15})
         for name in ("region_ref_overlap", "region_merge_rate", "region_split_rate")
+    ),
+    # Quatre lignes localisées, 3 + 5 + 2 + 4 caractères.
+    *(
+        (name, _LINE_LAYOUT, _LINE_LAYOUT, {**_LAYOUT_COUNTS, MetricUnit.CHARACTER: 14})
+        for name in (
+            "line_detection", "line_split_rate", "line_merge_rate",
+            "line_missed_char_rate", "line_spurious_rate", "line_cross_region_rate",
+        )
     ),
     ("reading_order_tau", _LAYOUT, _LAYOUT,
      {**_LAYOUT_COUNTS, MetricUnit.CHARACTER: 15}),
