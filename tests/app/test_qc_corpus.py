@@ -10,6 +10,7 @@ source.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -180,3 +181,36 @@ def test_inconsistent_metadata_is_refused(tmp_path: Path, content: str) -> None:
 def test_an_empty_folder_is_refused(tmp_path: Path) -> None:
     with pytest.raises(QcCorpusError):
         qc_corpus(tmp_path)
+
+
+def _zones(folder: Path, name: str, payload: object) -> None:
+    (folder / f"{name}.exclusions.json").write_text(
+        json.dumps(payload), encoding="utf-8"
+    )
+
+
+def test_excluded_zones_are_attached_to_the_truth(tmp_path: Path) -> None:
+    _ok(tmp_path, "p1")
+    _zones(tmp_path, "p1", {"width": 2000, "height": 3000, "zones": []})
+    _ok(tmp_path, "p2")
+    result = qc_corpus(tmp_path)
+    zones = [d.ground_truths[0].exclusions for d in result.corpus.documents]
+    assert zones[0] is not None and zones[0].endswith("p1.exclusions.json")
+    assert zones[1] is None
+
+
+@pytest.mark.parametrize(
+    ("payload", "reason"),
+    [
+        ({"width": 1000, "zones": []}, "unreadable"),
+        ({"width": 1000, "height": 1000, "zones": []}, "frame_mismatch"),
+    ],
+)
+def test_bad_excluded_zones_exclude_the_page(
+    tmp_path: Path, payload: object, reason: str
+) -> None:
+    _ok(tmp_path, "p1")
+    _zones(tmp_path, "p1", payload)
+    _ok(tmp_path, "p2")
+    (exclusion,) = qc_corpus(tmp_path).excluded
+    assert (exclusion.document, exclusion.reason) == ("p1", reason)

@@ -141,3 +141,43 @@ def test_dumping_a_corpus_keeps_the_cluster(tmp_path: Path) -> None:
     )
     relu = load_corpus_spec(dump_corpus_spec(spec, tmp_path / "corpus.yaml"))
     assert [d.cluster for d in relu.documents] == ["bpt6k1", None]
+
+
+def test_dumping_a_corpus_keeps_the_excluded_zones(tmp_path: Path) -> None:
+    """Les zones exclues d'une VT (D-322) survivent à l'écriture puis la relecture
+    du YAML, en chemin relatif ; une VT sans zones n'en gagne pas."""
+    from cinoc.app.loader import dump_corpus_spec, load_corpus_spec
+    from cinoc.domain.artifacts import ArtifactType
+    from cinoc.domain.corpus import CorpusSpec
+    from cinoc.domain.documents import DocumentRef, GroundTruthRef
+
+    for name in ("p1.gt.xml", "p1.exclusions.json", "p2.gt.xml"):
+        (tmp_path / name).write_text("x", encoding="utf-8")
+    spec = CorpusSpec(
+        name="c",
+        documents=(
+            DocumentRef(
+                id="p1",
+                ground_truths=(
+                    GroundTruthRef(
+                        type=ArtifactType.LAYOUT,
+                        uri=str(tmp_path / "p1.gt.xml"),
+                        exclusions=str(tmp_path / "p1.exclusions.json"),
+                    ),
+                ),
+            ),
+            DocumentRef(
+                id="p2",
+                ground_truths=(
+                    GroundTruthRef(
+                        type=ArtifactType.LAYOUT, uri=str(tmp_path / "p2.gt.xml")
+                    ),
+                ),
+            ),
+        ),
+    )
+    chemin = dump_corpus_spec(spec, tmp_path / "corpus.yaml")
+    assert "exclusions: p1.exclusions.json" in chemin.read_text(encoding="utf-8")
+    relu = load_corpus_spec(chemin)
+    zones = [d.ground_truths[0].exclusions for d in relu.documents]
+    assert zones == [str(tmp_path / "p1.exclusions.json"), None]

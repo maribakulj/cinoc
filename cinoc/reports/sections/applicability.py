@@ -45,6 +45,10 @@ _MEANING: dict[str, tuple[str, str]] = {
         "les régions de la sortie viennent de la vérité terrain : rien à mesurer",
         "the output regions come from the ground truth: nothing to measure",
     ),
+    "gt_refused": (
+        "la vérité terrain refuse la page entière (zones exclues) : non mesurée",
+        "the ground truth refuses the whole page (excluded zones): not measured",
+    ),
     "unlocalized_reference": (
         "des régions de la vérité terrain sans géométrie exploitable sont hors de la "
         "mesure de structure",

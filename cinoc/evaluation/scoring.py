@@ -51,6 +51,7 @@ from cinoc.domain.pipeline import PipelineSpec
 from cinoc.domain.usage import UnitOutcome
 from cinoc.evaluation.context import DocContext
 from cinoc.evaluation.errors import EvaluationError
+from cinoc.evaluation.exclusions import without_zones, zones_of
 from cinoc.evaluation.metric import DocumentMetric, Observation, observe
 from cinoc.evaluation.ner import EntitySet
 from cinoc.evaluation.projectors import get_projector, projection_qualifiers
@@ -66,6 +67,7 @@ from cinoc.evaluation.result import (
     Validity,
 )
 from cinoc.evaluation.statistics import Counts
+from cinoc.formats.exclusions import ExclusionZones
 
 logger = logging.getLogger(__name__)
 
@@ -166,6 +168,7 @@ class ReferenceProbe:
         self._references: dict[ArtifactType, object | None] = {}
         self._qualifiers: dict[ArtifactType, tuple[Qualifier, ...]] = {}
         self._empties: dict[str, Counts | None] = {}
+        self._zones: dict[ArtifactType, ExclusionZones | None] = {}
 
     def applicability(self, metric: DocumentMetric) -> Applicability:
         """``applicable`` si la vérité terrain du document alimente la métrique.
@@ -181,6 +184,8 @@ class ReferenceProbe:
             return "no_ground_truth"
         if resolved[0].status == "not_transcribed":
             return "not_transcribed"
+        if (zones := self.zones(metric.input_types[0])) and zones.refused:
+            return "gt_refused"
         return "applicable"
 
     def reference(self, reference_type: ArtifactType) -> object | None:
@@ -206,6 +211,7 @@ class ReferenceProbe:
             projected, self._qualifiers[reference_type] = _project_side(
                 ground_truth.uri, native_type, reference_type, self.view
             )
+            projected = without_zones(projected, zones_of(ground_truth.exclusions))
         except EvaluationError as exc:
             # Une VT illisible est un fait du document (``gt_unreadable``), pas
             # la perte du run : la couverture le dit.
@@ -216,6 +222,18 @@ class ReferenceProbe:
             )
             return None
         return None if projected is None else _prepare(projected, self.view)
+
+    def zones(self, reference_type: ArtifactType) -> ExclusionZones | None:
+        """Les zones exclues de la VT de ``reference_type`` (D-322), ou ``None`` ;
+        illisibles : ``None`` ici, la VT sera ``gt_unreadable`` au chargement."""
+        if reference_type not in self._zones:
+            resolved = _resolve_ground_truth(self.document, self.view, reference_type)
+            try:
+                uri = None if resolved is None else resolved[0].exclusions
+                self._zones[reference_type] = zones_of(uri)
+            except EvaluationError:
+                self._zones[reference_type] = None
+        return self._zones[reference_type]
 
     def qualifiers(self, reference_type: ArtifactType) -> tuple[Qualifier, ...]:
         """Les étiquettes de la projection de la référence chargée (``reference``
@@ -441,7 +459,9 @@ def _context_for(
         DocContext(
             document_id=probe.document.id,
             reference=reference,
-            hypothesis=_prepare(hypothesis, probe.view),
+            hypothesis=_prepare(
+                without_zones(hypothesis, probe.zones(reference_type)), probe.view
+            ),
             partial=partial,
             inherited=inherited,
             layout_text_level=layout_text_level,

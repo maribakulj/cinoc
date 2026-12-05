@@ -56,8 +56,11 @@ FILE_BUDGETS: dict[str, int] = {
     # les trois axes de chaque observation, les étiquettes des projections
     # (``order_by_id``) et la filiation d'une mise en page y forment un seul flux
     # (tranche 4 : 585 → 627 LOC). Éclater ``ReferenceProbe`` ou la lecture de l'état
-    # d'exécution par étape séparerait ce qui se lit ensemble.
-    "evaluation/scoring.py": 650,
+    # d'exécution par étape séparerait ce qui se lit ensemble. QC segmentation
+    # (D-322) : la référence porte ses zones exclues, retirées des deux côtés, et le
+    # motif ``gt_refused`` (650 → 670 LOC) ; leur lecture et leur application vivent
+    # à part (``evaluation/exclusions.py``), ne restent ici que les trois appels.
+    "evaluation/scoring.py": 690,
     # Exécuteur déclaratif (couche 4) : le record d'une étape, sa relecture, ses
     # échecs et ce que le record garde (``reads``, tranche 4 : 599 → 616 LOC) sont
     # un seul parcours ; le fan-out et la fermeture des sources vivent déjà à part.
