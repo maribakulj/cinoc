@@ -23,6 +23,14 @@ localisée est hors des métriques ; si c'est le cas de toutes les pages, les
 métriques sont ``not_applicable`` (niveau absent). Ainsi un layout identique à sa
 vérité terrain n'a jamais d'erreur, et produire du texte non localisé n'est jamais
 pire que ne rien produire (les vues texte, elles, comptent tout le texte).
+
+**Repères incohérents** (QC segmentation, Q1, D-317). Le repère commun met chaque
+page à l'échelle de l'autre, axe par axe : une autre résolution ou une autre unité
+(pixels, mm10) y est neutre. Des proportions qui diffèrent de plus de
+:data:`FRAME_ASPECT_TOLERANCE` (recadrage, page tronquée) laissent soupçonner deux
+surfaces différentes : la page reste mesurée — le repère par axe est un contrat (M8) —,
+mais :func:`localization` le **signale** (``frame_mismatch``) et la valeur porte ce
+qualificatif. Exclure une telle page relève du contrôle du corpus, avant la mesure.
 """
 
 from __future__ import annotations
@@ -42,6 +50,11 @@ from cinoc.evaluation.matching import (
 from cinoc.evaluation.result import Qualifier
 from cinoc.formats._geometry import geometry_box
 from cinoc.formats.layout_text import reading_sequence, region_units
+
+#: Écart relatif toléré entre les rapports d'aspect de deux pages appariées : de quoi
+#: absorber l'arrondi d'une réduction (IIIF, ``4947 × 6902`` contre ``2474 × 3451``),
+#: pas un recadrage — une marge de 1 % sur un in-octavo, c'est déjà une ligne.
+FRAME_ASPECT_TOLERANCE = 0.01
 
 #: Une région sans texte (aucune ligne) n'a pas de texte ; sinon ses lignes,
 #: jointes par un saut de ligne.
@@ -88,6 +101,8 @@ class Localization:
     reference: bool
     hypothesis: bool
     measurable: bool
+    #: Au moins une page appariée aux proportions incohérentes (voir le module).
+    frame_mismatch: bool = False
 
 
 @dataclass(frozen=True)
@@ -103,6 +118,13 @@ def _size(page: LayoutPage | None) -> tuple[int, int] | None:
     if page.width < 1 or page.height < 1:
         return None
     return page.width, page.height
+
+
+def frames_agree(ref_size: tuple[int, int], hyp_size: tuple[int, int]) -> bool:
+    """Les deux pages ont-elles les mêmes proportions, à :data:`FRAME_ASPECT_TOLERANCE`
+    près ? (Rapport des rapports d'aspect, en entiers jusqu'à la division.)"""
+    (rw, rh), (hw, hh) = ref_size, hyp_size
+    return abs((rw * hh) / (rh * hw) - 1) <= FRAME_ASPECT_TOLERANCE
 
 
 def _frames(
@@ -158,16 +180,36 @@ def _inherited_pairs(
     return pairs
 
 
-def _pages(
-    reference: CanonicalLayout, hypothesis: CanonicalLayout
-) -> list[tuple[LayoutPage | None, LayoutPage | None, list[_Unit], list[_Unit]]]:
+@dataclass(frozen=True)
+class _PagePair:
+    ref_page: LayoutPage | None
+    hyp_page: LayoutPage | None
+    refs: list[_Unit]
+    hyps: list[_Unit]
+    #: Proportions incohérentes (signalées, voir le module).
+    mismatch: bool
+
+
+def _pages(reference: CanonicalLayout, hypothesis: CanonicalLayout) -> list[_PagePair]:
     out = []
     for rank in range(max(len(reference.pages), len(hypothesis.pages))):
         ref_page = reference.pages[rank] if rank < len(reference.pages) else None
         hyp_page = hypothesis.pages[rank] if rank < len(hypothesis.pages) else None
-        ref_f, hyp_f = _frames(_size(ref_page), _size(hyp_page))
+        ref_size, hyp_size = _size(ref_page), _size(hyp_page)
+        mismatch = (
+            ref_size is not None
+            and hyp_size is not None
+            and not frames_agree(ref_size, hyp_size)
+        )
+        ref_f, hyp_f = _frames(ref_size, hyp_size)
         out.append(
-            (ref_page, hyp_page, _units(ref_page, ref_f), _units(hyp_page, hyp_f))
+            _PagePair(
+                ref_page,
+                hyp_page,
+                _units(ref_page, ref_f),
+                _units(hyp_page, hyp_f),
+                mismatch,
+            )
         )
     return out
 
@@ -176,14 +218,20 @@ def localization(
     reference: CanonicalLayout, hypothesis: CanonicalLayout
 ) -> Localization:
     """Voir le module : ce qui est écarté, et si la référence est mesurable."""
-    ref_lost = hyp_lost = False
+    ref_lost = hyp_lost = mismatch = False
     total = located = 0
-    for _, _, refs, hyps in _pages(reference, hypothesis):
-        ref_lost |= any(u.box is None for u in refs)
-        hyp_lost |= any(u.box is None for u in hyps)
-        total += len(refs)
-        located += sum(u.box is not None for u in refs)
-    return Localization(ref_lost, hyp_lost, measurable=total == 0 or located > 0)
+    for pair in _pages(reference, hypothesis):
+        total += len(pair.refs)
+        mismatch |= pair.mismatch
+        ref_lost |= any(u.box is None for u in pair.refs)
+        hyp_lost |= any(u.box is None for u in pair.hyps)
+        located += sum(u.box is not None for u in pair.refs)
+    return Localization(
+        ref_lost,
+        hyp_lost,
+        measurable=total == 0 or located > 0,
+        frame_mismatch=mismatch,
+    )
 
 
 def localization_qualifiers(
@@ -193,6 +241,8 @@ def localization_qualifiers(
     de structure (triées)."""
     lost = localization(reference, hypothesis)
     found: list[Qualifier] = []
+    if lost.frame_mismatch:
+        found.append("frame_mismatch")
     if lost.hypothesis:
         found.append("unlocalized_hypothesis")
     if lost.reference:
@@ -206,10 +256,11 @@ def match_pages(
     """Une :class:`PageMatch` par rang de page **mesurable** : une page dont la
     référence a des unités, aucune localisée, est écartée (voir le module)."""
     out: list[PageMatch] = []
-    for ref_page, hyp_page, all_refs, all_hyps in _pages(reference, hypothesis):
-        refs = [u for u in all_refs if u.box is not None]
-        hyps = [u for u in all_hyps if u.box is not None]
-        if all_refs and not refs:
+    for pair in _pages(reference, hypothesis):
+        ref_page, hyp_page = pair.ref_page, pair.hyp_page
+        refs = [u for u in pair.refs if u.box is not None]
+        hyps = [u for u in pair.hyps if u.box is not None]
+        if pair.refs and not refs:
             continue
         fixed = _inherited_pairs(refs, hyps) if inherited else []
         pairs = match(
@@ -276,6 +327,7 @@ def _aire(box: Box) -> int:
 __all__ = [
     "Localization",
     "PageMatch",
+    "frames_agree",
     "localization",
     "localization_qualifiers",
     "match_pages",

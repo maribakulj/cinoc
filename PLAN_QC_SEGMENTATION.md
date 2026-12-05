@@ -77,8 +77,9 @@ Ce fichier ; D-316 ; aucun code.
 - Calcul et contrôle du repère commun image / ALTO source / VT : dimensions de page,
   unité (pixel, mm10, inch1200 → pixel via la résolution déclarée), rapport
   d'aspect ; tolérance déclarée.
-- Page aux repères incohérents → non-mesure **avec motif** (`frame_mismatch`), axe des
-  non-mesures (K2), visible dans `--check` et le rapport.
+- Page aux repères incohérents → **signalée** (qualificatif `frame_mismatch`, expliqué
+  dans le rapport), valeur inchangée : le repère commun par axe est un contrat (M8).
+  L'**exclusion** se fait au contrôle du corpus (Q2), avant toute mesure.
 - Tests : unités, rapports non entiers (IIIF réduit), dimensions absentes, aspect
   divergent, ALTO sans `Page@WIDTH`.
 
@@ -91,8 +92,8 @@ Ce fichier ; D-316 ; aucun code.
 - **Lecture** : `cinoc corpus` sait décrire ce corpus (YAML de corpus : documents,
   source de mise en page = ALTO Gallica, VT = ALTO), grappe = `ark`, strates = les
   métadonnées déclarées ; empreintes des fichiers dans le manifeste du run.
-- **Contrôle** (`--check`) : fichiers manquants, ALTO illisible, repères (Q1),
-  doublons — page exclue **avec motif**, comptée, jamais ignorée en silence.
+- **Contrôle** (`--check`) : fichiers manquants, ALTO illisible, repères incohérents
+  (`frames_agree` de Q1, entre image, ALTO Gallica et VT), doublons — page exclue **avec motif**, comptée, jamais ignorée en silence.
 - L'importeur Gallica existant peut garder l'**ALTO brut** à côté de l'image
   (aujourd'hui il n'en garde que le texte) : réglage explicite, utile pour fabriquer
   des corpus de test et pour Q11.
@@ -201,6 +202,8 @@ région VT et document, profil de métriques `segmentation`.
 - Livrable : un court rapport de validation (ce qui marche, limites).
 
 ### Q12 — Documentation et maturité
+- Passage unique de `RunResult` à **v9** (§ 8.4) et renotation hors ligne des
+  campagnes de référence archivées.
 - `docs/qc-segmentation.md` : guide de campagne de bout en bout (rangement du corpus
   → `--check` → run → rapport → exports), format du fichier de zones exclues ; `CHANGELOG` ;
   statut dans `CLAUDE.md` § 0 (délégué au roll-up) ; journal `D-3xx`.
@@ -247,7 +250,7 @@ au-delà de ceux nommés en Q6.
 | Phase | État | PR | Commit |
 |---|---|---|---|
 | Q0 Plan | livrée | (cette PR) | — |
-| Q1 Repères | à faire | | |
+| Q1 Repères | livrée | (PR de Q1) | — |
 | Q2 Lecture du corpus | à faire | | |
 | Q3 Couverture VT | à faire | | |
 | Q4 Appariement de lignes | à faire | | |
@@ -274,3 +277,9 @@ Valeurs par défaut appliquées tant qu'il n'a pas tranché :
    ne pas refuser.*
 3. **Règle de tri** (seuil de coût en points de CER, niveau de confiance). *Défaut :
    aucune valeur par défaut, la spec doit la déclarer.*
+4. **Version du schéma `RunResult`** : l'axe ajoute des valeurs (qualificatifs, motifs,
+   métriques). Passer à v9 oblige à renoter les campagnes de référence archivées en
+   v8. *Défaut : un seul passage à v9 pour tout l'axe, en Q12 (renotation hors ligne
+   des campagnes de référence comprise) ; d'ici là, `main` écrit des « v8 » enrichis,
+   aucune version n'étant publiée entre deux phases (D-317).*
+   **Rendue le 2026-12-05 : le mainteneur suit ce défaut.**
