@@ -204,6 +204,23 @@ Les clés sont stables : `document_id` (l'identifiant du corpus : ark et folio),
 `page` (le rang de la page dans le document), `region_id` (l'id de la vérité
 terrain) ; strate et grappe accompagnent chaque ligne.
 
+### Lire le rapport
+
+La section **Segmentation (contrôle qualité)** du rapport, dans « Familles
+d'erreurs », reprend ces analyses sans rien recalculer :
+
+- la **règle de tri** telle que déclarée, puis, par strate, la part des pages de
+  chaque étiquette, le coût médian et le coût de la strate avec son intervalle par
+  document ;
+- la **distribution des coûts** (une barre par point de CER) et les dix pages les
+  plus coûteuses ;
+- les **erreurs de segmentation par chaîne** (lignes manquées, coupées, fusionnées,
+  traversantes) et le **coût de chaque type d'erreur** : sur les régions où la
+  chaîne gardée commet l'erreur, son CER moins celui de la chaîne idéale ;
+- les **régions manquées par type** (§ 4).
+
+Les coûts y sont en points de CER.
+
 Avant de lancer, relire la campagne sans rien exécuter :
 
 ```bash

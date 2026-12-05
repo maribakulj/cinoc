@@ -48,7 +48,12 @@ def _layout(*texts: str) -> CanonicalLayout:
     )),))  # fmt: skip
 
 
-def _result(tmp_path: Path, *, triage: bool = True) -> RunResult:
+def _result(
+    tmp_path: Path,
+    *,
+    triage: bool = True,
+    analyses: tuple[str, ...] = ("region_attribution",),
+) -> RunResult:
     """Une page ``btv1b123/f5`` d'une strate et d'un volume : GG perd une ligne,
     VV est parfait."""
     paths = {}
@@ -77,7 +82,7 @@ def _result(tmp_path: Path, *, triage: bool = True) -> RunResult:
                 name="structure", candidate_types=frozenset({ArtifactType.LAYOUT}),
                 metric_names=("reference_region_cer",),
             ),),
-            analyses=("region_attribution",),
+            analyses=analyses,
             triage=rule if triage else None,
         ),
         pipeline_outputs={p: {"btv1b123/f5": {"ocr": {ArtifactType.LAYOUT: Artifact(
