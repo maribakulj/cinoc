@@ -185,6 +185,25 @@ avec son intervalle **par document** (changement de signe sur les grappes) : les
 d'un même volume ne comptent pas comme des tirages indépendants. Seuil, niveau et
 chaînes comparées sont publiés avec les étiquettes (analyse `segmentation_triage`).
 
+### Attribuer les erreurs et exporter
+
+Pour chaque région de la vérité terrain et chaque chaîne, la campagne publie
+(analyse `region_attribution`) le texte de la région dans la sortie (éditions sur
+ses caractères) et ses erreurs de segmentation : lignes **manquées** (aucune ligne
+de la sortie ne les recouvre), **coupées** (plusieurs), **fusionnées** (une ligne de
+la sortie en recouvre plusieurs) et **traversantes** (une ligne de la sortie touche
+une autre région : colonnes ou blocs fusionnés). Comparer GG et VV sur la même
+région donne le coût de chaque type d'erreur.
+
+Avec `--csv qc.csv`, deux tableaux s'ajoutent au CSV des scores :
+
+- `qc.regions.csv` : une ligne par (vue, chaîne, document, page, région) ;
+- `qc.pages.csv` : une ligne par page triée — coût, bornes, étiquette, et la règle.
+
+Les clés sont stables : `document_id` (l'identifiant du corpus : ark et folio),
+`page` (le rang de la page dans le document), `region_id` (l'id de la vérité
+terrain) ; strate et grappe accompagnent chaque ligne.
+
 Avant de lancer, relire la campagne sans rien exécuter :
 
 ```bash

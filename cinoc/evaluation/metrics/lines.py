@@ -43,10 +43,8 @@ from cinoc.evaluation import statistics as st
 from cinoc.evaluation.context import DocContext
 from cinoc.evaluation.errors import EvaluationError
 from cinoc.evaluation.line_matching import LinePageMatch, match_lines
-from cinoc.evaluation.matching import Box, intersection
 from cinoc.evaluation.metric import DocumentMetric, document_metric
-from cinoc.evaluation.metrics.text import _edit_distance
-from cinoc.evaluation.regions import _JOIN
+from cinoc.evaluation.region_attribution import region_costs
 from cinoc.evaluation.statistics import ErrorCounts, MatchCounts, Proportion
 
 _LAYOUTS = (ArtifactType.LAYOUT, ArtifactType.LAYOUT)
@@ -309,19 +307,6 @@ def baseline_deviation_rate(ctx: DocContext) -> Proportion | None:
 def line_misorder_rate(ctx: DocContext) -> Proportion | None:
     return _paired(ctx, _misordered)
 
-def _region_boxes(page: LinePageMatch) -> dict[str, Box]:
-    """La boîte englobante des lignes de chaque région de la VT."""
-    boxes: dict[str, Box] = {}
-    for region, (x0, y0, x1, y1) in zip(page.ref_regions, page.ref_boxes, strict=True):
-        a = boxes.get(region)
-        boxes[region] = (
-            (x0, y0, x1, y1)
-            if a is None
-            else (min(a[0], x0), min(a[1], y0), max(a[2], x1), max(a[3], y1))
-        )
-    return boxes
-
-
 @document_metric(
     name="reference_region_cer",
     structure=True,
@@ -350,28 +335,11 @@ def reference_region_cer(ctx: DocContext) -> ErrorCounts | None:
     pages = _pages(ctx)
     if pages is None:
         return None
-    errors = length = 0
-    for page in pages:
-        boxes = _region_boxes(page)
-        hyp_texts: dict[str, list[str]] = {region: [] for region in boxes}
-        for line, box in zip(page.hyp_lines, page.hyp_boxes, strict=True):
-            best, overlap = None, 0
-            for region, region_box in boxes.items():
-                if (shared := intersection(box, region_box)) > overlap:
-                    best, overlap = region, shared
-            if best is None:
-                errors += len(line.text)
-            else:
-                hyp_texts[best].append(line.text)
-        for region in boxes:
-            reference = _JOIN.join(
-                line.text
-                for line, owner in zip(page.ref_lines, page.ref_regions, strict=True)
-                if owner == region
-            )
-            errors += _edit_distance(reference, _JOIN.join(hyp_texts[region]))
-            length += len(reference)
-    return ErrorCounts(errors=errors, reference_length=length)
+    costs = [cost for page in pages for cost in region_costs(page)]
+    return ErrorCounts(
+        errors=sum(cost.errors for cost in costs),
+        reference_length=sum(cost.chars for cost in costs),
+    )
 
 
 LINE_METRICS: tuple[DocumentMetric, ...] = (

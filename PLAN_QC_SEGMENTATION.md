@@ -194,8 +194,11 @@ région VT et document, profil de métriques `segmentation`.
 > `cer`, qui pèserait l'ordre entre régions, ni `region_cer`, qui efface une colonne
 > fusionnée), la règle déclarée (`--triage-threshold`, `--triage-confidence`, sans
 > défaut), les étiquettes par page et la synthèse par strate avec intervalle par
-> grappe (analyse `segmentation_triage`). **Q8b reste** : l'attribution par type
-> d'erreur × CER de GG, GN, NN, VV, et les exports tabulaires.
+> grappe (analyse `segmentation_triage`). **Q8b livrée (D-328)** : l'analyse
+> `region_attribution` (par région de la VT et par pipeline : texte, lignes
+> manquées, coupées, fusionnées, traversantes), toujours demandée par la campagne ;
+> les tableaux `regions` et `pages` en CSV à côté de `--csv`. Parquet et le grain
+> ligne : § 8.7.
 - Par **région VT** : erreurs de segmentation Gallica (lignes manquées / coupées /
   fusionnées, blocs fusionnés) × CER de GG, GN, NN, VV ; coût `CER(GG) − CER(VV)`.
 - Par **page** : étiquette `garder` / `resegmenter` / `indéterminé` selon une **règle
@@ -287,7 +290,7 @@ au-delà de ceux nommés en Q6.
 | Q5 Métriques de lignes | livrée (Q5a avec Q4, Q5b, Q5c) | #197, #198, #203, #204 | — |
 | Q6 Lignes figées | livrée (cœur) | #199 | — |
 | Q7 Recette | livrée (Q7a, Q7b) | #201, #202 | — |
-| Q8 Attribution et tri | Q8a livrée ; Q8b à faire | #205 | — |
+| Q8 Attribution et tri | livrée (Q8a, Q8b) | #205 | — |
 | Q9 Rapport | à faire | | |
 | Q10 Échelle | à faire | | |
 | Q11 Validation ArGiMi | à faire | | |
@@ -328,3 +331,11 @@ Valeurs par défaut appliquées tant qu'il n'a pas tranché :
    script BBVLM du mainteneur en pose-t-il un (kraken avec un modèle SegmOnto,
    eynollah, étiquette du VLM) ? *Défaut : ventiler par le type déclaré, ramené à
    un vocabulaire commun ; une région sans type compte dans « non typée ».*
+7. **Exports en Parquet, et par ligne ?** (Q8b) Q8b écrit les tableaux par région et
+   par page en CSV, à côté de `--csv`. Parquet demande `pyarrow` (un extra de plus,
+   absent du venv et de la CI) ; un tableau **par ligne** demande de garder chaque
+   ligne de chaque pipeline dans le `RunResult` (≈ 1 M de lignes pour 5 000 pages ×
+   40 lignes × 5 chaînes). *Défaut : CSV seulement, et les erreurs de lignes
+   comptées par région ; Parquet et le grain ligne se décident en Q10, sur les
+   tailles mesurées.*
+

@@ -175,7 +175,7 @@ def plan_qc_segmentation(
         corpus, entries, run_id=run_id, options=options, directory=QC_RECIPES_DIR
     )
     check_constant_recognizer(spec)
-    evaluation = _with_region_types(spec.evaluation)
+    evaluation = _with_qc_analyses(spec.evaluation)
     if triage is not None:
         evaluation = evaluation.model_copy(
             update={"triage": _triage_rule(spec, *triage)}
@@ -222,13 +222,20 @@ def _triage_rule(spec: RunSpec, threshold: float, confidence: float) -> TriageRu
         raise RecipeError(f"règle de tri invalide : {exc}") from exc
 
 
-def _with_region_types(evaluation: EvaluationSpec) -> EvaluationSpec:
-    """La campagne publie toujours les régions de la VT manquées par type (Q5c,
-    D-326) : c'est l'une de ses lectures essentielles, pas un détail."""
+#: Les analyses que la campagne publie toujours : les régions de la VT manquées
+#: par type (Q5c, D-326) et l'attribution des erreurs par région (Q8b, D-328) —
+#: ses lectures essentielles, pas des détails.
+QC_ANALYSES = ("region_types", "region_attribution")
+
+
+def _with_qc_analyses(evaluation: EvaluationSpec) -> EvaluationSpec:
     wanted = evaluation.analyses
-    if wanted == "toutes" or (isinstance(wanted, tuple) and "region_types" in wanted):
+    if wanted == "toutes":
         return evaluation
-    return evaluation.model_copy(update={"analyses": (*(wanted or ()), "region_types")})
+    missing = tuple(a for a in QC_ANALYSES if a not in (wanted or ()))
+    if not missing:
+        return evaluation
+    return evaluation.model_copy(update={"analyses": (*(wanted or ()), *missing)})
 
 
 # --------------------------------------------------------------------------- #

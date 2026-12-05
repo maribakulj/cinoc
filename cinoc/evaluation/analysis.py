@@ -454,6 +454,38 @@ class RegionTypesPayload(BaseModel):
     rows: tuple[RegionTypeCounts, ...] = ()
 
 
+class RegionAttribution(BaseModel):
+    """Une région de la VT dans la sortie d'un pipeline (QC segmentation Q8b,
+    D-328) : son texte (``errors`` sur ``chars`` ; ``None`` pour une sortie sans
+    texte) et ses lignes manquées, coupées, fusionnées, traversantes.
+    ``region_id`` ``None`` : le texte de la sortie qui ne recouvre aucune région."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    pipeline: str = Field(min_length=1, max_length=128)
+    document_id: str = Field(min_length=1, max_length=256)
+    page: int = Field(ge=0)
+    region_id: str | None = Field(default=None, max_length=256)
+    region_type: str | None = Field(default=None, max_length=64)
+    chars: int = Field(ge=0)
+    errors: int | None = Field(default=None, ge=0)
+    lines: int = Field(ge=0)
+    missed: int = Field(ge=0)
+    split: int = Field(ge=0)
+    merged: int = Field(ge=0)
+    crossing: int = Field(ge=0)
+
+
+class RegionAttributionPayload(BaseModel):
+    """L'attribution des erreurs de segmentation par région de la VT, une ligne par
+    (pipeline, document, page, région) — ``evaluation.region_attribution``."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: Literal["region_attribution"] = "region_attribution"
+    rows: tuple[RegionAttribution, ...] = ()
+
+
 TriageLabel = Literal["keep", "resegment", "undetermined", "unmeasured"]
 
 
@@ -1262,6 +1294,7 @@ AnalysisPayload = Annotated[
     | DocumentTextsPayload
     | DocumentLinesPayload
     | RegionTypesPayload
+    | RegionAttributionPayload
     | SegmentationTriagePayload
     | ConformityPayload
     | CorrectionPayload
@@ -1344,6 +1377,8 @@ __all__ = [
     "PipelineTaxonomy",
     "PipelineTextualFidelity",
     "RankAnalysesPayload",
+    "RegionAttribution",
+    "RegionAttributionPayload",
     "RegionTypeCounts",
     "RegionTypesPayload",
     "RegressionSample",
