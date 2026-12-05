@@ -287,7 +287,7 @@ au-delà de ceux nommés en Q6.
 | Q5 Métriques de lignes | livrée (Q5a avec Q4, Q5b, Q5c) | #197, #198, #203, #204 | — |
 | Q6 Lignes figées | livrée (cœur) | #199 | — |
 | Q7 Recette | livrée (Q7a, Q7b) | #201, #202 | — |
-| Q8 Attribution et tri | Q8a livrée ; Q8b à faire | | |
+| Q8 Attribution et tri | Q8a livrée ; Q8b à faire | #205 | — |
 | Q9 Rapport | à faire | | |
 | Q10 Échelle | à faire | | |
 | Q11 Validation ArGiMi | à faire | | |
