@@ -45,7 +45,8 @@ SCHEMA_VERSION = 8
 
 #: Ce qu'on dit à qui présente un JSON d'un autre schéma (ou sans version).
 RENOTATION = (
-    "Re-notez le run depuis son archive (cinoc run --resume-dir <archive> --offline)."
+    "Re-notez le run depuis son archive "
+    "(cinoc run --resume-dir <archive> --offline)."
 )
 
 
