@@ -278,7 +278,7 @@ au-delà de ceux nommés en Q6.
 | Q2 Lecture du corpus | livrée | #196 | — |
 | Q3 Couverture VT | livrée (Q3a, Q3b) | #198, #200 | — |
 | Q4 Appariement de lignes | livrée | #197 | — |
-| Q5 Métriques de lignes | livrée (Q5a avec Q4, Q5b, Q5c) | #197, #198, #203, (PR de Q5c) | — |
+| Q5 Métriques de lignes | livrée (Q5a avec Q4, Q5b, Q5c) | #197, #198, #203, #204 | — |
 | Q6 Lignes figées | livrée (cœur) | #199 | — |
 | Q7 Recette | livrée (Q7a, Q7b) | #201, #202 | — |
 | Q8 Attribution et tri | à faire | | |
