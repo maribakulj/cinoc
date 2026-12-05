@@ -237,6 +237,7 @@ _HYPOTHESIS_DENOMINATOR = {
     "bow_precision", "unanchored_trigrams", "air", "reading_order_tau",
     "line_detection",  # F1
     "line_spurious_rate", "line_cross_region_rate",  # sur les lignes de la sortie
+    "line_outside_reference_rate",
 }  # fmt: skip
 
 
@@ -257,5 +258,5 @@ def test_terms_are_declared_exactly_for_reference_denominators() -> None:
     no_macro = {n for n, m in metrics.items() if m is not None and not m.macro}
     assert no_macro == {
         "bow_precision", "unanchored_trigrams", "air", "reading_order_tau",
-        "line_spurious_rate", "line_cross_region_rate",
+        "line_spurious_rate", "line_cross_region_rate", "line_outside_reference_rate",
     }

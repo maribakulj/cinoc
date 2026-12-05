@@ -534,9 +534,10 @@ line_spurious_rate:
   title: "Lignes en trop"
   definition: >-
     Part des lignes de la sortie qu'aucune ligne de la vérité terrain ne touche.
-    Dénominateur : les lignes localisées de la sortie.
+    Dénominateur : les lignes localisées de la sortie dans les blocs de la vérité
+    terrain.
   measures: >-
-    Bruit, ornement, illustration ou marge lus comme une ligne : du texte inventé
+    Bruit, ornement, illustration lus comme une ligne dans un bloc : du texte inventé
     à la reconnaissance.
   limits: >-
     Le dénominateur est fixé par la sortie : ni intervalle du micro ni macro
@@ -560,6 +561,25 @@ line_cross_region_rate:
   oracle: >-
     Référence : aucune — construction de Cinoc. Vérifié contre : une ligne sur
     deux colonnes compte une.
+line_outside_reference_rate:
+  title: "Lignes hors de la vérité terrain"
+  definition: >-
+    Part des lignes de la sortie dont moins de la moitié de l'aire recouvre les
+    blocs de la vérité terrain : elle ne les transcrit pas, les autres métriques
+    de lignes ne les jugent pas. Dénominateur : les lignes localisées de la
+    sortie.
+  measures: >-
+    Ce que la vérité terrain ne couvre pas (marges, titre courant, folio,
+    ornements) : une part élevée dit que les autres mesures ne portent que sur
+    une partie de la page.
+  limits: >-
+    Ni juste ni faux : ces lignes ne sont pas des erreurs. Sans bloc localisé
+    dans la vérité terrain, rien n'est mis à part. Le dénominateur est fixé par la
+    sortie : ni intervalle du micro ni macro publié.
+  oracle: >-
+    Référence : aucune — construction de Cinoc. Vérifié contre : des lignes en
+    marge comptées à part, pas en trop.
+
 
 
 ece:

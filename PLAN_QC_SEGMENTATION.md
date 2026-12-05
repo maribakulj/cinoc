@@ -98,6 +98,10 @@ Ce fichier ; D-316 ; aucun code.
 - Reporté en Q11 (son consommateur) : l'importeur Gallica qui garderait l'ALTO brut.
 
 ### Q3 — Couverture de la VT (couches 1, 3)
+> **Q3a livrée (D-320)** : restriction aux blocs, pour les **lignes** (§ 8.5) ; les
+> lignes mises à part se lisent dans `line_outside_reference_rate`. **Q3b à faire** :
+> le fichier de zones exclues et le motif `gt_refused`. Le segmenteur déclaré de la VT
+> part avec Q7, son consommateur.
 - **Toujours** : les métriques de lignes et de structure ne jugent que l'intérieur des
   blocs de la VT (une ligne Gallica hors de tout bloc VT n'est ni juste ni fausse ;
   elle est comptée à part, `outside_reference`).
@@ -254,9 +258,9 @@ au-delà de ceux nommés en Q6.
 | Q0 Plan | livrée | #194 | — |
 | Q1 Repères | livrée | #195 | — |
 | Q2 Lecture du corpus | livrée | #196 | — |
-| Q3 Couverture VT | à faire | | |
-| Q4 Appariement de lignes | livrée | (PR de Q4) | — |
-| Q5 Métriques de lignes | en cours : six métriques livrées avec Q4 | (PR de Q4) | — |
+| Q3 Couverture VT | en cours : restriction aux blocs livrée (Q3a) ; zones exclues à faire (Q3b) | (PR de Q3a) | — |
+| Q4 Appariement de lignes | livrée | #197 | — |
+| Q5 Métriques de lignes | en cours : six métriques livrées avec Q4 (#197), une avec Q3a | #197 | — |
 | Q6 Lignes figées | à faire | | |
 | Q7 Recette | à faire | | |
 | Q8 Attribution et tri | à faire | | |
@@ -274,7 +278,7 @@ Valeurs par défaut appliquées tant qu'il n'a pas tranché :
 
 1. **Segmenteur de la VT** : le producteur de VT ne doit **jamais** initialiser ses
    lignes depuis l'ALTO Gallica (sinon § 1.1). *Défaut : Cinoc le détecte (Q3) et
-   l'avertit ; il ne peut pas l'empêcher.*
+   l'avertit ; il ne peut pas l'empêcher (livré en Q2).*
 2. **Segmenteur S de la chaîne NN** : différent de celui de la VT. *Défaut : avertir,
    ne pas refuser.*
 3. **Règle de tri** (seuil de coût en points de CER, niveau de confiance). *Défaut :
@@ -285,3 +289,9 @@ Valeurs par défaut appliquées tant qu'il n'a pas tranché :
    des campagnes de référence comprise) ; d'ici là, `main` écrit des « v8 » enrichis,
    aucune version n'étant publiée entre deux phases (D-317).*
    **Rendue le 2026-12-05 : le mainteneur suit ce défaut.**
+5. **Restriction aux blocs de la VT, pour les régions aussi ?** Q3 l'applique aux
+   **lignes** (D-320). L'appliquer aux métriques de **régions** changerait le sens du
+   faux positif de `region_detection` (une région de la sortie hors des blocs de la
+   VT cesserait d'en être un) pour toutes les campagnes, QC ou non. *Défaut : lignes
+   seulement ; une VT partielle se traite, pour les régions, par le fichier de zones
+   exclues (Q3b), qui s'applique des deux côtés.*

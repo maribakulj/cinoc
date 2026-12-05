@@ -158,3 +158,44 @@ def test_slightly_skewed_lines_stay_matched_to_their_own_line() -> None:
     page = _match(ref, skewed)
     assert page.pairs == tuple((k, k) for k in range(6))
     assert page.admissible == page.pairs
+
+
+def _blocks(
+    *blocks: tuple[tuple[int, int, int, int], tuple[Line, ...]],
+) -> CanonicalLayout:
+    regions = tuple(
+        Region(
+            id=f"b{k}",
+            geometry=Geometry(bbox=BBox(x=x, y=y, width=w, height=h)),
+            lines=lines,
+        )
+        for k, ((x, y, w, h), lines) in enumerate(blocks)
+    )
+    return CanonicalLayout(
+        pages=(LayoutPage(width=1000, height=1500, regions=regions),)
+    )
+
+
+def test_output_lines_outside_every_ground_truth_block_are_set_apart() -> None:
+    """Une VT ne juge que l'intérieur de ses blocs (Q3) : une ligne de la sortie dans
+    la marge n'est ni appariée ni en trop, elle est comptée à part."""
+    text = _line(100, 100, 800, 40)
+    ref = _blocks(((90, 90, 820, 60), (text,)))
+    hyp = _layout(text, _line(100, 1400, 800, 40), _line(905, 100, 80, 40))
+    page = _match(ref, hyp)
+    assert page.pairs == ((0, 0),)
+    assert len(page.hyp_lines) == 1
+    assert page.outside_reference == 2
+
+
+def test_a_line_half_inside_a_block_is_inside() -> None:
+    ref = _blocks(((100, 100, 400, 60), (_line(100, 110, 400, 40),)))
+    hyp = _layout(_line(100, 110, 800, 40))  # la moitié de son aire dans le bloc
+    assert _match(ref, hyp).outside_reference == 0
+
+
+def test_without_located_blocks_nothing_is_set_apart() -> None:
+    ref = _layout(_line(100, 100, 800, 40))  # région sans géométrie
+    hyp = _layout(_line(100, 100, 800, 40), _line(100, 1400, 800, 40))
+    page = _match(ref, hyp)
+    assert page.outside_reference == 0 and len(page.hyp_lines) == 2

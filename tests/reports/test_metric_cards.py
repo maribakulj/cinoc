@@ -56,7 +56,7 @@ CATEGORIES: dict[str, MetricCategory] = {
     "region_ref_overlap": X, "region_merge_rate": X, "region_split_rate": X,
     "line_detection": A, "line_split_rate": X, "line_merge_rate": X,
     "line_missed_char_rate": X, "line_spurious_rate": X,
-    "line_cross_region_rate": X,
+    "line_cross_region_rate": X, "line_outside_reference_rate": X,
 }
 
 _FIELDS = ("title", "definition", "measures", "limits", "oracle")
@@ -218,6 +218,7 @@ SAMPLES: list[tuple[str, object, object, dict[MetricUnit, int]]] = [
         for name in (
             "line_detection", "line_split_rate", "line_merge_rate",
             "line_missed_char_rate", "line_spurious_rate", "line_cross_region_rate",
+            "line_outside_reference_rate",
         )
     ),
     ("reading_order_tau", _LAYOUT, _LAYOUT,

@@ -18,6 +18,9 @@ suffisante** (K1). Ce sont des **diagnostics** de segmentation : la décision
   touche — bruit, ornement, illustration lue comme une ligne.
 - ``line_cross_region_rate`` : part des lignes d'hypothèse candidates de lignes de
   **plusieurs régions** de la VT — des colonnes ou des blocs traversés.
+- ``line_outside_reference_rate`` : part des lignes d'hypothèse **hors de tout bloc**
+  de la VT, que les autres métriques ne jugent pas (Q3, D-320) — ce que la VT ne
+  couvre pas, montré au lieu d'être compté en trop ou passé sous silence.
 
 Convention métier (CLAUDE.md §3) : **niveau absent → non applicable (``None``)** —
 aucune ligne localisée dans la VT.
@@ -108,6 +111,10 @@ def _spurious(page: LinePageMatch) -> tuple[int, int]:
     return len(page.hyp_lines) - len(touched), len(page.hyp_lines)
 
 
+def _outside(page: LinePageMatch) -> tuple[int, int]:
+    return page.outside_reference, page.outside_reference + len(page.hyp_lines)
+
+
 def _cross(page: LinePageMatch) -> tuple[int, int]:
     regions = [
         {page.ref_regions[i] for i in page.refs_of(j)}
@@ -155,6 +162,13 @@ _RELATIONS = {
         "Part des lignes de la sortie (appariables) candidates de lignes de "
         "plusieurs régions de la vérité terrain : colonnes ou blocs traversés.",
     ),
+    "line_outside_reference_rate": (
+        False,
+        _outside,
+        MetricUnit.LINE,
+        "Part des lignes de la sortie hors de tout bloc de la vérité terrain, que "
+        "les autres métriques de lignes ne jugent pas.",
+    ),
 }
 
 
@@ -191,6 +205,7 @@ line_merge_rate = _relation("line_merge_rate")
 line_missed_char_rate = _relation("line_missed_char_rate")
 line_spurious_rate = _relation("line_spurious_rate")
 line_cross_region_rate = _relation("line_cross_region_rate")
+line_outside_reference_rate = _relation("line_outside_reference_rate")
 
 LINE_METRICS: tuple[DocumentMetric, ...] = (
     line_detection,
@@ -199,6 +214,7 @@ LINE_METRICS: tuple[DocumentMetric, ...] = (
     line_missed_char_rate,
     line_spurious_rate,
     line_cross_region_rate,
+    line_outside_reference_rate,
 )
 
 
@@ -208,6 +224,7 @@ __all__ = [
     "line_detection",
     "line_merge_rate",
     "line_missed_char_rate",
+    "line_outside_reference_rate",
     "line_split_rate",
     "line_spurious_rate",
 ]
