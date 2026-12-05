@@ -458,6 +458,16 @@ The `[saknussemm]` extra pins `saknussemm==0.9.0` from PyPI,
 the version checked with this bridge. CI requires its installation and import
 before the correction tests can pass.
 
+#### A segmentation quality-control corpus
+
+To decide whether a page can be re-OCRed while **keeping the segmentation of its existing ALTO** (typically Gallica's) or must be re-segmented, Cinoc reads a folder where each page has three files: the image `<name>.png`, the **source** ALTO `<name>.xml`, and the ground truth `<name>.gt.xml` — plus, optionally, a CSV with a `document` column, `ark` (the cluster: pages of one volume are not independent) and any other column as metadata (`stratum`).
+
+```bash
+cinoc corpus qc pages/ --metadata pages/meta.csv --output corpus.yaml
+```
+
+It reads the folder **in place** and writes the YAML of the pages it keeps, plus `corpus.controle.json`: every excluded page with its reason (no source, no ground truth, unreadable file, page without dimensions, **inconsistent proportions** between image, source and ground truth), and every ground truth **suspected of reusing the source's lines** (≥ 80 % of identical lines), which would judge the source against itself. Nothing is dropped silently. The campaign workflow is described in [`qc-segmentation.md`](qc-segmentation.md) (French).
+
 ---
 
 ## The web app & HuggingFace Space

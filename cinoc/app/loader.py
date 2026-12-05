@@ -210,6 +210,10 @@ def _relative_document(document: DocumentRef, base: Path) -> dict[str, object]:
             {"type": truth.type.value, "uri": _portable_uri(truth.uri, base)}
             for truth in document.ground_truths
         ]
+    if document.cluster is not None:
+        # La grappe porte l'unité statistique (D-315) : la perdre en écrivant le
+        # YAML rendait les pages d'un même volume indépendantes au run (D-318).
+        entree["cluster"] = document.cluster
     if document.metadata:
         entree["metadata"] = dict(document.metadata)
     return entree

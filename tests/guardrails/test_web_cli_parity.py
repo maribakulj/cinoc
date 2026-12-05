@@ -237,6 +237,10 @@ PARITE_CLI: dict[str, str] = {
     # hors du produit) et que `/library` découvre ensuite. Sur le serveur, il
     # écrirait un dossier que personne ne pourrait publier. Le verbe
     # n'appelle aucune route ; la sous-commande garde le statut de ses imports.
+    # `corpus qc` (D-318) est dans le même cas : il **lit en place** un corpus de
+    # contrôle de segmentation de milliers de pages, rangé sur le disque de qui
+    # l'analyse, et écrit son YAML à côté ; le téléverser sur le serveur pour le
+    # relire n'aurait pas de sens. Le `--check` et le run, eux, ont leur route.
     "corpus": "web:POST /api/corpus",
     "list": "web:GET /engines",
     "history": "web:GET /history",

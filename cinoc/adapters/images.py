@@ -65,6 +65,24 @@ def _warn_no_pillow(reason: str) -> None:
     )
 
 
+def image_size(source: str | Path) -> tuple[int, int] | None:
+    """``(largeur, hauteur)`` d'une image locale, lues dans son **en-tête** (aucun
+    décodage des pixels : un corpus de milliers de pages se contrôle vite) ;
+    ``None`` (avec ``logger.warning``) si Pillow absent ou image illisible."""
+    try:
+        from PIL import Image, UnidentifiedImageError
+    except ImportError as exc:
+        _warn_no_pillow(str(exc))
+        return None
+    try:
+        with Image.open(source) as opened:
+            width, height = opened.size
+    except (UnidentifiedImageError, OSError) as exc:
+        logger.warning("[images] image illisible %s : %s.", source, exc)
+        return None
+    return width, height
+
+
 def thumbnail_data_uri(source: str | Path, *, max_px: int = 280) -> str | None:
     """Vignette JPEG **data-URI** d'une image locale ; ``None`` si indisponible.
 
@@ -140,6 +158,7 @@ def iiif_derivative(
 
 __all__ = [
     "iiif_derivative",
+    "image_size",
     "thumbnail_bytes",
     "thumbnail_data_uri",
     "thumbnail_to_file",

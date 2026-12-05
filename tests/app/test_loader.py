@@ -123,3 +123,21 @@ def test_a_view_targeting_an_unknown_step_is_a_run_spec_error(tmp_path: Path) ->
     )
     with pytest.raises(RunSpecError, match=r"vue 'text'.*'ghost'"):
         load_run_spec(_write(tmp_path, texte))
+
+
+def test_dumping_a_corpus_keeps_the_cluster(tmp_path: Path) -> None:
+    """La grappe est l'unité statistique (D-315) : l'écrire puis relire le YAML d'un
+    corpus ne doit pas rendre indépendantes les pages d'un même volume (D-318)."""
+    from cinoc.app.loader import dump_corpus_spec, load_corpus_spec
+    from cinoc.domain.corpus import CorpusSpec
+    from cinoc.domain.documents import DocumentRef
+
+    spec = CorpusSpec(
+        name="c",
+        documents=(
+            DocumentRef(id="p1", cluster="bpt6k1"),
+            DocumentRef(id="p2"),
+        ),
+    )
+    relu = load_corpus_spec(dump_corpus_spec(spec, tmp_path / "corpus.yaml"))
+    assert [d.cluster for d in relu.documents] == ["bpt6k1", None]
