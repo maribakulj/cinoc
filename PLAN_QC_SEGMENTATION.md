@@ -153,7 +153,12 @@ région VT et document, profil de métriques `segmentation`.
 - Tests **à réponse connue** : identité ⇒ 0 ; perturbations synthétiques (supprimer,
   couper, fusionner, décaler, permuter k lignes) ⇒ la métrique compte exactement k.
 
-### Q6 — Reconnaissance « lignes figées » (couches 4–5)
+### Q6 — Reconnaissance « lignes figées » (couches 4–5) — *cœur livré, D-321*
+> Livré : `fanout_unit: line` (étape `fanout`), regreffe exacte, ligne perdue
+> déclarée, découpe par le `cropper` existant ; Tesseract lit une ligne avec `psm: 7`.
+> Reportés jusqu'à ce que Q7 (la recette) en ait l'usage : marge réglable, masque
+> hors polygone, capacité « ligne » déclarée par l'adaptateur, traitement par lots,
+> kraken / Calamari / PERO en mode ligne.
 - Fan-out **par ligne** : découpe de chaque ligne d'un `LAYOUT` (boîte ou polygone,
   marge réglable, masque hors polygone en option), reconnaissance ligne par ligne,
   **regreffe** dans la structure d'origine (identifiants conservés), ordre inchangé.
@@ -258,10 +263,10 @@ au-delà de ceux nommés en Q6.
 | Q0 Plan | livrée | #194 | — |
 | Q1 Repères | livrée | #195 | — |
 | Q2 Lecture du corpus | livrée | #196 | — |
-| Q3 Couverture VT | en cours : restriction aux blocs livrée (Q3a) ; zones exclues à faire (Q3b) | (PR de Q3a) | — |
+| Q3 Couverture VT | en cours : restriction aux blocs livrée (Q3a) ; zones exclues à faire (Q3b) | #198 | — |
 | Q4 Appariement de lignes | livrée | #197 | — |
 | Q5 Métriques de lignes | en cours : six métriques livrées avec Q4 (#197), une avec Q3a | #197 | — |
-| Q6 Lignes figées | à faire | | |
+| Q6 Lignes figées | livrée (cœur) | (PR de Q6) | — |
 | Q7 Recette | à faire | | |
 | Q8 Attribution et tri | à faire | | |
 | Q9 Rapport | à faire | | |

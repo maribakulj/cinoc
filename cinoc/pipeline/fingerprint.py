@@ -72,6 +72,10 @@ EXECUTION_VERSION = "1"
 #: texte (tranche 4, § 2.4 d).
 FANOUT_VERSION = "3"
 
+#: Version du fan-out **par ligne** (``fanout_unit: line``, D-321) : à incrémenter
+#: quand la regreffe change de sens (découpe, texte gardé, lignes perdues).
+LINE_FANOUT_VERSION = "1"
+
 
 class ComputedDefinition(BaseModel):
     """La partie **calculée** d'une définition d'étape : ce que le processus
@@ -218,7 +222,11 @@ class StepDefinition(BaseModel):
             "module": {"version": self.version, "settings": self.settings},
         }
         if self.step.fanout:
-            payload["fanout"] = FANOUT_VERSION
+            payload["fanout"] = (
+                f"line-{LINE_FANOUT_VERSION}"
+                if self.step.fanout_unit == "line"
+                else FANOUT_VERSION
+            )
         return compute_content_hash(canonical_json(payload))
 
 
