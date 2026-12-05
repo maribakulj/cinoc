@@ -62,6 +62,11 @@ avant d'écrire la moindre ligne.**
   « absent de l'app web » bien après la livraison — c'est l'exemplaire le plus
   net du statut recopié qui pourrit, et dans le sens rassurant. Voir le roll-up
   §« Axe correction structurée ».
+- **Un axe hors numérotation, ouvert en décembre 2026 : le contrôle qualité de
+  la segmentation Gallica** (garder la segmentation de l'ALTO Gallica ou
+  resegmenter, à grain fin, sur des milliers de pages). Plan et état :
+  [`PLAN_QC_SEGMENTATION.md`](PLAN_QC_SEGMENTATION.md) § 7 — ce bloc ne le
+  recopie pas (D-316).
 - **Refonte des contrats, menée sur la branche `claude/refonte-contrats`**
   (contre-expertise `04a1c17b`), en attente de la décision de fusion du
   mainteneur. Contrat de référence et état de reprise :

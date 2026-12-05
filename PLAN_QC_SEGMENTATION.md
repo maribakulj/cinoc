@@ -1,0 +1,276 @@
+# PLAN_QC_SEGMENTATION — contrôle qualité de la segmentation Gallica
+
+> Plan exécuté par une boucle autonome, phase par phase (§ 6). L'**état** de chaque
+> phase est tenu au § 7, dans le même commit que la phase. Décision fondatrice :
+> D-316 (`MIGRATION_PLAN.md`).
+
+## 0. La question et la campagne visée
+
+**Question.** Pour un type de document Gallica (principalement des **monographies**),
+peut-on réocriser en **gardant la segmentation de l'ALTO Gallica** (blocs et lignes),
+ou faut-il **resegmenter** ? Réponse à grain fin — ligne, bloc, page — puis agrégée
+par strate, avec le coût en CER de chaque type d'erreur de segmentation.
+
+**Campagne visée** (après ce plan, hors de lui) : **des milliers de pages**. Le
+corpus est constitué **hors de Cinoc** : un script du mainteneur télécharge chaque
+page de l'API Gallica (image + ALTO Gallica) et la confie à un producteur de vérité
+terrain (VT) — aujourd'hui BBVLM : lignes par un segmenteur (kraken / eynollah),
+texte par un VLM, lignes douteuses écartées. Une fois le corpus **terminé**, on lance
+l'analyse avec Cinoc.
+
+**Ce plan** n'implémente que **Cinoc** : lire un corpus terminé, mesurer, attribuer,
+trier, à l'échelle, de façon déterministe et reprenable. **Aucun lien avec BBVLM ni
+avec le script** : Cinoc lit des formats standard (images, ALTO) et, en option, un
+fichier générique de zones exclues que n'importe quel producteur de VT peut écrire.
+
+## 1. Contraintes de méthode (non négociables)
+
+1. **Pas de circularité.** Une VT dont les lignes viennent de l'ALTO Gallica ne peut
+   pas juger l'ALTO Gallica (constaté sur ArGiMi : 94–100 % des lignes NewsEye et
+   `bnf.zip` *sont* les lignes Gallica, `analyse-ocr/rapports/08`). Cinoc **mesure**
+   la ressemblance VT ↔ Gallica et **signale** toute page suspecte de filiation.
+2. **Le segmenteur de la VT n'est pas un arbitre neutre.** Les lignes BBVLM viennent
+   de kraken ou eynollah : une chaîne candidate qui resegmente avec **le même**
+   segmenteur est avantagée par construction. Cinoc lit le segmenteur que la VT
+   déclare dans son ALTO (`Description/OCRProcessing`, standard) et **avertit** (`--check`, rapport) quand une chaîne candidate l'utilise.
+3. **Le critère principal est le texte.** La géométrie d'une ligne dépend de
+   conventions (boîte ALTO serrée ou large, polygone kraken) ; le CER, non. Les
+   métriques géométriques de lignes sont des **diagnostics** ; la décision « garder
+   ou resegmenter » se fonde sur le **coût en CER** à reconnaisseur constant.
+4. **VT partielle = zones exclues, pas erreurs.** Une ligne écartée par le producteur
+   de VT, une zone non transcrite, ne comptent ni comme ligne manquée ni comme ligne
+   en trop. Deux protections cumulées (Q3) : la mesure est **toujours** restreinte aux
+   blocs de la VT ; un fichier **facultatif** de zones exclues, s'il existe, retire en
+   plus ces zones des deux côtés.
+5. **Unité statistique déclarée.** Grappe = le document (ark) ; les pages d'une même
+   monographie ne sont pas indépendantes (D-315). Strates déclarées par le corpus.
+6. **Repères vérifiés.** ALTO Gallica, VT et image peuvent avoir des résolutions et
+   unités différentes (pixel, mm10, inch1200) ; une page aux repères incohérents est
+   **exclue avec motif**, jamais mesurée de travers.
+7. **Discipline Cinoc** (`CLAUDE.md` § 5) : couches, budgets de fichier, zéro shim,
+   pas de feature sans consommateur, tests d'architecture, `make check-fast` vert.
+
+## 2. Les chaînes comparées
+
+À reconnaisseur **R** constant (même moteur, même modèle, mêmes réglages) :
+
+| Chaîne | Blocs | Lignes | Ce qu'elle mesure |
+|---|---|---|---|
+| **G0** | Gallica | Gallica | Texte Gallica actuel (état de l'existant, sans R) |
+| **GG** | Gallica | Gallica, **figées** | Réocriser **sans** resegmenter |
+| **GN** | Gallica | resegmentées par R dans chaque bloc | Garder les blocs, refaire les lignes |
+| **NN** | segmenteur S | resegmentées | Tout resegmenter |
+| **VV** | VT | VT, figées | Plafond : segmentation idéale, même R |
+
+**Coût de la segmentation Gallica** pour une région : `CER(GG) − CER(VV)` ; gain de
+la resegmentation : `CER(GG) − CER(NN)`. Les deux, avec intervalles par grappe.
+
+## 3. Phases
+
+Chaque phase = **une branche `claude/qcseg-<n>-<nom>`, une PR**, tests et docs dans
+le même commit, entrée `D-3xx` au journal, état au § 7. Ordre = dépendances.
+
+### Q0 — Plan et décision fondatrice *(cette PR)*
+Ce fichier ; D-316 ; aucun code.
+
+### Q1 — Repères de page (couche 3, `formats`)
+- Calcul et contrôle du repère commun image / ALTO source / VT : dimensions de page,
+  unité (pixel, mm10, inch1200 → pixel via la résolution déclarée), rapport
+  d'aspect ; tolérance déclarée.
+- Page aux repères incohérents → non-mesure **avec motif** (`frame_mismatch`), axe des
+  non-mesures (K2), visible dans `--check` et le rapport.
+- Tests : unités, rapports non entiers (IIIF réduit), dimensions absentes, aspect
+  divergent, ALTO sans `Page@WIDTH`.
+
+### Q2 — Lecture d'un corpus QC terminé (couches 5–8)
+- **Convention de rangement** (`docs/qc-segmentation.md`) : par page, l'image, l'ALTO
+  Gallica (source, tel que reçu) et l'ALTO de VT, appariés par une convention de
+  nommage simple ; le fichier facultatif de zones exclues (Q3) ; métadonnées par
+  document (`ark`, folio, date, type, siècle, langue, mise en page) dans un fichier
+  tabulaire. Formats standard seulement, rien de propre à un producteur de VT.
+- **Lecture** : `cinoc corpus` sait décrire ce corpus (YAML de corpus : documents,
+  source de mise en page = ALTO Gallica, VT = ALTO), grappe = `ark`, strates = les
+  métadonnées déclarées ; empreintes des fichiers dans le manifeste du run.
+- **Contrôle** (`--check`) : fichiers manquants, ALTO illisible, repères (Q1),
+  doublons — page exclue **avec motif**, comptée, jamais ignorée en silence.
+- L'importeur Gallica existant peut garder l'**ALTO brut** à côté de l'image
+  (aujourd'hui il n'en garde que le texte) : réglage explicite, utile pour fabriquer
+  des corpus de test et pour Q11.
+- **Parité web/CLI** (`CLAUDE.md` § 8.4) : la capacité vit en couche `app`, la CLI et
+  une route web l'appellent ; à défaut, une dette datée dans
+  `tests/guardrails/test_web_cli_parity.py`. Idem pour les exports de Q8.
+- Tests : corpus valide, fichier manquant, ALTO corrompu, doublon, métadonnées
+  absentes, chemins sûrs (`validated_path`).
+
+### Q3 — Couverture de la VT (couches 1, 3)
+- **Toujours** : les métriques de lignes et de structure ne jugent que l'intérieur des
+  blocs de la VT (une ligne Gallica hors de tout bloc VT n'est ni juste ni fausse ;
+  elle est comptée à part, `outside_reference`).
+- **Facultatif** : fichier générique de zones exclues par page (format Cinoc, JSON :
+  polygones ou boîtes, motif libre, repère de la VT). S'il existe, ce qui tombe dans
+  une zone est retiré **des deux côtés** ; page entièrement exclue → non-mesure
+  `gt_refused`. Absent → aucune hypothèse, seule la restriction aux blocs s'applique.
+- **Segmenteur déclaré** de la VT lu dans son ALTO (`OCRProcessing`), conservé pour Q7.
+- **Indice de filiation** VT ↔ source : part des lignes VT retrouvées à IoU ≥ 0,9
+  dans l'ALTO Gallica ; au-delà d'un seuil déclaré, avertissement `gt_lineage_suspect`.
+- Tests : identité ⇒ zéro erreur ; ligne écartée sans fichier ⇒ comptée selon la
+  restriction aux blocs ; avec fichier ⇒ ni manquée ni en trop ; page refusée ;
+  filiation détectée sur une VT copiée de la source ; fichier de zones invalide refusé.
+
+### Q4 — Appariement de lignes (couche 3)
+- `evaluation/line_matching.py`, sur le moteur d'appariement existant (`matching.py`,
+  plusieurs-à-plusieurs par composantes, déterministe).
+- **Critère robuste aux conventions** : recouvrement vertical rapporté à la plus petite
+  hauteur (bande de texte, ligne de base si présente) **et** recouvrement horizontal ;
+  seuils déclarés, l'IoU de boîtes reste disponible comme variante.
+- Appariement **dans** la page, avec masque de couverture (Q3) et repère commun (Q1).
+- Tests : boîte ALTO large vs polygone kraken serré (même ligne ⇒ appariées) ;
+  lignes voisines non confondues ; coupure 1→2 et fusion 2→1 ; lignes inclinées ;
+  déterminisme (permutation des entrées ⇒ même résultat).
+
+### Q5 — Métriques de segmentation par ligne (couche 3)
+Toutes en statistiques suffisantes (K1), niveau absent ⇒ `level_absent`, par page,
+région VT et document, profil de métriques `segmentation`.
+
+| Métrique | Définition |
+|---|---|
+| `line_detection_f1` | F1 des lignes appariées (critère Q4) |
+| `line_split_rate` | lignes VT appariées à ≥ 2 lignes hypothèse |
+| `line_merge_rate` | lignes hypothèse appariées à ≥ 2 lignes VT |
+| `line_missed_char_rate` | caractères VT portés par des lignes sans correspondant |
+| `line_spurious_rate` | lignes hypothèse sans correspondant, hors zones exclues |
+| `line_cross_region_rate` | lignes hypothèse chevauchant ≥ 2 régions VT (colonnes fusionnées) |
+| `baseline_deviation` | écart médian des lignes de base, normalisé par la hauteur de ligne |
+| `line_order_tau` | ordre des lignes dans chaque région (tau de Kendall) |
+
+- Tests **à réponse connue** : identité ⇒ 0 ; perturbations synthétiques (supprimer,
+  couper, fusionner, décaler, permuter k lignes) ⇒ la métrique compte exactement k.
+
+### Q6 — Reconnaissance « lignes figées » (couches 4–5)
+- Fan-out **par ligne** : découpe de chaque ligne d'un `LAYOUT` (boîte ou polygone,
+  marge réglable, masque hors polygone en option), reconnaissance ligne par ligne,
+  **regreffe** dans la structure d'origine (identifiants conservés), ordre inchangé.
+- Ligne sans géométrie ⇒ perdue **déclarée** (sortie `partial`) ; jamais inventée.
+- Reconnaisseurs : capacité « ligne » déclarée par l'adaptateur ; au minimum kraken
+  (reconnaissance sur segmentation fournie), Calamari, Tesseract (`--psm 7`) ; PERO si
+  son mode ligne est disponible. Traitement par lots pour le débit.
+- Tests : regreffe exacte (ids, ordre), ligne sans géométrie, échec d'une ligne,
+  déterminisme, adaptateur factice ligne par ligne.
+
+### Q7 — Recette de campagne `qc_segmentation` (couches 5–7)
+- Instancie G0, GG, GN, NN, VV (§ 2) pour un reconnaisseur R et un segmenteur S
+  choisis ; vérifie que R est **identique** d'une chaîne à l'autre.
+- `--check` : avertit si S est le segmenteur déclaré de la VT (§ 1.2), si la VT est
+  suspecte de filiation (§ 1.1), si des pages sont hors repère (Q1).
+- Tests : plan de la recette, refus d'un R différent entre chaînes, avertissements.
+
+### Q8 — Attribution et tri (couches 3, 6)
+- Par **région VT** : erreurs de segmentation Gallica (lignes manquées / coupées /
+  fusionnées, blocs fusionnés) × CER de GG, GN, NN, VV ; coût `CER(GG) − CER(VV)`.
+- Par **page** : étiquette `garder` / `resegmenter` / `indéterminé` selon une **règle
+  déclarée dans la spec** (seuil de coût et niveau de confiance) — aucun seuil
+  implicite ; règle et seuil écrits dans le rapport.
+- Par **strate** : part des pages de chaque étiquette, coût médian, intervalles par
+  grappe (document).
+- **Exports** tabulaires à l'échelle : par ligne, par région, par page (CSV et Parquet
+  si l'extra est installé), clés stables (`ark`, folio, ids).
+- Tests : règle de tri sur cas limites, égalité de seuil, page sans région mesurable,
+  agrégation par strate avec grappes.
+
+### Q9 — Rapport (couche 7)
+- Section « Segmentation » : synthèse par strate, distributions de coût, matrice des
+  types d'erreur, pages les plus coûteuses avec **superposition** VT / Gallica / S
+  (SVG, nombre de pages plafonné, budget d'octets), règle de tri affichée.
+- Bilingue FR/EN, chiffres auditables (aucune prose générée).
+- Tests : rendu avec/sans lignes, plafond respecté, budget d'octets.
+
+### Q10 — Passage à l'échelle (toutes couches)
+- Corpus synthétique de **5 000 pages** (générateur de test, marqueur `slow`) :
+  temps et mémoire bornés (cibles à mesurer en début de phase puis verrouillées par
+  test), reprise après interruption (`--resume-dir`), `--workers`, rapport dans son
+  budget, `--check` rapide.
+- Mise en cache des découpes de lignes ; pas de chargement de toutes les images en
+  mémoire ; résultats écrits au fil de l'eau.
+
+### Q11 — Validation sur ArGiMi (hors CI, `campaigns/qc-segmentation-argimi/`)
+- Lots du rapport 08 : imprimés anciens (Gallicorpora, OCR17+ : lignes indépendantes)
+  pour valider Q4–Q5 face à kraken ; presse BnF (blocs) et NewsEye (lignes Gallica)
+  pour valider Q6–Q8 ; la filiation (Q3) doit **signaler** NewsEye et `bnf.zip`.
+- Moteurs CPU sur la VM (kraken, Tesseract). GPU Coder seulement avec l'accord du
+  mainteneur.
+- Livrable : un court rapport de validation (ce qui marche, limites).
+
+### Q12 — Documentation et maturité
+- `docs/qc-segmentation.md` : guide de campagne de bout en bout (rangement du corpus
+  → `--check` → run → rapport → exports), format du fichier de zones exclues ; `CHANGELOG` ;
+  statut dans `CLAUDE.md` § 0 (délégué au roll-up) ; journal `D-3xx`.
+- Dry-run complet sur un mini-corpus QC fabriqué à la main (fixtures).
+
+## 4. Critère « prêt pour la campagne »
+
+Toutes les phases livrées et :
+1. un corpus QC de 5 000 pages synthétiques passe `--check`, le run et le
+   rapport dans les cibles de Q10, et reprend après interruption ;
+2. les tests à réponse connue de Q4–Q5 et Q8 sont verts ;
+3. la validation ArGiMi (Q11) est écrite, avec ses limites ;
+4. le guide Q12 permet de lancer la campagne sans lire le code.
+
+## 5. Hors périmètre
+
+Tout lien avec BBVLM ou avec le script de constitution du corpus ; ingestion
+incrémentale (le corpus est lu une fois terminé) ; lancer la campagne réelle ; tri **sans** VT de corpus entiers
+(indicateurs sans référence, second étage) ; accès Kubernetes ; nouveaux moteurs
+au-delà de ceux nommés en Q6.
+
+## 6. Règles de la boucle autonome
+
+1. Lire § 7, prendre la **première phase non livrée** dont les dépendances sont
+   livrées ; une seule phase par itération (une phase longue peut s'étaler sur
+   plusieurs itérations sur sa branche).
+2. Depuis `main` à jour : branche `claude/qcseg-<n>-<nom>` ; tests rouges d'abord
+   quand c'est possible ; code ; docs ; `make check-fast` **complet** vert.
+3. Pousser, ouvrir la PR, attendre la CI ; **verte ⇒ fusion** (merge commit), puis
+   `main` à jour ; rouge ⇒ corriger. Jamais de push sur `main`.
+4. Mettre à jour § 7 (état, PR, commit) dans la PR de la phase.
+5. **Bloqué** (décision du mainteneur, accès, ressource GPU) ⇒ écrire la question au
+   § 8, passer à la phase indépendante suivante ; tout bloqué ⇒ arrêter la boucle et
+   le dire.
+6. Jamais : contourner un refus de permission, sonder le réseau, utiliser un GPU sans
+   accord, toucher BBVLM ou y créer un lien, publier un secret.
+7. **Mémoire = fichiers** (`CLAUDE.md` § 9) : l'état de la boucle tient dans ce
+   plan (§ 7), les branches et le journal `D-3xx`, jamais dans la conversation ; une
+   session fraîche doit pouvoir reprendre en lisant `CLAUDE.md` puis ce plan.
+8. Fin : toutes les phases livrées et § 4 vérifié ⇒ arrêter la boucle et rendre compte.
+
+## 7. État
+
+| Phase | État | PR | Commit |
+|---|---|---|---|
+| Q0 Plan | livrée | (cette PR) | — |
+| Q1 Repères | à faire | | |
+| Q2 Lecture du corpus | à faire | | |
+| Q3 Couverture VT | à faire | | |
+| Q4 Appariement de lignes | à faire | | |
+| Q5 Métriques de lignes | à faire | | |
+| Q6 Lignes figées | à faire | | |
+| Q7 Recette | à faire | | |
+| Q8 Attribution et tri | à faire | | |
+| Q9 Rapport | à faire | | |
+| Q10 Échelle | à faire | | |
+| Q11 Validation ArGiMi | à faire | | |
+| Q12 Documentation | à faire | | |
+
+Dépendances : Q1 → Q3, Q4 ; Q2 → Q3, Q7 ; Q3 + Q4 → Q5 ; Q6 → Q7 ; Q5 + Q7 → Q8 ;
+Q8 → Q9 ; Q2…Q9 → Q10 ; Q5…Q8 → Q11 ; tout → Q12.
+
+## 8. Questions ouvertes au mainteneur
+
+Valeurs par défaut appliquées tant qu'il n'a pas tranché :
+
+1. **Segmenteur de la VT** : le producteur de VT ne doit **jamais** initialiser ses
+   lignes depuis l'ALTO Gallica (sinon § 1.1). *Défaut : Cinoc le détecte (Q3) et
+   l'avertit ; il ne peut pas l'empêcher.*
+2. **Segmenteur S de la chaîne NN** : différent de celui de la VT. *Défaut : avertir,
+   ne pas refuser.*
+3. **Règle de tri** (seuil de coût en points de CER, niveau de confiance). *Défaut :
+   aucune valeur par défaut, la spec doit la déclarer.*
