@@ -59,6 +59,7 @@ from cinoc.pipeline.fingerprint import (
     verify_integrity,
 )
 from cinoc.pipeline.ledger import StepLedger, UnboundLedger
+from cinoc.pipeline.line_fanout import execute_line_fanout
 from cinoc.pipeline.protocols import Module
 from cinoc.pipeline.run_control import RunControl
 from cinoc.pipeline.types import (
@@ -510,7 +511,14 @@ class PipelineExecutor:
             raise PipelineStepError(
                 f"étape {step.id!r} (fanout) : entrées LAYOUT et IMAGE requises."
             )
-        return execute_region_fanout(
+        # ``fanout_unit: line`` : les lignes d'une segmentation donnée, regreffées
+        # dans sa structure (« lignes figées », D-321).
+        run = (
+            execute_line_fanout
+            if step.fanout_unit == "line"
+            else execute_region_fanout
+        )
+        return run(
             layout_artifact=layout,
             page_image=image,
             recognizer=module,

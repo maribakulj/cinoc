@@ -13,9 +13,17 @@ instancier aucun module.
 from __future__ import annotations
 
 import re
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 from cinoc.domain.artifacts import ArtifactType
 
@@ -66,6 +74,12 @@ class PipelineStep(BaseModel):
         **une fois par région** du ``LAYOUT`` d'entrée, et ses sorties sont
         réassemblées en un ``LAYOUT`` rempli (orchestration couche 4). Exige
         ``LAYOUT`` + ``IMAGE`` en entrée et ``LAYOUT`` en sortie.
+    fanout_unit:
+        L'unité du fan-out : ``"region"`` (défaut) ou ``"line"`` — chaque **ligne**
+        localisée du ``LAYOUT`` d'entrée est reconnue seule et son texte regreffé
+        dans la structure inchangée (« lignes figées », QC segmentation, D-321).
+        Exige ``fanout``. Sérialisée seulement quand elle vaut ``"line"`` : une
+        étape par région garde son empreinte, et les archives restent retrouvées.
     crop:
         N'a de sens que sur une étape ``fanout``. Si vrai, chaque bloc est
         **découpé** de l'image (OCR réel par région) ; sinon l'image page entière
@@ -84,6 +98,7 @@ class PipelineStep(BaseModel):
     output_types: tuple[ArtifactType, ...] = Field(default_factory=tuple)
     inputs_from: dict[ArtifactType, str] = Field(default_factory=dict)
     fanout: bool = False
+    fanout_unit: Literal["region", "line"] = "region"
     crop: bool = False
     #: Étape de **fusion** : identifiants des étapes dont les sorties sont
     #: réunies. Le pool étant indexé par type, deux sorties du même type s'y
@@ -125,8 +140,22 @@ class PipelineStep(BaseModel):
             )
         return self
 
+    @model_serializer(mode="wrap")
+    def _omit_default_unit(self, handler: SerializerFunctionWrapHandler) -> Any:
+        data = handler(self)
+        if isinstance(data, dict) and self.fanout_unit == "region":
+            data.pop("fanout_unit", None)
+        return data
+
     @model_validator(mode="after")
     def _check_fanout_contract(self) -> PipelineStep:
+        if self.fanout_unit != "region" and not self.fanout:
+            from cinoc.domain.errors import CinocError
+
+            raise CinocError(
+                f"step {self.id!r} : fanout_unit={self.fanout_unit!r} exige "
+                "fanout=True."
+            )
         if self.fanout:
             from cinoc.domain.errors import CinocError
 
