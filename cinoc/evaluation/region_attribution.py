@@ -26,15 +26,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from cinoc.domain.layout import CanonicalLayout, Region
-from cinoc.evaluation.analysis import (
-    Analysis,
-    RegionAttribution,
-    RegionAttributionPayload,
-)
+from cinoc.evaluation.analysis import Analysis
 from cinoc.evaluation.context import DocContext
 from cinoc.evaluation.line_matching import LinePageMatch, match_lines
 from cinoc.evaluation.matching import Box, intersection
 from cinoc.evaluation.metrics.text import _edit_distance
+from cinoc.evaluation.qc_payloads import RegionAttribution, RegionAttributionPayload
 from cinoc.evaluation.region_types import region_category
 from cinoc.evaluation.regions import _JOIN
 

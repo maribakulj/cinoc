@@ -44,6 +44,7 @@ from cinoc.evaluation.inference import (
 )
 from cinoc.evaluation.metric import DocumentMetric
 from cinoc.evaluation.observation import ObservationIdentifier
+from cinoc.evaluation.overlays import overlays_analysis
 from cinoc.evaluation.protocol import ProtocolDefinition, ProtocolEnvironment
 from cinoc.evaluation.rank_analyses import rank_analyses
 from cinoc.evaluation.registry import MetricRegistry
@@ -356,7 +357,15 @@ def evaluate_run(
     # Le tri des pages du contrôle de segmentation (D-327) : calculé dès que la
     # spec **déclare** sa règle — il n'y a pas de seuil implicite.
     if evaluation.triage is not None:
-        analyses.append(triage_analysis(evaluation.triage, documents))
+        triage = triage_analysis(evaluation.triage, documents)
+        analyses.append(triage)
+        overlays = overlays_analysis(
+            triage,
+            next(v for v in evaluation.views if v.name == evaluation.triage.view),
+            corpus, pipeline_specs, pipeline_outputs,
+        )  # fmt: skip
+        if overlays is not None:
+            analyses.append(overlays)
 
     # Protocole, et environnement **à la fin** : ses extensions ont noté.
     published = {

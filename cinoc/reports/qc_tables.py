@@ -21,7 +21,7 @@ import csv
 import io
 from collections.abc import Iterable, Sequence
 
-from cinoc.evaluation.analysis import (
+from cinoc.evaluation.qc_payloads import (
     RegionAttributionPayload,
     SegmentationTriagePayload,
 )

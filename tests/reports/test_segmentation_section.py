@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from cinoc.evaluation.analysis import (
+from cinoc.evaluation.qc_payloads import (
     PageTriage,
     SegmentationTriagePayload,
     StratumTriage,
@@ -103,3 +103,28 @@ def test_the_histogram_has_one_bar_per_point_up_to_a_cap(
 def test_the_full_report_places_the_section(tmp_path: Path) -> None:
     html = default_report_renderer().render(_result(tmp_path, analyses=_ALL))
     assert 'id="r-segmentation"' in html
+
+
+def test_the_costliest_pages_are_overlaid(tmp_path: Path) -> None:
+    html = _render(tmp_path, analyses=_ALL)
+    assert "Superpositions des pages les plus coûteuses" in html
+    overlay = html.split('<figure class="seg-overlay">', 1)[1]
+    # Un chemin par calque : la VT (deux lignes) et la chaîne gardée (une).
+    assert overlay.count("<path") == 2
+    assert 'd="M50 100h400v40h-400zM50 160h400v40h-400z"' in overlay
+    assert "vérité terrain" in overlay and "<code>GG</code>" in overlay
+
+
+def test_the_overlays_hold_a_byte_budget() -> None:
+    """Le pire cas — six pages, trois calques pleins — reste sous 200 ko."""
+    from cinoc.evaluation.overlays import MAX_BOXES, OVERLAY_PAGES
+    from cinoc.evaluation.qc_payloads import OverlayLayer, PageOverlay
+    from cinoc.reports.sections import segmentation
+
+    boxes = tuple((100, 10 * k, 900, 10 * k + 8) for k in range(MAX_BOXES))
+    page = PageOverlay(document_id="p", cost=0.1, label="resegment", layers=tuple(
+        OverlayLayer(name=r, role=r, height=4000, boxes=boxes)  # type: ignore[arg-type]
+        for r in ("truth", "kept", "resegmented")
+    ))  # fmt: skip
+    size = OVERLAY_PAGES * len(segmentation._overlay(page, None, "fr").encode())
+    assert size < 200_000

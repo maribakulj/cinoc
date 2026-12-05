@@ -34,14 +34,14 @@ from statistics import NormalDist, median
 
 from cinoc.domain.evaluation import TriageRule
 from cinoc.evaluation.aggregation import cluster_key, complete_statistic
-from cinoc.evaluation.analysis import (
-    Analysis,
+from cinoc.evaluation.analysis import Analysis
+from cinoc.evaluation.errors import EvaluationError
+from cinoc.evaluation.qc_payloads import (
     PageTriage,
     SegmentationTriagePayload,
     StratumTriage,
     TriageLabel,
 )
-from cinoc.evaluation.errors import EvaluationError
 from cinoc.evaluation.result import RunDocumentResult
 from cinoc.evaluation.sign_flip import sign_flip
 from cinoc.evaluation.statistics import EditCounts, ErrorCounts

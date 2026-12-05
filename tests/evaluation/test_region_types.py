@@ -17,8 +17,8 @@ from cinoc.domain.layout import (
     Line,
     Region,
 )
-from cinoc.evaluation.analysis import RegionTypeCounts, RegionTypesPayload
 from cinoc.evaluation.context import DocContext
+from cinoc.evaluation.qc_payloads import RegionTypeCounts, RegionTypesPayload
 from cinoc.evaluation.region_types import (
     CATEGORIES,
     RegionTypesCollector,
