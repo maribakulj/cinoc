@@ -462,6 +462,105 @@ region_split_rate:
   oracle: >-
     Référence : aucune — construction de Cinoc. Vérifié contre : une
     énumération en Fraction dans les tests.
+line_detection:
+  title: "Détection de lignes"
+  definition: >-
+    F1 des lignes appariées une à une entre la vérité terrain et la sortie, page
+    par page. Deux lignes sont candidates quand elles se recouvrent sur la moitié
+    au moins de la plus petite hauteur et de la plus petite largeur ; l'optimum
+    est celui de l'appariement unique des régions. Unité : la ligne localisée.
+  measures: >-
+    Si la segmentation retrouve les lignes de la vérité terrain, quelle que soit
+    l'épaisseur qu'une convention leur prête (boîte ALTO large, polygone serré).
+  limits: >-
+    Un diagnostic géométrique : la décision de garder ou de refaire une
+    segmentation se prend sur le CER à reconnaisseur constant. Une ligne sans
+    géométrie n'est pas comptée. Non applicable sous filiation.
+  oracle: >-
+    Référence : aucune — construction de Cinoc. Vérifié contre : des
+    perturbations à réponse connue (lignes supprimées, coupées, fusionnées).
+
+line_split_rate:
+  title: "Lignes coupées"
+  definition: >-
+    Part des lignes de la vérité terrain dont au moins deux lignes de la sortie
+    sont candidates (recouvrement ≥ moitié de la plus petite hauteur et largeur) :
+    la sortie les a coupées. Dénominateur : les lignes localisées de la vérité
+    terrain.
+  measures: >-
+    Une ligne lue en morceaux (colonne mal détectée, grand blanc), qui casse la
+    reconnaissance et l'ordre du texte.
+  limits: >-
+    Hors de la bijection : elle ne modifie pas la détection. Non applicable sous
+    filiation.
+  oracle: >-
+    Référence : aucune — construction de Cinoc. Vérifié contre : k lignes coupées
+    comptent k.
+
+line_merge_rate:
+  title: "Lignes fusionnées"
+  definition: >-
+    Part des lignes de la vérité terrain candidates d'une ligne de la sortie qui
+    en a au moins deux : la sortie les a fusionnées (deux colonnes, ou deux lignes
+    superposées en une boîte). Dénominateur : les lignes localisées de la vérité
+    terrain.
+  measures: >-
+    Une ligne de la sortie qui traverse une gouttière ou avale l'interligne :
+    le texte de deux lignes y sera mêlé.
+  limits: >-
+    Hors de la bijection. Deux lignes fusionnées comptent deux. Non applicable
+    sous filiation.
+  oracle: >-
+    Référence : aucune — construction de Cinoc. Vérifié contre : deux lignes
+    superposées réunies comptent deux.
+
+line_missed_char_rate:
+  title: "Texte manqué par la segmentation"
+  definition: >-
+    Part des caractères de la vérité terrain portés par des lignes qu'aucune ligne
+    de la sortie ne touche (aucune candidate). Dénominateur : les caractères des
+    lignes localisées de la vérité terrain.
+  measures: >-
+    Le texte que la segmentation perd avant toute reconnaissance : aucun
+    reconnaisseur ne le retrouvera sans resegmenter.
+  limits: >-
+    Une ligne touchée par un simple morceau n'est pas manquée. Ne compte que des
+    lignes entières. Non applicable sous filiation.
+  oracle: >-
+    Référence : aucune — construction de Cinoc. Vérifié contre : k lignes
+    supprimées comptent leurs caractères.
+
+line_spurious_rate:
+  title: "Lignes en trop"
+  definition: >-
+    Part des lignes de la sortie qu'aucune ligne de la vérité terrain ne touche.
+    Dénominateur : les lignes localisées de la sortie.
+  measures: >-
+    Bruit, ornement, illustration ou marge lus comme une ligne : du texte inventé
+    à la reconnaissance.
+  limits: >-
+    Le dénominateur est fixé par la sortie : ni intervalle du micro ni macro
+    publié. Une vérité terrain partielle rend en trop ce qu'elle omet.
+  oracle: >-
+    Référence : aucune — construction de Cinoc. Vérifié contre : k lignes
+    ajoutées hors de toute ligne comptent k.
+
+line_cross_region_rate:
+  title: "Lignes qui traversent des blocs"
+  definition: >-
+    Part des lignes de la sortie (qui touchent la vérité terrain) candidates de
+    lignes de plusieurs régions de la vérité terrain. Dénominateur : les lignes
+    localisées de la sortie qui ont au moins une candidate.
+  measures: >-
+    Une ligne qui enjambe deux colonnes ou deux blocs : l'ordre de lecture du
+    texte reconnu en sera faux.
+  limits: >-
+    Le dénominateur est fixé par la sortie : ni intervalle du micro ni macro
+    publié. Dépend du découpage en régions de la vérité terrain.
+  oracle: >-
+    Référence : aucune — construction de Cinoc. Vérifié contre : une ligne sur
+    deux colonnes compte une.
+
 
 ece:
   title: "ECE — erreur de calibration attendue"

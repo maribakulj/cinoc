@@ -32,6 +32,12 @@ seules unions des paires admissibles de la **composante** (un ppcm de toute la
 page atteignait 63 334 bits à n = 100) ; ``linear_sum_assignment`` (flottants) est
 l'oracle des tests, jamais le calcul.
 
+**Admissibilité des lignes** (QC segmentation, Q4, D-319). L'appelant peut
+remplacer la règle d'IoU par un autre prédicat exact sur deux boîtes du repère
+commun (``admissible``) : celui des lignes (``line_matching``) ignore l'épaisseur
+qu'une convention prête à une ligne. Le moteur, ses critères et son départage restent
+**les mêmes** — un seul appariement (K5) ; seul change ce qui est candidat.
+
 **Paires héritées** (étape 1, C4). Sous filiation vérifiée, les paires que
 l'appelant a établies (``fixed``) sont **fixées avant** toute optimisation : elles
 ne participent à aucun critère, et leurs objets ne s'apparient plus.
@@ -39,7 +45,7 @@ ne participent à aucun critère, et leurs objets ne s'apparient plus.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from math import lcm
 
@@ -112,7 +118,7 @@ class _Edge:
 
 def _edges(
     refs: Sequence[Candidate], hyps: Sequence[Candidate], skip_ref: set[int],
-    skip_hyp: set[int],
+    skip_hyp: set[int], admissible: Callable[[Box, Box], bool] | None = None,
 ) -> list[_Edge]:
     edges: list[_Edge] = []
     for i, r in enumerate(refs):
@@ -125,7 +131,9 @@ def _edges(
                 continue
             inter = intersection(r.box, h.box)
             union = _area(r.box) + _area(h.box) - inter
-            if inter > 0 and 2 * inter >= union:
+            if inter > 0 and (
+                admissible(r.box, h.box) if admissible else 2 * inter >= union
+            ):
                 # Un texte absent vaut ``""`` (§ 2.4 d) : il n'a pas « distance 0 »
                 # avec tous les textes.
                 distance = int(Levenshtein.distance(r.text or "", h.text or ""))
@@ -284,13 +292,15 @@ def match(
     hyps: Sequence[Candidate],
     *,
     fixed: Sequence[tuple[int, int]] = (),
+    admissible: Callable[[Box, Box], bool] | None = None,
 ) -> list[tuple[int, int]]:
     """L'appariement de **une** page : ``(indice référence, indice hypothèse)``,
     triés. ``fixed`` : les paires héritées (voir le module), reprises telles
-    quelles. Les boîtes de ``refs`` et de ``hyps`` sont dans le même repère."""
+    quelles. ``admissible`` : la règle des candidats, l'IoU ≥ 1/2 par défaut (voir
+    le module). Les boîtes de ``refs`` et de ``hyps`` sont dans le même repère."""
     skip_ref = {i for i, _ in fixed}
     skip_hyp = {j for _, j in fixed}
-    edges = _edges(refs, hyps, skip_ref, skip_hyp)
+    edges = _edges(refs, hyps, skip_ref, skip_hyp, admissible)
     ref_keys = _dense_ranks([_canonical_key(r) for r in refs])
     hyp_keys = _dense_ranks([_canonical_key(h) for h in hyps])
     pairs = list(fixed)

@@ -111,7 +111,11 @@ Ce fichier ; D-316 ; aucun code.
   restriction aux blocs ; avec fichier ⇒ ni manquée ni en trop ; page refusée ;
   fichier de zones invalide refusé.
 
-### Q4 — Appariement de lignes (couche 3)
+### Q4 — Appariement de lignes (couche 3) — *livrée, D-319*
+> Livrée avec le cœur de Q5, son seul consommateur. Le critère est un prédicat
+> d'admissibilité passé au moteur unique (l'IoU reste son défaut) ; la variante IoU
+> pour les lignes n'a pas de consommateur, elle n'est pas offerte. Le masque de
+> couverture (Q3) s'appliquera à l'entrée de `match_lines`.
 - `evaluation/line_matching.py`, sur le moteur d'appariement existant (`matching.py`,
   plusieurs-à-plusieurs par composantes, déterministe).
 - **Critère robuste aux conventions** : recouvrement vertical rapporté à la plus petite
@@ -123,6 +127,11 @@ Ce fichier ; D-316 ; aucun code.
   déterminisme (permutation des entrées ⇒ même résultat).
 
 ### Q5 — Métriques de segmentation par ligne (couche 3)
+> **Livrées (D-319)**, dans la vue `structure` : `line_detection` (le nom ci-dessous
+> `line_detection_f1` suit la convention de `region_detection`), `line_split_rate`,
+> `line_merge_rate`, `line_missed_char_rate`, `line_spurious_rate`,
+> `line_cross_region_rate`. **Restent** : `baseline_deviation`, `line_order_tau`, la
+> ventilation par région VT, et la restriction aux blocs de Q3 sur leur entrée.
 Toutes en statistiques suffisantes (K1), niveau absent ⇒ `level_absent`, par page,
 région VT et document, profil de métriques `segmentation`.
 
@@ -244,10 +253,10 @@ au-delà de ceux nommés en Q6.
 |---|---|---|---|
 | Q0 Plan | livrée | #194 | — |
 | Q1 Repères | livrée | #195 | — |
-| Q2 Lecture du corpus | livrée | (PR de Q2) | — |
+| Q2 Lecture du corpus | livrée | #196 | — |
 | Q3 Couverture VT | à faire | | |
-| Q4 Appariement de lignes | à faire | | |
-| Q5 Métriques de lignes | à faire | | |
+| Q4 Appariement de lignes | livrée | (PR de Q4) | — |
+| Q5 Métriques de lignes | en cours : six métriques livrées avec Q4 | (PR de Q4) | — |
 | Q6 Lignes figées | à faire | | |
 | Q7 Recette | à faire | | |
 | Q8 Attribution et tri | à faire | | |

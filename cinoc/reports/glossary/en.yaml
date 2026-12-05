@@ -450,6 +450,103 @@ region_split_rate:
   oracle: >-
     Reference: none — a Cinoc construction. Checked against: an enumeration
     in Fraction in the tests.
+line_detection:
+  title: "Line detection"
+  definition: >-
+    F1 of the lines matched one to one between the ground truth and the output,
+    page by page. Two lines are candidates when they overlap over at least half
+    the smaller height and half the smaller width; the optimum is that of the
+    single region matching. Unit: the localized line.
+  measures: >-
+    Whether the segmentation finds the ground-truth lines, whatever thickness a
+    convention gives them (wide ALTO box, tight polygon).
+  limits: >-
+    A geometric diagnostic: keeping or redoing a segmentation is decided on the
+    CER with the recognizer held constant. A line without geometry is not
+    counted. Not applicable under lineage.
+  oracle: >-
+    Reference: none — a Cinoc construction. Checked against: known-answer
+    perturbations (deleted, split, merged lines).
+
+line_split_rate:
+  title: "Split lines"
+  definition: >-
+    Share of ground-truth lines for which at least two output lines are
+    candidates (overlap ≥ half the smaller height and width): the output split
+    them. Denominator: the localized ground-truth lines.
+  measures: >-
+    A line read in pieces (column misdetected, wide gap), which breaks
+    recognition and text order.
+  limits: >-
+    Outside the bijection: it does not change detection. Not applicable under
+    lineage.
+  oracle: >-
+    Reference: none — a Cinoc construction. Checked against: k split lines count
+    k.
+
+line_merge_rate:
+  title: "Merged lines"
+  definition: >-
+    Share of ground-truth lines that are candidates of an output line with at
+    least two of them: the output merged them (two columns, or two stacked lines
+    in one box). Denominator: the localized ground-truth lines.
+  measures: >-
+    An output line that crosses a gutter or swallows the interline: the text of
+    two lines will be mixed in it.
+  limits: >-
+    Outside the bijection. Two merged lines count two. Not applicable under
+    lineage.
+  oracle: >-
+    Reference: none — a Cinoc construction. Checked against: two stacked lines
+    joined count two.
+
+line_missed_char_rate:
+  title: "Text missed by the segmentation"
+  definition: >-
+    Share of ground-truth characters carried by lines that no output line
+    touches (no candidate). Denominator: the characters of the localized
+    ground-truth lines.
+  measures: >-
+    The text the segmentation loses before any recognition: no recognizer will
+    recover it without re-segmenting.
+  limits: >-
+    A line touched by a mere piece is not missed. Counts whole lines only. Not
+    applicable under lineage.
+  oracle: >-
+    Reference: none — a Cinoc construction. Checked against: k deleted lines
+    count their characters.
+
+line_spurious_rate:
+  title: "Spurious lines"
+  definition: >-
+    Share of output lines that no ground-truth line touches. Denominator: the
+    localized output lines.
+  measures: >-
+    Noise, ornament, illustration or margin read as a line: text invented at
+    recognition.
+  limits: >-
+    The denominator is set by the output: no micro interval and no macro
+    published. A partial ground truth makes spurious what it omits.
+  oracle: >-
+    Reference: none — a Cinoc construction. Checked against: k lines added
+    outside any line count k.
+
+line_cross_region_rate:
+  title: "Lines crossing blocks"
+  definition: >-
+    Share of output lines (touching the ground truth) that are candidates of
+    lines from several ground-truth regions. Denominator: the localized output
+    lines with at least one candidate.
+  measures: >-
+    A line spanning two columns or two blocks: the reading order of the
+    recognized text will be wrong.
+  limits: >-
+    The denominator is set by the output: no micro interval and no macro
+    published. Depends on how the ground truth cuts regions.
+  oracle: >-
+    Reference: none — a Cinoc construction. Checked against: a line over two
+    columns counts one.
+
 
 ece:
   title: "ECE — expected calibration error"

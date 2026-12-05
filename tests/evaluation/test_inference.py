@@ -227,12 +227,16 @@ _REFERENCE_DENOMINATOR = {
     "numseq_value", "line_identity_coverage", "reading_order_coverage",  # proportions
     # fusions, scissions, recouvrements : (k, n) sur les régions de la référence
     "region_ref_overlap", "region_merge_rate", "region_split_rate",
+    # lignes coupées, fusionnées, texte manqué : sur les lignes de la référence
+    "line_split_rate", "line_merge_rate", "line_missed_char_rate",
 }  # fmt: skip
 _HYPOTHESIS_DENOMINATOR = {
     "mer", "cmer",  # finalisation non linéaire
     "char_accuracy", "word_accuracy", "fca",  # exactitudes
     "ner_f1", "ner_f1_exact", "bow_f1", "region_detection",  # F1
     "bow_precision", "unanchored_trigrams", "air", "reading_order_tau",
+    "line_detection",  # F1
+    "line_spurious_rate", "line_cross_region_rate",  # sur les lignes de la sortie
 }  # fmt: skip
 
 
@@ -248,8 +252,10 @@ def test_terms_are_declared_exactly_for_reference_denominators() -> None:
     assert set(metrics) == _REFERENCE_DENOMINATOR | _HYPOTHESIS_DENOMINATOR
     with_terms = {n for n, m in metrics.items() if m is not None and m.terms}
     assert with_terms == _REFERENCE_DENOMINATOR
-    # Pas de macro : le scalaire dépend de la sortie (précisions, trigrammes, air, τ).
+    # Pas de macro : le scalaire dépend de la sortie (précisions, trigrammes, air, τ,
+    # parts des lignes de la sortie).
     no_macro = {n for n, m in metrics.items() if m is not None and not m.macro}
     assert no_macro == {
         "bow_precision", "unanchored_trigrams", "air", "reading_order_tau",
+        "line_spurious_rate", "line_cross_region_rate",
     }

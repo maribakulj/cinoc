@@ -140,6 +140,14 @@ def _frames(
     )
 
 
+def frame_factors(
+    ref_page: LayoutPage | None, hyp_page: LayoutPage | None
+) -> tuple[tuple[int, int] | None, tuple[int, int] | None]:
+    """Les facteurs du repère commun de deux pages appariées (``None`` : page sans
+    repère) — celui des régions, réutilisé par les lignes (``line_matching``)."""
+    return _frames(_size(ref_page), _size(hyp_page))
+
+
 def _units(page: LayoutPage | None, factors: tuple[int, int] | None) -> list[_Unit]:
     """Les unités d'une page, dans l'ordre déclaré, avec leur boîte (``None`` : non
     localisée) et leur rang dans la linéarisation de lecture de la page."""
@@ -327,6 +335,7 @@ def _aire(box: Box) -> int:
 __all__ = [
     "Localization",
     "PageMatch",
+    "frame_factors",
     "frames_agree",
     "localization",
     "localization_qualifiers",

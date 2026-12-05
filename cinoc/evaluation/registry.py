@@ -50,6 +50,7 @@ def register_default_metrics(registry: MetricRegistry) -> None:
     from cinoc.evaluation.metrics.diagnostics import DIAGNOSTIC_METRICS
     from cinoc.evaluation.metrics.flexible import FLEXIBLE_METRICS
     from cinoc.evaluation.metrics.layout import LAYOUT_METRICS
+    from cinoc.evaluation.metrics.lines import LINE_METRICS
     from cinoc.evaluation.metrics.ner import NER_METRICS
     from cinoc.evaluation.metrics.philology import PHILOLOGY_METRICS
     from cinoc.evaluation.metrics.structured_data import STRUCTURED_DATA_METRICS
@@ -63,6 +64,7 @@ def register_default_metrics(registry: MetricRegistry) -> None:
         *PHILOLOGY_METRICS,
         *ARCHAIC_METRICS,
         *LAYOUT_METRICS,
+        *LINE_METRICS,
         *DIAGNOSTIC_METRICS,
         *CONFORMITY_METRICS,
         *STRUCTURED_DATA_METRICS,
