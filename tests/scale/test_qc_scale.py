@@ -12,7 +12,6 @@ plus) puis verrouillées avec une marge :
 from __future__ import annotations
 
 import os
-import resource
 import time
 from pathlib import Path
 
@@ -74,6 +73,7 @@ def test_a_campaign_of_thousands_of_pages_holds_its_targets(tmp_path: Path) -> N
     pages = int(os.environ["CINOC_SCALE_PAGES"])
     elapsed = _check_sizes(pages, tmp_path)
     assert elapsed <= SECONDS_PER_PAGE * pages
+    resource = pytest.importorskip("resource")  # POSIX seulement
     rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
     assert rss <= RSS_FIXED_BYTES + RSS_BYTES_PER_PAGE * pages
 
