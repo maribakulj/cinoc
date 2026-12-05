@@ -546,6 +546,40 @@ line_cross_region_rate:
   oracle: >-
     Reference: none — a Cinoc construction. Checked against: a line over two
     columns counts one.
+baseline_deviation_rate:
+  title: "Baselines off"
+  definition: >-
+    Share of matched lines whose baseline lies more than a quarter of the
+    ground-truth line height away from the ground-truth baseline (mean height
+    of each baseline). Denominator: the matched lines where both sides declare a
+    baseline.
+  measures: >-
+    A line found in the right place but drawn too high or too low: a
+    line-by-line recognizer then reads a cropped or shifted strip.
+  limits: >-
+    Not applicable when either side declares no baseline (most Gallica ALTO
+    files have none). The denominator is set by the matching: no micro
+    interval and no macro published.
+  oracle: >-
+    Reference: none — a Cinoc construction. Checked against: a baseline moved
+    by half a line height counts one, a two-pixel shift none.
+line_misorder_rate:
+  title: "Lines out of order"
+  definition: >-
+    Share of matched lines out of place in the order of their ground-truth
+    region (the output's order is that of its file): the fewest lines to move
+    to restore it, i.e. n minus the longest run already in order. Denominator:
+    the matched lines.
+  measures: >-
+    Lines read in the wrong order inside a block: the recognized text is
+    scrambled even when every line is right.
+  limits: >-
+    Lines of different ground-truth regions are not compared (the order of
+    regions is reading_order_tau). The denominator is set by the matching: no
+    micro interval and no macro published.
+  oracle: >-
+    Reference: the longest increasing subsequence (Schensted, 1961). Checked
+    against: k disjoint adjacent swaps count k.
 line_outside_reference_rate:
   title: "Lines outside the ground truth"
   definition: >-

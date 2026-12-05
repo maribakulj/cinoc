@@ -80,6 +80,10 @@ class LinePageMatch:
     unlocalized_hypothesis: int
     #: Lignes localisées de la sortie hors de tout bloc de la VT (voir le module).
     outside_reference: int = 0
+    #: Hauteur moyenne de la ligne de base de chaque ligne, dans le repère commun
+    #: (arrondie à l'entier inférieur) ; ``None`` : la ligne n'en déclare pas.
+    ref_baselines: tuple[int | None, ...] = ()
+    hyp_baselines: tuple[int | None, ...] = ()
 
     def hyps_of(self, ref: int) -> tuple[int, ...]:
         """Les lignes de l'hypothèse candidates pour la ligne de référence ``ref``."""
@@ -111,6 +115,14 @@ def _inside(box: Box, blocks: list[Box]) -> bool:
     """La moitié au moins de l'aire de ``box`` recouvre les blocs."""
     area = (box[2] - box[0]) * (box[3] - box[1])
     return 2 * sum(intersection(box, block) for block in blocks) >= area
+
+
+def baseline_height(line: Line, factors: tuple[int, int]) -> int | None:
+    """Hauteur moyenne de la ligne de base de ``line`` dans le repère commun ;
+    ``None`` si elle n'en déclare pas."""
+    if not line.baseline:
+        return None
+    return sum(y for _, y in line.baseline) * factors[1] // len(line.baseline)
 
 
 def _located(
@@ -173,9 +185,17 @@ def match_lines(
                 unlocalized_reference=ref_lost,
                 unlocalized_hypothesis=hyp_lost,
                 outside_reference=outside,
+                ref_baselines=tuple(
+                    baseline_height(line, ref_f) if ref_f else None
+                    for line, _, _ in refs
+                ),
+                hyp_baselines=tuple(
+                    baseline_height(line, hyp_f) if hyp_f else None
+                    for line, _, _ in hyps
+                ),
             )
         )
     return out
 
 
-__all__ = ["LinePageMatch", "lines_admissible", "match_lines"]
+__all__ = ["LinePageMatch", "baseline_height", "lines_admissible", "match_lines"]

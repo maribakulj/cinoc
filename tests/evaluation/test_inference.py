@@ -238,6 +238,7 @@ _HYPOTHESIS_DENOMINATOR = {
     "line_detection",  # F1
     "line_spurious_rate", "line_cross_region_rate",  # sur les lignes de la sortie
     "line_outside_reference_rate",
+    "baseline_deviation_rate", "line_misorder_rate",  # sur les paires
 }  # fmt: skip
 
 
@@ -259,4 +260,5 @@ def test_terms_are_declared_exactly_for_reference_denominators() -> None:
     assert no_macro == {
         "bow_precision", "unanchored_trigrams", "air", "reading_order_tau",
         "line_spurious_rate", "line_cross_region_rate", "line_outside_reference_rate",
+        "baseline_deviation_rate", "line_misorder_rate",
     }

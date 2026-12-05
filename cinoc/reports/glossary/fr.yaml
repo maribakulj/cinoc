@@ -561,6 +561,40 @@ line_cross_region_rate:
   oracle: >-
     Référence : aucune — construction de Cinoc. Vérifié contre : une ligne sur
     deux colonnes compte une.
+baseline_deviation_rate:
+  title: "Lignes de base décalées"
+  definition: >-
+    Part des lignes appariées dont la ligne de base s'écarte de celle de la
+    vérité terrain de plus d'un quart de la hauteur de ligne (hauteur moyenne de
+    chaque ligne de base). Dénominateur : les lignes appariées dont les deux
+    côtés déclarent une ligne de base.
+  measures: >-
+    Une ligne trouvée au bon endroit mais tracée trop haut ou trop bas : un
+    reconnaisseur ligne par ligne lit alors une bande tronquée ou décalée.
+  limits: >-
+    Non applicable quand l'un des deux côtés ne déclare aucune ligne de base
+    (la plupart des ALTO Gallica n'en ont pas). Le dénominateur dépend de
+    l'appariement : ni intervalle micro, ni macro publiés.
+  oracle: >-
+    Référence : aucune — construction Cinoc. Vérifiée par : une ligne de base
+    déplacée d'une demi-hauteur compte une, un décalage de deux pixels aucune.
+line_misorder_rate:
+  title: "Lignes dans le désordre"
+  definition: >-
+    Part des lignes appariées hors de leur place dans l'ordre de leur région de
+    la vérité terrain (l'ordre de la sortie est celui de son fichier) : le moins
+    de lignes à déplacer pour le rétablir, soit n moins la plus longue suite
+    déjà dans l'ordre. Dénominateur : les lignes appariées.
+  measures: >-
+    Des lignes lues dans le mauvais ordre à l'intérieur d'un bloc : le texte
+    reconnu est mélangé même quand chaque ligne est juste.
+  limits: >-
+    Les lignes de régions différentes de la vérité terrain ne sont pas
+    comparées (l'ordre des régions, c'est reading_order_tau). Le dénominateur
+    dépend de l'appariement : ni intervalle micro, ni macro publiés.
+  oracle: >-
+    Référence : la plus longue sous-suite croissante (Schensted, 1961).
+    Vérifiée par : k échanges disjoints de lignes voisines comptent k.
 line_outside_reference_rate:
   title: "Lignes hors de la vérité terrain"
   definition: >-

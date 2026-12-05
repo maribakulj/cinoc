@@ -118,6 +118,8 @@ _STRUCTURE_METRICS = (
     "line_spurious_rate",
     "line_cross_region_rate",
     "line_outside_reference_rate",
+    "baseline_deviation_rate",
+    "line_misorder_rate",
     "region_cer",
     "line_identity_cer",
     "line_identity_coverage",

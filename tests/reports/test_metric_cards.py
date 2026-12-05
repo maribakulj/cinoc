@@ -57,6 +57,7 @@ CATEGORIES: dict[str, MetricCategory] = {
     "line_detection": A, "line_split_rate": X, "line_merge_rate": X,
     "line_missed_char_rate": X, "line_spurious_rate": X,
     "line_cross_region_rate": X, "line_outside_reference_rate": X,
+    "baseline_deviation_rate": X, "line_misorder_rate": X,
 }
 
 _FIELDS = ("title", "definition", "measures", "limits", "oracle")
@@ -176,6 +177,27 @@ _LINE_LAYOUT = CanonicalLayout(
         ),
     )
 )
+#: ``_LINE_LAYOUT``, chaque ligne avec sa ligne de base (``baseline_deviation_rate``).
+_BASELINE = ((0, 12), (40, 12))
+_BASELINE_LAYOUT = CanonicalLayout(
+    pages=(
+        _LINE_LAYOUT.pages[0].model_copy(
+            update={
+                "regions": tuple(
+                    region.model_copy(
+                        update={
+                            "lines": tuple(
+                                line.model_copy(update={"baseline": _BASELINE})
+                                for line in region.lines
+                            )
+                        }
+                    )
+                    for region in _LINE_LAYOUT.pages[0].regions
+                )
+            }
+        ),
+    )
+)
 _ENTITIES = EntitySet(
     text="Jean à Paris",
     entities=(Entity("PER", 0, 4, "Jean"), Entity("LOC", 7, 12, "Paris")),
@@ -218,9 +240,12 @@ SAMPLES: list[tuple[str, object, object, dict[MetricUnit, int]]] = [
         for name in (
             "line_detection", "line_split_rate", "line_merge_rate",
             "line_missed_char_rate", "line_spurious_rate", "line_cross_region_rate",
-            "line_outside_reference_rate",
+            "line_outside_reference_rate", "line_misorder_rate",
         )
     ),
+    # Les mêmes lignes, chacune avec sa ligne de base.
+    ("baseline_deviation_rate", _BASELINE_LAYOUT, _BASELINE_LAYOUT,
+     {**_LAYOUT_COUNTS, MetricUnit.CHARACTER: 14}),
     ("reading_order_tau", _LAYOUT, _LAYOUT,
      {**_LAYOUT_COUNTS, MetricUnit.CHARACTER: 15}),
     ("reading_order_coverage", _LAYOUT, _LAYOUT,

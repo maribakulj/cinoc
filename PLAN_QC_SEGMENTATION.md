@@ -136,8 +136,14 @@ Ce fichier ; D-316 ; aucun code.
 > **Livrées (D-319)**, dans la vue `structure` : `line_detection` (le nom ci-dessous
 > `line_detection_f1` suit la convention de `region_detection`), `line_split_rate`,
 > `line_merge_rate`, `line_missed_char_rate`, `line_spurious_rate`,
-> `line_cross_region_rate`. **Restent** : `baseline_deviation`, `line_order_tau`, la
-> ventilation par région VT, et la restriction aux blocs de Q3 sur leur entrée.
+> `line_cross_region_rate` ; avec Q3a, `line_outside_reference_rate` (la restriction
+> aux blocs de la VT s'applique à toutes). **Q5b livrée (D-325)** :
+> `baseline_deviation_rate` et `line_misorder_rate` (statistiques suffisantes à la
+> place de l'écart médian et du tau, qui n'en sont pas). **Reste (Q5c)** : la
+> ventilation par région de la VT, et les régions de la VT manquées **par type**
+> (vocabulaire commun SegmOnto / PAGE, « non typée » comprise), demandée par le
+> mainteneur le 2026-12-05 : une colonne oubliée et une publicité écartée ne
+> pèsent pas pareil dans le tri.
 Toutes en statistiques suffisantes (K1), niveau absent ⇒ `level_absent`, par page,
 région VT et document, profil de métriques `segmentation`.
 
@@ -271,7 +277,7 @@ au-delà de ceux nommés en Q6.
 | Q2 Lecture du corpus | livrée | #196 | — |
 | Q3 Couverture VT | livrée (Q3a, Q3b) | #198, #200 | — |
 | Q4 Appariement de lignes | livrée | #197 | — |
-| Q5 Métriques de lignes | en cours : six métriques livrées avec Q4 (#197), une avec Q3a | #197 | — |
+| Q5 Métriques de lignes | en cours : sept métriques (#197, #198), Q5b (D-325) ; reste Q5c (ventilation par région et par type) | #197, #198, (PR de Q5b) | — |
 | Q6 Lignes figées | livrée (cœur) | #199 | — |
 | Q7 Recette | livrée (Q7a, Q7b) | #201, #202 | — |
 | Q8 Attribution et tri | à faire | | |
@@ -306,3 +312,12 @@ Valeurs par défaut appliquées tant qu'il n'a pas tranché :
    VT cesserait d'en être un) pour toutes les campagnes, QC ou non. *Défaut : lignes
    seulement ; une VT partielle se traite, pour les régions, par le fichier de zones
    exclues (Q3b), qui s'applique des deux côtés.*
+   **Le mainteneur, le 2026-12-05** : les métriques de régions sont parmi les plus
+   essentielles du contrôle (une colonne oubliée par un vieux moteur, une publicité
+   écartée par un annotateur doivent se voir). Le défaut est maintenu : aucune
+   restriction automatique des régions.
+6. **Type des régions de la VT** (pour Q5c) : Cinoc ne devine pas un type, il lit
+   celui que la VT déclare (ALTO `TYPE`/`TAGREFS`, PAGE `@type`). Le segmenteur du
+   script BBVLM du mainteneur en pose-t-il un (kraken avec un modèle SegmOnto,
+   eynollah, étiquette du VLM) ? *Défaut : ventiler par le type déclaré, ramené à
+   un vocabulaire commun ; une région sans type compte dans « non typée ».*
