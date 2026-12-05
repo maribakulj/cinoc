@@ -272,7 +272,7 @@ au-delà de ceux nommés en Q6.
 | Q4 Appariement de lignes | livrée | #197 | — |
 | Q5 Métriques de lignes | en cours : six métriques livrées avec Q4 (#197), une avec Q3a | #197 | — |
 | Q6 Lignes figées | livrée (cœur) | #199 | — |
-| Q7 Recette | en cours : Q7a livrée (chaînes, R constant, D-323) ; reste Q7b (`--check`) | (PR de Q7a) | — |
+| Q7 Recette | en cours : Q7a livrée (chaînes, R constant, D-323) ; reste Q7b (`--check`) | #201 | — |
 | Q8 Attribution et tri | à faire | | |
 | Q9 Rapport | à faire | | |
 | Q10 Échelle | à faire | | |
