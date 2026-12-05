@@ -23,6 +23,7 @@ from cinoc.app.recipes import roles
 from cinoc.interfaces._archive_command import add_archive_parser
 from cinoc.interfaces._corpus_command import add_standardize_parser
 from cinoc.interfaces._correction_command import add_correct_parser
+from cinoc.interfaces._qc_corpus_command import add_qc_parser
 
 if TYPE_CHECKING:  # pragma: no cover
     # Type de l'objet rendu par ``add_subparsers`` : ``argparse`` n'en publie
@@ -223,6 +224,7 @@ def _add_corpus(subparsers: _SousCommandes) -> None:
     )
 
     add_standardize_parser(verbes)
+    add_qc_parser(verbes)
     trouve = verbes.add_parser(
         "discover", help="Liste les datasets curés Cinoc d'un compte HuggingFace."
     )

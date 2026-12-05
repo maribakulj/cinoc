@@ -63,6 +63,7 @@ from cinoc.interfaces._list_command import (
     run_list_prompts,
     run_list_recipes,
 )
+from cinoc.interfaces._qc_corpus_command import run_corpus_qc
 from cinoc.interfaces._recipe_spec import scoring_options, spec_loader
 from cinoc.interfaces._run_summary import (
     console_safe,
@@ -565,6 +566,8 @@ def main(argv: list[str] | None = None) -> int:
                 return run_corpus_search(args)
             if args.corpus_command == "standardize":
                 return run_corpus_standardize(args)
+            if args.corpus_command == "qc":
+                return run_corpus_qc(args)
             return run_corpus_discover(args)
         if args.command == "list":
             sujets = {

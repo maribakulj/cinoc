@@ -83,25 +83,19 @@ Ce fichier ; D-316 ; aucun code.
 - Tests : unités, rapports non entiers (IIIF réduit), dimensions absentes, aspect
   divergent, ALTO sans `Page@WIDTH`.
 
-### Q2 — Lecture d'un corpus QC terminé (couches 5–8)
-- **Convention de rangement** (`docs/qc-segmentation.md`) : par page, l'image, l'ALTO
-  Gallica (source, tel que reçu) et l'ALTO de VT, appariés par une convention de
-  nommage simple ; le fichier facultatif de zones exclues (Q3) ; métadonnées par
-  document (`ark`, folio, date, type, siècle, langue, mise en page) dans un fichier
-  tabulaire. Formats standard seulement, rien de propre à un producteur de VT.
-- **Lecture** : `cinoc corpus` sait décrire ce corpus (YAML de corpus : documents,
-  source de mise en page = ALTO Gallica, VT = ALTO), grappe = `ark`, strates = les
-  métadonnées déclarées ; empreintes des fichiers dans le manifeste du run.
-- **Contrôle** (`--check`) : fichiers manquants, ALTO illisible, repères incohérents
-  (`frames_agree` de Q1, entre image, ALTO Gallica et VT), doublons — page exclue **avec motif**, comptée, jamais ignorée en silence.
-- L'importeur Gallica existant peut garder l'**ALTO brut** à côté de l'image
-  (aujourd'hui il n'en garde que le texte) : réglage explicite, utile pour fabriquer
-  des corpus de test et pour Q11.
-- **Parité web/CLI** (`CLAUDE.md` § 8.4) : la capacité vit en couche `app`, la CLI et
-  une route web l'appellent ; à défaut, une dette datée dans
-  `tests/guardrails/test_web_cli_parity.py`. Idem pour les exports de Q8.
-- Tests : corpus valide, fichier manquant, ALTO corrompu, doublon, métadonnées
-  absentes, chemins sûrs (`validated_path`).
+### Q2 — Lecture d'un corpus QC terminé (couches 5–8) — *livrée, D-318*
+- **Rangement** (`docs/qc-segmentation.md`) : conventions existantes — `<nom>.png`,
+  ALTO source `<nom>.xml` (lu par `alto_source`), VT `<nom>.gt.xml` (`truths_beside`) —
+  et un CSV facultatif (`document`, `ark` → grappe, autres colonnes → métadonnées,
+  `stratum` = strate). Formats standard seulement.
+- **`cinoc corpus qc DOSSIER`** (`app/qc_corpus.py`) : lecture en place, YAML du corpus
+  retenu + `<nom>.controle.json`. **Exclusion avec motif** (`no_source`,
+  `no_ground_truth`, `unreadable`, `no_frame`, `frame_mismatch` entre image, source
+  et VT) ; **filiation suspecte** signalée (≥ 80 % de lignes VT identiques à la
+  source, IoU ≥ 0,9) — avancée de Q3 ici, où elle sert avant toute mesure.
+- Verbe sans pendant web, assumé comme `standardize` (parité, D-318).
+- Défaut corrigé en route : `dump_corpus_spec` perdait la grappe.
+- Reporté en Q11 (son consommateur) : l'importeur Gallica qui garderait l'ALTO brut.
 
 ### Q3 — Couverture de la VT (couches 1, 3)
 - **Toujours** : les métriques de lignes et de structure ne jugent que l'intérieur des
@@ -112,11 +106,10 @@ Ce fichier ; D-316 ; aucun code.
   une zone est retiré **des deux côtés** ; page entièrement exclue → non-mesure
   `gt_refused`. Absent → aucune hypothèse, seule la restriction aux blocs s'applique.
 - **Segmenteur déclaré** de la VT lu dans son ALTO (`OCRProcessing`), conservé pour Q7.
-- **Indice de filiation** VT ↔ source : part des lignes VT retrouvées à IoU ≥ 0,9
-  dans l'ALTO Gallica ; au-delà d'un seuil déclaré, avertissement `gt_lineage_suspect`.
+- (L'indice de filiation VT ↔ source est livré en Q2, au contrôle du corpus.)
 - Tests : identité ⇒ zéro erreur ; ligne écartée sans fichier ⇒ comptée selon la
   restriction aux blocs ; avec fichier ⇒ ni manquée ni en trop ; page refusée ;
-  filiation détectée sur une VT copiée de la source ; fichier de zones invalide refusé.
+  fichier de zones invalide refusé.
 
 ### Q4 — Appariement de lignes (couche 3)
 - `evaluation/line_matching.py`, sur le moteur d'appariement existant (`matching.py`,
@@ -196,7 +189,7 @@ région VT et document, profil de métriques `segmentation`.
 ### Q11 — Validation sur ArGiMi (hors CI, `campaigns/qc-segmentation-argimi/`)
 - Lots du rapport 08 : imprimés anciens (Gallicorpora, OCR17+ : lignes indépendantes)
   pour valider Q4–Q5 face à kraken ; presse BnF (blocs) et NewsEye (lignes Gallica)
-  pour valider Q6–Q8 ; la filiation (Q3) doit **signaler** NewsEye et `bnf.zip`.
+  pour valider Q6–Q8 ; la filiation (Q2) doit **signaler** NewsEye et `bnf.zip`.
 - Moteurs CPU sur la VM (kraken, Tesseract). GPU Coder seulement avec l'accord du
   mainteneur.
 - Livrable : un court rapport de validation (ce qui marche, limites).
@@ -249,9 +242,9 @@ au-delà de ceux nommés en Q6.
 
 | Phase | État | PR | Commit |
 |---|---|---|---|
-| Q0 Plan | livrée | (cette PR) | — |
-| Q1 Repères | livrée | (PR de Q1) | — |
-| Q2 Lecture du corpus | à faire | | |
+| Q0 Plan | livrée | #194 | — |
+| Q1 Repères | livrée | #195 | — |
+| Q2 Lecture du corpus | livrée | (PR de Q2) | — |
 | Q3 Couverture VT | à faire | | |
 | Q4 Appariement de lignes | à faire | | |
 | Q5 Métriques de lignes | à faire | | |
