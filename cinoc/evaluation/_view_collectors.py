@@ -31,6 +31,7 @@ from cinoc.evaluation.inter_engine import InterEngineCollector
 from cinoc.evaluation.lines import LinesCollector, newline_preserved
 from cinoc.evaluation.markers import MarkerCollector
 from cinoc.evaluation.ner import EntitiesCollector, EntitySet
+from cinoc.evaluation.region_attribution import RegionAttributionCollector
 from cinoc.evaluation.region_types import RegionTypesCollector
 from cinoc.evaluation.result import Analysis, MetricScore
 from cinoc.evaluation.roman import RomanNumeralsCollector
@@ -59,6 +60,7 @@ COLLECTEURS: Mapping[str, str] = {
     "lines": "lines",
     "doc_lines": "document_lines",
     "region_types": "region_types",
+    "region_attribution": "region_attribution",
 }
 
 
@@ -86,6 +88,7 @@ class ViewCollectors:
         self.word_errors = WordErrorCollector()
         self.entities = EntitiesCollector()
         self.region_types = RegionTypesCollector()
+        self.region_attribution = RegionAttributionCollector()
         # Tout ce qui se lit **par ligne** (distribution, pires lignes) n'est
         # applicable que si la normalisation de la vue préserve les sauts de
         # ligne (sonde comportementale) ; sous le défaut à plat, c'est la vue
@@ -117,6 +120,8 @@ class ViewCollectors:
         """Diffuse un document à tous les collecteurs applicables (fan-out)."""
         if layout_context is not None and self._actif("region_types"):
             self.region_types.observe(pipeline_name, layout_context)
+        if layout_context is not None and self._actif("region_attribution"):
+            self.region_attribution.observe(pipeline_name, layout_context)
         if (
             entity_context is not None
             and isinstance(entity_context.reference, EntitySet)
@@ -188,6 +193,7 @@ class ViewCollectors:
             self.entities.build(view_name),
             self.doc_texts.build(view_name),
             self.region_types.build(view_name),
+            self.region_attribution.build(view_name),
         ]
         out.extend(
             analysis

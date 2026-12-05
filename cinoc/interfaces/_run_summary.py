@@ -12,10 +12,13 @@ from __future__ import annotations
 import sys
 from collections import Counter
 from collections.abc import Sequence
+from pathlib import Path
 from typing import TextIO
 
 from cinoc.app.orchestrator import UnitProgress
 from cinoc.evaluation.result import RunResult
+from cinoc.reports.csv_export import run_result_csv
+from cinoc.reports.qc_tables import segmentation_tables
 from cinoc.reports.sections.overview import REASON_LABELS
 
 #: Code de sortie d'une commande dont le rapport est écrit mais dont au moins
@@ -86,4 +89,22 @@ def console_safe(ligne: str, stream: TextIO) -> str:
     return ligne
 
 
-__all__ = ["EXIT_UNITS_FAILED", "console_safe", "print_progress", "unit_summary"]
+def write_csv_exports(result: RunResult, path: str) -> None:
+    """``--csv`` : le CSV des scores à ``path`` ; et, pour un contrôle de
+    segmentation, ses tableaux à côté (``<nom>.regions.csv``, ``<nom>.pages.csv``,
+    D-328)."""
+    target = Path(path)
+    target.write_text(run_result_csv(result), encoding="utf-8")
+    for name, table in segmentation_tables(result).items():
+        target.with_name(f"{target.stem}.{name}.csv").write_text(
+            table, encoding="utf-8"
+        )
+
+
+__all__ = [
+    "EXIT_UNITS_FAILED",
+    "console_safe",
+    "print_progress",
+    "unit_summary",
+    "write_csv_exports",
+]

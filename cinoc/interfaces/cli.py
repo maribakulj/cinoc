@@ -69,11 +69,11 @@ from cinoc.interfaces._run_summary import (
     console_safe,
     print_progress,
     unit_summary,
+    write_csv_exports,
 )
 from cinoc.interfaces._serve_command import serve_command
 from cinoc.reports import default_report_renderer, render_comparison
 from cinoc.reports.composition_diff import paired_differences
-from cinoc.reports.csv_export import run_result_csv
 
 if TYPE_CHECKING:
     from cinoc.adapters.storage.history_store import SeriesKey
@@ -389,7 +389,7 @@ def _run_config(
     if json_output is not None:
         dump_run_result(result, json_output)
     if csv_output is not None:
-        Path(csv_output).write_text(run_result_csv(result), encoding="utf-8")
+        write_csv_exports(result, csv_output)
     print(f"Rapport écrit : {written}")
     return unit_summary(results)
 
