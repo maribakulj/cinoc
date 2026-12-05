@@ -25,9 +25,10 @@ import re
 from collections.abc import Mapping
 
 from cinoc.domain.layout import CanonicalLayout
-from cinoc.evaluation.analysis import Analysis, RegionTypeCounts, RegionTypesPayload
+from cinoc.evaluation.analysis import Analysis
 from cinoc.evaluation.context import DocContext
 from cinoc.evaluation.matching import intersection
+from cinoc.evaluation.qc_payloads import RegionTypeCounts, RegionTypesPayload
 from cinoc.evaluation.regions import match_pages, region_text
 
 #: Le vocabulaire commun, dans l'ordre où le rapport le présente.

@@ -11,8 +11,8 @@ import pytest
 from pydantic import ValidationError
 
 from cinoc.domain.evaluation import EvaluationSpec, TriageRule
-from cinoc.evaluation.analysis import SegmentationTriagePayload
 from cinoc.evaluation.errors import EvaluationError
+from cinoc.evaluation.qc_payloads import SegmentationTriagePayload
 from cinoc.evaluation.result import MetricScore, RunDocumentResult
 from cinoc.evaluation.statistics import EditCounts
 from cinoc.evaluation.triage import triage_analysis

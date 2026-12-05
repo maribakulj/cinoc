@@ -13,6 +13,10 @@ Trois blocs, chacun présent seulement si son analyse l'est :
   d'erreur** — sur les régions où la chaîne gardée le commet, CER(gardée) −
   CER(idéale) sur les mêmes caractères.
 - **Régions manquées par type** (``region_types``) : par chaîne et type déclaré.
+- **Superpositions** (``segmentation_overlays``, Q9b, D-330) : les lignes de la VT,
+  de la chaîne gardée et de la resegmentation, sur les pages les plus coûteuses — un
+  chemin SVG par calque (le moins d'octets), sur la vignette de la page quand le
+  rapport en a une.
 
 Aucune prose générée : des nombres, et des libellés fixes. Les coûts sont en
 **points** de CER (0,02 = 2 points).
@@ -23,11 +27,14 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable, Sequence
 
-from cinoc.evaluation.analysis import (
+from cinoc.evaluation.qc_payloads import (
+    OverlayLayer,
+    PageOverlay,
     PageTriage,
     RegionAttribution,
     RegionAttributionPayload,
     RegionTypesPayload,
+    SegmentationOverlaysPayload,
     SegmentationTriagePayload,
 )
 from cinoc.evaluation.result import RunResult
@@ -311,6 +318,50 @@ def _region_types(p: RegionTypesPayload, lang: str) -> str:
     return _table(head, rows)
 
 
+#: Couleur de chaque calque : VT, segmentation gardée (Gallica), resegmentation.
+_STROKES = {"truth": "#4a7c59", "kept": "#a63a4f", "resegmented": "#3a6ea5"}
+_ROLES = {
+    "truth": ("vérité terrain", "ground truth"),
+    "kept": ("segmentation gardée", "kept segmentation"),
+    "resegmented": ("resegmentation", "resegmentation"),
+}
+
+
+def _path(layer: OverlayLayer) -> str:
+    d = "".join(
+        f"M{x0} {y0}h{x1 - x0}v{y1 - y0}h{x0 - x1}z" for x0, y0, x1, y1 in layer.boxes
+    )
+    return (
+        f'<path d="{d}" fill="none" stroke="{_STROKES[layer.role]}" '
+        'stroke-width="2" vector-effect="non-scaling-stroke"/>'
+    )
+
+
+def _overlay(page: PageOverlay, image: str | None, lang: str) -> str:
+    height = max((layer.height for layer in page.layers), default=1000)
+    background = (
+        f'<image href="{escape(image)}" width="1000" height="{height}" '
+        'preserveAspectRatio="none"/>'
+        if image
+        else ""
+    )
+    paths = "".join(_path(layer) for layer in page.layers)
+    legend = " · ".join(
+        f'<span style="color:{_STROKES[layer.role]}">■</span> '
+        f"{localized(lang, *_ROLES[layer.role])} (<code>{escape(layer.name)}</code>)"
+        + (localized(lang, ", tronqué", ", truncated") if layer.truncated else "")
+        for layer in page.layers
+    )
+    return (
+        '<figure class="seg-overlay">'
+        f'<svg viewBox="0 0 1000 {height}" role="img" '
+        f'aria-label="{escape(page.document_id)}">{background}{paths}</svg>'
+        f"<figcaption><code>{escape(page.document_id)}</code> — "
+        f"{_pts(page.cost, lang)} pts, {_label(page.label, lang)}<br>"
+        f'<span class="muted">{legend}</span></figcaption></figure>\n'
+    )
+
+
 class SegmentationSection:
     """Le contrôle qualité de la segmentation : tri, erreurs, régions manquées."""
 
@@ -332,6 +383,14 @@ class SegmentationSection:
                 a.payload
                 for a in result.analyses
                 if isinstance(a.payload, RegionAttributionPayload)
+            ),
+            None,
+        )
+        overlays = next(
+            (
+                a.payload
+                for a in result.analyses
+                if isinstance(a.payload, SegmentationOverlaysPayload)
             ),
             None,
         )
@@ -359,6 +418,18 @@ class SegmentationSection:
                 _strata(triage, lang),
                 _histogram(triage.pages, lang),
                 _top(triage.pages, lang),
+            ]
+        if overlays is not None and overlays.pages:
+            parts += [
+                localized(
+                    lang,
+                    "<h3>Superpositions des pages les plus coûteuses</h3>\n",
+                    "<h3>Overlays of the costliest pages</h3>\n",
+                ),
+                "".join(
+                    _overlay(page, ctx.images.get(page.document_id), lang)
+                    for page in overlays.pages
+                ),
             ]
         if attribution is not None:
             parts += [

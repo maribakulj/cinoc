@@ -214,9 +214,9 @@ région VT et document, profil de métriques `segmentation`.
 ### Q9 — Rapport (couche 7)
 > **Q9a livrée (D-329)** : la section « Segmentation » — règle, strates, histogramme
 > des coûts, pages les plus coûteuses, erreurs par chaîne, coût de chaque type
-> d'erreur, régions manquées par type. **Q9b reste** : la superposition VT /
-> Gallica / S des pages les plus coûteuses (leur géométrie à porter dans le
-> `RunResult`, plafonnée, sous budget d'octets).
+> d'erreur, régions manquées par type. **Q9b livrée (D-330)** : la superposition
+> VT / Gallica / S des six pages les plus coûteuses — leurs lignes relues après le
+> tri, plafonnées à 400 par calque, un chemin SVG par calque, sous 200 ko au pire.
 - Section « Segmentation » : synthèse par strate, distributions de coût, matrice des
   types d'erreur, pages les plus coûteuses avec **superposition** VT / Gallica / S
   (SVG, nombre de pages plafonné, budget d'octets), règle de tri affichée.
@@ -296,7 +296,7 @@ au-delà de ceux nommés en Q6.
 | Q6 Lignes figées | livrée (cœur) | #199 | — |
 | Q7 Recette | livrée (Q7a, Q7b) | #201, #202 | — |
 | Q8 Attribution et tri | livrée (Q8a, Q8b) | #205, #206 | — |
-| Q9 Rapport | Q9a livrée ; Q9b à faire | #207 | — |
+| Q9 Rapport | livrée (Q9a, Q9b) | #207 | — |
 | Q10 Échelle | à faire | | |
 | Q11 Validation ArGiMi | à faire | | |
 | Q12 Documentation | à faire | | |

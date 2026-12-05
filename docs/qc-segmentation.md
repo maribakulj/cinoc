@@ -217,7 +217,11 @@ d'erreurs », reprend ces analyses sans rien recalculer :
 - les **erreurs de segmentation par chaîne** (lignes manquées, coupées, fusionnées,
   traversantes) et le **coût de chaque type d'erreur** : sur les régions où la
   chaîne gardée commet l'erreur, son CER moins celui de la chaîne idéale ;
-- les **régions manquées par type** (§ 4).
+- les **régions manquées par type** (§ 4) ;
+- la **superposition** des lignes de la vérité terrain (vert), de la segmentation
+  gardée (rouge) et de la resegmentation (bleu) sur les six pages les plus
+  coûteuses, sur leur vignette quand le rapport en a une. Au-delà de 400 lignes par
+  calque, la légende dit « tronqué ».
 
 Les coûts y sont en points de CER.
 
