@@ -229,6 +229,7 @@ _REFERENCE_DENOMINATOR = {
     "region_ref_overlap", "region_merge_rate", "region_split_rate",
     # lignes coupées, fusionnées, texte manqué : sur les lignes de la référence
     "line_split_rate", "line_merge_rate", "line_missed_char_rate",
+    "reference_region_cer",  # caractères des régions de la référence
 }  # fmt: skip
 _HYPOTHESIS_DENOMINATOR = {
     "mer", "cmer",  # finalisation non linéaire

@@ -190,6 +190,12 @@ région VT et document, profil de métriques `segmentation`.
 - Tests : plan de la recette, refus d'un R différent entre chaînes, avertissements.
 
 ### Q8 — Attribution et tri (couches 3, 6)
+> **Q8a livrée (D-327)** : le coût par région de la VT (`reference_region_cer` — ni
+> `cer`, qui pèserait l'ordre entre régions, ni `region_cer`, qui efface une colonne
+> fusionnée), la règle déclarée (`--triage-threshold`, `--triage-confidence`, sans
+> défaut), les étiquettes par page et la synthèse par strate avec intervalle par
+> grappe (analyse `segmentation_triage`). **Q8b reste** : l'attribution par type
+> d'erreur × CER de GG, GN, NN, VV, et les exports tabulaires.
 - Par **région VT** : erreurs de segmentation Gallica (lignes manquées / coupées /
   fusionnées, blocs fusionnés) × CER de GG, GN, NN, VV ; coût `CER(GG) − CER(VV)`.
 - Par **page** : étiquette `garder` / `resegmenter` / `indéterminé` selon une **règle
@@ -281,7 +287,7 @@ au-delà de ceux nommés en Q6.
 | Q5 Métriques de lignes | livrée (Q5a avec Q4, Q5b, Q5c) | #197, #198, #203, #204 | — |
 | Q6 Lignes figées | livrée (cœur) | #199 | — |
 | Q7 Recette | livrée (Q7a, Q7b) | #201, #202 | — |
-| Q8 Attribution et tri | à faire | | |
+| Q8 Attribution et tri | Q8a livrée ; Q8b à faire | #205 | — |
 | Q9 Rapport | à faire | | |
 | Q10 Échelle | à faire | | |
 | Q11 Validation ArGiMi | à faire | | |

@@ -287,9 +287,9 @@ def test_check_says_a_page_is_no_longer_measurable(tmp_path: Path) -> None:
     from cinoc.app.qc_recipe import qc_check_notes
 
     notes = qc_check_notes(_campaign(tmp_path, truth=_ALTO, source=None))
-    assert notes == (
+    assert notes[-1] == (
         "1 page(s) ne sont plus mesurables (no_source : 1 ; p) : relancer cinoc "
-        "corpus qc.",
+        "corpus qc."
     )
 
 
@@ -315,3 +315,81 @@ def test_cli_check_prints_the_campaign_warnings(
 
 def test_the_campaign_publishes_the_missed_regions_by_type() -> None:
     assert _plan().evaluation.analyses == ("region_types",)
+
+
+# --------------------------------------------------------------------------- #
+# La règle de tri (Q8, D-327)
+# --------------------------------------------------------------------------- #
+
+
+def test_the_triage_rule_compares_the_campaign_chains(tmp_path: Path) -> None:
+    from cinoc.app.loader import load_corpus_spec
+
+    corpus = load_corpus_spec(_corpus_file(tmp_path))
+    entries = qc_segmentation_entries()
+    spec = plan_qc_segmentation(corpus, entries, run_id="r", triage=(0.02, 0.95))
+    rule = spec.evaluation.triage
+    assert rule is not None and rule.view == "structure"
+    assert rule.metric == "reference_region_cer"
+    chains = {name: p.name for name, p in _by_chain(spec).items()}  # type: ignore[attr-defined]
+    assert (rule.kept, rule.ideal, rule.resegmented) == (
+        chains["GG"], chains["VV"], chains["NN"],
+    )  # fmt: skip
+    assert (rule.threshold, rule.confidence) == (0.02, 0.95)
+
+
+def test_without_rule_the_campaign_does_not_triage_and_check_says_so(
+    tmp_path: Path,
+) -> None:
+    from cinoc.app.qc_recipe import qc_check_notes
+
+    spec = _campaign(tmp_path, truth=_ALTO, source=_ALTO)
+    assert spec.evaluation.triage is None
+    assert any("aucune règle de tri" in n for n in qc_check_notes(spec))
+
+
+def test_the_cli_reads_the_threshold_in_points(tmp_path: Path) -> None:
+    from cinoc.interfaces._cli_parser import build_parser
+    from cinoc.interfaces._recipe_spec import spec_loader
+
+    corpus = _corpus_file(tmp_path)
+    args = build_parser().parse_args(
+        ["run", str(corpus), "--qc-segmentation", "--triage-threshold", "2",
+         "--triage-confidence", "0.9"]
+    )  # fmt: skip
+    rule = spec_loader(args)(corpus).evaluation.triage
+    assert rule is not None and (rule.threshold, rule.confidence) == (0.02, 0.9)
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--qc-segmentation", "--triage-threshold", "2"],  # sans niveau
+        [
+            "--recipe",
+            "ocr_simple",
+            "--triage-threshold",
+            "2",
+            "--triage-confidence",
+            "0.9",
+        ],
+    ],
+)
+def test_the_cli_refuses_a_partial_or_misplaced_rule(
+    tmp_path: Path, argv: list[str]
+) -> None:
+    from cinoc.domain.errors import CinocError
+    from cinoc.interfaces._cli_parser import build_parser
+    from cinoc.interfaces._recipe_spec import spec_loader
+
+    corpus = _corpus_file(tmp_path)
+    args = build_parser().parse_args(["run", str(corpus), *argv])
+    with pytest.raises(CinocError, match="triage"):
+        spec_loader(args)
+
+
+def test_a_rule_without_layout_ground_truth_is_refused() -> None:
+    with pytest.raises(RecipeError, match="structure"):
+        plan_qc_segmentation(
+            _CORPUS, qc_segmentation_entries(), run_id="r", triage=(0.02, 0.95)
+        )

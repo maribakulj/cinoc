@@ -318,6 +318,20 @@ def build_parser() -> argparse.ArgumentParser:
         "(--brick seg=…). Voir docs/qc-segmentation.md.",
     )
     run_cmd.add_argument(
+        "--triage-threshold",
+        type=float,
+        metavar="POINTS",
+        help="Avec --qc-segmentation : seuil du coût de la segmentation Gallica, en "
+        "points de CER (2 = 2 points), au-delà duquel une page est à resegmenter.",
+    )
+    run_cmd.add_argument(
+        "--triage-confidence",
+        type=float,
+        metavar="NIVEAU",
+        help="Avec --triage-threshold : niveau de confiance des bornes du coût "
+        "(0.95). Les deux ensemble, ou aucun : il n'y a pas de règle par défaut.",
+    )
+    run_cmd.add_argument(
         "--brick",
         action="append",
         default=[],

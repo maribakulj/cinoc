@@ -353,6 +353,42 @@ class InferenceFamilies(BaseModel):
                 )
 
 
+class TriageRule(BaseModel):
+    """La règle qui étiquette chaque page ``keep`` / ``resegment`` /
+    ``undetermined`` (QC segmentation Q8, D-327), **déclarée**, jamais implicite.
+
+    Le coût de la segmentation d'une page est ``metric(kept) − metric(ideal)`` (en
+    fraction : 0,02 = 2 points de CER), sur les mêmes caractères de la vérité
+    terrain ; ``resegmented``, s'il est nommé, donne aussi le gain
+    ``metric(kept) − metric(resegmented)``. Une page est ``keep`` quand la borne
+    haute de son coût, au niveau ``confidence``, ne dépasse pas ``threshold`` ;
+    ``resegment`` quand la borne basse le dépasse ; ``undetermined`` sinon.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    #: La vue qui note les pipelines, et une métrique à statistique d'éditions
+    #: (``reference_region_cer`` dans la vue ``structure`` pour la campagne).
+    view: str = Field(min_length=1, max_length=128)
+    metric: str = Field(min_length=1, max_length=128)
+    #: Pipeline à segmentation gardée (GG), pipeline à segmentation idéale (VV),
+    #: et, facultatif, pipeline resegmenté (NN).
+    kept: str = Field(min_length=1, max_length=128)
+    ideal: str = Field(min_length=1, max_length=128)
+    resegmented: str | None = Field(default=None, min_length=1, max_length=128)
+    threshold: float = Field(ge=0, le=1)
+    confidence: float = Field(gt=0.5, lt=1)
+
+    @model_validator(mode="after")
+    def _distinct_pipelines(self) -> TriageRule:
+        named = [self.kept, self.ideal]
+        if self.resegmented:
+            named.append(self.resegmented)
+        if len(set(named)) != len(named):
+            raise ValueError("règle de tri : trois pipelines distincts attendus.")
+        return self
+
+
 class EvaluationSpec(BaseModel):
     """Container de N ``EvaluationView`` qu'un benchmark applique.
 
@@ -406,6 +442,19 @@ class EvaluationSpec(BaseModel):
     analyses: tuple[str, ...] | Literal["toutes"] | None = None
     failure_policy: FailurePolicy = "exclude"
     hypotheses: InferenceFamilies | None = None
+    #: Règle de tri des pages du contrôle de segmentation (QC Q8, D-327). Absente :
+    #: aucun tri — il n'y a **pas** de seuil par défaut (plan § 8.3). Omise de la
+    #: sérialisation quand elle l'est : l'identité des specs existantes ne change pas.
+    triage: TriageRule | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_absent_triage(
+        self, handler: SerializerFunctionWrapHandler
+    ) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        if self.triage is None:
+            data.pop("triage", None)
+        return data
 
 
 __all__ = [
@@ -421,5 +470,6 @@ __all__ = [
     "MetricSpec",
     "MetricUnit",
     "PrincipalQuality",
+    "TriageRule",
     "principal_quality",
 ]

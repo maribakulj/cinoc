@@ -76,6 +76,7 @@ def test_the_line_metrics_are_exported() -> None:
         "line_outside_reference_rate",
         "baseline_deviation_rate",
         "line_misorder_rate",
+        "reference_region_cer",
     }
 
 
@@ -84,6 +85,9 @@ def test_identity_has_no_error() -> None:
     assert _stat(line_detection, gt, gt) == MatchCounts(tp=_N, fp=0, fn=0)
     for metric in LINE_METRICS[1:]:
         stat = _stat(metric, gt, gt)
+        if metric.name == "reference_region_cer":  # éditions, pas une part
+            assert stat.errors == 0
+            continue
         assert isinstance(stat, Proportion) and stat.count == 0, metric.name
 
 

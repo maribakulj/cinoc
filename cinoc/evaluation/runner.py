@@ -72,6 +72,7 @@ from cinoc.evaluation.step_reading import (
     scored_outputs,
     scored_step_id,
 )
+from cinoc.evaluation.triage import triage_analysis
 
 #: { pipeline_name: { document_id: { step_id: { ArtifactType: Artifact } } } } —
 #: les sorties de **chaque** étape (``by_step``), dans l'ordre d'exécution.
@@ -352,6 +353,10 @@ def evaluate_run(
     )
     if conformity is not None:
         analyses.append(conformity)
+    # Le tri des pages du contrôle de segmentation (D-327) : calculé dès que la
+    # spec **déclare** sa règle — il n'y a pas de seuil implicite.
+    if evaluation.triage is not None:
+        analyses.append(triage_analysis(evaluation.triage, documents))
 
     # Protocole, et environnement **à la fin** : ses extensions ont noté.
     published = {

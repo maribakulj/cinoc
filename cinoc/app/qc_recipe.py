@@ -33,13 +33,13 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from cinoc.app.evaluation_views import EvaluationOptions
+from cinoc.app.evaluation_views import STRUCTURE_VIEW, EvaluationOptions
 from cinoc.app.qc_corpus import recheck_documents
 from cinoc.app.recipe_queue import RecipeEntry, plan_recipe_run, recipe_entries
 from cinoc.app.recipes import RECIPES_DIR, RecipeError, roles
 from cinoc.domain.artifacts import ArtifactType
 from cinoc.domain.corpus import CorpusSpec
-from cinoc.domain.evaluation import EvaluationSpec
+from cinoc.domain.evaluation import EvaluationSpec, TriageRule
 from cinoc.domain.run_spec import RunSpec
 from cinoc.formats.layout_xml import declared_software
 
@@ -164,13 +164,62 @@ def plan_qc_segmentation(
     *,
     run_id: str | None,
     options: EvaluationOptions | None = None,
+    triage: tuple[float, float] | None = None,
 ) -> RunSpec:
-    """La spec de la campagne : les chaînes de ``entries``, R vérifié constant."""
+    """La spec de la campagne : les chaînes de ``entries``, R vérifié constant.
+
+    ``triage`` : ``(seuil, niveau)`` de la règle de tri des pages (seuil en
+    fraction de CER, 0,02 = 2 points) ; absent, les pages ne sont pas triées —
+    aucun seuil par défaut (plan § 8.3)."""
     spec = plan_recipe_run(
         corpus, entries, run_id=run_id, options=options, directory=QC_RECIPES_DIR
     )
     check_constant_recognizer(spec)
-    return spec.model_copy(update={"evaluation": _with_region_types(spec.evaluation)})
+    evaluation = _with_region_types(spec.evaluation)
+    if triage is not None:
+        evaluation = evaluation.model_copy(
+            update={"triage": _triage_rule(spec, *triage)}
+        )
+    return spec.model_copy(update={"evaluation": evaluation})
+
+
+#: La métrique du coût de segmentation : le CER par région de la VT (D-327).
+TRIAGE_METRIC = "reference_region_cer"
+
+
+def _chain_pipeline(spec: RunSpec, chain: str) -> str | None:
+    for pipeline in spec.pipelines:
+        if pipeline.name.split(" ", 1)[0] == QC_CHAINS[chain]:
+            return pipeline.name
+    return None
+
+
+def _triage_rule(spec: RunSpec, threshold: float, confidence: float) -> TriageRule:
+    """Le coût CER(GG) − CER(VV) par région de la VT (``reference_region_cer``,
+    vue ``structure``), le gain par NN s'il est là."""
+    kept, ideal = _chain_pipeline(spec, "GG"), _chain_pipeline(spec, "VV")
+    if kept is None or ideal is None:
+        raise RecipeError("règle de tri : les chaînes GG et VV sont requises.")
+    if not any(
+        view.name == STRUCTURE_VIEW and TRIAGE_METRIC in view.metric_names
+        for view in spec.evaluation.views
+    ):
+        raise RecipeError(
+            f"règle de tri : la vue {STRUCTURE_VIEW!r} et sa métrique "
+            f"{TRIAGE_METRIC!r} sont requises (une VT de mise en page)."
+        )
+    try:
+        return TriageRule(
+            view=STRUCTURE_VIEW,
+            metric=TRIAGE_METRIC,
+            kept=kept,
+            ideal=ideal,
+            resegmented=_chain_pipeline(spec, "NN"),
+            threshold=threshold,
+            confidence=confidence,
+        )
+    except ValueError as exc:
+        raise RecipeError(f"règle de tri invalide : {exc}") from exc
 
 
 def _with_region_types(evaluation: EvaluationSpec) -> EvaluationSpec:
@@ -253,6 +302,11 @@ def qc_check_notes(spec: RunSpec) -> tuple[str, ...]:
             f"le segmenteur {segmenter!r} est celui que déclare la vérité terrain "
             f"de {len(pages)} page(s) ({_named(pages)}) : NN y serait jugé contre "
             "sa propre sortie."
+        )
+    if spec.evaluation.triage is None:
+        notes.append(
+            "aucune règle de tri déclarée : les pages ne seront pas étiquetées "
+            "(--triage-threshold, --triage-confidence)."
         )
     excluded, suspects = recheck_documents(spec.corpus.documents)
     if suspects:

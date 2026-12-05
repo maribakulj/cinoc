@@ -454,6 +454,70 @@ class RegionTypesPayload(BaseModel):
     rows: tuple[RegionTypeCounts, ...] = ()
 
 
+TriageLabel = Literal["keep", "resegment", "undetermined", "unmeasured"]
+
+
+class PageTriage(BaseModel):
+    """Le coût de la segmentation d'une page, et son étiquette (QC Q8, D-327).
+
+    Taux en fraction (0,02 = 2 points). ``cost`` = taux(kept) − taux(ideal) ;
+    ``low``/``high`` : ses bornes au niveau de la règle ; ``gain`` = taux(kept) −
+    taux(resegmented). ``unmeasured`` : un des deux pipelines sans note complète,
+    ou une page sans caractère de référence — aucune valeur."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    document_id: str = Field(min_length=1, max_length=256)
+    stratum: str | None = Field(default=None, max_length=128)
+    cluster: str | None = Field(default=None, max_length=256)
+    label: TriageLabel
+    reference_length: int = Field(default=0, ge=0)
+    rate_kept: float | None = None
+    rate_ideal: float | None = None
+    rate_resegmented: float | None = None
+    cost: float | None = None
+    low: float | None = None
+    high: float | None = None
+    gain: float | None = None
+
+
+class StratumTriage(BaseModel):
+    """Une strate (``None`` : les pages sans strate) : effectifs par étiquette,
+    coût médian des pages, coût micro (Σ éditions / Σ caractères) et son intervalle
+    par **grappe** (changement de signe, unités = grappes)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    stratum: str | None = Field(default=None, max_length=128)
+    keep: int = Field(ge=0)
+    resegment: int = Field(ge=0)
+    undetermined: int = Field(ge=0)
+    unmeasured: int = Field(ge=0)
+    clusters: int = Field(ge=0)
+    median_cost: float | None = None
+    cost: float | None = None
+    ci_low: float | None = None
+    ci_high: float | None = None
+    n_draws: int | None = Field(default=None, ge=1)
+
+
+class SegmentationTriagePayload(BaseModel):
+    """Le tri des pages du contrôle de segmentation, **avec sa règle** : seuil,
+    niveau et pipelines sont publiés à côté des étiquettes (plan § 8.3)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: Literal["segmentation_triage"] = "segmentation_triage"
+    metric: str = Field(min_length=1, max_length=128)
+    kept: str = Field(min_length=1, max_length=128)
+    ideal: str = Field(min_length=1, max_length=128)
+    resegmented: str | None = Field(default=None, max_length=128)
+    threshold: float = Field(ge=0, le=1)
+    confidence: float = Field(gt=0.5, lt=1)
+    pages: tuple[PageTriage, ...] = ()
+    strata: tuple[StratumTriage, ...] = ()
+
+
 class PipelineConformity(BaseModel):
     """Scores de conformité HIPE d'un pipeline (vue ``hipe``).
 
@@ -1198,6 +1262,7 @@ AnalysisPayload = Annotated[
     | DocumentTextsPayload
     | DocumentLinesPayload
     | RegionTypesPayload
+    | SegmentationTriagePayload
     | ConformityPayload
     | CorrectionPayload
     | StructuredDataPayload
@@ -1262,6 +1327,7 @@ __all__ = [
     "ModernizedVariant",
     "NerPayload",
     "OverNormalizedWord",
+    "PageTriage",
     "PairedInferencePayload",
     "PhilologyPayload",
     "PipelineDecisions",
@@ -1282,11 +1348,14 @@ __all__ = [
     "RegionTypesPayload",
     "RegressionSample",
     "RomanNumeralsPayload",
+    "SegmentationTriagePayload",
+    "StratumTriage",
     "StructuredDataPayload",
     "TaxonomyCount",
     "TaxonomyDivergencePair",
     "TaxonomyPayload",
     "TextualFidelityPayload",
+    "TriageLabel",
     "WordError",
     "WordErrorPayload",
     "WorstLine",
