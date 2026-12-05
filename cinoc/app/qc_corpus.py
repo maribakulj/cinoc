@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import bisect
 import csv
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -160,6 +160,34 @@ def qc_corpus(
         tuple(excluded),
         tuple(suspects),
     )
+
+
+def recheck_documents(
+    documents: Sequence[DocumentRef],
+) -> tuple[tuple[QcExclusion, ...], tuple[QcLineage, ...]]:
+    """Le contrôle de :func:`qc_corpus` **refait** sur les documents d'un corpus déjà
+    lu (``cinoc run --qc-segmentation --check``, Q7b) : les fichiers ont pu changer
+    depuis. Chaque dossier n'est listé qu'une fois."""
+    listings: dict[Path, dict[str, Path]] = {}
+    excluded: list[QcExclusion] = []
+    suspects: list[QcLineage] = []
+    for document in documents:
+        if document.image_uri is None:
+            continue
+        image = Path(document.image_uri)
+        folder = image.parent
+        if folder not in listings:
+            listings[folder] = (
+                {p.name: p.resolve() for p in folder.iterdir() if p.is_file()}
+                if folder.is_dir()
+                else {}
+            )
+        verdict = _check(image.stem, image, listings[folder])
+        if isinstance(verdict, QcExclusion):
+            excluded.append(verdict)
+        elif verdict[3] is not None and verdict[3] >= LINEAGE_SUSPECT_SHARE:
+            suspects.append(QcLineage(image.stem, verdict[3]))
+    return tuple(excluded), tuple(suspects)
 
 
 def _images(files: dict[str, Path]) -> dict[str, Path]:
@@ -303,4 +331,5 @@ __all__ = [
     "QcExclusion",
     "QcLineage",
     "qc_corpus",
+    "recheck_documents",
 ]
