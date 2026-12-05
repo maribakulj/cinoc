@@ -43,8 +43,11 @@ from cinoc.evaluation import statistics as st
 from cinoc.evaluation.context import DocContext
 from cinoc.evaluation.errors import EvaluationError
 from cinoc.evaluation.line_matching import LinePageMatch, match_lines
+from cinoc.evaluation.matching import Box, intersection
 from cinoc.evaluation.metric import DocumentMetric, document_metric
-from cinoc.evaluation.statistics import MatchCounts, Proportion
+from cinoc.evaluation.metrics.text import _edit_distance
+from cinoc.evaluation.regions import _JOIN
+from cinoc.evaluation.statistics import ErrorCounts, MatchCounts, Proportion
 
 _LAYOUTS = (ArtifactType.LAYOUT, ArtifactType.LAYOUT)
 _TAGS = frozenset({"structure", "layout", "geometry", "segmentation", "lines"})
@@ -306,6 +309,71 @@ def baseline_deviation_rate(ctx: DocContext) -> Proportion | None:
 def line_misorder_rate(ctx: DocContext) -> Proportion | None:
     return _paired(ctx, _misordered)
 
+def _region_boxes(page: LinePageMatch) -> dict[str, Box]:
+    """La boîte englobante des lignes de chaque région de la VT."""
+    boxes: dict[str, Box] = {}
+    for region, (x0, y0, x1, y1) in zip(page.ref_regions, page.ref_boxes, strict=True):
+        a = boxes.get(region)
+        boxes[region] = (
+            (x0, y0, x1, y1)
+            if a is None
+            else (min(a[0], x0), min(a[1], y0), max(a[2], x1), max(a[3], y1))
+        )
+    return boxes
+
+
+@document_metric(
+    name="reference_region_cer",
+    structure=True,
+    finalize=st.error_ratio,
+    terms=st.error_terms,
+    input_types=_LAYOUTS,
+    category=MetricCategory.ADAPTED,
+    unit=MetricUnit.CHARACTER,
+    description=(
+        "CER par région de la vérité terrain : chaque ligne de la sortie rejoint "
+        "la région qu'elle recouvre le plus, son texte y est comparé à celui de "
+        "la région. Le coût d'une segmentation, à reconnaisseur constant."
+    ),
+    higher_is_better=False,
+    tags=frozenset({"structure", "layout", "edit_distance", "lines"}),
+)
+def reference_region_cer(ctx: DocContext) -> ErrorCounts | None:
+    """Le texte de la sortie **regroupé par région de la VT** (QC segmentation Q8,
+    D-327) : ni l'appariement des blocs (une colonne fusionnée garde son texte) ni
+    l'ordre **entre** régions n'y entrent ; une ligne coupée, fusionnée ou mal
+    placée y coûte ses éditions. Les lignes hors des blocs de la VT ne sont pas
+    jugées (Q3) ; celles des blocs qui ne recouvrent aucune région comptent en
+    insertions. Un segmenteur sans texte : non applicable."""
+    if ctx.layout_text_level == "absent":
+        return None
+    pages = _pages(ctx)
+    if pages is None:
+        return None
+    errors = length = 0
+    for page in pages:
+        boxes = _region_boxes(page)
+        hyp_texts: dict[str, list[str]] = {region: [] for region in boxes}
+        for line, box in zip(page.hyp_lines, page.hyp_boxes, strict=True):
+            best, overlap = None, 0
+            for region, region_box in boxes.items():
+                if (shared := intersection(box, region_box)) > overlap:
+                    best, overlap = region, shared
+            if best is None:
+                errors += len(line.text)
+            else:
+                hyp_texts[best].append(line.text)
+        for region in boxes:
+            reference = _JOIN.join(
+                line.text
+                for line, owner in zip(page.ref_lines, page.ref_regions, strict=True)
+                if owner == region
+            )
+            errors += _edit_distance(reference, _JOIN.join(hyp_texts[region]))
+            length += len(reference)
+    return ErrorCounts(errors=errors, reference_length=length)
+
+
 LINE_METRICS: tuple[DocumentMetric, ...] = (
     line_detection,
     line_split_rate,
@@ -316,6 +384,7 @@ LINE_METRICS: tuple[DocumentMetric, ...] = (
     line_outside_reference_rate,
     baseline_deviation_rate,
     line_misorder_rate,
+    reference_region_cer,
 )
 
 

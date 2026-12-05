@@ -320,6 +320,25 @@ searchability:
     Not executed in the tests; checked against: values worked out by
     hand in the tests.
 
+reference_region_cer:
+  title: "CER per ground-truth region"
+  definition: >-
+    Output lines go to the ground-truth region they overlap most (a region:
+    the box of its lines), in output order; each region's text is compared to
+    the ground truth's. Edits over ground-truth characters, lines joined by a
+    line break.
+  measures: >-
+    What a segmentation costs the text with a constant recognizer: a split,
+    merged, missed or misplaced line costs its edits. It is the cost the
+    segmentation triage uses.
+  limits: >-
+    A line across two columns joins a single region. The order between regions
+    does not enter (reading_order_tau). Lines outside the ground-truth blocks
+    are not judged; those inside the blocks overlapping no region count as
+    insertions.
+  oracle: >-
+    Reference: Levenshtein distance per region. Checked against: a merged
+    column keeps its text, a missed line costs its characters.
 region_cer:
   title: "Per-region CER"
   definition: >-

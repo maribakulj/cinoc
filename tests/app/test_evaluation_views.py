@@ -109,6 +109,7 @@ def test_layout_needs_an_output_and_a_ground_truth() -> None:
         "baseline_deviation_rate",
         "line_misorder_rate",
         "region_cer",
+        "reference_region_cer",
         "line_identity_cer",
         "line_identity_coverage",
         "reading_order_tau",

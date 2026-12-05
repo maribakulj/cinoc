@@ -154,7 +154,36 @@ Cinq chaînes, comparées dans un seul run, **toutes lues par le même reconnais
   jamais notée comme une segmentation ; seul son texte compte.
 
 Le coût de la segmentation Gallica se lit `CER(GG) − CER(VV)`, le gain de la
-resegmentation `CER(GG) − CER(NN)`.
+resegmentation `CER(GG) − CER(NN)`. Le CER est ici `reference_region_cer` (vue
+`structure`) : chaque ligne de la sortie rejoint la région de la vérité terrain
+qu'elle recouvre le plus, et le texte de chaque région est comparé au sien. Deux
+colonnes fusionnées en un bloc gardent ainsi leur texte ; une ligne oubliée, coupée,
+fusionnée ou rangée dans la mauvaise colonne coûte ses éditions. Les lignes hors des
+blocs de la vérité terrain ne sont pas jugées (§ 3).
+
+### Trier les pages
+
+Le tri `garder` / `resegmenter` / `indéterminé` n'a **pas de seuil par défaut** : on
+le déclare, ou les pages ne sont pas étiquetées.
+
+```bash
+cinoc run corpus.yaml --qc-segmentation --brick seg=doclayout_yolo \
+    --triage-threshold 2 --triage-confidence 0.95 --output qc.html
+```
+
+- `--triage-threshold` : le coût, **en points de CER**, au-delà duquel la segmentation
+  Gallica d'une page est à refaire (2 = 2 points) ;
+- `--triage-confidence` : le niveau des bornes du coût de chaque page.
+
+Une page est `keep` quand la borne haute de son coût ne dépasse pas le seuil,
+`resegment` quand la borne basse le dépasse, `undetermined` sinon ; `unmeasured`
+quand GG ou VV n'a pas de note complète, ou que la page n'a aucun caractère. Les
+bornes d'une page traitent ses caractères comme indépendants : elles sont
+**optimistes** (les erreurs d'une ligne se suivent). Par strate, le résultat donne
+les effectifs de chaque étiquette, le coût médian des pages et le coût de la strate
+avec son intervalle **par document** (changement de signe sur les grappes) : les pages
+d'un même volume ne comptent pas comme des tirages indépendants. Seuil, niveau et
+chaînes comparées sont publiés avec les étiquettes (analyse `segmentation_triage`).
 
 Avant de lancer, relire la campagne sans rien exécuter :
 
@@ -169,4 +198,5 @@ En plus du plan, `--check` avertit (sans rien refuser) quand :
   sortie ;
 - une vérité terrain est **suspecte de filiation** avec l'ALTO Gallica (§ 2) ;
 - une page n'est **plus mesurable** depuis `cinoc corpus qc` (fichier disparu ou
-  illisible, repères incohérents) : relancer le contrôle.
+  illisible, repères incohérents) : relancer le contrôle ;
+- aucune règle de tri n'est déclarée : les pages ne seront pas étiquetées.

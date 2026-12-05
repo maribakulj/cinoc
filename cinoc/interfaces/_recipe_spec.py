@@ -42,6 +42,13 @@ def spec_loader(args: argparse.Namespace) -> Callable[[str | Path], RunSpec]:
     options = scoring_options(args)
     if getattr(args, "qc_segmentation", False):
         return _qc_loader(args, options)
+    if getattr(args, "triage_threshold", None) is not None or getattr(
+        args, "triage_confidence", None
+    ) is not None:
+        raise CinocError(
+            "--triage-threshold, --triage-confidence : seulement avec "
+            "--qc-segmentation (le tri compare ses chaînes GG et VV)."
+        )
     if not args.recipe:
         orphelines = [
             nom
@@ -90,11 +97,19 @@ def _qc_loader(
             "--with."
         )
     entries = qc_segmentation_entries(bricks=args.brick, settings=args.set)
+    threshold, confidence = args.triage_threshold, args.triage_confidence
+    if (threshold is None) != (confidence is None):
+        raise CinocError(
+            "--triage-threshold et --triage-confidence vont ensemble : une règle de "
+            "tri déclare son seuil et son niveau."
+        )
+    triage = None if threshold is None else (threshold / 100, confidence)
 
     def _campagne(path: str | Path) -> RunSpec:
         return plan_qc_segmentation(
-            load_corpus_spec(path), entries, run_id=None, options=options
-        )
+            load_corpus_spec(path), entries, run_id=None, options=options,
+            triage=triage,
+        )  # fmt: skip
 
     return _campagne
 
