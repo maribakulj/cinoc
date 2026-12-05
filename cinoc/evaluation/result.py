@@ -496,7 +496,8 @@ class RunResult(BaseModel):
         return tuple(
             d
             for d in self.documents
-            if not d.scores or any(s.applicability != "not_in_view" for s in d.scores)
+            if not d.scores
+            or any(s.applicability != "not_in_view" for s in d.scores)
         )
 
     @model_validator(mode="before")
