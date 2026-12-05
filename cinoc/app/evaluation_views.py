@@ -117,6 +117,7 @@ _STRUCTURE_METRICS = (
     "line_missed_char_rate",
     "line_spurious_rate",
     "line_cross_region_rate",
+    "line_outside_reference_rate",
     "region_cer",
     "line_identity_cer",
     "line_identity_coverage",

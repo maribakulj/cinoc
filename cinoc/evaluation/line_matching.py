@@ -27,6 +27,13 @@ Ce critère, lui, laisse voir ce qui compte :
 
 Une ligne sans géométrie (ou d'aire nulle) n'est appariée à rien et comptée à part
 (``unlocalized_*``), comme les régions non localisées.
+
+**La VT ne juge que l'intérieur de ses blocs** (Q3, D-320). Une VT de mise en page ne
+transcrit pas toujours la page entière (marges, titre courant, folio, ornements) : une
+ligne de la sortie qui tombe **hors de tout bloc localisé de la VT** n'y est ni juste
+ni fausse. Elle sort de l'appariement et se compte à part (``outside_reference``).
+Une ligne est dans les blocs quand la moitié au moins de son aire les recouvre. Une
+VT sans aucun bloc localisé ne restreint rien : on ne sait pas ce qu'elle couvre.
 """
 
 from __future__ import annotations
@@ -35,7 +42,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 
 from cinoc.domain.layout import CanonicalLayout, LayoutPage, Line, Region
-from cinoc.evaluation.matching import Box, Candidate, match, scale
+from cinoc.evaluation.matching import Box, Candidate, intersection, match, scale
 from cinoc.evaluation.regions import frame_factors
 from cinoc.formats._geometry import geometry_box
 
@@ -71,6 +78,8 @@ class LinePageMatch:
     admissible: tuple[tuple[int, int], ...]
     unlocalized_reference: int
     unlocalized_hypothesis: int
+    #: Lignes localisées de la sortie hors de tout bloc de la VT (voir le module).
+    outside_reference: int = 0
 
     def hyps_of(self, ref: int) -> tuple[int, ...]:
         """Les lignes de l'hypothèse candidates pour la ligne de référence ``ref``."""
@@ -87,6 +96,21 @@ def _lines(regions: tuple[Region, ...]) -> Iterator[tuple[Line, str]]:
         for line in region.lines:
             yield line, region.id
         yield from _lines(region.regions)
+
+
+def _blocks(regions: tuple[Region, ...], factors: tuple[int, int]) -> Iterator[Box]:
+    """Les boîtes des régions **feuilles** localisées, dans le repère commun."""
+    for region in regions:
+        if region.regions:
+            yield from _blocks(region.regions, factors)
+        elif (box := scale(geometry_box(region.geometry), *factors)) is not None:
+            yield box
+
+
+def _inside(box: Box, blocks: list[Box]) -> bool:
+    """La moitié au moins de l'aire de ``box`` recouvre les blocs."""
+    area = (box[2] - box[0]) * (box[3] - box[1])
+    return 2 * sum(intersection(box, block) for block in blocks) >= area
 
 
 def _located(
@@ -119,6 +143,15 @@ def match_lines(
         ref_f, hyp_f = frame_factors(ref_page, hyp_page)
         refs, ref_lost = _located(ref_page, ref_f)
         hyps, hyp_lost = _located(hyp_page, hyp_f)
+        blocks = (
+            list(_blocks(ref_page.regions, ref_f))
+            if ref_page is not None and ref_f is not None
+            else []
+        )
+        outside = 0
+        if blocks:
+            kept = [h for h in hyps if _inside(h[2], blocks)]
+            outside, hyps = len(hyps) - len(kept), kept
         ref_c = [Candidate(b, line.text, rank=k) for k, (line, _, b) in enumerate(refs)]
         hyp_c = [Candidate(b, line.text, rank=k) for k, (line, _, b) in enumerate(hyps)]
         pairs = match(ref_c, hyp_c, admissible=lines_admissible)
@@ -139,6 +172,7 @@ def match_lines(
                 admissible=admissible,
                 unlocalized_reference=ref_lost,
                 unlocalized_hypothesis=hyp_lost,
+                outside_reference=outside,
             )
         )
     return out

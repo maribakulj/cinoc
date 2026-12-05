@@ -520,9 +520,9 @@ line_spurious_rate:
   title: "Spurious lines"
   definition: >-
     Share of output lines that no ground-truth line touches. Denominator: the
-    localized output lines.
+    localized output lines within the ground-truth blocks.
   measures: >-
-    Noise, ornament, illustration or margin read as a line: text invented at
+    Noise, ornament, illustration read as a line within a block: text invented at
     recognition.
   limits: >-
     The denominator is set by the output: no micro interval and no macro
@@ -546,6 +546,24 @@ line_cross_region_rate:
   oracle: >-
     Reference: none — a Cinoc construction. Checked against: a line over two
     columns counts one.
+line_outside_reference_rate:
+  title: "Lines outside the ground truth"
+  definition: >-
+    Share of output lines with less than half their area over the ground-truth
+    blocks: the ground truth does not transcribe them, the other line metrics do
+    not judge them. Denominator: the localized output lines.
+  measures: >-
+    What the ground truth does not cover (margins, running head, folio,
+    ornaments): a high share says the other measures cover only part of the
+    page.
+  limits: >-
+    Neither right nor wrong: these lines are not errors. Without any localized
+    block in the ground truth, nothing is set apart. The denominator is set by
+    the output: no micro interval and no macro published.
+  oracle: >-
+    Reference: none — a Cinoc construction. Checked against: margin lines
+    counted apart, not as spurious.
+
 
 
 ece:

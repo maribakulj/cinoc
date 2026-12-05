@@ -21,6 +21,7 @@ from cinoc.evaluation.metrics.lines import (
     line_detection,
     line_merge_rate,
     line_missed_char_rate,
+    line_outside_reference_rate,
     line_split_rate,
     line_spurious_rate,
 )
@@ -65,6 +66,7 @@ def test_the_six_metrics_are_exported() -> None:
         "line_missed_char_rate",
         "line_spurious_rate",
         "line_cross_region_rate",
+        "line_outside_reference_rate",
     }
 
 
@@ -138,3 +140,16 @@ def test_no_localized_reference_line_is_not_applicable() -> None:
     hyp = _single(_gt_lines())
     for metric in LINE_METRICS:
         assert _stat(metric, gt, hyp) is None, metric.name
+
+
+def test_margin_lines_are_outside_not_spurious() -> None:
+    """Une VT à blocs ne juge que leur intérieur : des lignes en marge sortent des
+    lignes en trop et se comptent à part (Q3, D-320)."""
+    lines = _gt_lines()
+    block = Region(id="b", geometry=_box(90, 90, 820, 60 * _N), lines=tuple(lines))
+    margin = [Line(text="12", geometry=_box(950, 100 + 200 * k, 30)) for k in range(3)]
+    gt, hyp = _layout(block), _single([*lines, *margin])
+    spurious = _stat(line_spurious_rate, gt, hyp)
+    assert (spurious.count, spurious.total) == (0, _N)
+    outside = _stat(line_outside_reference_rate, gt, hyp)
+    assert (outside.count, outside.total) == (3, _N + 3)
