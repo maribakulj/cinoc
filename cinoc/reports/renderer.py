@@ -34,6 +34,7 @@ _SECTION_LABELS = {
     "word_errors": "Carte des mots",
     "conformity": "Conformité HIPE",
     "structure": "Structure",
+    "segmentation": "Segmentation (contrôle qualité)",
     "correction": "Bilan de correction",
     "structured_data": "Données structurées",
     "philology": "Philologie",
@@ -66,6 +67,7 @@ _SECTION_LABELS_EN = {
     "engine_duel": "Per-document duel",
     "conformity": "HIPE conformity",
     "structure": "Layout structure",
+    "segmentation": "Segmentation (quality control)",
     "correction": "Correction balance",
     "structured_data": "Structured data",
     "philology": "Philology",
@@ -113,7 +115,8 @@ _GROUPS: tuple[tuple[str, str, str, str, tuple[str, ...]], ...] = (
      ("cross_engine", "engine_duel", "word_errors")),
     ("rapport", "errors", "Familles d'erreurs & analyses fines",
      "Error families & fine-grained analyses",
-     ("conformity", "structure", "correction", "decisions", "structured_data",
+     ("conformity", "structure", "segmentation", "correction", "decisions",
+      "structured_data",
       "philology",
       "textual_fidelity", "lines", "ner", "taxonomy", "calibration", "diagnostics")),
     ("rapport", "economics", "Économie", "Economics", ("economics",)),
@@ -147,6 +150,7 @@ _WIDE_SECTIONS: frozenset[str] = frozenset({
     "word_errors", "taxonomy", "correction", "decisions", "textual_fidelity",
     "documents",
     "diagnostics",
+    "segmentation",
 })
 
 
@@ -363,6 +367,7 @@ def default_report_renderer() -> ReportRenderer:
     from cinoc.reports.sections.overview import OverviewSection
     from cinoc.reports.sections.paired_comparison import PairedComparisonSection
     from cinoc.reports.sections.philology import PhilologySection
+    from cinoc.reports.sections.segmentation import SegmentationSection
     from cinoc.reports.sections.structure import StructureSection
     from cinoc.reports.sections.structured_data import StructuredDataSection
     from cinoc.reports.sections.taxonomy import TaxonomySection
@@ -387,6 +392,7 @@ def default_report_renderer() -> ReportRenderer:
             EngineDuelSection(),
             ConformitySection(),
             StructureSection(),
+            SegmentationSection(),
             CorrectionSection(),
             DecisionsSection(),
             StructuredDataSection(),
