@@ -18,6 +18,7 @@ secret (:func:`exportable_entries`, D-299).
 from __future__ import annotations
 
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Annotated
 
 import yaml
@@ -77,6 +78,7 @@ def plan_recipe_run(
     *,
     run_id: str | None,
     options: EvaluationOptions | None = None,
+    directory: Path | None = None,
 ) -> RunSpec:
     """``RunSpec`` d'une **file** de recettes, sur un corpus donné : un run, un
     pipeline par entrée, comparés dans le même rapport.
@@ -90,7 +92,8 @@ def plan_recipe_run(
     sous ``vlm_seul`` —, la seconde prend un libellé à part, sinon ses réglages
     écraseraient ceux de la première. Deux pipelines au même nom (mêmes
     briques, mêmes modèles) se départagent en ``#n``. Notation :
-    ``plan_evaluation`` (D-297).
+    ``plan_evaluation`` (D-297). ``directory`` : où lire les recettes (les
+    chaînes du contrôle de segmentation vivent à part, ``qc_recipe``).
     """
     if not entries:
         raise RecipeError("file de recettes : au moins une recette requise.")
@@ -98,7 +101,7 @@ def plan_recipe_run(
     kwargs: Settings = {}
     vus: dict[str, int] = {}
     for rang, entree in enumerate(entries, start=1):
-        recette = recipe_by_name(entree.recipe)
+        recette = recipe_by_name(entree.recipe, directory)
         _secrets_ressaisis(recette, entree)
         pipeline, reglages = plan_from_recipe(
             recette,
@@ -199,6 +202,7 @@ def recipe_entries(
     bricks: Sequence[str] = (),
     settings: Sequence[str] = (),
     optional: Sequence[str] = (),
+    directory: Path | None = None,
 ) -> tuple[RecipeEntry, ...]:
     """La file d'une ligne de commande (``--recipe``, ``--brick``, ``--set``,
     ``--with``).
@@ -212,7 +216,7 @@ def recipe_entries(
     """
     if not names:
         raise RecipeError("file de recettes : au moins une recette requise.")
-    recettes = [recipe_by_name(nom) for nom in names]
+    recettes = [recipe_by_name(nom, directory) for nom in names]
     choix: list[dict[str, str]] = [{} for _ in recettes]
     reglages: list[Settings] = [{} for _ in recettes]
     retenues: list[list[str]] = [[] for _ in recettes]

@@ -154,7 +154,7 @@ include = ["cinoc*"]
 "cinoc.prompts" = ["*.txt"]
 # Recettes de pipeline (donnée, comme les profils et les prompts) : une forme
 # nommée par son intention, choisie plutôt que composée.
-"cinoc.recipes" = ["*.yaml"]
+"cinoc.recipes" = ["*.yaml", "qc_segmentation/*.yaml"]
 
 # Les ``.md`` sous ``cinoc/`` sont des notes de conception (analyses de couche,
 # plans) : setuptools_scm les ferait entrer dans la roue comme données du

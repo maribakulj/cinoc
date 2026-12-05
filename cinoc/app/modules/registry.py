@@ -227,6 +227,7 @@ _SOCLE: tuple[tuple[str, str, ModuleBuilder | None], ...] = (
     ("ner", "ner.spacy_extractor:SpacyNerExtractor", None),
     ("text_confidences", "quality.text_confidences:LanguageConfidenceScorer", None),
     ("alto_source", "layout.alto_source:AltoLayoutSource", None),
+    ("truth_layout", "layout.truth_layout:TruthLayoutSource", None),
     ("saknussemm", "layout.saknussemm_correct:SaknussemmCorrector", _build_saknussemm),
     ("precomputed_layout", "layout.precomputed:PrecomputedLayoutSource", None),
     ("precomputed_region", "layout.precomputed:PrecomputedRegionRecognizer", None),

@@ -1,0 +1,16 @@
+# Contrôle de segmentation, chaîne G0 : le texte Gallica tel qu'il est (aucun
+# reconnaisseur). L'état de l'existant (PLAN_QC_SEGMENTATION.md § 2).
+name: qc_g0
+title:
+  fr: Contrôle de segmentation, G0 (Gallica tel quel)
+  en: Segmentation check, G0 (Gallica as is)
+description:
+  fr: >-
+    L'ALTO Gallica de la page, ses blocs, ses lignes et son texte, sans rien
+    relire : l'état de l'existant.
+  en: >-
+    The page's Gallica ALTO, its blocks, lines and text, with nothing re-read:
+    the current state.
+steps:
+  - id: gallica
+    role: alto_source

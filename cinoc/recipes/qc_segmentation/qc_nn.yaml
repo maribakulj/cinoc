@@ -1,0 +1,17 @@
+# Chaîne NN : tout resegmenter, par le segmenteur S, puis lire chaque bloc par R.
+name: qc_nn
+title:
+  fr: Contrôle de segmentation, NN (tout resegmenter)
+  en: Segmentation check, NN (re-segment everything)
+description:
+  fr: >-
+    Le segmenteur choisi refait les blocs de la page ; le reconnaisseur lit
+    chacun d'eux et y fait ses lignes : la segmentation Gallica abandonnée.
+  en: >-
+    The chosen segmenter redraws the page's blocks; the recognizer reads each
+    one and draws its lines: the Gallica segmentation is dropped.
+steps:
+  - id: seg
+    role: segmenter
+  - id: reco
+    role: region_recognizer

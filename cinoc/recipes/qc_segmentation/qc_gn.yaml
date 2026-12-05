@@ -1,0 +1,17 @@
+# Chaîne GN : les blocs Gallica gardés, leurs lignes refaites par R.
+name: qc_gn
+title:
+  fr: Contrôle de segmentation, GN (blocs Gallica, lignes refaites)
+  en: Segmentation check, GN (Gallica blocks, new lines)
+description:
+  fr: >-
+    Chaque bloc de l'ALTO Gallica, découpé et relu par le reconnaisseur, qui
+    y refait ses propres lignes : garder les blocs, refaire les lignes.
+  en: >-
+    Each block of the Gallica ALTO, cropped and re-read by the recognizer,
+    which draws its own lines in it: keep the blocks, redo the lines.
+steps:
+  - id: gallica
+    role: alto_source
+  - id: reco
+    role: region_recognizer

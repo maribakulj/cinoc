@@ -1,0 +1,176 @@
+"""La campagne de contrôle de la segmentation Gallica : cinq chaînes, **un seul**
+reconnaisseur (QC segmentation Q7, D-323) — couche 6.
+
+Les chaînes (``PLAN_QC_SEGMENTATION.md`` § 2) sont cinq recettes rangées à part
+(``recipes/qc_segmentation/``) : elles supposent le corpus de campagne que lit
+``cinoc corpus qc`` (ALTO Gallica et vérité terrain près de chaque image), elles
+n'ont rien à faire dans le catalogue de la page.
+
+==== ================================ =======================================
+G0   ``alto_source``                  le texte Gallica tel quel
+GG   ``alto_source`` → lignes         lignes Gallica figées, relues par R
+GN   ``alto_source`` → blocs          blocs Gallica, lignes refaites par R
+NN   segmenteur S → blocs             tout resegmenté
+VV   ``truth_layout`` → lignes        lignes de la VT relues par R (plafond)
+==== ================================ =======================================
+
+Toute la mesure tient à ce que R soit **le même** d'une chaîne à l'autre : même
+moteur, même modèle, mêmes réglages. ``--brick reco=…`` et ``--set reco.…=…``
+s'appliquent déjà aux quatre chaînes qui ont l'étape ``reco`` ; deux choses restent
+à faire ici :
+
+- un reconnaisseur de **bloc** qui refait ses lignes (``tesseract_layout``) a une
+  forme **ligne** pour GG et VV (``tesseract`` en ``psm`` 7, une ligne de texte) :
+  c'est le même moteur au même modèle, lu à l'unité que la chaîne impose ;
+- une file où R diffère malgré tout (un réglage visé par rang, ``2:reco.lang=…``)
+  est **refusée** : ses écarts de CER ne mesureraient plus la segmentation.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+
+from cinoc.app.evaluation_views import EvaluationOptions
+from cinoc.app.recipe_queue import RecipeEntry, plan_recipe_run, recipe_entries
+from cinoc.app.recipes import RECIPES_DIR, RecipeError, roles
+from cinoc.domain.corpus import CorpusSpec
+from cinoc.domain.run_spec import RunSpec
+
+QC_RECIPES_DIR = RECIPES_DIR / "qc_segmentation"
+
+#: Chaîne → recette, dans l'ordre du plan (§ 2).
+QC_CHAINS: Mapping[str, str] = {
+    "G0": "qc_g0",
+    "GG": "qc_gg",
+    "GN": "qc_gn",
+    "NN": "qc_nn",
+    "VV": "qc_vv",
+}
+
+#: Les chaînes qui lisent **ligne par ligne** une segmentation donnée.
+_LINE_CHAINS = frozenset({"qc_gg", "qc_vv"})
+
+#: L'étape du reconnaisseur R, la même dans chaque recette.
+RECOGNIZER_STEP = "reco"
+
+#: Forme **ligne** d'un reconnaisseur de bloc : la brique, et les réglages que
+#: l'unité impose (une ligne de texte). Un reconnaisseur absent d'ici est le même
+#: aux deux unités.
+_LINE_FORM: Mapping[str, tuple[str, Mapping[str, int]]] = {
+    "tesseract_layout": ("tesseract", {"psm": 7}),
+}
+
+#: Réglages qui ne disent rien du reconnaisseur : l'identité d'instance et le mode
+#: que la recette pose, et la découpe que l'unité impose.
+_NOT_R = frozenset({"label", "source_label", "role"})
+_UNIT = frozenset({"psm"})
+
+
+def qc_segmentation_entries(
+    *, bricks: Sequence[str] = (), settings: Sequence[str] = ()
+) -> tuple[RecipeEntry, ...]:
+    """La file des cinq chaînes, pour ``--brick``/``--set`` de la ligne de commande
+    (``[N:]étape=brique``, ``[N:]étape.réglage=valeur``, rangs dans l'ordre de
+    :data:`QC_CHAINS`), R mis sous sa forme ligne là où la chaîne lit des lignes."""
+    entries = recipe_entries(
+        tuple(QC_CHAINS.values()),
+        bricks=bricks,
+        settings=settings,
+        directory=QC_RECIPES_DIR,
+    )
+    return tuple(_at_line_unit(entry) for entry in entries)
+
+
+def _at_line_unit(entry: RecipeEntry) -> RecipeEntry:
+    if entry.recipe not in _LINE_CHAINS:
+        return entry
+    brick = (
+        entry.choices.get(RECOGNIZER_STEP) or roles()["region_recognizer"].briques[0]
+    )
+    if brick not in _LINE_FORM:
+        return entry.model_copy(
+            update={"choices": {**entry.choices, RECOGNIZER_STEP: brick}}
+        )
+    line_brick, unit = _LINE_FORM[brick]
+    params = {
+        **entry.params,
+        RECOGNIZER_STEP: {**entry.params.get(RECOGNIZER_STEP, {}), **unit},
+    }
+    return entry.model_copy(
+        update={
+            "choices": {**entry.choices, RECOGNIZER_STEP: line_brick},
+            "params": params,
+        }
+    )
+
+
+def _identity(spec: RunSpec) -> dict[str, tuple[str, tuple[tuple[str, object], ...]]]:
+    """Chaîne → (moteur, réglages de R hors unité), pour celles qui ont R."""
+    line_of = {line: block for block, (line, _) in _LINE_FORM.items()}
+    out: dict[str, tuple[str, tuple[tuple[str, object], ...]]] = {}
+    for pipeline in spec.pipelines:
+        step = pipeline.step_by_id(RECOGNIZER_STEP)
+        if step is None:
+            continue
+        recipe = pipeline.name.split(" ", 1)[0]
+        kind = step.adapter_name.split(":", 1)[0]
+        if recipe in _LINE_CHAINS:
+            kind = line_of.get(kind, kind)
+        ignored = _NOT_R | (_UNIT if recipe in _LINE_CHAINS else frozenset())
+        settings = spec.adapter_kwargs.get(step.adapter_name, {})
+        out[recipe] = (
+            kind,
+            tuple(sorted((k, v) for k, v in settings.items() if k not in ignored)),
+        )
+    return out
+
+
+def check_constant_recognizer(spec: RunSpec) -> None:
+    """Refuse une campagne où R n'est pas le même dans chaque chaîne (voir le
+    module) ; la découpe d'une chaîne par ligne (``psm``) n'est pas comparée."""
+    identity = _identity(spec)
+    block = {r: i for r, i in identity.items() if r not in _LINE_CHAINS}
+    line = {r: i for r, i in identity.items() if r in _LINE_CHAINS}
+
+    def _bare(i: tuple[str, tuple[tuple[str, object], ...]]) -> object:
+        return (i[0], tuple(kv for kv in i[1] if kv[0] not in _UNIT))
+
+    groups = (
+        set(block.values()),
+        set(line.values()),
+        {_bare(i) for i in identity.values()},
+    )
+    if any(len(group) > 1 for group in groups):
+        detail = "; ".join(
+            f"{r} : {kind} {dict(settings)}" for r, (kind, settings) in identity.items()
+        )
+        raise RecipeError(
+            "contrôle de segmentation : le reconnaisseur diffère d'une chaîne à "
+            f"l'autre ({detail}). Les écarts de CER ne mesureraient plus la "
+            "segmentation — un même --brick reco=… et --set reco.…=… pour toutes."
+        )
+
+
+def plan_qc_segmentation(
+    corpus: CorpusSpec,
+    entries: Sequence[RecipeEntry],
+    *,
+    run_id: str | None,
+    options: EvaluationOptions | None = None,
+) -> RunSpec:
+    """La spec de la campagne : les chaînes de ``entries``, R vérifié constant."""
+    spec = plan_recipe_run(
+        corpus, entries, run_id=run_id, options=options, directory=QC_RECIPES_DIR
+    )
+    check_constant_recognizer(spec)
+    return spec
+
+
+__all__ = [
+    "QC_CHAINS",
+    "QC_RECIPES_DIR",
+    "RECOGNIZER_STEP",
+    "check_constant_recognizer",
+    "plan_qc_segmentation",
+    "qc_segmentation_entries",
+]

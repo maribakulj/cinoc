@@ -1,0 +1,18 @@
+# Chaîne GG : les lignes Gallica figées, relues par le reconnaisseur R. Ce que
+# donnerait une réocrisation sans resegmentation.
+name: qc_gg
+title:
+  fr: Contrôle de segmentation, GG (lignes Gallica figées)
+  en: Segmentation check, GG (Gallica lines kept)
+description:
+  fr: >-
+    Chaque ligne de l'ALTO Gallica, découpée et relue seule par le
+    reconnaisseur, puis remise à sa place : réocriser sans resegmenter.
+  en: >-
+    Each line of the Gallica ALTO, cropped and re-read on its own by the
+    recognizer, then put back in place: re-OCR without re-segmenting.
+steps:
+  - id: gallica
+    role: alto_source
+  - id: reco
+    role: line_recognizer

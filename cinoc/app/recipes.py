@@ -25,6 +25,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -53,6 +54,9 @@ class Role:
     briques: tuple[str, ...] = ()
     #: Reconnaissance par région : l'exécuteur démultiplie l'étape par bloc.
     fanout: bool = False
+    #: Unité du fan-out : le bloc, ou la **ligne** d'une segmentation donnée,
+    #: regreffée sans la toucher (``fanout_unit``, QC segmentation Q6/Q7).
+    fanout_unit: Literal["region", "line"] = "region"
     #: Mode LLM/VLM que le rôle pose sur sa brique (réglage ``role``) : c'est
     #: lui qui fait qu'un même adapter lise l'image, ou le texte, ou les deux.
     mode: str | None = None
@@ -123,6 +127,9 @@ def roles() -> Mapping[str, Role]:
             ),
         ),
         "alto_source": Role((IMAGE,), (LAYOUT,), ("alto_source",)),
+        # La mise en page de la vérité terrain (``<nom>.gt.xml``) : le départ de
+        # la chaîne plafond VV du contrôle de segmentation (D-323).
+        "truth_source": Role((IMAGE,), (LAYOUT,), ("truth_layout",)),
         # ``tesseract_layout`` d'abord : il rend un **sous-layout**, donc le
         # fan-out greffe de vraies lignes. Les reconnaisseurs qui ne rendent que
         # du texte plat donnent une ligne par bloc — correct, mais une page de
@@ -137,6 +144,17 @@ def roles() -> Mapping[str, Role]:
                 *fournisseurs("zero_shot"),
             ),
             fanout=True,
+            mode="zero_shot",
+        ),
+        # Chaque **ligne** d'une segmentation donnée, lue seule et regreffée à
+        # sa place (Q6) : un reconnaisseur qui rend du texte — un sous-layout
+        # n'a rien à greffer dans une ligne.
+        "line_recognizer": Role(
+            (LAYOUT, IMAGE),
+            (LAYOUT,),
+            (*ocr, "precomputed_region", *fournisseurs("zero_shot")),
+            fanout=True,
+            fanout_unit="line",
             mode="zero_shot",
         ),
         "reading_order": Role((LAYOUT,), (LAYOUT,), ("reading_order",)),
@@ -374,6 +392,7 @@ def plan_from_recipe(
                     output_types=sorties,
                     inputs_from=inputs_from,
                     fanout=role.fanout,
+                    fanout_unit=role.fanout_unit,
                     crop=role.fanout and brique not in _SANS_PIXELS,
                 )
             )
