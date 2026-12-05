@@ -12,6 +12,8 @@ de qui a produit la vérité terrain.
   lit l'étape ``alto_source`` (``alto_candidates``) ;
 - ``<nom>.gt.xml`` : la vérité terrain de mise en page (``truths_beside``) — jamais
   confondue avec la source, par construction ;
+- facultatif, ``<nom>.exclusions.json`` : les zones que la VT laisse de côté
+  (``formats.exclusions``, D-322), retirées des deux côtés à la mesure ;
 - facultatif, un CSV de métadonnées : colonne ``document`` (le nom), ``ark`` (la
   grappe : les pages d'une monographie ne sont pas indépendantes, D-315), toute
   autre colonne → ``DocumentRef.metadata`` (``stratum`` est la strate).
@@ -46,6 +48,7 @@ from cinoc.evaluation.matching import Box, common_factors, scale
 from cinoc.evaluation.regions import frames_agree
 from cinoc.evaluation.representations import load_representation
 from cinoc.formats._geometry import geometry_box
+from cinoc.formats.exclusions import ExclusionsError, read_exclusions
 from cinoc.formats.images import IMAGE_SUFFIXES
 
 #: Part des lignes de la VT retrouvées dans la source (IoU ≥ :data:`_SAME_LINE_IOU`)
@@ -59,6 +62,9 @@ _SAME_LINE_IOU = 0.9
 
 #: Suffixe de la vérité terrain de mise en page (la règle de ``truths_beside``).
 _TRUTH_SUFFIX = ".gt.xml"
+
+#: Suffixe du fichier facultatif de zones exclues de la VT (D-322).
+_ZONES_SUFFIX = ".exclusions.json"
 
 ExclusionReason = Literal[
     "no_source", "no_ground_truth", "unreadable", "no_frame", "frame_mismatch"
@@ -121,7 +127,7 @@ def qc_corpus(
         if isinstance(verdict, QcExclusion):
             excluded.append(verdict)
             continue
-        source, truth, share = verdict
+        source, truth, zones, share = verdict
         if share is not None and share >= LINEAGE_SUSPECT_SHARE:
             suspects.append(QcLineage(stem, share))
         row = dict(rows.get(stem, {}))
@@ -131,7 +137,11 @@ def qc_corpus(
                 id=stem,
                 image_uri=str(images[stem]),
                 ground_truths=(
-                    GroundTruthRef(type=ArtifactType.LAYOUT, uri=str(truth)),
+                    GroundTruthRef(
+                        type=ArtifactType.LAYOUT,
+                        uri=str(truth),
+                        exclusions=None if zones is None else str(zones),
+                    ),
                 ),
                 cluster=cluster,
                 metadata={k: v for k, v in row.items() if v},
@@ -187,9 +197,10 @@ def _metadata(path: Path, stems: set[str]) -> dict[str, dict[str, str]]:
 
 def _check(
     stem: str, image: Path, files: dict[str, Path]
-) -> QcExclusion | tuple[Path, Path, float | None]:
-    """La page est-elle mesurable ? Sinon l'exclusion ; si oui, ses fichiers et la
-    part de lignes de la VT retrouvées dans la source (``None`` : rien à comparer)."""
+) -> QcExclusion | tuple[Path, Path, Path | None, float | None]:
+    """La page est-elle mesurable ? Sinon l'exclusion ; si oui, ses fichiers (source,
+    VT, zones exclues) et la part de lignes de la VT retrouvées dans la source
+    (``None`` : rien à comparer)."""
     source = next((c for c in alto_candidates(image) if c.name in files), None)
     if source is None:
         return QcExclusion(stem, "no_source", f"ni {stem}.xml ni {stem}.alto.xml")
@@ -213,6 +224,13 @@ def _check(
         return QcExclusion(
             stem, "no_frame", f"page sans dimensions : {', '.join(missing)}"
         )
+    zones = files.get(stem + _ZONES_SUFFIX)
+    if zones is not None:
+        try:
+            declared = read_exclusions(zones)
+        except ExclusionsError as exc:
+            return QcExclusion(stem, "unreadable", f"zones exclues : {exc}")
+        sizes["zones exclues"] = (declared.width, declared.height)
     if (size := image_size(image)) is not None:
         sizes = {"image": size, **sizes}
     frames = [(role, size) for role, size in sizes.items() if size is not None]
@@ -225,7 +243,7 @@ def _check(
                 f"proportions {role} {size[0]}×{size[1]} contre {reference_role} "
                 f"{reference[0]}×{reference[1]}",
             )
-    return source, truth, _lineage_share(source_page, truth_page)
+    return source, truth, zones, _lineage_share(source_page, truth_page)
 
 
 def _size(page: LayoutPage) -> tuple[int, int] | None:

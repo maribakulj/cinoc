@@ -8,9 +8,16 @@ est chargé à la demande par les adapters de format.
 from __future__ import annotations
 
 import re
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+)
 
 from cinoc.domain.artifacts import ArtifactType
 
@@ -44,6 +51,18 @@ class GroundTruthRef(BaseModel):
     #: rejoue sans le corpus (``rescore``). Elle fait l'identité de la vérité
     #: terrain (``CorpusIdentity``, ``ObservationId``).
     content_sha256: str | None = Field(default=None, pattern=SHA256_PATTERN)
+    #: Fichier **facultatif** de zones exclues de cette VT (QC segmentation, Q3b,
+    #: D-322) : ce que son producteur a laissé de côté sort de la mesure de
+    #: structure, des deux côtés. Sérialisé seulement quand il est posé : l'identité
+    #: d'un corpus sans zones ne change pas.
+    exclusions: str | None = Field(default=None, min_length=1, max_length=2048)
+
+    @model_serializer(mode="wrap")
+    def _omit_absent_exclusions(self, handler: SerializerFunctionWrapHandler) -> Any:
+        data = handler(self)
+        if isinstance(data, dict) and self.exclusions is None:
+            data.pop("exclusions", None)
+        return data
 
 
 class DocumentRef(BaseModel):

@@ -99,9 +99,11 @@ Ce fichier ; D-316 ; aucun code.
 
 ### Q3 — Couverture de la VT (couches 1, 3)
 > **Q3a livrée (D-320)** : restriction aux blocs, pour les **lignes** (§ 8.5) ; les
-> lignes mises à part se lisent dans `line_outside_reference_rate`. **Q3b à faire** :
-> le fichier de zones exclues et le motif `gt_refused`. Le segmenteur déclaré de la VT
-> part avec Q7, son consommateur.
+> lignes mises à part se lisent dans `line_outside_reference_rate`. **Q3b livrée
+> (D-322)** : `<nom>.exclusions.json` (`docs/qc-segmentation.md` § 3), déclaré par
+> `GroundTruthRef.exclusions`, appliqué des deux côtés aux vues de mise en page ;
+> `refused` → `gt_refused`. Le segmenteur déclaré de la VT part avec Q7, son
+> consommateur. Les zones ne s'appliquent pas à un texte (G0) : à reprendre en Q8.
 - **Toujours** : les métriques de lignes et de structure ne jugent que l'intérieur des
   blocs de la VT (une ligne Gallica hors de tout bloc VT n'est ni juste ni fausse ;
   elle est comptée à part, `outside_reference`).
@@ -263,10 +265,10 @@ au-delà de ceux nommés en Q6.
 | Q0 Plan | livrée | #194 | — |
 | Q1 Repères | livrée | #195 | — |
 | Q2 Lecture du corpus | livrée | #196 | — |
-| Q3 Couverture VT | en cours : restriction aux blocs livrée (Q3a) ; zones exclues à faire (Q3b) | #198 | — |
+| Q3 Couverture VT | livrée (Q3a, Q3b) | #198, (PR de Q3b) | — |
 | Q4 Appariement de lignes | livrée | #197 | — |
 | Q5 Métriques de lignes | en cours : six métriques livrées avec Q4 (#197), une avec Q3a | #197 | — |
-| Q6 Lignes figées | livrée (cœur) | (PR de Q6) | — |
+| Q6 Lignes figées | livrée (cœur) | #199 | — |
 | Q7 Recette | à faire | | |
 | Q8 Attribution et tri | à faire | | |
 | Q9 Rapport | à faire | | |

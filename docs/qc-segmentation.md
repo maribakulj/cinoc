@@ -13,6 +13,7 @@ vérité terrain). Cinoc lit un dossier terminé, une page = trois fichiers :
 | `<nom>.png` (ou `.jpg`, `.tif`…) | l'image de la page |
 | `<nom>.xml` (ou `<nom>.alto.xml`) | l'ALTO **source**, tel que reçu de Gallica |
 | `<nom>.gt.xml` | la vérité terrain de mise en page (ALTO ou PAGE) |
+| `<nom>.exclusions.json` | *facultatif* : ce que la vérité terrain laisse de côté (§ 3) |
 
 Et, facultatif, un CSV de métadonnées par document :
 
@@ -49,12 +50,45 @@ Le dossier est lu **en place**. Sortent :
 |---|---|
 | `no_source` | ni `<nom>.xml` ni `<nom>.alto.xml` |
 | `no_ground_truth` | pas de `<nom>.gt.xml` |
-| `unreadable` | un ALTO illisible, ou qui ne décrit pas exactement une page |
+| `unreadable` | un ALTO ou un fichier de zones illisible, ou un ALTO qui ne décrit pas exactement une page |
 | `no_frame` | une page sans dimensions (`WIDTH`/`HEIGHT`) |
-| `frame_mismatch` | proportions incohérentes entre l'image, la source et la vérité terrain (écart > 1 %) : recadrage, page tronquée |
+| `frame_mismatch` | proportions incohérentes entre l'image, la source, la vérité terrain et les zones (écart > 1 %) : recadrage, page tronquée |
 
 Une simple différence d'échelle ou d'unité (image réduite, ALTO en mm10) est neutre.
 
 **Filiation suspecte** : au moins 80 % des lignes de la vérité terrain coïncident au
 pixel près (IoU ≥ 0,9) avec des lignes de la source. La page est gardée mais signalée :
 à vérifier avant de conclure quoi que ce soit sur elle.
+
+## 3. Ce que la vérité terrain ne couvre pas
+
+Une vérité terrain partielle n'est pas une faute de la segmentation jugée. Deux
+protections se cumulent :
+
+- **toujours** : les métriques de lignes ne jugent que l'intérieur des **blocs** de la
+  vérité terrain. Une ligne de la sortie dont moins de la moitié de l'aire recouvre ces
+  blocs (marge, titre courant, folio) n'est ni juste ni fausse ; elle est comptée dans
+  `line_outside_reference_rate`.
+- **facultatif** : `<nom>.exclusions.json` déclare ce que le producteur de la vérité
+  terrain a laissé de côté. Ce qui tombe dans une zone (pour moitié au moins de son
+  aire) sort **des deux côtés** — lignes et régions de la vérité terrain comme de la
+  sortie : ni manqué, ni en trop.
+
+```json
+{"width": 2480, "height": 3508,
+ "zones": [{"box": [0, 3100, 2480, 3508], "reason": "illustration"},
+           {"polygon": [[10, 20], [400, 20], [400, 90]], "reason": "ornement"}]}
+```
+
+Les coordonnées sont celles de la vérité terrain (`width` × `height` : son repère, dont
+les proportions doivent être celles de la page). Une zone est une boîte
+`[x0, y0, x1, y1]` ou un polygone, ramené à sa boîte englobante. `reason` est libre.
+`"refused": true` refuse la page entière : elle n'est **pas mesurée** (motif
+`gt_refused`), elle n'est pas notée zéro. Un fichier mal formé exclut la page au
+contrôle (`unreadable`) ; lu au moment de noter, il rend la vérité terrain illisible
+(`gt_unreadable`) — jamais une mesure qui l'ignorerait.
+
+Les zones s'appliquent aux mises en page (vue `structure`). Le texte d'une sortie qui
+n'est pas une mise en page (le texte Gallica seul) ne se situe pas sur la page : les
+zones n'y peuvent rien retirer.
+

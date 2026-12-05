@@ -61,7 +61,9 @@ RENOTATION = (
 #: applicable », ``CLAUDE.md`` §3) : vérité terrain ou sortie non localisée, niveau
 #: texte absent, vérité terrain sans le niveau lu ; ``regions_inherited`` : les régions
 #: de l'hypothèse viennent de la vérité terrain (filiation vérifiée de la chaîne,
-#: § 2.4 d) — les mesurer contre elle ne mesure aucune segmentation.
+#: § 2.4 d) — les mesurer contre elle ne mesure aucune segmentation ;
+#: ``gt_refused`` : le fichier de zones exclues de la vérité terrain refuse la page
+#: entière (QC segmentation, D-322) — elle n'est pas mesurée, pas notée zéro.
 Applicability = Literal[
     "applicable",
     "no_ground_truth",
@@ -69,6 +71,7 @@ Applicability = Literal[
     "not_in_view",
     "level_absent",
     "regions_inherited",
+    "gt_refused",
 ]
 
 #: Étiquette d'une observation : ``order_by_id`` — la projection texte (de la

@@ -144,7 +144,16 @@ def _secure_document(
                 update={
                     "uri": str(
                         validated_path(truth.uri, base, must_exist=truths_must_exist)
-                    )
+                    ),
+                    # Les zones exclues d'une VT (D-322) : un chemin utilisateur,
+                    # sécurisé comme elle.
+                    "exclusions": None
+                    if truth.exclusions is None
+                    else str(
+                        validated_path(
+                            truth.exclusions, base, must_exist=truths_must_exist
+                        )
+                    ),
                 }
             )
             for truth in document.ground_truths
@@ -207,7 +216,17 @@ def _relative_document(document: DocumentRef, base: Path) -> dict[str, object]:
         entree["image_uri"] = _portable_uri(document.image_uri, base)
     if document.ground_truths:
         entree["ground_truths"] = [
-            {"type": truth.type.value, "uri": _portable_uri(truth.uri, base)}
+            {
+                "type": truth.type.value,
+                "uri": _portable_uri(truth.uri, base),
+                # Écrites quand elles existent : un corpus relu les perdait sinon,
+                # comme il perdait la grappe (D-318, D-322).
+                **(
+                    {"exclusions": _portable_uri(truth.exclusions, base)}
+                    if truth.exclusions is not None
+                    else {}
+                ),
+            }
             for truth in document.ground_truths
         ]
     if document.cluster is not None:
