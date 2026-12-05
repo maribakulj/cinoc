@@ -315,8 +315,8 @@ au-delà de ceux nommés en Q6.
 | Q8 Attribution et tri | livrée (Q8a, Q8b) | #205, #206 | — |
 | Q9 Rapport | livrée (Q9a, Q9b) | #207, #208 | — |
 | Q10 Échelle | livrée (Q10a, Q10b) | #209, #210 | — |
-| Q11 Validation ArGiMi | livrée sans moteur (D-333) ; partie à moteur : § 8.8 | | |
-| Q12 Documentation | livrée sauf v9 (D-334) ; v9 : § 8.9 | | |
+| Q11 Validation ArGiMi | livrée sans moteur (D-333) ; partie à moteur : § 8.8 | #211 | — |
+| Q12 Documentation | livrée sauf v9 (D-334) ; v9 : § 8.9 | #212 | — |
 
 Dépendances : Q1 → Q3, Q4 ; Q2 → Q3, Q7 ; Q3 + Q4 → Q5 ; Q6 → Q7 ; Q5 + Q7 → Q8 ;
 Q8 → Q9 ; Q2…Q9 → Q10 ; Q5…Q8 → Q11 ; tout → Q12.
