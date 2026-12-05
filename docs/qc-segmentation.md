@@ -150,7 +150,9 @@ Cinq chaînes, comparées dans un seul run, **toutes lues par le même reconnais
 - Une campagne où R diffère d'une chaîne à l'autre (un réglage visé par rang,
   `--set 3:reco.lang=deu`) est **refusée** : ses écarts de CER ne mesureraient plus la
   segmentation.
-- `--brick seg=…` choisit le segmenteur S de NN.
+- `--brick seg=…` choisit le segmenteur S de NN. Sans `--brick seg`, S est
+  `tesseract_layout` : sa langue se règle à part (`--set seg.lang=…`), `--set
+  reco.…` ne touche que R ; `--check` refuse une langue non installée.
 - VV part de la vérité terrain : sa structure est reconnue comme héritée et n'est
   jamais notée comme une segmentation ; seul son texte compte.
 

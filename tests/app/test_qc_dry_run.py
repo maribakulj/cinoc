@@ -86,7 +86,7 @@ def test_a_campaign_runs_end_to_end_and_resumes_after_an_interruption(
     spec = folder / "corpus.yaml"
     assert spec.exists() and (folder / "corpus.controle.json").exists()
     campaign = [
-        "run", str(spec), "--qc-segmentation", "--set", "reco.lang=eng",
+        "run", str(spec), "--qc-segmentation", "--set", "reco.lang=eng", "--set", "seg.lang=eng",
         "--triage-threshold", "2", "--triage-confidence", "0.95",
     ]  # fmt: skip
     assert main([*campaign, "--check"]) == 0
