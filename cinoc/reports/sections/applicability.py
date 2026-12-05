@@ -3,9 +3,10 @@
 « Publié veut dire affiché » (D7) : le motif d'une observation non applicable
 (``not_in_view``, ``level_absent``, ``no_ground_truth``…) et les qualificatifs
 qu'une valeur porte (``unlocalized_reference``, ``unlocalized_hypothesis``,
-``order_by_id``) sont des faits du ``RunResult``. Pour chaque vue qui en a, la section
-les rend **par pipeline**, comptés **en documents** (un document compte une fois par
-motif ou qualificatif, quel que soit le nombre de métriques qui le portent). Une vue
+``order_by_id``, ``frame_mismatch``) sont des faits du ``RunResult``. Pour chaque
+vue qui en a, la section les rend **par pipeline**, comptés **en documents** (un
+document compte une fois par motif ou qualificatif, quel que soit le nombre de
+métriques qui le portent). Une vue
 dont **aucune** observation n'est applicable reste visible, avec son motif : elle ne
 disparaît jamais du rapport. Absente quand rien n'est non applicable ni qualifié.
 Server-side, déterministe, zéro JS.
@@ -55,6 +56,14 @@ _MEANING: dict[str, tuple[str, str]] = {
         "de structure",
         "output regions without usable geometry are outside the structure measure",
     ),
+    "frame_mismatch": (
+        "des pages de la vérité terrain et de la sortie n'ont pas les mêmes "
+        "proportions (recadrage, page tronquée) : leur mesure de structure les "
+        "suppose de même surface et peut être faussée",
+        "ground-truth and output pages do not have the same proportions (cropped "
+        "or truncated page): their structure measure assumes the same surface and "
+        "may be distorted",
+    ),
     "order_by_id": (
         "un membre sans géométrie d'un groupe non ordonné a été rangé par "
         "identifiant : la valeur dépend d'un ordre qui n'est pas géométrique",
@@ -66,7 +75,7 @@ _MEANING: dict[str, tuple[str, str]] = {
 
 #: Les qualificatifs (≠ motifs) : ils accompagnent une valeur, ils ne la retirent pas.
 _QUALIFIERS = frozenset(
-    {"unlocalized_reference", "unlocalized_hypothesis", "order_by_id"}
+    {"unlocalized_reference", "unlocalized_hypothesis", "order_by_id", "frame_mismatch"}
 )
 
 

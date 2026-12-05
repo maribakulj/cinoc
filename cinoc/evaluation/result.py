@@ -45,8 +45,7 @@ SCHEMA_VERSION = 8
 
 #: Ce qu'on dit à qui présente un JSON d'un autre schéma (ou sans version).
 RENOTATION = (
-    "Re-notez le run depuis son archive "
-    "(cinoc run --resume-dir <archive> --offline)."
+    "Re-notez le run depuis son archive (cinoc run --resume-dir <archive> --offline)."
 )
 
 
@@ -77,8 +76,15 @@ Applicability = Literal[
 #: pas géométrique, et le dit. ``unlocalized_reference`` /
 #: ``unlocalized_hypothesis`` : des régions de la vérité terrain (resp. de la sortie)
 #: sans géométrie, d'aire nulle ou sur une page sans repère sont hors de la mesure de
-#: structure (§ 2.4 d) ; la valeur ne les a pas vues, et le dit.
-Qualifier = Literal["order_by_id", "unlocalized_hypothesis", "unlocalized_reference"]
+#: structure (§ 2.4 d) ; la valeur ne les a pas vues, et le dit. ``frame_mismatch`` :
+#: des pages de la référence et de la sortie aux proportions incohérentes (recadrage,
+#: page tronquée) ont été mesurées dans un repère par axe qui les déforme (D-317).
+Qualifier = Literal[
+    "frame_mismatch",
+    "order_by_id",
+    "unlocalized_hypothesis",
+    "unlocalized_reference",
+]
 
 #: Axe 2 — la sortie à noter existe-t-elle ? ``output_unreadable`` : une sortie
 #: existe, mais ne se lit pas dans le type de la métrique (aucune projection) ;
@@ -489,8 +495,7 @@ class RunResult(BaseModel):
         return tuple(
             d
             for d in self.documents
-            if not d.scores
-            or any(s.applicability != "not_in_view" for s in d.scores)
+            if not d.scores or any(s.applicability != "not_in_view" for s in d.scores)
         )
 
     @model_validator(mode="before")
