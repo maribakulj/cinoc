@@ -12,6 +12,7 @@ def test_default_metrics_registration_is_idempotent() -> None:
     register_default_metrics(registry)
     assert registry.names() == (
         "air",
+        "baseline_deviation_rate",
         "bow_f1",
         "bow_precision",
         "bow_recall",
@@ -28,6 +29,7 @@ def test_default_metrics_registration_is_idempotent() -> None:
         "line_identity_cer",
         "line_identity_coverage",
         "line_merge_rate",
+        "line_misorder_rate",
         "line_missed_char_rate",
         "line_outside_reference_rate",
         "line_split_rate",
@@ -87,11 +89,13 @@ def test_get_and_select_by_input_types() -> None:
         ArtifactType.LAYOUT, ArtifactType.LAYOUT
     )
     assert {metric.name for metric in layout_metrics} == {
+        "baseline_deviation_rate",
         "line_cross_region_rate",
         "line_detection",
         "line_identity_cer",
         "line_identity_coverage",
         "line_merge_rate",
+        "line_misorder_rate",
         "line_missed_char_rate",
         "line_outside_reference_rate",
         "line_split_rate",

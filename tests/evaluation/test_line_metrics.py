@@ -36,7 +36,14 @@ def _box(x: int, y: int, w: int, h: int = 40) -> Geometry:
 
 
 def _gt_lines() -> list[Line]:
-    return [Line(text=_TEXT, geometry=_box(100, 100 + 60 * k, 800)) for k in range(_N)]
+    return [
+        Line(
+            text=_TEXT,
+            geometry=_box(100, 100 + 60 * k, 800),
+            baseline=((100, 132 + 60 * k), (900, 132 + 60 * k)),
+        )
+        for k in range(_N)
+    ]
 
 
 def _layout(*regions: Region) -> CanonicalLayout:
@@ -58,7 +65,7 @@ def _stat(metric, ref, hyp):  # type: ignore[no-untyped-def]
     return None if obs is None else obs.stat
 
 
-def test_the_six_metrics_are_exported() -> None:
+def test_the_line_metrics_are_exported() -> None:
     assert {m.name for m in LINE_METRICS} == {
         "line_detection",
         "line_split_rate",
@@ -67,6 +74,8 @@ def test_the_six_metrics_are_exported() -> None:
         "line_spurious_rate",
         "line_cross_region_rate",
         "line_outside_reference_rate",
+        "baseline_deviation_rate",
+        "line_misorder_rate",
     }
 
 
@@ -153,3 +162,63 @@ def test_margin_lines_are_outside_not_spurious() -> None:
     assert (spurious.count, spurious.total) == (0, _N)
     outside = _stat(line_outside_reference_rate, gt, hyp)
     assert (outside.count, outside.total) == (3, _N + 3)
+
+
+# --------------------------------------------------------------------------- #
+# Lignes de base et ordre des lignes (D-325)
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("k", [1, 3])
+def test_shifted_baselines_are_counted(k: int) -> None:
+    """k lignes de base déplacées d'une demi-hauteur (20 px sur 40) comptent k ;
+    un décalage de deux pixels ne compte pas."""
+    from cinoc.evaluation.metrics.lines import baseline_deviation_rate
+
+    lines = _gt_lines()
+    hyp = [
+        line.model_copy(
+            update={
+                "baseline": tuple(
+                    (x, y + (20 if n < k else 2)) for x, y in line.baseline
+                )
+            }
+        )
+        for n, line in enumerate(lines)
+    ]
+    stat = _stat(baseline_deviation_rate, _single(lines), _single(hyp))
+    assert (stat.count, stat.total) == (k, _N)
+
+
+def test_without_baselines_the_deviation_is_not_applicable() -> None:
+    from cinoc.evaluation.metrics.lines import baseline_deviation_rate
+
+    lines = _gt_lines()
+    bare = [line.model_copy(update={"baseline": ()}) for line in lines]
+    assert _stat(baseline_deviation_rate, _single(lines), _single(bare)) is None
+
+
+@pytest.mark.parametrize("k", [1, 3])
+def test_k_adjacent_swaps_move_k_lines(k: int) -> None:
+    from cinoc.evaluation.metrics.lines import line_misorder_rate
+
+    lines = _gt_lines()
+    hyp = list(lines)
+    for n in range(k):  # échanges disjoints : (0,1), (2,3), (4,5)
+        hyp[2 * n], hyp[2 * n + 1] = hyp[2 * n + 1], hyp[2 * n]
+    stat = _stat(line_misorder_rate, _single(lines), _single(hyp))
+    assert (stat.count, stat.total) == (k, _N)
+
+
+def test_lines_of_different_regions_are_not_compared() -> None:
+    """Deux régions de la VT, la sortie les donne dans l'ordre inverse : aucune
+    ligne déplacée **dans** une région (l'ordre des régions est reading_order_tau)."""
+    from cinoc.evaluation.metrics.lines import line_misorder_rate
+
+    lines = _gt_lines()
+    gt = _layout(
+        Region(id="a", lines=tuple(lines[:5])), Region(id="b", lines=tuple(lines[5:]))
+    )
+    hyp = _single(lines[5:] + lines[:5])
+    stat = _stat(line_misorder_rate, gt, hyp)
+    assert (stat.count, stat.total) == (0, _N)

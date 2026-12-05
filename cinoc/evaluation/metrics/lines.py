@@ -21,12 +21,20 @@ suffisante** (K1). Ce sont des **diagnostics** de segmentation : la décision
 - ``line_outside_reference_rate`` : part des lignes d'hypothèse **hors de tout bloc**
   de la VT, que les autres métriques ne jugent pas (Q3, D-320) — ce que la VT ne
   couvre pas, montré au lieu d'être compté en trop ou passé sous silence.
+- ``baseline_deviation_rate`` : part des lignes appariées dont la ligne de base
+  s'écarte de celle de la VT de plus d'un quart de la hauteur de ligne (D-325).
+- ``line_misorder_rate`` : part des lignes appariées **hors de leur place** dans
+  l'ordre de leur région de la VT — le plus petit nombre de lignes à déplacer pour
+  le rétablir (D-325).
 
 Convention métier (CLAUDE.md §3) : **niveau absent → non applicable (``None``)** —
 aucune ligne localisée dans la VT.
 """
 
 from __future__ import annotations
+
+from bisect import bisect_left
+from collections.abc import Callable
 
 from cinoc.domain.artifacts import ArtifactType
 from cinoc.domain.evaluation import MetricCategory, MetricUnit
@@ -207,6 +215,97 @@ line_spurious_rate = _relation("line_spurious_rate")
 line_cross_region_rate = _relation("line_cross_region_rate")
 line_outside_reference_rate = _relation("line_outside_reference_rate")
 
+
+def _paired(
+    ctx: DocContext, count_page: Callable[[LinePageMatch], tuple[int, int]]
+) -> Proportion | None:
+    """Une proportion sur des lignes **appariées** ; ``None`` si rien n'est à
+    comparer (aucune paire, ou un niveau — la ligne de base — absent)."""
+    if (pages := _pages(ctx)) is None:
+        return None
+    counts = [count_page(page) for page in pages]
+    total = sum(t for _, t in counts)
+    if total == 0:
+        return None
+    return Proportion(count=sum(c for c, _ in counts), total=total)
+
+
+def _baseline_off(page: LinePageMatch) -> tuple[int, int]:
+    """Paires dont les deux lignes déclarent une ligne de base : celles qui
+    s'écartent de plus d'un quart de la hauteur de la ligne de la VT."""
+    off = total = 0
+    for i, j in page.pairs:
+        ref, hyp = page.ref_baselines[i], page.hyp_baselines[j]
+        if ref is None or hyp is None:
+            continue
+        total += 1
+        height = page.ref_boxes[i][3] - page.ref_boxes[i][1]
+        off += 4 * abs(ref - hyp) > height
+    return off, total
+
+
+def _longest_increasing(values: list[int]) -> int:
+    """Longueur de la plus longue sous-suite strictement croissante (patience)."""
+    tails: list[int] = []
+    for value in values:
+        k = bisect_left(tails, value)
+        tails[k : k + 1] = [value]
+    return len(tails)
+
+
+def _misordered(page: LinePageMatch) -> tuple[int, int]:
+    """Lignes appariées, et celles à déplacer pour que la sortie (ordre de son
+    fichier) suive l'ordre de chaque région de la VT : ``n`` moins la plus longue
+    sous-suite déjà dans l'ordre."""
+    by_region: dict[str, list[tuple[int, int]]] = {}
+    for i, j in page.pairs:
+        by_region.setdefault(page.ref_regions[i], []).append((i, j))
+    moved = 0
+    for pairs in by_region.values():
+        order = [j for _, j in sorted(pairs)]
+        moved += len(order) - _longest_increasing(order)
+    return moved, len(page.pairs)
+
+
+@document_metric(
+    name="baseline_deviation_rate",
+    structure=True,
+    segmentation=True,
+    finalize=st.proportion,
+    macro=False,
+    input_types=_LAYOUTS,
+    category=MetricCategory.EXPLORATORY,
+    unit=MetricUnit.LINE,
+    description=(
+        "Part des lignes appariées dont la ligne de base s'écarte de celle de la "
+        "vérité terrain de plus d'un quart de la hauteur de ligne."
+    ),
+    higher_is_better=False,
+    tags=_TAGS | {"baseline"},
+)
+def baseline_deviation_rate(ctx: DocContext) -> Proportion | None:
+    return _paired(ctx, _baseline_off)
+
+
+@document_metric(
+    name="line_misorder_rate",
+    structure=True,
+    segmentation=True,
+    finalize=st.proportion,
+    macro=False,
+    input_types=_LAYOUTS,
+    category=MetricCategory.EXPLORATORY,
+    unit=MetricUnit.LINE,
+    description=(
+        "Part des lignes appariées hors de leur place dans l'ordre de leur région "
+        "de la vérité terrain : le moins de lignes à déplacer pour le rétablir."
+    ),
+    higher_is_better=False,
+    tags=_TAGS | {"reading_order"},
+)
+def line_misorder_rate(ctx: DocContext) -> Proportion | None:
+    return _paired(ctx, _misordered)
+
 LINE_METRICS: tuple[DocumentMetric, ...] = (
     line_detection,
     line_split_rate,
@@ -215,15 +314,19 @@ LINE_METRICS: tuple[DocumentMetric, ...] = (
     line_spurious_rate,
     line_cross_region_rate,
     line_outside_reference_rate,
+    baseline_deviation_rate,
+    line_misorder_rate,
 )
 
 
 __all__ = [
     "LINE_METRICS",
+    "baseline_deviation_rate",
     "line_cross_region_rate",
     "line_detection",
     "line_merge_rate",
     "line_missed_char_rate",
+    "line_misorder_rate",
     "line_outside_reference_rate",
     "line_split_rate",
     "line_spurious_rate",
