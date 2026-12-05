@@ -261,6 +261,32 @@ def _data_href(text: str, mime: str) -> str:
     return f"data:{mime};charset=utf-8;base64,{payload}"
 
 
+#: Au-delà de ce nombre de caractères, un export n'est **pas** embarqué dans le
+#: rapport (QC segmentation Q10, D-331) : en ``data:`` base64, le ``RunResult`` d'un
+#: run de 5 000 pages pèserait à lui seul ~190 Mo. Budget d'octets dur (D-094) ;
+#: l'export reste celui de la CLI (``--json``, ``--csv``).
+EMBEDDED_EXPORT_MAX = 4_000_000
+
+
+def _export_button(stem: str, ext: str, mime: str, text: str, lang: str) -> str:
+    """Le bouton de téléchargement d'un export, ou — au-delà du budget — un renvoi
+    à l'option de la CLI qui l'écrit."""
+    if len(text) > EMBEDDED_EXPORT_MAX:
+        hint = (
+            f"Too large to embed: cinoc run --{ext}"
+            if lang == "en"
+            else f"Trop gros pour être embarqué : cinoc run --{ext}"
+        )
+        return (
+            f'<span class="chrome-btn muted" title="{escape(hint)}">'
+            f"{ext.upper()} : --{ext}</span>"
+        )
+    return (
+        f'<a class="chrome-btn" download="{stem}.{ext}" '
+        f'href="{_data_href(text, mime)}">⬇ {ext.upper()}</a>'
+    )
+
+
 def _chrome_meta(result: RunResult, lang: str, *, glossary_btn: str = "") -> str:
     """Méta de run (docs/moteurs/date) + actions (**Glossaire** · CSV · JSON).
 
@@ -274,9 +300,14 @@ def _chrome_meta(result: RunResult, lang: str, *, glossary_btn: str = "") -> str
     date = result.manifest.completed_at.date().isoformat()
     docs_lbl = "docs"
     eng_lbl = "engines" if lang == "en" else "moteurs"
-    csv_href = _data_href(run_result_csv(result), "text/csv")
-    json_href = _data_href(result.model_dump_json(), "application/json")
     stem = escape(result.manifest.run_id)
+    exports = "".join(
+        _export_button(stem, ext, mime, text, lang)
+        for ext, mime, text in (
+            ("csv", "text/csv", run_result_csv(result)),
+            ("json", "application/json", result.model_dump_json()),
+        )
+    )
     return (
         '<div class="chrome-meta">'
         f'<span><span class="v">{n_docs}</span> {docs_lbl}</span>'
@@ -284,8 +315,7 @@ def _chrome_meta(result: RunResult, lang: str, *, glossary_btn: str = "") -> str
         f'<span class="v">{escape(date)}</span>'
         '<div class="chrome-actions">'
         f"{glossary_btn}"
-        f'<a class="chrome-btn" download="{stem}.csv" href="{csv_href}">⬇ CSV</a>'
-        f'<a class="chrome-btn" download="{stem}.json" href="{json_href}">⬇ JSON</a>'
+        f"{exports}"
         "</div></div>"
     )
 

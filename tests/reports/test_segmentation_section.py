@@ -128,3 +128,19 @@ def test_the_overlays_hold_a_byte_budget() -> None:
     ))  # fmt: skip
     size = OVERLAY_PAGES * len(segmentation._overlay(page, None, "fr").encode())
     assert size < 200_000
+
+
+def test_exports_beyond_the_budget_are_not_embedded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Q10 (D-331) : un export plus gros que le budget n'est pas embarqué en
+    ``data:`` — le rapport renvoie à l'option de la CLI ; en deçà, rien ne change."""
+    from cinoc.reports import renderer
+
+    result = _result(tmp_path, analyses=_ALL)
+    html = renderer.default_report_renderer().render(result)
+    assert 'download="r.json" href="data:application/json' in html
+    monkeypatch.setattr(renderer, "EMBEDDED_EXPORT_MAX", 100)
+    html = renderer.default_report_renderer().render(result)
+    assert "data:application/json" not in html and "data:text/csv" not in html
+    assert "JSON : --json" in html and "CSV : --csv" in html

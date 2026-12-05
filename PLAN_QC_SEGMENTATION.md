@@ -224,6 +224,11 @@ région VT et document, profil de métriques `segmentation`.
 - Tests : rendu avec/sans lignes, plafond respecté, budget d'octets.
 
 ### Q10 — Passage à l'échelle (toutes couches)
+> **Q10a livrée (D-331)** : évaluation et rapport mesurés à 1 000 et 5 000 pages
+> synthétiques (linéaires) ; exports embarqués du rapport sous budget d'octets
+> (50 → 5,6 Mo à 1 000 pages) ; `tests/scale/` verrouille les tailles (toujours) et
+> le temps et la mémoire (`CINOC_SCALE_PAGES=5000`, hors CI). **Q10b reste** : le
+> côté exécution (reprise, `--workers`, `--check` à 5 000 pages, découpes de lignes).
 - Corpus synthétique de **5 000 pages** (générateur de test, marqueur `slow`) :
   temps et mémoire bornés (cibles à mesurer en début de phase puis verrouillées par
   test), reprise après interruption (`--resume-dir`), `--workers`, rapport dans son
@@ -297,7 +302,7 @@ au-delà de ceux nommés en Q6.
 | Q7 Recette | livrée (Q7a, Q7b) | #201, #202 | — |
 | Q8 Attribution et tri | livrée (Q8a, Q8b) | #205, #206 | — |
 | Q9 Rapport | livrée (Q9a, Q9b) | #207, #208 | — |
-| Q10 Échelle | à faire | | |
+| Q10 Échelle | Q10a livrée ; Q10b à faire | | |
 | Q11 Validation ArGiMi | à faire | | |
 | Q12 Documentation | à faire | | |
 
