@@ -111,8 +111,8 @@ ramène à un vocabulaire commun :
 | `note` | `MarginTextZone`, `footnote`, `marginalia` |
 | `caption` | `caption` |
 | `signature` | `QuireMarksZone`, `Signatures`, `catch-word` |
-| `table` | `TableZone`, `table` |
-| `illustration` | `GraphicZone`, `figure`, `image` |
+| `table` | `TableZone`, `table`, PAGE `TableRegion` |
+| `illustration` | `GraphicZone`, `figure`, `image`, `picture`, PAGE `ImageRegion` |
 | `decoration` | `DecorationZone`, `drop-capital` |
 | `advertisement` | `advertisement` |
 | `other` | toute autre étiquette |
@@ -227,6 +227,48 @@ d'erreurs », reprend ces analyses sans rien recalculer :
   calque, la légende dit « tronqué ».
 
 Les coûts y sont en points de CER.
+
+### Voir chaque page : la mise en page dessinée
+
+En mode détaillé (`--analyses toutes`, ou `--analyses layout_views`), toute vue
+`structure` — une campagne de contrôle comme un run ordinaire qui compare des
+segmenteurs — dessine aussi ses pages (D-335). La fiche de chaque page montre, sur
+son image, les zones de la vérité terrain et celles d'**un** pipeline à la fois
+(boutons au-dessus de l'image ; la vérité terrain s'affiche ou se masque, le zoom
+reste celui du fac-similé). Trois lectures :
+
+- **Erreurs** : chaque zone de la vérité terrain est colorée par ce que la sortie
+  en fait — appariée, fusionnée avec une voisine, découpée, mal délimitée (sans
+  paire mais couverte), manquée (moins de la moitié de son aire couverte) — et
+  chaque zone de la sortie par ce qu'elle est — appariée, fusionne plusieurs
+  zones, fragment, mal délimitée, en trop. C'est la bijection et ce sont les
+  fusions et découpages **des métriques** (`region_detection`,
+  `region_merge_rate`, `region_split_rate`), jamais une seconde définition.
+- **Types de zones** : le type déclaré de chaque zone, ramené au vocabulaire du
+  § 4. Un pipeline qui ne déclare aucun type de zone de **texte** (titre, texte
+  principal, titre courant…) le dit : il ne fait pas d'OLR, même s'il sépare le
+  texte des illustrations (Tesseract, l'ALTO de Gallica).
+- **Ordre et articles** : la couleur de l'article de chaque zone (un groupe
+  ordonné de l'ordre de lecture, `OrderedGroup` d'un PAGE), son rang dans
+  l'article (`B3`) et le chemin de lecture — celui de la vérité terrain quand elle
+  est affichée, celui de la sortie quand on la masque. Un ordre à plat (ALTO, la
+  plupart des segmenteurs) donne un seul chemin, numéroté 1, 2, 3… Une zone que
+  l'ordre ne nomme pas n'est ordonnée avec aucune autre (comme pour
+  `reading_order_tau`) : elle est rangée à part, « sans ordre déclaré ».
+
+Sous l'image, la **description logique** : l'ordre de lecture de la vérité terrain
+et de la sortie, en listes emboîtées (articles, zones, types, début du texte de la
+vérité terrain ; pour une zone appariée de la sortie, celui de sa paire). La
+section **Segmentation** ajoute la **typologie des zones appariées** : par
+pipeline, la part des paires dont la sortie déclare le type de la vérité terrain,
+et les confusions les plus fréquentes.
+
+Bornes : la première page de chaque document ; au plus 60 pages, les moins bien
+segmentées d'abord (accord moyen des pipelines, `2 × paires / (zones de la vérité
+terrain + zones de la sortie)`) ; au plus 1 000 zones par calque (la légende dit
+« tronquée »). Une sortie qui hérite de la vérité terrain (VV) n'est pas dessinée :
+elle n'est pas une segmentation. Sans fac-similé, le dessin se fait sur la
+vignette ; pour un gros corpus, préférer `--report-dir`.
 
 Avant de lancer, relire la campagne sans rien exécuter :
 

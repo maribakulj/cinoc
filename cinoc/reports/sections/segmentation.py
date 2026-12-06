@@ -17,6 +17,10 @@ Trois blocs, chacun présent seulement si son analyse l'est :
   de la chaîne gardée et de la resegmentation, sur les pages les plus coûteuses — un
   chemin SVG par calque (le moins d'octets), sur la vignette de la page quand le
   rapport en a une.
+- **Typologie des zones appariées** (``layout_views``, D-335) : par pipeline, la
+  part des paires dont la sortie déclare le type de la VT, et les confusions les
+  plus fréquentes. Les zones elles-mêmes sont dessinées dans la fiche de chaque
+  page (``_layout_view``).
 
 Aucune prose générée : des nombres, et des libellés fixes. Les coûts sont en
 **points** de CER (0,02 = 2 points).
@@ -41,6 +45,7 @@ from cinoc.evaluation.result import RunResult
 from cinoc.reports._numbers import localize_decimal
 from cinoc.reports.html import escape, localized
 from cinoc.reports.section import Html, SectionContext
+from cinoc.reports.sections._layout_view import layout_views, type_agreement
 from cinoc.reports.svg import bar_series
 
 #: Pages les plus coûteuses listées, et barres de l'histogramme au plus.
@@ -402,7 +407,8 @@ class SegmentationSection:
             ),
             None,
         )
-        if triage is None and attribution is None and types is None:
+        views = layout_views(result)
+        if triage is None and attribution is None and types is None and views is None:
             return None
         parts = [
             localized(
@@ -457,6 +463,15 @@ class SegmentationSection:
                     "<h3>Missed ground-truth regions, by type</h3>\n",
                 ),
                 _region_types(types, lang),
+            ]
+        if views is not None and views.types:
+            parts += [
+                localized(
+                    lang,
+                    "<h3>Typologie des zones appariées</h3>\n",
+                    "<h3>Types of the matched regions</h3>\n",
+                ),
+                type_agreement(views, lang),
             ]
         return Html("".join(parts))
 

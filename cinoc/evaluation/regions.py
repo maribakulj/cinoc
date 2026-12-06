@@ -293,34 +293,72 @@ def match_pages(
 # --- relations hors bijection (§ 2.4 c, d) ----------------------------------
 
 
+@dataclass(frozen=True)
+class Relations:
+    """Les relations hors bijection d'**une** page (définitions : § 2.4 d), par
+    indice dans ``refs`` / ``hyps`` : ce que :func:`relation_counts` compte, et ce
+    que le rapport colore région par région — une seule définition pour les deux.
+
+    ``crossing`` : régions de référence qui en recouvrent une autre (exclues des
+    deux relations suivantes) ; ``merged`` : régions de référence saines dont au
+    moins une autre partage une même région de la sortie qui les couvre chacune
+    pour moitié au moins ; ``split`` : régions de référence saines qui contiennent
+    pour moitié au moins chacune de deux régions de la sortie ou plus ;
+    ``merging`` : ces régions de la sortie qui fusionnent ; ``fragments`` : celles
+    qui découpent ; ``healthy`` : le nombre de régions de référence saines."""
+
+    crossing: frozenset[int]
+    merged: frozenset[int]
+    split: frozenset[int]
+    merging: frozenset[int]
+    fragments: frozenset[int]
+    healthy: int
+
+
+def page_relations(page: PageMatch) -> Relations:
+    """Les :class:`Relations` de ``page``, sur ses régions localisées."""
+    refs = list(enumerate(page.ref_boxes))
+    hyps = list(enumerate(page.hyp_boxes))
+    crossing = {
+        i for i, a in refs if any(k != i and intersection(a, b) > 0 for k, b in refs)
+    }
+    healthy = [(i, b) for i, b in refs if i not in crossing]
+    merged: set[int] = set()
+    merging: set[int] = set()
+    for j, d in hyps:
+        under = [i for i, g in healthy if 2 * intersection(g, d) >= _aire(g)]
+        if len(under) >= 2:
+            merged.update(under)
+            merging.add(j)
+    split: set[int] = set()
+    fragments: set[int] = set()
+    for i, g in healthy:
+        inside = [j for j, d in hyps if 2 * intersection(g, d) >= _aire(d)]
+        if len(inside) >= 2:
+            split.add(i)
+            fragments.update(inside)
+    return Relations(
+        frozenset(crossing),
+        frozenset(merged),
+        frozenset(split),
+        frozenset(merging),
+        frozenset(fragments),
+        len(healthy),
+    )
+
+
 def relation_counts(pages: Sequence[PageMatch]) -> dict[str, tuple[int, int]]:
     """``(k, n)`` de ``region_ref_overlap``, ``region_merge_rate`` et
     ``region_split_rate``, page par page (définitions : § 2.4 d), sur les régions
     localisées."""
     overlap = overlap_n = merged = split = healthy_n = 0
     for page in pages:
-        refs = list(enumerate(page.ref_boxes))
-        hyps = list(page.hyp_boxes)
-        crossing = {
-            i
-            for i, a in refs
-            if any(k != i and intersection(a, b) > 0 for k, b in refs)
-        }
-        healthy = [(i, b) for i, b in refs if i not in crossing]
-        overlap += len(crossing)
-        overlap_n += len(refs)
-        healthy_n += len(healthy)
-        covered: set[int] = set()
-        for d in hyps:
-            under = [i for i, g in healthy if 2 * intersection(g, d) >= _aire(g)]
-            if len(under) >= 2:
-                covered.update(under)
-        merged += len(covered)
-        split += sum(
-            1
-            for _, g in healthy
-            if sum(1 for d in hyps if 2 * intersection(g, d) >= _aire(d)) >= 2
-        )
+        relations = page_relations(page)
+        overlap += len(relations.crossing)
+        overlap_n += len(page.ref_boxes)
+        healthy_n += relations.healthy
+        merged += len(relations.merged)
+        split += len(relations.split)
     return {
         "region_ref_overlap": (overlap, overlap_n),
         "region_merge_rate": (merged, healthy_n),
@@ -335,11 +373,13 @@ def _aire(box: Box) -> int:
 __all__ = [
     "Localization",
     "PageMatch",
+    "Relations",
     "frame_factors",
     "frames_agree",
     "localization",
     "localization_qualifiers",
     "match_pages",
+    "page_relations",
     "region_text",
     "relation_counts",
 ]

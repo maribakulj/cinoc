@@ -220,6 +220,7 @@
       live.replaceChildren(tpl.content.cloneNode(true));
       wireEngineTabs(live);
       wireFacZoom(live);
+      wireSegView(live);
       var detail = live.closest(".tab-detail");
       var scope = detail ? detail.closest(".drill-scope") : null;
       var master = scope ? scope.querySelector(".tab-master") : null;
@@ -566,6 +567,40 @@
     );
   }
 
+  /* 10) Mise en page (détail document) : sortie montrée, lecture (erreurs,
+   *     types, ordre), vérité terrain affichée ou non. Les éléments d'une sortie
+   *     portent data-for ; la lecture se lit dans data-mode (report.css). */
+  function wireSegView(root) {
+    Array.prototype.forEach.call(root.querySelectorAll(".seg-view"), function (v) {
+      function pick(sel, attr, val) {
+        Array.prototype.forEach.call(v.querySelectorAll(sel), function (b) {
+          b.classList.toggle("on", b.getAttribute(attr) === val);
+        });
+      }
+      function engine(name) {
+        Array.prototype.forEach.call(v.querySelectorAll("[data-for]"), function (el) {
+          var on = el.getAttribute("data-for") === name;
+          if (el instanceof SVGElement) el.setAttribute("display", on ? "inline" : "none");
+          else el.hidden = !on;
+        });
+        pick("[data-seg-engine]", "data-seg-engine", name);
+      }
+      v.addEventListener("click", function (e) {
+        var b = e.target.closest && e.target.closest("button");
+        if (!b || !v.contains(b)) return;
+        if (b.hasAttribute("data-seg-engine")) engine(b.getAttribute("data-seg-engine"));
+        else if (b.hasAttribute("data-seg-mode")) {
+          v.setAttribute("data-mode", b.getAttribute("data-seg-mode"));
+          pick("[data-seg-mode]", "data-seg-mode", b.getAttribute("data-seg-mode"));
+        } else if (b.hasAttribute("data-seg-truth")) {
+          var off = v.classList.toggle("seg-no-truth");
+          b.classList.toggle("on", !off);
+          b.setAttribute("aria-pressed", off ? "false" : "true");
+        }
+      });
+    });
+  }
+
   /* 11) Scroll-spy du sommaire collant (spine) : surligne le lien du groupe en
      cours de lecture. On observe les sous-titres (.tab-subhead[id]) ; l'actif est
      le dernier dont le haut a franchi une bande sous le spine. Enrichissement
@@ -618,4 +653,5 @@
      document, en <template>, seront recâblées à l'ouverture par openDocDetail). */
   wireEngineTabs(document);
   wireFacZoom(document);
+  wireSegView(document);
 })();

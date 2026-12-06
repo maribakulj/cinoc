@@ -21,12 +21,14 @@ from cinoc.evaluation.analysis import (
     WorstLine,
 )
 from cinoc.evaluation.lines import gini, percentile
+from cinoc.evaluation.qc_payloads import LayoutPageView
 from cinoc.evaluation.result import RunResult
 from cinoc.reports._numbers import fmt_pct, localize_decimal
 from cinoc.reports.engine_badges import engine_accent, engine_letter, engine_order
 from cinoc.reports.html import escape, localized
 from cinoc.reports.section import Html, SectionContext
 from cinoc.reports.sections._alignment_note import alignment_note
+from cinoc.reports.sections._layout_view import layout_block, layout_views
 from cinoc.reports.sections._tables import ordered_unique
 from cinoc.reports.text_diff import char_diff
 
@@ -258,6 +260,9 @@ class DocumentDetailSection:
         # docs (une seule fiche vivante). Tous les documents restent présents et
         # atteignables ; sans JS, les fiches ne s'affichent pas (dégradation). Les
         # ancres ``#doc-<idx>`` restent alignées avec les cartes de la galerie.
+        # La mise en page dessinée (D-335) : sur le fac-similé, sinon la vignette.
+        views = layout_views(result)
+        layouts = {p.document_id: p for p in views.pages} if views else {}
         templates = "".join(
             f'<template data-doc="{idx}">'
             + self._panel(
@@ -269,6 +274,8 @@ class DocumentDetailSection:
                 order,
                 ctx.facsimiles.get(doc_id),
                 ctx.lang,
+                layouts.get(doc_id),
+                ctx.images.get(doc_id),
             )
             + "</template>"
             for idx, doc_id in enumerate(doc_ids)
@@ -288,6 +295,8 @@ class DocumentDetailSection:
         order: dict[str, int],
         facsimile: str | None,
         lang: str,
+        layout: LayoutPageView | None = None,
+        thumbnail: str | None = None,
     ) -> str:
         total = len(doc_ids)
         prev_i = (idx - 1) % total
@@ -325,21 +334,25 @@ class DocumentDetailSection:
         # moteur + diff côte à côte. Sans image : on saute le bloc (pas de vide).
         cer_title = localized(lang, "CER par moteur", "CER per engine")
         fac_block = ""
-        if facsimile:
+        open_lbl = localized(lang, "Ouvrir l’image", "Open image")
+        # Une image embarquée (``data:``) ne s'ouvre pas dans un onglet (les
+        # navigateurs bloquent cette navigation) : pas de lien, qui doublait
+        # ses octets (Q11, D-333).
+        full = (
+            ""
+            if not facsimile or facsimile.startswith("data:")
+            else f'<a class="dd-fac-full" href="{escape(facsimile)}" '
+            f'target="_blank" rel="noopener noreferrer">{open_lbl} ↗</a>'
+        )
+        if layout is not None:
+            # La mise en page remplace le fac-similé : même image, en fond du
+            # dessin (une seule fois dans le rapport), calques masquables.
+            fac_block = layout_block(layout, facsimile or thumbnail, full, lang)
+        elif facsimile:
             fac_title = localized(lang, "Fac-similé", "Facsimile")
-            open_lbl = localized(lang, "Ouvrir l’image", "Open image")
             zin = localized(lang, "Zoom avant", "Zoom in")
             zout = localized(lang, "Zoom arrière", "Zoom out")
             zreset = localized(lang, "Réinitialiser le zoom", "Reset zoom")
-            # Une image embarquée (``data:``) ne s'ouvre pas dans un onglet (les
-            # navigateurs bloquent cette navigation) : pas de lien, qui doublait
-            # ses octets (Q11, D-333).
-            full = (
-                ""
-                if facsimile.startswith("data:")
-                else f'<a class="dd-fac-full" href="{escape(facsimile)}" '
-                f'target="_blank" rel="noopener noreferrer">{open_lbl} ↗</a>'
-            )
             fac_block = (
                 f'<div class="dd-fac-top"><div class="drill-caption">{fac_title}'
                 f"{full}"

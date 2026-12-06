@@ -796,6 +796,25 @@ suivantes ne les répètent pas.
   d'octets (`--json`, `--csv`, saveur dossier) ; une page décodée une fois pour
   toutes ses lignes.
 
+**La mise en page dessinée page par page** (D-335)
+
+- Dans la fiche de chaque page, sur son image : les zones de la vérité terrain et
+  celles de chaque pipeline de la vue `structure`, une sortie à la fois, la vérité
+  terrain affichable ou non, zoom compris. Trois lectures : **erreurs** (chaque
+  zone appariée, fusionnée, découpée, mal délimitée, manquée ou en trop, selon la
+  bijection et les relations mêmes des métriques), **types de zones** (le type
+  déclaré, en vocabulaire commun ; un pipeline sans type de zone de texte, sans
+  OLR donc, le dit), **ordre et articles** (l'article de chaque zone, son rang de
+  lecture, le chemin de lecture de la vérité terrain ou de la sortie). Sous l'image, la **description logique** de la vérité terrain et
+  de la sortie : ordre de lecture, articles, types, début du texte.
+- Section **Segmentation** : la typologie des zones appariées, par pipeline (même
+  type, confusions les plus fréquentes).
+- Analyse `layout_views`, en mode détaillé (`--analyses toutes`, ou nommée) ; au
+  plus 60 pages dessinées, les moins bien segmentées d'abord.
+- Les régions PAGE non textuelles sans `@type` (`ImageRegion`, `TableRegion`…) et
+  l'étiquette `picture` sont rangées dans leur catégorie (`illustration`,
+  `table`) au lieu de `other`.
+
 **Post-correction structurée** (`ALTO → ALTO`)
 
 - Corrige un ALTO existant **dans** sa mise en page : chaque ligne garde son
