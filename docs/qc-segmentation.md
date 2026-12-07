@@ -293,7 +293,10 @@ ordre de lecture en listes emboîtées (articles, zones, types, début du texte 
 vérité terrain ; pour une zone appariée de la sortie, celui de sa paire). La
 section **Segmentation** ajoute la **typologie des zones appariées** : par
 pipeline, la part des paires dont la sortie déclare le type de la vérité terrain,
-et les confusions les plus fréquentes.
+et les confusions les plus fréquentes. Le reste de la fiche — CER par moteur,
+texte comparé, pires lignes — vient de la première vue qui porte un CER (sa
+légende la nomme quand il y en a plusieurs) : déclarer `structure` avant `texte`
+ne les cache pas.
 
 Bornes : la première page de chaque document ; au plus 60 pages, les moins bien
 segmentées d'abord (accord moyen des pipelines, `2 × paires / (zones de la vérité

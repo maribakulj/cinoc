@@ -25,7 +25,7 @@ from cinoc.evaluation.qc_payloads import LayoutPageView
 from cinoc.evaluation.result import RunResult
 from cinoc.reports._numbers import fmt_pct, localize_decimal
 from cinoc.reports.engine_badges import engine_accent, engine_letter, engine_order
-from cinoc.reports.html import escape, localized
+from cinoc.reports.html import escape, localized, view_label
 from cinoc.reports.section import Html, SectionContext
 from cinoc.reports.sections._alignment_note import alignment_note
 from cinoc.reports.sections._layout_view import layout_block, layout_views
@@ -238,6 +238,20 @@ def _worst_lines(result: RunResult, doc_id: str, view: str) -> list[WorstLine]:
     return lines
 
 
+def _text_view(result: RunResult, views: tuple[str, ...]) -> str:
+    """La vue où la fiche lit le CER et les textes : la **première qui porte un
+    CER**, sinon la première vue. Un banc de mise en page déclare souvent
+    ``structure`` d'abord, qui n'en porte aucun : la fiche restait sans CER ni
+    texte alors que la vue texte les avait."""
+    for view in views:
+        for d in result.viewed_documents:
+            if d.view == view and any(
+                s.metric == _METRIC and s.value is not None for s in d.scores
+            ):
+                return view
+    return views[0]
+
+
 class DocumentDetailSection:
     """Panneaux détail par document (CER/moteur + diff des pires lignes)."""
 
@@ -247,7 +261,9 @@ class DocumentDetailSection:
     def render(self, result: RunResult, ctx: SectionContext) -> Html | None:
         if not result.viewed_documents:
             return None
-        view = ordered_unique(d.view for d in result.viewed_documents)[0]
+        views = tuple(ordered_unique(d.view for d in result.viewed_documents))
+        view = views[0]
+        text_view = _text_view(result, views)
         rows = [d for d in result.viewed_documents if d.view == view]
         doc_ids = list(ordered_unique(d.document_id for d in rows))
         order = engine_order(p.pipeline for p in result.pipelines) or engine_order(
@@ -261,13 +277,13 @@ class DocumentDetailSection:
         # atteignables ; sans JS, les fiches ne s'affichent pas (dégradation). Les
         # ancres ``#doc-<idx>`` restent alignées avec les cartes de la galerie.
         # La mise en page dessinée (D-335) : sur le fac-similé, sinon la vignette.
-        views = layout_views(result)
-        layouts = {p.document_id: p for p in views.pages} if views else {}
+        drawn = layout_views(result)
+        layouts = {p.document_id: p for p in drawn.pages} if drawn else {}
         templates = "".join(
             f'<template data-doc="{idx}">'
             + self._panel(
                 result,
-                view,
+                text_view,
                 doc_id,
                 idx,
                 doc_ids,
@@ -333,6 +349,8 @@ class DocumentDetailSection:
         # Fac-similé medium EN HAUT (pleine largeur, si résolu), puis CER par
         # moteur + diff côte à côte. Sans image : on saute le bloc (pas de vide).
         cer_title = localized(lang, "CER par moteur", "CER per engine")
+        if len({d.view for d in result.viewed_documents}) > 1:
+            cer_title += f" · {escape(view_label(view, lang))}"
         fac_block = ""
         open_lbl = localized(lang, "Ouvrir l’image", "Open image")
         # Une image embarquée (``data:``) ne s'ouvre pas dans un onglet (les

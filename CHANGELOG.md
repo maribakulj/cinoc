@@ -812,6 +812,9 @@ suivantes ne les répètent pas.
   de la page entière) n'est qu'un contour, sous elles. Sous l'image, la
   **description logique** des vues montrées : ordre de lecture, articles, types,
   début du texte.
+- La fiche d'une page lit le CER par moteur et le texte comparé dans la **première
+  vue qui porte un CER** : un banc qui déclare `structure` avant `texte` avait des
+  fiches sans CER ni texte.
 - Section **Segmentation** : la typologie des zones appariées, par pipeline (même
   type, confusions les plus fréquentes).
 - Analyse `layout_views`, en mode détaillé (`--analyses toutes`, ou nommée) ; au
