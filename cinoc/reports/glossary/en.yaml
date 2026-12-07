@@ -403,7 +403,9 @@ region_detection:
     exact, in integers), then the largest Σ IoU — when the IoU of their
     bounding boxes, in page-relative coordinates, reaches 0.5; precision =
     matched / detected regions, recall = matched / reference regions. A
-    region with no geometry, or of zero area, is never matched.
+    region with no geometry, or of zero area, is never matched. A separator
+    (a rule: a PAGE SeparatorRegion, an ALTO GraphicalElement) is a region on
+    neither side.
   measures: >-
     The accuracy of segmentation (did we find the right blocks, in the right
     place) independently of text.
@@ -423,15 +425,19 @@ region_ref_overlap:
   title: "Overlapping reference regions"
   definition: >-
     Share of the ground-truth (leaf) regions that overlap another one of the
-    same page (intersection area > 0, in integers). Denominator: the
-    ground-truth regions.
+    same page by at least half of the smaller of the two
+    (2·|a ∩ b| ≥ min(|a|, |b|), in integers). Denominator: the ground-truth
+    regions, separators excluded.
   measures: >-
     Where the ground truth itself is ambiguous (PAGE allows nesting): these
     regions leave the merges and splits, which cannot be judged on them.
   limits: >-
     A plain count over the ground truth, insensitive to the output by
-    construction. A region with no geometry or of zero area counts in neither
-    numerator nor denominator. Not applicable under filiation.
+    construction. Two neighbouring regions that touch by a few pixels do not
+    count: below this threshold, a segmentation identical to the ground truth
+    can pass for neither a merge nor a split. A region with no geometry or of
+    zero area, or a separator (rule), counts in neither numerator nor
+    denominator. Not applicable under filiation.
   oracle: >-
     Reference: none — a Cinoc construction. Checked against: an enumeration
     in Fraction in the tests.

@@ -798,15 +798,17 @@ suivantes ne les répètent pas.
 
 **La mise en page dessinée page par page** (D-335)
 
-- Dans la fiche de chaque page, sur son image : les zones de la vérité terrain et
-  celles de chaque pipeline de la vue `structure`, une sortie à la fois, la vérité
-  terrain affichable ou non, zoom compris. Trois lectures : **erreurs** (chaque
-  zone appariée, fusionnée, découpée, mal délimitée, manquée ou en trop, selon la
-  bijection et les relations mêmes des métriques), **types de zones** (le type
-  déclaré, en vocabulaire commun ; un pipeline sans type de zone de texte, sans
-  OLR donc, le dit), **ordre et articles** (l'article de chaque zone, son rang de
-  lecture, le chemin de lecture de la vérité terrain ou de la sortie). Sous l'image, la **description logique** de la vérité terrain et
-  de la sortie : ordre de lecture, articles, types, début du texte.
+- Dans la fiche de chaque page, sur son image : la vérité terrain et chaque
+  pipeline de la vue `structure` sont des **vues**, à zones remplies ; une ou deux
+  montrées à la fois (la seconde en pointillés, d'un ton plus sombre), pour
+  comparer la vérité terrain à un pipeline ou deux pipelines entre eux, zoom
+  compris. Trois lectures : **erreurs** (chaque zone appariée, fusionnée,
+  découpée, mal délimitée, manquée ou en trop, selon la bijection et les relations
+  mêmes des métriques), **types de zones** (le type déclaré, en vocabulaire
+  commun ; un pipeline sans type de zone de texte, sans OLR donc, le dit),
+  **ordre et articles** (l'article de chaque zone, son rang, le chemin de lecture
+  de chaque vue). Sous l'image, la **description logique** des vues montrées :
+  ordre de lecture, articles, types, début du texte.
 - Section **Segmentation** : la typologie des zones appariées, par pipeline (même
   type, confusions les plus fréquentes).
 - Analyse `layout_views`, en mode détaillé (`--analyses toutes`, ou nommée) ; au
@@ -814,6 +816,18 @@ suivantes ne les répètent pas.
 - Les régions PAGE non textuelles sans `@type` (`ImageRegion`, `TableRegion`…) et
   l'étiquette `picture` sont rangées dans leur catégorie (`illustration`,
   `table`) au lieu de `other`.
+- **Les séparateurs ne sont plus des zones** (D-336) : `SeparatorRegion` d'un
+  PAGE et `GraphicalElement` d'un ALTO ne sont des unités d'appariement d'aucun
+  côté. Ils comptaient comme zones à trouver — toujours « manquées » — et
+  faisaient une zone sur cinq de la presse BnF (1 941 sur 9 291).
+- **`region_ref_overlap` amendé** (D-336) : deux zones de la vérité terrain se
+  recouvrent quand la moitié au moins de la plus petite est dans l'autre (la
+  règle était : toute intersection). Des voisines qui se touchent de quelques
+  pixels restent jugées pour les fusions et les scissions : la règle d'origine en
+  écartait 32 % des zones de texte de la presse BnF, et le taux de scission en
+  était sous-estimé. Le seuil est le plus faible chevauchement qui puisse, à lui
+  seul, faire compter une segmentation identique à la vérité terrain comme une
+  fusion ou une scission.
 
 **Post-correction structurée** (`ALTO → ALTO`)
 

@@ -233,16 +233,21 @@ Les coûts y sont en points de CER.
 En mode détaillé (`--analyses toutes`, ou `--analyses layout_views`), toute vue
 `structure` — une campagne de contrôle comme un run ordinaire qui compare des
 segmenteurs — dessine aussi ses pages (D-335). La fiche de chaque page montre, sur
-son image, les zones de la vérité terrain et celles d'**un** pipeline à la fois
-(boutons au-dessus de l'image ; la vérité terrain s'affiche ou se masque, le zoom
-reste celui du fac-similé). Trois lectures :
+son image, des **vues** : la vérité terrain et chaque pipeline, chacune à zones
+remplies, au même titre. On en montre une ou deux (boutons au-dessus de l'image ;
+le zoom reste celui du fac-similé) : la première en trait plein, la seconde en
+pointillés et d'un ton plus sombre, pour comparer deux sources sur la même image —
+la vérité terrain et un pipeline, ou deux pipelines entre eux. Trois lectures :
 
-- **Erreurs** : chaque zone de la vérité terrain est colorée par ce que la sortie
-  en fait — appariée, fusionnée avec une voisine, découpée, mal délimitée (sans
-  paire mais couverte), manquée (moins de la moitié de son aire couverte) — et
-  chaque zone de la sortie par ce qu'elle est — appariée, fusionne plusieurs
-  zones, fragment, mal délimitée, en trop. C'est la bijection et ce sont les
-  fusions et découpages **des métriques** (`region_detection`,
+- **Erreurs** : chaque zone d'un pipeline est colorée par ce qu'elle est —
+  appariée, fusionne plusieurs zones, fragment d'une zone découpée, mal délimitée
+  (sans paire mais posée sur la vérité terrain), en trop — et, quand la vérité
+  terrain est montrée avec un pipeline, chacune de ses zones par ce que ce
+  pipeline en fait — appariée, fusionnée avec une voisine, découpée, mal
+  délimitée, manquée (moins de la moitié de son aire couverte). Une même couleur
+  par relation des deux côtés (vert appariée, orange fusion, violet découpage,
+  jaune mal délimitée, rouge manquée ou en trop). C'est la bijection et ce sont
+  les fusions et découpages **des métriques** (`region_detection`,
   `region_merge_rate`, `region_split_rate`), jamais une seconde définition.
 - **Types de zones** : le type déclaré de chaque zone, ramené au vocabulaire du
   § 4. Un pipeline qui ne déclare aucun type de zone de **texte** (titre, texte
@@ -250,14 +255,16 @@ reste celui du fac-similé). Trois lectures :
   texte des illustrations (Tesseract, l'ALTO de Gallica).
 - **Ordre et articles** : la couleur de l'article de chaque zone (un groupe
   ordonné de l'ordre de lecture, `OrderedGroup` d'un PAGE), son rang dans
-  l'article (`B3`) et le chemin de lecture — celui de la vérité terrain quand elle
-  est affichée, celui de la sortie quand on la masque. Un ordre à plat (ALTO, la
-  plupart des segmenteurs) donne un seul chemin, numéroté 1, 2, 3… Une zone que
-  l'ordre ne nomme pas n'est ordonnée avec aucune autre (comme pour
+  l'article (`B3`) et le chemin de lecture de chaque vue montrée. Un ordre à plat
+  (ALTO, la plupart des segmenteurs) donne un seul chemin, numéroté 1, 2, 3… Une
+  zone que l'ordre ne nomme pas n'est ordonnée avec aucune autre (comme pour
   `reading_order_tau`) : elle est rangée à part, « sans ordre déclaré ».
 
-Sous l'image, la **description logique** : l'ordre de lecture de la vérité terrain
-et de la sortie, en listes emboîtées (articles, zones, types, début du texte de la
+Les séparateurs (filets) ne sont pas des zones (D-336) : ils ne sont ni dessinés
+ni comptés.
+
+Sous l'image, la **description logique** des vues montrées, côte à côte : leur
+ordre de lecture en listes emboîtées (articles, zones, types, début du texte de la
 vérité terrain ; pour une zone appariée de la sortie, celui de sa paire). La
 section **Segmentation** ajoute la **typologie des zones appariées** : par
 pipeline, la part des paires dont la sortie déclare le type de la vérité terrain,

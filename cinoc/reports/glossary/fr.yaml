@@ -416,7 +416,9 @@ region_detection:
     grande Σ IoU — quand l'IoU de leurs boîtes englobantes, en coordonnées
     relatives à la page, atteint 0,5 ; précision = appariées / régions
     détectées, rappel = appariées / régions de référence. Une région sans
-    géométrie, ou d'aire nulle, ne s'apparie jamais.
+    géométrie, ou d'aire nulle, ne s'apparie jamais. Un séparateur (filet :
+    SeparatorRegion d'un PAGE, GraphicalElement d'un ALTO) n'est une région
+    d'aucun côté.
   measures: >-
     La justesse de la segmentation (a-t-on trouvé les bons blocs, au bon
     endroit) indépendamment du texte.
@@ -436,14 +438,18 @@ region_ref_overlap:
   title: "Régions de référence qui se recouvrent"
   definition: >-
     Part des régions (feuilles) de la vérité terrain qui en recouvrent une
-    autre de la même page (aire d'intersection > 0, en entiers). Dénominateur :
-    les régions de la vérité terrain.
+    autre de la même page pour la moitié au moins de la plus petite des deux
+    (2·|a ∩ b| ≥ min(|a|, |b|), en entiers). Dénominateur : les régions de la
+    vérité terrain, séparateurs exclus.
   measures: >-
     Où la vérité terrain elle-même est ambiguë (PAGE autorise l'imbrication) :
     ces régions sortent des fusions et des scissions, qu'on ne saurait y juger.
   limits: >-
     Un simple comptage de la vérité terrain, insensible à la sortie par
-    construction. Une région sans géométrie ou d'aire nulle n'y compte ni au
+    construction. Deux zones voisines qui se touchent de quelques pixels n'y
+    comptent pas : sous ce seuil, une segmentation identique à la vérité terrain
+    ne peut passer ni pour une fusion ni pour une scission. Une région sans
+    géométrie ou d'aire nulle, ou un séparateur (filet), n'y compte ni au
     numérateur ni au dénominateur. Non applicable sous filiation.
   oracle: >-
     Référence : aucune — construction de Cinoc. Vérifié contre : une

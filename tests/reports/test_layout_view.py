@@ -52,17 +52,34 @@ _TESS = LayoutLayerView(
 _PAGE = LayoutPageView(document_id="p1", layers=(_TRUTH, _DOCLING, _TESS))
 
 
-def test_the_page_is_drawn_with_one_output_shown() -> None:
+def test_every_source_is_a_view_and_two_are_shown() -> None:
+    """La VT est une vue comme les pipelines ; sans JS, la VT (trait plein) et le
+    premier pipeline (pointillés, plus sombre) sont montrés, la VT jugée par lui."""
     html = layout_block(_PAGE, "page.jpg", "", "fr")
     assert '<svg class="dd-fac-img seg-svg" viewBox="0 0 1000 1500"' in html
     assert '<image href="page.jpg"' in html
-    # le premier pipeline est montré, l'autre caché (sans JS aussi)
-    assert '<g class="seg-out" data-for="docling">' in html
-    assert '<g class="seg-out" data-for="tesseract" display="none">' in html
-    # chaque région de la VT porte, pour chaque sortie, son statut
+    assert '<div class="dd-fac-top seg-view seg-judged" data-mode="errors">' in html
+    assert '<g class="seg-layer seg-p1" data-layer="truth">' in html
+    assert '<g class="seg-layer seg-p2" data-layer="docling">' in html
+    assert '<g class="seg-layer " data-layer="tesseract" display="none">' in html
+    # les boutons : une vue par source, les deux montrées pressées et numérotées
+    assert (
+        '<button type="button" data-seg-layer="truth" aria-pressed="true" '
+        'class="on seg-p1"><span class="seg-sw"></span>Vérité terrain</button>'
+    ) in html
+    assert 'data-seg-layer="tesseract" aria-pressed="false">' in html
+    # la VT jugée par docling est montrée, par tesseract cachée
+    assert '<g class="seg-tstat seg-p1" data-judge="docling">' in html
+    assert 'data-judge="tesseract" display="none">' in html
     assert html.count('class="s-f"') == 2 and html.count('class="s-m"') == 2
     for mode in ("errors", "types", "order"):
         assert f'data-seg-mode="{mode}"' in html
+
+
+def test_a_page_without_output_shows_its_truth_alone() -> None:
+    html = layout_block(_PAGE.model_copy(update={"layers": (_TRUTH,)}), None, "", "fr")
+    assert 'class="dd-fac-top seg-view" data-mode="errors"' in html
+    assert '<g class="seg-layer seg-p1" data-layer="truth">' in html
 
 
 def test_types_articles_and_reading_order_are_labelled() -> None:
@@ -131,7 +148,7 @@ def test_a_real_run_draws_its_page_in_the_document_panel(tmp_path: Path) -> None
     ctx = SectionContext(lang="fr")  # type: ignore[call-arg]
     detail = DocumentDetailSection().render(result, ctx)
     assert detail is not None
-    assert "seg-svg" in detail and 'data-seg-engine="GG"' in detail
+    assert "seg-svg" in detail and 'data-seg-layer="GG"' in detail
     assert "Description logique" in detail
     section = SegmentationSection().render(result, ctx)
     assert section is not None and "Typologie des zones appariées" in section

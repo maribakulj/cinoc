@@ -24,6 +24,12 @@ métriques sont ``not_applicable`` (niveau absent). Ainsi un layout identique à
 vérité terrain n'a jamais d'erreur, et produire du texte non localisé n'est jamais
 pire que ne rien produire (les vues texte, elles, comptent tout le texte).
 
+**Séparateurs** (D-336). Un filet — ``SeparatorRegion`` d'un PAGE,
+``GraphicalElement`` d'un ALTO (dont c'est la définition : « un graphique qui
+sépare des blocs ») — n'est pas une zone à trouver : aucun segmenteur n'en rend
+comme des zones, et la presse en compte une sur cinq. Il n'est une unité
+d'appariement d'aucun côté (:data:`SEPARATOR_TYPES`).
+
 **Repères incohérents** (QC segmentation, Q1, D-317). Le repère commun met chaque
 page à l'échelle de l'autre, axe par axe : une autre résolution ou une autre unité
 (pixels, mm10) y est neutre. Des proportions qui diffèrent de plus de
@@ -55,6 +61,16 @@ from cinoc.formats.layout_text import reading_sequence, region_units
 #: absorber l'arrondi d'une réduction (IIIF, ``4947 × 6902`` contre ``2474 × 3451``),
 #: pas un recadrage — une marge de 1 % sur un in-octavo, c'est déjà une ligne.
 FRAME_ASPECT_TOLERANCE = 0.01
+
+#: Types déclarés (en minuscules) d'un séparateur : hors de toute unité
+#: d'appariement (voir le module).
+SEPARATOR_TYPES = frozenset({"separatorregion", "separator", "graphical"})
+
+
+def is_separator(declared: str | None) -> bool:
+    """La région de type ``declared`` est-elle un séparateur (voir le module) ?"""
+    return declared is not None and declared.strip().lower() in SEPARATOR_TYPES
+
 
 #: Une région sans texte (aucune ligne) n'a pas de texte ; sinon ses lignes,
 #: jointes par un saut de ligne.
@@ -157,6 +173,8 @@ def _units(page: LayoutPage | None, factors: tuple[int, int] | None) -> list[_Un
     rank = {id(region): k for k, region in enumerate(sequence)}
     units = []
     for region in (unit for top in page.regions for unit in region_units(top)):
+        if is_separator(region.region_type):
+            continue
         box = None
         if factors is not None:
             box = scale(geometry_box(region.geometry), *factors)
@@ -299,13 +317,18 @@ class Relations:
     indice dans ``refs`` / ``hyps`` : ce que :func:`relation_counts` compte, et ce
     que le rapport colore région par région — une seule définition pour les deux.
 
-    ``crossing`` : régions de référence qui en recouvrent une autre (exclues des
-    deux relations suivantes) ; ``merged`` : régions de référence saines dont au
-    moins une autre partage une même région de la sortie qui les couvre chacune
-    pour moitié au moins ; ``split`` : régions de référence saines qui contiennent
-    pour moitié au moins chacune de deux régions de la sortie ou plus ;
-    ``merging`` : ces régions de la sortie qui fusionnent ; ``fragments`` : celles
-    qui découpent ; ``healthy`` : le nombre de régions de référence saines."""
+    ``crossing`` : régions de référence dont la moitié au moins de l'une est dans
+    l'autre (``2·|∩| ≥`` l'aire de la plus petite, D-336), exclues des deux
+    relations suivantes — c'est le plus faible chevauchement qui pourrait, à lui
+    seul, faire passer une segmentation identique à la vérité terrain pour une
+    fusion ou un découpage ; en deçà (deux zones voisines qui se touchent de
+    quelques pixels), les relations restent jugées ; ``merged`` : régions de
+    référence saines dont au moins une autre partage une même région de la
+    sortie qui les couvre chacune pour moitié au moins ; ``split`` : régions de
+    référence saines qui contiennent pour moitié au moins chacune de deux
+    régions de la sortie ou plus ; ``merging`` : ces régions de la sortie qui
+    fusionnent ; ``fragments`` : celles qui découpent ; ``healthy`` : le nombre
+    de régions de référence saines."""
 
     crossing: frozenset[int]
     merged: frozenset[int]
@@ -320,7 +343,12 @@ def page_relations(page: PageMatch) -> Relations:
     refs = list(enumerate(page.ref_boxes))
     hyps = list(enumerate(page.hyp_boxes))
     crossing = {
-        i for i, a in refs if any(k != i and intersection(a, b) > 0 for k, b in refs)
+        i
+        for i, a in refs
+        if any(
+            k != i and 2 * intersection(a, b) >= min(_aire(a), _aire(b))
+            for k, b in refs
+        )
     }
     healthy = [(i, b) for i, b in refs if i not in crossing]
     merged: set[int] = set()
@@ -371,11 +399,13 @@ def _aire(box: Box) -> int:
 
 
 __all__ = [
+    "SEPARATOR_TYPES",
     "Localization",
     "PageMatch",
     "Relations",
     "frame_factors",
     "frames_agree",
+    "is_separator",
     "localization",
     "localization_qualifiers",
     "match_pages",

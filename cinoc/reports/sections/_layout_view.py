@@ -1,21 +1,24 @@
 """La mise en page d'une page, dessinée dans sa fiche (D-335) — couche 7, lecture
 pure du payload ``layout_views``.
 
-Sur l'image de la page, un SVG : les régions de la vérité terrain et celles du
-pipeline choisi. Trois lectures, au choix (``report.js`` ; sans JS, la première) :
+Sur l'image de la page, un SVG : chaque source — la vérité terrain et chaque
+pipeline — est une **vue**, ses zones remplies. Une ou deux vues à la fois
+(``report.js`` ; sans JS, la vérité terrain et le premier pipeline) : la première
+en trait plein, la seconde en pointillés et d'un ton plus sombre. Trois lectures :
 
-- **erreurs** : chaque région de la VT colorée par ce que la sortie en fait
-  (appariée, fusionnée, découpée, mal délimitée, manquée), et chaque région de la
-  sortie par ce qu'elle est (appariée, fusionne, fragment, mal délimitée, en trop)
-  — la bijection et les relations des métriques, jamais recalculées ici ;
-- **types** : la typologie déclarée de chaque région, en vocabulaire commun ; un
-  pipeline qui ne déclare aucun type le dit ;
-- **ordre et articles** : la couleur de l'article (groupe ordonné) de chaque
-  région, son rang de lecture dans l'article, et le chemin de lecture.
+- **erreurs** : chaque zone d'un pipeline colorée par ce qu'elle est (appariée,
+  fusionne, fragment, mal délimitée, en trop), et chaque zone de la VT par ce que
+  le pipeline montré avec elle en fait (appariée, fusionnée, découpée, mal
+  délimitée, manquée) — la bijection et les relations des métriques, jamais
+  recalculées ici ;
+- **types** : la typologie déclarée de chaque zone, en vocabulaire commun ; un
+  pipeline qui ne déclare aucun type de zone de texte le dit ;
+- **ordre et articles** : la couleur de l'article (groupe ordonné) de chaque zone,
+  son rang de lecture dans l'article, et le chemin de lecture.
 
-Sous l'image, la **description logique** : l'ordre de lecture de la VT et de la
-sortie, en listes emboîtées (articles, régions, types, début du texte de la VT).
-Aucune prose générée : des libellés fixes et les données du payload.
+Sous l'image, la **description logique** des vues montrées, côte à côte (articles,
+zones, types, début du texte de la VT). Aucune prose générée : des libellés fixes
+et les données du payload.
 """
 
 from __future__ import annotations
@@ -50,13 +53,6 @@ CATEGORY_LABELS: dict[str, tuple[str, str]] = {
     "other": ("autre", "other"),
     "untyped": ("sans type", "untyped"),
 }
-_TRUTH_STATUS = {
-    "a": ("appariée", "matched"),
-    "f": ("fusionnée avec une voisine", "merged with a neighbour"),
-    "d": ("découpée", "split"),
-    "i": ("mal délimitée", "misaligned"),
-    "m": ("manquée", "missed"),
-}
 _OUTPUT_STATUS = {
     "a": ("appariée", "matched"),
     "f": ("fusionne plusieurs zones", "merges several regions"),
@@ -66,6 +62,20 @@ _OUTPUT_STATUS = {
 }
 #: Couleurs d'article : ``g0`` … ``g7`` (``report.css``), cycliques.
 _GROUP_COLOURS = 8
+#: Le nom de la vue de la vérité terrain (``layout_views.TRUTH``).
+_TRUTH = "truth"
+
+
+def _view(name: str, shown: tuple[str, ...]) -> tuple[str, str, str]:
+    """Pour un élément propre à la vue ``name`` : sa classe de position
+    (``seg-p1``, ``seg-p2``, vide si cachée), ses attributs SVG et HTML — cachée
+    tant qu'elle n'est pas parmi les vues montrées (``shown``, sans JS)."""
+    pos = f"seg-p{shown.index(name) + 1}" if name in shown else ""
+    return (
+        pos,
+        f' data-layer="{escape(name)}"' + ("" if pos else ' display="none"'),
+        f' data-layer="{escape(name)}"' + ("" if pos else " hidden"),
+    )
 
 
 def layout_views(result: RunResult) -> LayoutViewsPayload | None:
@@ -155,8 +165,11 @@ def _gclass(structure: _Structure, unit: int) -> str:
     return "" if k is None else f" g{k % _GROUP_COLOURS}"
 
 
-def _order_layer(layer: LayoutLayerView, structure: _Structure, attrs: str) -> str:
-    """Chemins de lecture et rangs d'un calque (lecture « ordre et articles »)."""
+def _order_layer(
+    layer: LayoutLayerView, structure: _Structure, shown: tuple[str, ...]
+) -> str:
+    """Chemins de lecture et rangs d'une vue (lecture « ordre et articles »)."""
+    pos, svg_attrs, _ = _view(layer.name, shown)
     n = len(layer.boxes)
     parts = []
     for k, units in structure.chains:
@@ -173,20 +186,12 @@ def _order_layer(layer: LayoutLayerView, structure: _Structure, attrs: str) -> s
                 f'<text x="{x0 + 3}" y="{y0 + 14}" class="seg-num">'
                 f"{escape(label)}</text>"
             )
-    return f'<g class="seg-ord"{attrs}>{"".join(parts)}</g>'
+    return f'<g class="seg-ord {pos}"{svg_attrs}>{"".join(parts)}</g>'
 
 
-def _show(name: str, first: str) -> tuple[str, str]:
-    """Les attributs d'un élément propre au pipeline ``name`` : SVG et HTML ;
-    caché tant qu'un autre pipeline est choisi (``first`` sans JS)."""
-    hidden = name != first
-    return (
-        f' data-for="{escape(name)}"' + (' display="none"' if hidden else ""),
-        f' data-for="{escape(name)}"' + (" hidden" if hidden else ""),
-    )
-
-
-def _svg(page: LayoutPageView, image: str | None, first: str, lang: str) -> str:
+def _svg(
+    page: LayoutPageView, image: str | None, shown: tuple[str, ...], lang: str
+) -> str:
     truth, outputs = page.layers[0], page.layers[1:]
     height = truth.height
     background = (
@@ -203,6 +208,7 @@ def _svg(page: LayoutPageView, image: str | None, first: str, lang: str) -> str:
             " · ".join(
                 x
                 for x in (
+                    localized(lang, "Vérité terrain", "Ground truth"),
                     _label(CATEGORY_LABELS, truth.categories[i], lang),
                     t_structure.label.get(i, ""),
                     f"« {truth.excerpts[i]} »"
@@ -214,16 +220,21 @@ def _svg(page: LayoutPageView, image: str | None, first: str, lang: str) -> str:
         )
         for i, box in enumerate(truth.boxes)
     )
-    layers = [
-        f'<g class="seg-truth">{truth_rects}</g>',
-        _order_layer(truth, t_structure, ' data-truth=""'),
-    ]
+    t_pos, t_svg, _ = _view(truth.name, shown)
+    parts = [f'<g class="seg-layer {t_pos}"{t_svg}>{truth_rects}</g>']
+    orders = [_order_layer(truth, t_structure, shown)]
     for layer in outputs:
-        svg_attrs, _ = _show(layer.name, first)
+        judged = truth.name in shown and layer.name in shown
         statuses = "".join(
             _rect(truth.boxes[i], f"s-{s}")
             for i, s in enumerate(layer.truth_status)
             if i < len(truth.boxes)
+        )
+        parts.append(
+            f'<g class="seg-tstat {t_pos if judged else ""}" '
+            f'data-judge="{escape(layer.name)}"'
+            + ("" if judged else ' display="none"')
+            + f">{statuses}</g>"
         )
         structure = _Structure(layer.outline)
         rects = "".join(
@@ -232,18 +243,18 @@ def _svg(page: LayoutPageView, image: str | None, first: str, lang: str) -> str:
                 f"s-{layer.status[j]} c-{layer.categories[j]}{_gclass(structure, j)}",
                 f"{layer.name} · "
                 f"{_label(CATEGORY_LABELS, layer.categories[j], lang)} · "
-                f"{_label(_OUTPUT_STATUS, layer.status[j], lang)}",
+                f"{_label(_OUTPUT_STATUS, layer.status[j], lang)}"
+                + (f" · {structure.label[j]}" if structure.label.get(j) else ""),
             )
             for j, box in enumerate(layer.boxes)
         )
-        layers += [
-            f'<g class="seg-tstat"{svg_attrs}>{statuses}</g>',
-            f'<g class="seg-out"{svg_attrs}>{rects}</g>',
-            _order_layer(layer, structure, svg_attrs),
-        ]
+        pos, svg_attrs, _ = _view(layer.name, shown)
+        parts.append(f'<g class="seg-layer {pos}"{svg_attrs}>{rects}</g>')
+        orders.append(_order_layer(layer, structure, shown))
     return (
         f'<svg class="dd-fac-img seg-svg" viewBox="0 0 1000 {height}" role="img" '
-        f'aria-label="{escape(page.document_id)}">{background}{"".join(layers)}</svg>'
+        f'aria-label="{escape(page.document_id)}">{background}'
+        f"{''.join(parts)}{''.join(orders)}</svg>"
     )
 
 
@@ -254,22 +265,25 @@ def _chip(category: str, lang: str) -> str:
     )
 
 
-def _legends(page: LayoutPageView, first: str, lang: str) -> str:
-    truth_items = "".join(
-        f'<span class="seg-key t-{k}"></span>{_label(_TRUTH_STATUS, k, lang)}'
-        for k in "afdim"
-    )
-    out_items = "".join(
-        f'<span class="seg-key o-{k}"></span>{_label(_OUTPUT_STATUS, k, lang)}'
-        for k in "afdie"
-    )
+def _legends(page: LayoutPageView, shown: tuple[str, ...], lang: str) -> str:
+    errors = "".join(
+        f'<span class="seg-key k-{k}"></span>{localized(lang, fr, en)}'
+        for k, fr, en in (
+            ("a", "appariée", "matched"),
+            ("f", "fusion", "merge"),
+            ("d", "découpage", "split"),
+            ("i", "mal délimitée", "misaligned"),
+            ("m", "manquée (vérité terrain) ou en trop (pipeline)",
+             "missed (ground truth) or spurious (pipeline)"),
+        )
+    )  # fmt: skip
     present = sorted(
         {c for layer in page.layers for c in layer.categories},
         key=lambda c: list(CATEGORY_LABELS).index(c) if c in CATEGORY_LABELS else 99,
     )
     notes = []
     for layer in page.layers[1:]:
-        _, html_attrs = _show(layer.name, first)
+        _, _, html_attrs = _view(layer.name, shown)
         if not layer.typed:
             notes.append(
                 f'<p class="seg-note only-types"{html_attrs}>'
@@ -296,21 +310,23 @@ def _legends(page: LayoutPageView, first: str, lang: str) -> str:
             )
     return (
         '<div class="seg-legend">'
-        '<div class="only-errors"><b>'
-        f"{localized(lang, 'Vérité terrain', 'Ground truth')}"
-        f"</b> {truth_items}</div>"
-        f'<div class="only-errors"><b>{localized(lang, "Sortie", "Output")}</b> '
-        f"{out_items}</div>"
+        f'<div class="only-errors">{errors}<br><span class="muted">'
+        + localized(
+            lang,
+            "Une zone de pipeline : ce qu'elle est ; une zone de la vérité terrain : "
+            "ce qu'en fait le pipeline montré avec elle (seule, elle reste neutre).",
+            "A pipeline region: what it is; a ground-truth region: what the "
+            "pipeline shown with it does with it (alone, it stays neutral).",
+        )
+        + "</span></div>"
         f'<div class="only-types">{"".join(_chip(c, lang) for c in present)}</div>'
         '<div class="only-order">'
         + localized(
             lang,
             "Couleur : l'article (groupe ordonné de l'ordre de lecture) ; A3 : "
-            "troisième zone de l'article A ; trait : le chemin de lecture — celui "
-            "de la vérité terrain quand elle est affichée, sinon celui de la sortie.",
+            "troisième zone de l'article A ; trait : le chemin de lecture.",
             "Colour: the article (ordered group of the reading order); A3: third "
-            "region of article A; line: the reading path — the ground truth's when "
-            "it is shown, otherwise the output's.",
+            "region of article A; line: the reading path.",
         )
         + f"</div>{''.join(notes)}</div>"
     )
@@ -384,26 +400,22 @@ def _top(outline: tuple[int | OutlineGroup, ...]) -> tuple[int | OutlineGroup, .
     return tuple(out)
 
 
-def _outline(page: LayoutPageView, first: str, lang: str) -> str:
+def _outline(page: LayoutPageView, shown: tuple[str, ...], lang: str) -> str:
     truth = page.layers[0]
-    columns = [
-        '<div class="seg-ocol"><div class="drill-caption">'
-        f"{localized(lang, 'Vérité terrain', 'Ground truth')}</div>"
-        f'<ol class="seg-ol">'
-        + _outline_items(
-            truth, truth, _top(truth.outline), _Structure(truth.outline), lang
+    columns = []
+    for layer in page.layers:
+        pos, _, html_attrs = _view(layer.name, shown)
+        title = (
+            localized(lang, "Vérité terrain", "Ground truth")
+            if layer is truth
+            else f"<code>{escape(layer.name)}</code>"
         )
-        + "</ol></div>"
-    ]
-    for layer in page.layers[1:]:
-        _, html_attrs = _show(layer.name, first)
         items = _outline_items(
             layer, truth, _top(layer.outline), _Structure(layer.outline), lang
         )
         columns.append(
-            f'<div class="seg-ocol"{html_attrs}><div class="drill-caption">'
-            f"<code>{escape(layer.name)}</code></div>"
-            f'<ol class="seg-ol">{items}</ol></div>'
+            f'<div class="seg-ocol {pos}"{html_attrs}><div class="drill-caption">'
+            f'{title}</div><ol class="seg-ol">{items}</ol></div>'
         )
     summary = localized(
         lang,
@@ -422,14 +434,22 @@ def layout_block(page: LayoutPageView, image: str | None, full: str, lang: str) 
     lien vers l'image entière, déjà rendu (ou vide)."""
     if not page.layers:
         return ""
-    outputs = page.layers[1:]
-    first = outputs[0].name if outputs else ""
+    shown = tuple(layer.name for layer in page.layers[:2])
+    views = []
+    for layer in page.layers:
+        pos, _, _ = _view(layer.name, shown)
+        label = (
+            localized(lang, "Vérité terrain", "Ground truth")
+            if layer.name == _TRUTH
+            else escape(layer.name)
+        )
+        views.append(
+            f'<button type="button" data-seg-layer="{escape(layer.name)}" '
+            f'aria-pressed="{"true" if pos else "false"}"'
+            + (f' class="on {pos}"' if pos else "")
+            + f'><span class="seg-sw"></span>{label}</button>'
+        )
     on = ' class="on"'
-    engines = "".join(
-        f'<button type="button" data-seg-engine="{escape(layer.name)}"'
-        f"{on if layer.name == first else ''}>{escape(layer.name)}</button>"
-        for layer in outputs
-    )
     modes = "".join(
         f'<button type="button" data-seg-mode="{mode}"'
         f"{on if mode == 'errors' else ''}>{localized(lang, fr, en)}</button>"
@@ -439,29 +459,34 @@ def layout_block(page: LayoutPageView, image: str | None, full: str, lang: str) 
             ("order", "Ordre et articles", "Order and articles"),
         )
     )
-    truth_btn = localized(lang, "Vérité terrain", "Ground truth")
     truncated = any(layer.truncated for layer in page.layers)
     caption = localized(lang, "Mise en page", "Layout")
     zin = localized(lang, "Zoom avant", "Zoom in")
     zout = localized(lang, "Zoom arrière", "Zoom out")
     zreset = localized(lang, "Réinitialiser le zoom", "Reset zoom")
+    judged = " seg-judged" if len(shown) == 2 and shown[0] == _TRUTH else ""
+    hint = localized(
+        lang,
+        "Une ou deux vues : la première en trait plein, la seconde en pointillés "
+        "et d'un ton plus sombre.",
+        "One or two views: the first in solid lines, the second dashed and in a "
+        "darker tone.",
+    )
     return (
-        '<div class="dd-fac-top seg-view" data-mode="errors" '
-        f'data-engine="{escape(first)}">'
+        f'<div class="dd-fac-top seg-view{judged}" data-mode="errors">'
         f'<div class="drill-caption">{caption}{full}'
         + (localized(lang, " — tronquée", " — truncated") if truncated else "")
         + "</div>"
-        f'<div class="seg-ctl"><span>{localized(lang, "Sortie", "Output")}</span>'
-        f"{engines}<span>{localized(lang, 'Lecture', 'Reading')}</span>{modes}"
-        f'<button type="button" data-seg-truth aria-pressed="true" class="on">'
-        f"{truth_btn}</button></div>"
-        f'<div class="dd-fac-zoom">{_svg(page, image, first, lang)}'
+        f'<div class="seg-ctl"><span>{localized(lang, "Vues", "Views")}</span>'
+        f"{''.join(views)}<span>{localized(lang, 'Lecture', 'Reading')}</span>"
+        f'{modes}</div><p class="seg-hint muted">{hint}</p>'
+        f'<div class="dd-fac-zoom">{_svg(page, image, shown, lang)}'
         '<div class="dd-zoom-ctl">'
         f'<button type="button" data-zoom="out" aria-label="{zout}">−</button>'
         f'<button type="button" data-zoom="reset" aria-label="{zreset}">⤢</button>'
         f'<button type="button" data-zoom="in" aria-label="{zin}">+</button>'
         "</div></div>"
-        f"{_legends(page, first, lang)}{_outline(page, first, lang)}</div>"
+        f"{_legends(page, shown, lang)}{_outline(page, shown, lang)}</div>"
     )
 
 

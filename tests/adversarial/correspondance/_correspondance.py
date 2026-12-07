@@ -861,7 +861,8 @@ def relations_attendues(
     ``region_split_rate``.
 
     - ``ref_overlap`` : k = régions de VT dont l'intersection avec une autre
-      région de VT est d'aire > 0 ; n = régions de VT.
+      région de VT couvre la moitié au moins de la plus petite des deux
+      (2·|a ∩ b| ≥ min(|a|, |b|), D-336) ; n = régions de VT.
     - fusion : parmi les régions de VT **sans** ``ref_overlap`` (l'ensemble S),
       k = celles couvertes (2·|g ∩ d| ≥ |g|) par une région d'hypothèse d qui en
       couvre au moins deux ; n = |S|.
@@ -871,7 +872,10 @@ def relations_attendues(
     chevauche = {
         i
         for i, a in enumerate(refs)
-        if any(j != i and _inter(a, b) > 0 for j, b in enumerate(refs))
+        if any(
+            j != i and 2 * _inter(a, b) >= min(_aire(a), _aire(b))
+            for j, b in enumerate(refs)
+        )
     }
     sains = [i for i in range(len(refs)) if i not in chevauche]
     fusionnees: set[int] = set()
