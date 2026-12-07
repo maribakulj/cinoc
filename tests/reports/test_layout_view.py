@@ -82,6 +82,26 @@ def test_a_page_without_output_shows_its_truth_alone() -> None:
     assert '<g class="seg-layer seg-p1" data-layer="truth">' in html
 
 
+def test_a_zone_holding_others_is_an_outline_drawn_first() -> None:
+    """Une « illustration » de la page entière (Tesseract) ne voile pas les zones
+    qu'elle contient : contour seul, dessinée avant elles."""
+    whole = _TESS.model_copy(
+        update={
+            "boxes": ((50, 50, 950, 150), (0, 0, 1000, 1500)),
+            "categories": ("text", "illustration"),
+            "status": "ae",
+            "pairs": (0, -1),
+        }
+    )
+    page = _PAGE.model_copy(update={"layers": (_TRUTH, whole)})
+    html = layout_block(page, None, "", "fr")
+    layer = html.split('data-layer="tesseract">', 1)[1].split("</g>", 1)[0]
+    assert layer.startswith(
+        '<rect x="0" y="0" width="1000" height="1500" class="s-e c-illustration hull">'
+    )
+    assert 'class="s-a c-text">' in layer and layer.count("hull") == 1
+
+
 def test_types_articles_and_reading_order_are_labelled() -> None:
     html = layout_block(_PAGE, None, "", "fr")
     assert "<image" not in html
@@ -122,6 +142,21 @@ def test_a_page_root_is_unfolded_but_a_banner_group_stays() -> None:
     outline = html.split('<ol class="seg-ol">', 1)[1]
     assert outline.startswith('<li><span class="seg-art">sans ordre déclaré</span><ul>')
     assert outline.count("sans ordre déclaré") == 1 and "article A" in outline
+
+
+def test_a_zone_flattened_by_the_frame_makes_no_outline() -> None:
+    """Une zone réduite à une aire nulle par le repère du dessin n'est contenue par
+    aucune : elle ne vide pas les autres de leur couleur."""
+    flat = _TESS.model_copy(
+        update={
+            "boxes": ((50, 50, 950, 150), (300, 100, 300, 101)),
+            "categories": ("text", "text"),
+            "status": "ae",
+            "pairs": (0, -1),
+        }
+    )
+    page = _PAGE.model_copy(update={"layers": (_TRUTH, flat)})
+    assert "hull" not in layout_block(page, None, "", "fr")
 
 
 def test_type_agreement_counts_same_types_and_confusions() -> None:

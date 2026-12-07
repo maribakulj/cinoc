@@ -599,6 +599,7 @@ border-top:3px solid var(--ink);}
 .seg-p2 rect{--d:color-mix(in srgb,var(--k) 58%,#000);fill:var(--d);fill-opacity:.2;
 stroke:var(--d);stroke-dasharray:7 4;stroke-width:2.5;}
 .seg-tstat rect{pointer-events:none;}
+.seg-svg rect.hull{fill-opacity:0;}
 .seg-judged[data-mode=errors] .seg-layer[data-layer=truth] rect{fill-opacity:0;
 stroke-opacity:0;}
 .seg-view:not([data-mode=errors]) .seg-tstat{display:none;}
@@ -607,7 +608,7 @@ stroke-opacity:0;}
 .seg-view:not([data-mode=order]) .only-order{display:none;}
 .seg-key{display:inline-block;width:12px;height:12px;margin:0 3px 0 10px;
 vertical-align:-1px;border-radius:2px;background:var(--s);opacity:.8;}
-.c-main_text{--c:#4e79a7}.c-text{--c:#9c9c9c}.c-title{--c:#e15759}
+.c-main_text{--c:#4e79a7}.c-text{--c:#7fb2e5}.c-title{--c:#e15759}
 .c-running_title{--c:#f28e2b}.c-page_number{--c:#76b7b2}.c-note{--c:#59a14f}
 .c-caption{--c:#edc948}.c-signature{--c:#b07aa1}.c-table{--c:#ff9da7}
 .c-illustration{--c:#9c755f}.c-decoration{--c:#bab0ac}.c-advertisement{--c:#d37295}

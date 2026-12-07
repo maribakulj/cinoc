@@ -26,6 +26,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 
 from cinoc.evaluation.layout_views import TEXT_TYPES
+from cinoc.evaluation.matching import intersection
 from cinoc.evaluation.qc_payloads import (
     LayoutLayerView,
     LayoutPageView,
@@ -160,6 +161,34 @@ def _rect(box: tuple[int, int, int, int], cls: str, title: str = "") -> str:
     return f"{head}><title>{escape(title)}</title></rect>" if title else head + "/>"
 
 
+def _hulls(boxes: tuple[tuple[int, int, int, int], ...]) -> frozenset[int]:
+    """Les zones qui contiennent une zone plus petite de la même vue (la moitié au
+    moins de celle-ci) : une « illustration » de la page entière, un bloc
+    composé. Remplies, elles voileraient tout ce qu'elles contiennent ; elles sont
+    dessinées en contour seul, sous les autres. Une zone que le repère réduit à
+    une aire nulle n'est contenue par aucune."""
+    areas = [(b[2] - b[0]) * (b[3] - b[1]) for b in boxes]
+    return frozenset(
+        i
+        for i, a in enumerate(boxes)
+        if any(
+            0 < areas[k] < areas[i] and 2 * intersection(a, b) >= areas[k]
+            for k, b in enumerate(boxes)
+        )
+    )
+
+
+def _drawn(boxes: tuple[tuple[int, int, int, int], ...]) -> list[tuple[int, str]]:
+    """``(indice, classe en plus)`` de chaque zone, dans l'ordre du dessin : les
+    contours (:func:`_hulls`) d'abord, pour que les zones qu'ils contiennent
+    restent au-dessus, et désignables."""
+    hulls = _hulls(boxes)
+    return sorted(
+        ((i, " hull" if i in hulls else "") for i in range(len(boxes))),
+        key=lambda item: not item[1],
+    )
+
+
 def _gclass(structure: _Structure, unit: int) -> str:
     k = structure.group.get(unit)
     return "" if k is None else f" g{k % _GROUP_COLOURS}"
@@ -201,10 +230,11 @@ def _svg(
         else ""
     )
     t_structure = _Structure(truth.outline)
+    t_drawn = _drawn(truth.boxes)
     truth_rects = "".join(
         _rect(
-            box,
-            f"c-{truth.categories[i]}{_gclass(t_structure, i)}",
+            truth.boxes[i],
+            f"c-{truth.categories[i]}{_gclass(t_structure, i)}{hull}",
             " · ".join(
                 x
                 for x in (
@@ -218,7 +248,7 @@ def _svg(
                 if x
             ),
         )
-        for i, box in enumerate(truth.boxes)
+        for i, hull in t_drawn
     )
     t_pos, t_svg, _ = _view(truth.name, shown)
     parts = [f'<g class="seg-layer {t_pos}"{t_svg}>{truth_rects}</g>']
@@ -226,9 +256,9 @@ def _svg(
     for layer in outputs:
         judged = truth.name in shown and layer.name in shown
         statuses = "".join(
-            _rect(truth.boxes[i], f"s-{s}")
-            for i, s in enumerate(layer.truth_status)
-            if i < len(truth.boxes)
+            _rect(truth.boxes[i], f"s-{layer.truth_status[i]}{hull}")
+            for i, hull in t_drawn
+            if i < len(layer.truth_status)
         )
         parts.append(
             f'<g class="seg-tstat {t_pos if judged else ""}" '
@@ -239,14 +269,15 @@ def _svg(
         structure = _Structure(layer.outline)
         rects = "".join(
             _rect(
-                box,
-                f"s-{layer.status[j]} c-{layer.categories[j]}{_gclass(structure, j)}",
+                layer.boxes[j],
+                f"s-{layer.status[j]} c-{layer.categories[j]}"
+                f"{_gclass(structure, j)}{hull}",
                 f"{layer.name} · "
                 f"{_label(CATEGORY_LABELS, layer.categories[j], lang)} · "
                 f"{_label(_OUTPUT_STATUS, layer.status[j], lang)}"
                 + (f" · {structure.label[j]}" if structure.label.get(j) else ""),
             )
-            for j, box in enumerate(layer.boxes)
+            for j, hull in _drawn(layer.boxes)
         )
         pos, svg_attrs, _ = _view(layer.name, shown)
         parts.append(f'<g class="seg-layer {pos}"{svg_attrs}>{rects}</g>')

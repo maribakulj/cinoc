@@ -252,13 +252,21 @@ la vérité terrain et un pipeline, ou deux pipelines entre eux. Trois lectures 
 - **Types de zones** : le type déclaré de chaque zone, ramené au vocabulaire du
   § 4. Un pipeline qui ne déclare aucun type de zone de **texte** (titre, texte
   principal, titre courant…) le dit : il ne fait pas d'OLR, même s'il sépare le
-  texte des illustrations (Tesseract, l'ALTO de Gallica).
+  texte des illustrations (Tesseract, l'ALTO de Gallica). Un bloc de texte sans
+  type est dessiné d'un bleu plus clair que le texte principal : c'est du texte,
+  et la comparaison de deux vues ne fait ressortir que les vrais désaccords de
+  type (un titre d'un côté, du texte de l'autre).
 - **Ordre et articles** : la couleur de l'article de chaque zone (un groupe
   ordonné de l'ordre de lecture, `OrderedGroup` d'un PAGE), son rang dans
   l'article (`B3`) et le chemin de lecture de chaque vue montrée. Un ordre à plat
   (ALTO, la plupart des segmenteurs) donne un seul chemin, numéroté 1, 2, 3… Une
   zone que l'ordre ne nomme pas n'est ordonnée avec aucune autre (comme pour
   `reading_order_tau`) : elle est rangée à part, « sans ordre déclaré ».
+
+Dans les trois lectures, une zone qui en contient une plus petite de la même vue
+(une « illustration » de la page entière, que Tesseract rend parfois, ou un bloc
+composé) n'est dessinée qu'en contour, sous les autres : remplie, elle voilerait
+tout ce qu'elle contient.
 
 Les séparateurs (filets) ne sont pas des zones (D-336) : ils ne sont ni dessinés
 ni comptés.

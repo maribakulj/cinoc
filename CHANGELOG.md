@@ -805,10 +805,13 @@ suivantes ne les répètent pas.
   compris. Trois lectures : **erreurs** (chaque zone appariée, fusionnée,
   découpée, mal délimitée, manquée ou en trop, selon la bijection et les relations
   mêmes des métriques), **types de zones** (le type déclaré, en vocabulaire
-  commun ; un pipeline sans type de zone de texte, sans OLR donc, le dit),
+  commun ; un pipeline sans type de zone de texte, sans OLR donc, le dit ; le
+  texte sans type en bleu clair, du texte encore),
   **ordre et articles** (l'article de chaque zone, son rang, le chemin de lecture
-  de chaque vue). Sous l'image, la **description logique** des vues montrées :
-  ordre de lecture, articles, types, début du texte.
+  de chaque vue). Une zone qui en contient d'autres de sa vue (une illustration
+  de la page entière) n'est qu'un contour, sous elles. Sous l'image, la
+  **description logique** des vues montrées : ordre de lecture, articles, types,
+  début du texte.
 - Section **Segmentation** : la typologie des zones appariées, par pipeline (même
   type, confusions les plus fréquentes).
 - Analyse `layout_views`, en mode détaillé (`--analyses toutes`, ou nommée) ; au
