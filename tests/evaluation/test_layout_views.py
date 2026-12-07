@@ -118,9 +118,14 @@ def test_the_drawing_uses_the_relations_the_metrics_count() -> None:
     assert relations.split == {3}
     assert relations.merging == {1}
     assert relations.fragments == {2, 3}
+    # les paragraphes réunis sont côte à côte : fusion qui mêle les textes ; la
+    # colonne est coupée à l'horizontale : découpage admissible (D-337)
+    assert relations.allowable_merged == set() and relations.allowable_split == {3}
+    assert relations.allowable_fragments == {2, 3}
     counts = relation_counts([page])
     assert counts["region_merge_rate"] == (2, relations.healthy)
-    assert counts["region_split_rate"] == (1, relations.healthy)
+    assert counts["region_split_rate"] == (0, relations.healthy)
+    assert counts["region_split_allowable_rate"] == (1, relations.healthy)
 
 
 def test_each_region_carries_its_type_status_and_pair() -> None:
@@ -137,10 +142,10 @@ def test_each_region_carries_its_type_status_and_pair() -> None:
         "page_number",
     )
     assert truth.excerpts[0] == "JAURÈS ASSASSINÉ"
-    # vue par la sortie : titre apparié, deux paragraphes fusionnés, colonne
-    # découpée, numéro manqué
-    assert output.truth_status == "affdm"
-    assert output.status == "afdde"
+    # vue par la sortie : titre apparié, deux paragraphes côte à côte fusionnés,
+    # colonne coupée à l'horizontale (admissible), numéro manqué
+    assert output.truth_status == "afftm"
+    assert output.status == "aftte"
     assert output.pairs == (0, -1, -1, -1, -1)
     assert output.categories[4] == "illustration"
     assert truth.typed and output.typed

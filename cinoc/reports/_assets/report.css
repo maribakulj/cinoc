@@ -590,7 +590,7 @@ border-top:3px solid var(--ink);}
 .seg-hint{font-family:var(--sans);font-size:12px;margin:0 0 6px;}
 .dd-fac-zoom .seg-svg{width:100%;height:100%;}
 .seg-svg rect{fill:none;stroke-width:2;vector-effect:non-scaling-stroke;--k:#6f7d8c;}
-.s-a,.k-a{--s:#2e9e4f}.s-f,.k-f{--s:#e07800}.s-d,.k-d{--s:#8236c8}
+.s-a,.k-a{--s:#2e9e4f}.s-c,.s-t,.k-c{--s:#2f9fd0}.s-f,.k-f{--s:#e07800}.s-d,.k-d{--s:#8236c8}
 .s-i,.k-i{--s:#d4a900}.s-m,.s-e,.k-m{--s:#d62828}
 [data-mode=errors] .seg-svg rect[class^="s-"]{--k:var(--s);}
 [data-mode=types] .seg-layer rect{--k:var(--c);}

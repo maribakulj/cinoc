@@ -30,6 +30,14 @@ sépare des blocs ») — n'est pas une zone à trouver : aucun segmenteur n'en 
 comme des zones, et la presse en compte une sur cinq. Il n'est une unité
 d'appariement d'aucun côté (:data:`SEPARATOR_TYPES`).
 
+**Fusions et découpages admissibles** (D-337). Réunir deux paragraphes qui se
+suivent dans une même colonne ne change rien à la lecture : le texte sort dans
+le bon ordre. Réunir deux colonnes, ou deux articles, la brouille. Le cadre
+d'évaluation de PRImA (Clausner *et al.*, ICDAR 2011), celui qui a servi à juger
+les vérités terrain de presse d'Europeana Newspapers, distingue pour cette raison
+les fusions et découpages « admissibles » des autres. Ils sont comptés à part
+(:func:`relation_counts`) : un écart de grain n'est pas une erreur de lecture.
+
 **Repères incohérents** (QC segmentation, Q1, D-317). Le repère commun met chaque
 page à l'échelle de l'autre, axe par axe : une autre résolution ou une autre unité
 (pixels, mm10) y est neutre. Des proportions qui diffèrent de plus de
@@ -44,7 +52,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from cinoc.domain.layout import CanonicalLayout, LayoutPage, Region
+from cinoc.domain.layout import CanonicalLayout, LayoutPage, OrderGroup, Region
 from cinoc.evaluation.matching import (
     Box,
     Candidate,
@@ -328,7 +336,15 @@ class Relations:
     référence saines qui contiennent pour moitié au moins chacune de deux
     régions de la sortie ou plus ; ``merging`` : ces régions de la sortie qui
     fusionnent ; ``fragments`` : celles qui découpent ; ``healthy`` : le nombre
-    de régions de référence saines."""
+    de régions de référence saines.
+
+    Les quatre ensembles ``allowable_*`` en sont les parties **admissibles**
+    (D-337) : une fusion l'est quand les régions qu'elle réunit se suivent
+    directement dans un même groupe ordonné de l'ordre de lecture de la référence
+    et sont **empilées** deux à deux (:func:`stacked`) ; un découpage, quand ses
+    fragments sont empilés deux à deux — une coupe horizontale, qui ne tranche
+    aucune ligne. Une région réunie par une fusion admissible et par une autre
+    qui ne l'est pas n'est pas admissible."""
 
     crossing: frozenset[int]
     merged: frozenset[int]
@@ -336,6 +352,85 @@ class Relations:
     merging: frozenset[int]
     fragments: frozenset[int]
     healthy: int
+    allowable_merged: frozenset[int] = frozenset()
+    allowable_split: frozenset[int] = frozenset()
+    allowable_merging: frozenset[int] = frozenset()
+    allowable_fragments: frozenset[int] = frozenset()
+
+
+def stacked(a: Box, b: Box) -> bool:
+    """Deux boîtes **empilées** : leurs étendues horizontales se recouvrent sur la
+    moitié au moins de la plus étroite (``2·recouvrement ≥ min(largeurs)``, en
+    entiers) — l'une au-dessus de l'autre, dans la même colonne, et non côte à
+    côte."""
+    overlap = min(a[2], b[2]) - max(a[0], b[0])
+    return 2 * max(0, overlap) >= min(a[2] - a[0], b[2] - b[0])
+
+
+def successions(
+    page: LayoutPage | None, refs: Sequence[Region]
+) -> frozenset[tuple[int, int]]:
+    """Les paires ``(i, k)`` d'indices de ``refs`` telles que ``refs[k]`` suit
+    **immédiatement** ``refs[i]`` dans un même groupe **ordonné** de l'ordre de
+    lecture de ``page`` (la suite racine l'est) : les feuilles d'un identifiant
+    nommé, dans l'ordre déclaré, puis celles du suivant. Un groupe imbriqué (un
+    autre article) rompt la suite ; un groupe non ordonné, une région que l'ordre
+    ne nomme pas n'en forment aucune. Ce qui n'est pas une unité de la page
+    (séparateur, région non localisée) est sauté."""
+    if page is None:
+        return frozenset()
+    index = {id(region): i for i, region in enumerate(refs)}
+    by_id: dict[str, Region] = {}
+    stack = list(page.regions)
+    while stack:
+        region = stack.pop()
+        by_id.setdefault(region.id, region)
+        stack.extend(region.regions)
+    found: set[tuple[int, int]] = set()
+
+    def walk(members: tuple[str | OrderGroup, ...], ordered: bool) -> None:
+        slots: list[int | None] = []
+        for member in members:
+            if isinstance(member, OrderGroup):
+                walk(member.members, member.ordered)
+                slots.append(None)
+                continue
+            region = by_id.get(member)
+            if region is not None:
+                slots.extend(
+                    index[id(u)] for u in region_units(region) if id(u) in index
+                )
+        if ordered:
+            found.update(
+                (a, b)
+                for a, b in zip(slots, slots[1:], strict=False)
+                if a is not None and b is not None
+            )
+
+    walk(page.reading_order, True)
+    return frozenset(found)
+
+
+def _chained(
+    members: Sequence[int],
+    after: frozenset[tuple[int, int]],
+    boxes: Sequence[Box],
+) -> bool:
+    """``members`` se lisent d'un trait : chacun suit directement le précédent
+    (``after``) et lui est empilé."""
+    group = set(members)
+    following = {a: b for a, b in after if a in group and b in group}
+    starts = group - set(following.values())
+    if len(starts) != 1:
+        return False
+    current = starts.pop()
+    seen = 1
+    while current in following:
+        nxt = following[current]
+        if not stacked(boxes[current], boxes[nxt]):
+            return False
+        current, seen = nxt, seen + 1
+    return seen == len(group)
 
 
 def page_relations(page: PageMatch) -> Relations:
@@ -351,20 +446,35 @@ def page_relations(page: PageMatch) -> Relations:
         )
     }
     healthy = [(i, b) for i, b in refs if i not in crossing]
+    after = successions(page.ref_page, page.refs)
     merged: set[int] = set()
     merging: set[int] = set()
+    merged_ok: set[int] = set()
+    merged_bad: set[int] = set()
+    merging_ok: set[int] = set()
     for j, d in hyps:
         under = [i for i, g in healthy if 2 * intersection(g, d) >= _aire(g)]
         if len(under) >= 2:
             merged.update(under)
             merging.add(j)
+            if _chained(under, after, page.ref_boxes):
+                merged_ok.update(under)
+                merging_ok.add(j)
+            else:
+                merged_bad.update(under)
     split: set[int] = set()
     fragments: set[int] = set()
+    split_ok: set[int] = set()
+    fragments_ok: set[int] = set()
     for i, g in healthy:
         inside = [j for j, d in hyps if 2 * intersection(g, d) >= _aire(d)]
         if len(inside) >= 2:
             split.add(i)
             fragments.update(inside)
+            boxes = [page.hyp_boxes[j] for j in inside]
+            if all(stacked(a, b) for k, a in enumerate(boxes) for b in boxes[k + 1 :]):
+                split_ok.add(i)
+                fragments_ok.update(inside)
     return Relations(
         frozenset(crossing),
         frozenset(merged),
@@ -372,25 +482,36 @@ def page_relations(page: PageMatch) -> Relations:
         frozenset(merging),
         frozenset(fragments),
         len(healthy),
+        frozenset(merged_ok - merged_bad),
+        frozenset(split_ok),
+        frozenset(merging_ok),
+        frozenset(fragments_ok),
     )
 
 
 def relation_counts(pages: Sequence[PageMatch]) -> dict[str, tuple[int, int]]:
-    """``(k, n)`` de ``region_ref_overlap``, ``region_merge_rate`` et
-    ``region_split_rate``, page par page (définitions : § 2.4 d), sur les régions
-    localisées."""
-    overlap = overlap_n = merged = split = healthy_n = 0
+    """``(k, n)`` de ``region_ref_overlap``, des fusions et des découpages, page par
+    page (définitions : § 2.4 d), sur les régions localisées : ceux qui brouillent
+    la lecture (``region_merge_rate``, ``region_split_rate``) et, à part, les
+    admissibles (``region_merge_allowable_rate``, ``region_split_allowable_rate``,
+    D-337)."""
+    overlap = overlap_n = healthy_n = 0
+    merged = split = merged_ok = split_ok = 0
     for page in pages:
         relations = page_relations(page)
         overlap += len(relations.crossing)
         overlap_n += len(page.ref_boxes)
         healthy_n += relations.healthy
-        merged += len(relations.merged)
-        split += len(relations.split)
+        merged_ok += len(relations.allowable_merged)
+        split_ok += len(relations.allowable_split)
+        merged += len(relations.merged - relations.allowable_merged)
+        split += len(relations.split - relations.allowable_split)
     return {
         "region_ref_overlap": (overlap, overlap_n),
         "region_merge_rate": (merged, healthy_n),
         "region_split_rate": (split, healthy_n),
+        "region_merge_allowable_rate": (merged_ok, healthy_n),
+        "region_split_allowable_rate": (split_ok, healthy_n),
     }
 
 
@@ -412,4 +533,6 @@ __all__ = [
     "page_relations",
     "region_text",
     "relation_counts",
+    "stacked",
+    "successions",
 ]

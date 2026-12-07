@@ -22,7 +22,10 @@ nécessité, et des ids partagés par hasard ne prouvent aucune homologie.
   filiation** ; une ligne de même id mais de géométrie différente est perdue et
   la ligne d'hypothèse insérée (P19, O1).
 - ``region_ref_overlap``, ``region_merge_rate``, ``region_split_rate`` : fusions et
-  scissions, **hors bijection** (§ 2.4 c) : elles ne modifient ni tp, ni fp, ni fn.
+  scissions, **hors bijection** (§ 2.4 c) : elles ne modifient ni tp, ni fp, ni fn ;
+  les fusions et scissions **admissibles** — paragraphes qui se suivent, coupe
+  horizontale — sont comptées à part (``region_merge_allowable_rate``,
+  ``region_split_allowable_rate``, D-337) : un écart de grain, pas une erreur.
 
 Chaque métrique rend sa **statistique** (``evaluation.statistics``). Convention
 métier (CLAUDE.md §3) : **niveau absent → non applicable (``None``)**.
@@ -155,19 +158,30 @@ def _relation(name: str) -> DocumentMetric:
         unit=MetricUnit.REGION,
         description={
             "region_ref_overlap": (
-                "Part des régions de la vérité terrain qui en recouvrent une autre "
-                "(aire d'intersection > 0) : leurs fusions et scissions ne se "
-                "mesurent pas."
+                "Part des régions de la vérité terrain dont la moitié au moins de "
+                "l'une est dans une autre (2·|∩| ≥ la plus petite) : leurs fusions "
+                "et scissions ne se mesurent pas."
             ),
             "region_merge_rate": (
                 "Part des régions de la vérité terrain (sans recouvrement) "
                 "couvertes par une région d'hypothèse qui en couvre au moins "
-                "deux (IoGT ≥ 1/2) : fusions."
+                "deux (IoGT ≥ 1/2), hors fusions admissibles : fusions qui "
+                "brouillent la lecture."
             ),
             "region_split_rate": (
                 "Part des régions de la vérité terrain (sans recouvrement) "
-                "couvertes par au moins deux régions d'hypothèse (IoDT ≥ 1/2) : "
-                "scissions."
+                "couvertes par au moins deux régions d'hypothèse (IoDT ≥ 1/2), "
+                "hors coupes horizontales : scissions qui tranchent les lignes."
+            ),
+            "region_merge_allowable_rate": (
+                "Part des régions de la vérité terrain (sans recouvrement) "
+                "fusionnées avec celles qui les suivent dans un même groupe "
+                "ordonné, empilées dans la même colonne : un écart de grain."
+            ),
+            "region_split_allowable_rate": (
+                "Part des régions de la vérité terrain (sans recouvrement) "
+                "scindées en morceaux empilés (coupe horizontale) : un écart de "
+                "grain."
             ),
         }[name],
         higher_is_better=False,
@@ -185,6 +199,8 @@ def _relation(name: str) -> DocumentMetric:
 region_ref_overlap = _relation("region_ref_overlap")
 region_merge_rate = _relation("region_merge_rate")
 region_split_rate = _relation("region_split_rate")
+region_merge_allowable_rate = _relation("region_merge_allowable_rate")
+region_split_allowable_rate = _relation("region_split_allowable_rate")
 
 
 def _lines(layout: CanonicalLayout) -> dict[tuple[int, str], Line]:
@@ -377,6 +393,8 @@ LAYOUT_METRICS: tuple[DocumentMetric, ...] = (
     region_ref_overlap,
     region_merge_rate,
     region_split_rate,
+    region_merge_allowable_rate,
+    region_split_allowable_rate,
     line_identity_cer,
     line_identity_coverage,
     reading_order_tau,
@@ -392,7 +410,9 @@ __all__ = [
     "reading_order_tau",
     "region_cer",
     "region_detection",
+    "region_merge_allowable_rate",
     "region_merge_rate",
     "region_ref_overlap",
+    "region_split_allowable_rate",
     "region_split_rate",
 ]

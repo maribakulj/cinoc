@@ -245,10 +245,27 @@ la vérité terrain et un pipeline, ou deux pipelines entre eux. Trois lectures 
   terrain est montrée avec un pipeline, chacune de ses zones par ce que ce
   pipeline en fait — appariée, fusionnée avec une voisine, découpée, mal
   délimitée, manquée (moins de la moitié de son aire couverte). Une même couleur
-  par relation des deux côtés (vert appariée, orange fusion, violet découpage,
+  par relation des deux côtés (vert appariée, bleu sans perte pour la lecture,
+  orange fusion qui mêle les textes, violet découpage qui tranche les lignes,
   jaune mal délimitée, rouge manquée ou en trop). C'est la bijection et ce sont
   les fusions et découpages **des métriques** (`region_detection`,
-  `region_merge_rate`, `region_split_rate`), jamais une seconde définition.
+  `region_merge_rate`, `region_split_rate` et leurs admissibles), jamais une
+  seconde définition.
+
+  **Admissible** (D-337) : une fusion de zones qui se suivent directement dans un
+  même groupe ordonné de l'ordre de lecture de la vérité terrain — deux
+  paragraphes d'un même article — et empilées dans la même colonne (étendues
+  horizontales communes sur la moitié au moins de la plus étroite) ; un découpage
+  en morceaux empilés, c'est-à-dire une coupe horizontale entre des lignes.
+  L'OCR les lit sans dommage : le texte sort dans le bon ordre. C'est la règle du
+  cadre d'évaluation de PRImA (Clausner, Pletschacher, Antonacopoulos, ICDAR
+  2011), celui qui a jugé les vérités terrain d'Europeana Newspapers. Ses poids
+  par usage (50 %, 10 %…) ne sont pas repris : les admissibles sont comptés à
+  part (`region_merge_allowable_rate`, `region_split_allowable_rate`), les autres
+  restent dans `region_merge_rate` et `region_split_rate`. Une vérité terrain
+  sans ordre de lecture n'ordonne rien : toutes ses fusions y restent des
+  erreurs. Une zone fusionnée à la fois admissiblement et non compte avec les
+  erreurs.
 - **Types de zones** : le type déclaré de chaque zone, ramené au vocabulaire du
   § 4. Un pipeline qui ne déclare aucun type de zone de **texte** (titre, texte
   principal, titre courant…) le dit : il ne fait pas d'OLR, même s'il sépare le

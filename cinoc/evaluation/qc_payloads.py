@@ -139,11 +139,13 @@ class LayoutLayerView(BaseModel):
     ``height`` (les proportions de la page) ; ``categories`` : le type déclaré,
     ramené au vocabulaire commun (``evaluation.region_types``). Pour une sortie :
     ``status``, un caractère par région — ``a`` appariée, ``f`` fusionne plusieurs
-    régions de la VT, ``d`` fragment d'une région découpée, ``i`` imprécise (sans
-    paire, sur la VT), ``e`` en trop (sans paire, hors de la VT pour plus de
-    moitié) ; ``pairs`` : l'indice de la région de la VT appariée, ou −1 ;
-    ``truth_status`` : un caractère par région de la VT, vue par ce pipeline —
-    ``a``, ``f`` fusionnée, ``d`` découpée, ``i`` imprécise (sans paire, couverte),
+    régions de la VT, ``d`` fragment d'une région découpée, ``c`` et ``t`` les
+    mêmes quand la fusion ou le découpage est admissible (D-337 : paragraphes qui
+    se suivent, coupe horizontale), ``i`` imprécise (sans paire, sur la VT), ``e``
+    en trop (sans paire, hors de la VT pour plus de moitié) ; ``pairs`` : l'indice
+    de la région de la VT appariée, ou −1 ; ``truth_status`` : un caractère par
+    région de la VT, vue par ce pipeline — ``a``, ``f`` fusionnée, ``d`` découpée,
+    ``c`` et ``t`` les mêmes, admissibles, ``i`` imprécise (sans paire, couverte),
     ``m`` manquée (moins de la moitié de son aire couverte). ``excerpts`` : le
     début du texte de chaque région (la VT seulement). ``outline`` : l'ordre de
     lecture et ses groupes, sur les indices (une région que l'ordre ne nomme pas
@@ -157,9 +159,9 @@ class LayoutLayerView(BaseModel):
     height: int = Field(ge=1)
     boxes: tuple[tuple[int, int, int, int], ...] = ()
     categories: tuple[str, ...] = ()
-    status: str = Field(default="", pattern=r"^[afdie]*$")
+    status: str = Field(default="", pattern=r"^[afdctie]*$")
     pairs: tuple[int, ...] = ()
-    truth_status: str = Field(default="", pattern=r"^[afdim]*$")
+    truth_status: str = Field(default="", pattern=r"^[afdctim]*$")
     excerpts: tuple[str, ...] = ()
     outline: tuple[int | OutlineGroup, ...] = ()
     typed: bool = False

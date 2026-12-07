@@ -831,6 +831,13 @@ suivantes ne les répètent pas.
   était sous-estimé. Le seuil est le plus faible chevauchement qui puisse, à lui
   seul, faire compter une segmentation identique à la vérité terrain comme une
   fusion ou une scission.
+- **Fusions et scissions admissibles, comptées à part** (D-337) : réunir deux
+  paragraphes qui se suivent dans un même article, l'un sous l'autre, ou couper
+  une zone à l'horizontale, ne brouille pas la lecture. Ces fusions et scissions
+  sont comptées par deux nouvelles métriques (`region_merge_allowable_rate`,
+  `region_split_allowable_rate`) ; `region_merge_rate` et `region_split_rate` ne
+  gardent que celles qui mêlent les textes ou tranchent les lignes. Règle du
+  cadre d'évaluation de PRImA, sans ses poids. Dans le dessin, elles sont en bleu.
 
 **Post-correction structurée** (`ALTO → ALTO`)
 

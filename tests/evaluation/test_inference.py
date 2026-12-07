@@ -227,6 +227,7 @@ _REFERENCE_DENOMINATOR = {
     "numseq_value", "line_identity_coverage", "reading_order_coverage",  # proportions
     # fusions, scissions, recouvrements : (k, n) sur les régions de la référence
     "region_ref_overlap", "region_merge_rate", "region_split_rate",
+    "region_merge_allowable_rate", "region_split_allowable_rate",
     # lignes coupées, fusionnées, texte manqué : sur les lignes de la référence
     "line_split_rate", "line_merge_rate", "line_missed_char_rate",
     "reference_region_cer",  # caractères des régions de la référence

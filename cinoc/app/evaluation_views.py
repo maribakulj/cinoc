@@ -111,6 +111,8 @@ _STRUCTURE_METRICS = (
     "region_ref_overlap",
     "region_merge_rate",
     "region_split_rate",
+    "region_merge_allowable_rate",
+    "region_split_allowable_rate",
     "line_detection",
     "line_split_rate",
     "line_merge_rate",

@@ -191,10 +191,14 @@ def _statuses(page: PageMatch) -> tuple[str, tuple[int, ...], str]:
     truth = []
     for i, box in enumerate(page.ref_boxes):
         covered = sum(intersection(box, other) for other in page.hyp_boxes)
-        if i in relations.merged:
+        if i in relations.merged - relations.allowable_merged:
             truth.append("f")
-        elif i in relations.split:
+        elif i in relations.split - relations.allowable_split:
             truth.append("d")
+        elif i in relations.allowable_merged:
+            truth.append("c")
+        elif i in relations.allowable_split:
+            truth.append("t")
         elif i in paired_ref:
             truth.append("a")
         elif 2 * covered < _area(box):
@@ -204,10 +208,14 @@ def _statuses(page: PageMatch) -> tuple[str, tuple[int, ...], str]:
     out = []
     for j, box in enumerate(page.hyp_boxes):
         on_truth = sum(intersection(box, other) for other in page.ref_boxes)
-        if j in relations.merging:
+        if j in relations.merging - relations.allowable_merging:
             out.append("f")
-        elif j in relations.fragments:
+        elif j in relations.fragments - relations.allowable_fragments:
             out.append("d")
+        elif j in relations.allowable_merging:
+            out.append("c")
+        elif j in relations.allowable_fragments:
+            out.append("t")
         elif j in paired_hyp:
             out.append("a")
         elif 2 * on_truth < _area(box):

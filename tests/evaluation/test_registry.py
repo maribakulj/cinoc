@@ -45,8 +45,10 @@ def test_default_metrics_registration_is_idempotent() -> None:
         "reference_region_cer",
         "region_cer",
         "region_detection",
+        "region_merge_allowable_rate",
         "region_merge_rate",
         "region_ref_overlap",
+        "region_split_allowable_rate",
         "region_split_rate",
         "searchability",
         "unanchored_trigrams",
@@ -106,8 +108,10 @@ def test_get_and_select_by_input_types() -> None:
         "reference_region_cer",
         "region_cer",
         "region_detection",
+        "region_merge_allowable_rate",
         "region_merge_rate",
         "region_ref_overlap",
+        "region_split_allowable_rate",
         "region_split_rate",
     }
     entity_metrics = registry.for_input_types(

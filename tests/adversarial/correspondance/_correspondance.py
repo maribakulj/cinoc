@@ -51,6 +51,7 @@ import json
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
+from itertools import combinations, permutations
 from pathlib import Path
 from typing import Any
 
@@ -850,24 +851,43 @@ def monter_projection(
 # Relations hors bijection (§ 2.4 c et d) : l'oracle énumératif
 # --------------------------------------------------------------------------
 
-RELATIONS = ("region_ref_overlap", "region_merge_rate", "region_split_rate")
+RELATIONS = (
+    "region_ref_overlap",
+    "region_merge_rate",
+    "region_split_rate",
+    "region_merge_allowable_rate",
+    "region_split_allowable_rate",
+)
+
+
+def _empilees(a: BoiteRelative, b: BoiteRelative) -> bool:
+    """Étendues horizontales communes sur la moitié au moins de la plus étroite."""
+    commun = max(Fraction(0), min(a[2], b[2]) - max(a[0], b[0]))
+    return 2 * commun >= min(a[2] - a[0], b[2] - b[0])
 
 
 def relations_attendues(
-    refs: Sequence[BoiteRelative], hyps: Sequence[BoiteRelative]
+    refs: Sequence[BoiteRelative],
+    hyps: Sequence[BoiteRelative],
+    ordre: Sequence[int] | None = None,
 ) -> dict[str, tuple[int, int]]:
-    """Les trois métriques de relations, **par définition** (§ 2.4 d), pour **une**
-    page : ``(k, n)`` de ``region_ref_overlap``, ``region_merge_rate`` et
-    ``region_split_rate``.
+    """Les métriques de relations, **par définition** (§ 2.4 d), pour **une**
+    page : ``(k, n)`` de ``region_ref_overlap``, des fusions et des scissions qui
+    brouillent la lecture, et des admissibles (D-337).
 
     - ``ref_overlap`` : k = régions de VT dont l'intersection avec une autre
       région de VT couvre la moitié au moins de la plus petite des deux
       (2·|a ∩ b| ≥ min(|a|, |b|), D-336) ; n = régions de VT.
     - fusion : parmi les régions de VT **sans** ``ref_overlap`` (l'ensemble S),
-      k = celles couvertes (2·|g ∩ d| ≥ |g|) par une région d'hypothèse d qui en
-      couvre au moins deux ; n = |S|.
-    - scission : k = régions de S couvertes (2·|g ∩ d| ≥ |d|) par au moins deux
-      régions d'hypothèse ; n = |S|.
+      les régions couvertes (2·|g ∩ d| ≥ |g|) par une région d'hypothèse d qui en
+      couvre au moins deux. Elle est **admissible** s'il existe un ordre des
+      régions couvertes où chacune suit directement la précédente dans ``ordre``
+      (une suite ordonnée unique, à plat : la déclaration par défaut) et lui est
+      empilée — cherché par énumération de toutes les permutations. k admissible
+      = les régions que seules des fusions admissibles couvrent ; k = les autres
+      régions fusionnées ; n = |S|.
+    - scission : régions de S couvertes (2·|g ∩ d| ≥ |d|) par au moins deux
+      régions d'hypothèse ; admissible si ces régions sont empilées deux à deux.
     """
     chevauche = {
         i
@@ -878,27 +898,48 @@ def relations_attendues(
         )
     }
     sains = [i for i in range(len(refs)) if i not in chevauche]
+    suite = list(range(len(refs))) if ordre is None else list(ordre)
+    suivantes = set(zip(suite, suite[1:], strict=False))
+
+    def d_un_trait(couvertes: set[int]) -> bool:
+        return any(
+            all(
+                (a, b) in suivantes and _empilees(refs[a], refs[b])
+                for a, b in zip(rangs, rangs[1:], strict=False)
+            )
+            for rangs in permutations(sorted(couvertes))
+        )
+
     fusionnees: set[int] = set()
+    admissibles: set[int] = set()
+    brouillees: set[int] = set()
     for d in hyps:
         couvertes = {i for i in sains if 2 * _inter(refs[i], d) >= _aire(refs[i])}
         if len(couvertes) >= 2:
             fusionnees |= couvertes
-    scindees = [
-        i
-        for i in sains
-        if sum(1 for d in hyps if 2 * _inter(refs[i], d) >= _aire(d)) >= 2
-    ]
+            (admissibles if d_un_trait(couvertes) else brouillees).update(couvertes)
+    fusion_ok = admissibles - brouillees
+    scindees: list[int] = []
+    scission_ok: list[int] = []
+    for i in sains:
+        dedans = [d for d in hyps if 2 * _inter(refs[i], d) >= _aire(d)]
+        if len(dedans) >= 2:
+            scindees.append(i)
+            if all(_empilees(a, b) for a, b in combinations(dedans, 2)):
+                scission_ok.append(i)
     return {
         "region_ref_overlap": (len(chevauche), len(refs)),
-        "region_merge_rate": (len(fusionnees), len(sains)),
-        "region_split_rate": (len(scindees), len(sains)),
+        "region_merge_rate": (len(fusionnees - fusion_ok), len(sains)),
+        "region_split_rate": (len(scindees) - len(scission_ok), len(sains)),
+        "region_merge_allowable_rate": (len(fusion_ok), len(sains)),
+        "region_split_allowable_rate": (len(scission_ok), len(sains)),
     }
 
 
 def relations_observees(
     ref: CanonicalLayout, hyp: CanonicalLayout
 ) -> dict[str, tuple[int, int] | None]:
-    """``(count, total)`` publiés par les trois métriques (``None`` : non
+    """``(count, total)`` publiés par les métriques de relations (``None`` : non
     applicable)."""
     exiger_metrique(*RELATIONS)
     sortie: dict[str, tuple[int, int] | None] = {}

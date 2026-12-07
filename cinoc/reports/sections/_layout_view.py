@@ -58,6 +58,14 @@ _OUTPUT_STATUS = {
     "a": ("appariée", "matched"),
     "f": ("fusionne plusieurs zones", "merges several regions"),
     "d": ("fragment d'une zone découpée", "fragment of a split region"),
+    "c": (
+        "réunit des paragraphes qui se suivent (sans perte)",
+        "joins paragraphs that follow one another (no loss)",
+    ),
+    "t": (
+        "tranche d'une zone coupée à l'horizontale (sans perte)",
+        "slice of a region cut horizontally (no loss)",
+    ),
     "i": ("mal délimitée", "misaligned"),
     "e": ("en trop", "spurious"),
 }
@@ -301,8 +309,11 @@ def _legends(page: LayoutPageView, shown: tuple[str, ...], lang: str) -> str:
         f'<span class="seg-key k-{k}"></span>{localized(lang, fr, en)}'
         for k, fr, en in (
             ("a", "appariée", "matched"),
-            ("f", "fusion", "merge"),
-            ("d", "découpage", "split"),
+            ("c", "sans perte pour la lecture (paragraphes qui se suivent réunis, "
+             "coupe horizontale)", "no loss for reading (following paragraphs "
+             "joined, horizontal cut)"),
+            ("f", "fusion qui mêle les textes", "merge that mixes texts"),
+            ("d", "découpage qui tranche les lignes", "split that cuts lines"),
             ("i", "mal délimitée", "misaligned"),
             ("m", "manquée (vérité terrain) ou en trop (pipeline)",
              "missed (ground truth) or spurious (pipeline)"),
