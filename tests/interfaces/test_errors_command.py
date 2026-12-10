@@ -66,6 +66,8 @@ def test_build_then_search_from_the_command_line(
     assert json.loads(capsys.readouterr().out) == expected.model_dump(mode="json")
     assert main(["errors", "search", path, "--group-by", "confusion"]) == 0
     assert "groupes par confusion" in capsys.readouterr().out
+    assert main(["errors", "search", path, "--tolerated"]) == 0
+    assert "différences tolérées (hors compte)" in capsys.readouterr().out
     assert main(["errors", "search", path, "--view", "textes"]) == 1
     assert "'textes'" in capsys.readouterr().err
 

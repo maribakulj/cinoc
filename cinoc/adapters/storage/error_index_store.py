@@ -23,7 +23,7 @@ import os
 import sqlite3
 from collections.abc import Iterable, Mapping
 from contextlib import closing
-from dataclasses import astuple, dataclass, fields
+from dataclasses import astuple, dataclass, fields, replace
 from pathlib import Path
 from typing import Literal
 
@@ -35,10 +35,16 @@ CREATE TABLE units (
     view TEXT NOT NULL, pipeline TEXT NOT NULL, document TEXT NOT NULL,
     observation_id TEXT, substitutions INTEGER NOT NULL,
     deletions INTEGER NOT NULL, insertions INTEGER NOT NULL,
-    reference_length INTEGER NOT NULL,
+    reference_length INTEGER NOT NULL, lines_located INTEGER NOT NULL,
     PRIMARY KEY (view, pipeline, document)
 );
-CREATE TABLE occurrences (
+CREATE TABLE occurrences ({occurrence});
+CREATE INDEX occurrences_pair ON occurrences (view, reference, hypothesis);
+CREATE INDEX occurrences_kind ON occurrences (view, kind);
+CREATE TABLE tolerated ({occurrence});
+CREATE INDEX tolerated_pair ON tolerated (view, reference, hypothesis);
+"""
+_OCCURRENCE_TABLE = """
     view TEXT NOT NULL, pipeline TEXT NOT NULL, document TEXT NOT NULL,
     rank INTEGER NOT NULL, kind TEXT NOT NULL,
     substitutions INTEGER NOT NULL, deletions INTEGER NOT NULL,
@@ -47,10 +53,8 @@ CREATE TABLE occurrences (
     hyp_start INTEGER NOT NULL, hyp_end INTEGER NOT NULL,
     reference TEXT NOT NULL, hypothesis TEXT NOT NULL,
     before TEXT NOT NULL, after TEXT NOT NULL,
+    line INTEGER, rule TEXT,
     PRIMARY KEY (view, pipeline, document, rank)
-);
-CREATE INDEX occurrences_pair ON occurrences (view, reference, hypothesis);
-CREATE INDEX occurrences_kind ON occurrences (view, kind);
 """
 
 #: Les regroupements offerts, et les colonnes qui font la clé de chacun.
@@ -82,6 +86,8 @@ class UnitRecord:
     deletions: int
     insertions: int
     reference_length: int
+    #: La ligne de chaque occurrence est-elle connue (``line_starts``) ?
+    lines_located: bool
 
 
 @dataclass(frozen=True)
@@ -104,6 +110,16 @@ class OccurrenceRecord:
     hypothesis: str
     before: str
     after: str
+    #: Ligne de la référence (à partir de 1), ``None`` si non localisée.
+    line: int | None
+    #: Pour une différence **tolérée** : ce qui la replie (le profil de la
+    #: vue) ; ``None`` pour une occurrence comptée.
+    rule: str | None
+
+
+#: Les deux tables d'occurrences : comptées (elles fondent la statistique) et
+#: tolérées (repliées par le profil, jamais comptées — G4).
+Table = Literal["occurrences", "tolerated"]
 
 
 @dataclass(frozen=True)
@@ -145,12 +161,13 @@ class ErrorIndexStore:
         meta: Mapping[str, str],
         units: Iterable[UnitRecord],
         occurrences: Iterable[OccurrenceRecord],
+        tolerated: Iterable[OccurrenceRecord] = (),
     ) -> None:
         """Écrit l'index entier dans un fichier voisin, puis le met en place."""
         partial = self.path.with_name(self.path.name + ".partiel")
         partial.unlink(missing_ok=True)
         with closing(sqlite3.connect(partial)) as connection:
-            connection.executescript(_SCHEMA)
+            connection.executescript(_SCHEMA.format(occurrence=_OCCURRENCE_TABLE))
             connection.executemany(
                 "INSERT INTO meta VALUES (?, ?)", sorted(meta.items())
             )
@@ -158,10 +175,14 @@ class ErrorIndexStore:
                 f"INSERT INTO units VALUES ({_marks(_UNIT_COLUMNS)})",
                 (astuple(u) for u in units),
             )
-            connection.executemany(
-                f"INSERT INTO occurrences VALUES ({_marks(_OCCURRENCE_COLUMNS)})",
-                (astuple(o) for o in occurrences),
-            )
+            for table, records in (
+                ("occurrences", occurrences),
+                ("tolerated", tolerated),
+            ):
+                connection.executemany(
+                    f"INSERT INTO {table} VALUES ({_marks(_OCCURRENCE_COLUMNS)})",
+                    (astuple(o) for o in records),
+                )
             connection.commit()
         os.replace(partial, self.path)
 
@@ -176,7 +197,9 @@ class ErrorIndexStore:
                 f"SELECT {', '.join(_UNIT_COLUMNS)} FROM units "
                 "ORDER BY view, pipeline, document"
             ).fetchall()
-        return tuple(UnitRecord(*row) for row in rows)
+        return tuple(
+            replace(UnitRecord(*row), lines_located=bool(row[-1])) for row in rows
+        )
 
     def search(
         self,
@@ -185,6 +208,7 @@ class ErrorIndexStore:
         order: OccurrenceOrder = "text",
         limit: int,
         offset: int = 0,
+        table: Table = "occurrences",
     ) -> tuple[int, tuple[OccurrenceRecord, ...]]:
         """``(total, page)`` des occurrences sélectionnées."""
         where, params = _where(selection)
@@ -195,10 +219,10 @@ class ErrorIndexStore:
         )
         with closing(self._connect()) as connection:
             (total,) = connection.execute(
-                f"SELECT COUNT(*) FROM occurrences {where}", params
+                f"SELECT COUNT(*) FROM {_table(table)} {where}", params
             ).fetchone()
             rows = connection.execute(
-                f"SELECT {', '.join(_OCCURRENCE_COLUMNS)} FROM occurrences {where} "
+                f"SELECT {', '.join(_OCCURRENCE_COLUMNS)} FROM {_table(table)} {where} "
                 f"ORDER BY {ordering} LIMIT ? OFFSET ?",
                 (*params, limit, offset),
             ).fetchall()
@@ -211,6 +235,7 @@ class ErrorIndexStore:
         *,
         limit: int,
         offset: int = 0,
+        table: Table = "occurrences",
     ) -> tuple[int, tuple[GroupRecord, ...]]:
         """``(nombre de groupes, page)`` : les groupes les plus fréquents
         d'abord, puis par clé (ordre total, donc déterministe)."""
@@ -218,12 +243,12 @@ class ErrorIndexStore:
         where, params = _where(selection)
         with closing(self._connect()) as connection:
             (total,) = connection.execute(
-                f"SELECT COUNT(*) FROM (SELECT 1 FROM occurrences {where} "
+                f"SELECT COUNT(*) FROM (SELECT 1 FROM {_table(table)} {where} "
                 f"GROUP BY {columns})",
                 params,
             ).fetchone()
             rows = connection.execute(
-                f"SELECT {columns}, COUNT(*), SUM({_EDITS}) FROM occurrences "
+                f"SELECT {columns}, COUNT(*), SUM({_EDITS}) FROM {_table(table)} "
                 f"{where} GROUP BY {columns} "
                 f"ORDER BY COUNT(*) DESC, SUM({_EDITS}) DESC, {columns} "
                 "LIMIT ? OFFSET ?",
@@ -250,6 +275,13 @@ class ErrorIndexStore:
                 f"index illisible : {self.path.name} ({exc})"
             ) from exc
         return connection
+
+
+def _table(table: Table) -> str:
+    """Le nom de table, contrôlé : seules les deux tables d'occurrences."""
+    if table not in ("occurrences", "tolerated"):
+        raise ErrorIndexStoreError(f"table inconnue : {table!r}")
+    return table
 
 
 def _marks(columns: tuple[str, ...]) -> str:
@@ -292,5 +324,6 @@ __all__ = [
     "OccurrenceFilter",
     "OccurrenceOrder",
     "OccurrenceRecord",
+    "Table",
     "UnitRecord",
 ]

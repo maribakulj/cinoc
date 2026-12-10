@@ -203,6 +203,7 @@ def build_server(reports_dir: Path) -> FastMCP:
         reference: str | None = None,
         hypothesis: str | None = None,
         contains: str | None = None,
+        tolerated: bool = False,
         order: Literal["text", "edits"] = "text",
         limit: int = 50,
         offset: int = 0,
@@ -210,21 +211,23 @@ def build_server(reports_dir: Path) -> FastMCP:
         """Les occurrences d'erreurs du CER, chacune à sa place : texte de la
         VT et texte lu, contexte, page, pipeline, vue. ``reference`` et
         ``hypothesis`` filtrent un texte exact ; ``contains`` cherche dans l'un
-        ou l'autre ; ``order="edits"`` met les plus longues d'abord. Exige
-        l'index du run (``cinoc errors build``)."""
+        ou l'autre ; ``order="edits"`` met les plus longues d'abord ;
+        ``tolerated`` rend les différences que le profil de la vue replie —
+        jamais comptées. Exige l'index du run (``cinoc errors build``)."""
         return search_occurrences(
             indexed(run),
             _occurrence_query(
-                view,
-                pipelines,
-                documents,
-                kinds,
-                reference,
-                hypothesis,
-                contains,
-                order,
-                limit,
-                offset,
+                view=view,
+                pipelines=pipelines,
+                documents=documents,
+                kinds=kinds,
+                reference=reference,
+                hypothesis=hypothesis,
+                contains=contains,
+                tolerated=tolerated,
+                order=order,
+                limit=limit,
+                offset=offset,
             ),
         ).model_dump(mode="json")
 
@@ -237,6 +240,7 @@ def build_server(reports_dir: Path) -> FastMCP:
         documents: list[str] | None = None,
         kinds: list[OccurrenceKind] | None = None,
         contains: str | None = None,
+        tolerated: bool = False,
         limit: int = 50,
         offset: int = 0,
     ) -> dict[str, Any]:
@@ -246,16 +250,14 @@ def build_server(reports_dir: Path) -> FastMCP:
         return group_occurrences(
             indexed(run),
             _occurrence_query(
-                view,
-                pipelines,
-                documents,
-                kinds,
-                None,
-                None,
-                contains,
-                "text",
-                limit,
-                offset,
+                view=view,
+                pipelines=pipelines,
+                documents=documents,
+                kinds=kinds,
+                contains=contains,
+                tolerated=tolerated,
+                limit=limit,
+                offset=offset,
             ),
             by,
         ).model_dump(mode="json")
@@ -269,28 +271,22 @@ def build_server(reports_dir: Path) -> FastMCP:
 
 
 def _occurrence_query(
-    view: str | None,
+    *,
     pipelines: list[str] | None,
     documents: list[str] | None,
     kinds: list[OccurrenceKind] | None,
-    reference: str | None,
-    hypothesis: str | None,
-    contains: str | None,
-    order: Literal["text", "edits"],
     limit: int,
     offset: int,
+    **fields: Any,
 ) -> OccurrenceQuery:
+    """La question d'un outil ``errors_*`` : listes en tuples, page bornée."""
     return OccurrenceQuery(
-        view=view,
         pipelines=tuple(pipelines or ()),
         documents=tuple(documents or ()),
         kinds=tuple(kinds or ()),
-        reference=reference,
-        hypothesis=hypothesis,
-        contains=contains,
-        order=order,
         limit=min(max(limit, 1), ERRORS_MAX),
         offset=max(offset, 0),
+        **fields,
     )
 
 

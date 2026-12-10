@@ -746,6 +746,12 @@ suivantes ne les répètent pas.
   groupe (`--group-by confusion` : les paires *VT → lu* les plus fréquentes),
   sans plafond ; les mêmes réponses par `GET /api/reports/{name}/errors` et
   les outils MCP `errors_search`, `errors_group`.
+  Chaque occurrence porte sa ligne dans la VT quand le profil de la vue garde
+  les lignes (sinon la ligne n'est pas devinée). Les différences que le
+  profil **replie** (un « ſ » lu « s » sous un profil qui plie le s long) sont
+  rangées à part, avec la règle qui les replie, et n'entrent dans aucun
+  compte : `--tolerated`, `tolerated=true` sur la route et les outils MCP
+  (D-407).
 - **Moteur déterministe** : pipelines OCR / HTR / VLM / OCR→LLM, exécutés par
   un orchestrateur unique (CLI **et** web), `RunManifest` reproductible,
   annulation et timeout coopératifs.

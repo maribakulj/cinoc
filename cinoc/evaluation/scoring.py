@@ -169,6 +169,7 @@ class ReferenceProbe:
         self._qualifiers: dict[ArtifactType, tuple[Qualifier, ...]] = {}
         self._empties: dict[str, Counts | None] = {}
         self._zones: dict[ArtifactType, ExclusionZones | None] = {}
+        self._raw: dict[ArtifactType, str] = {}
 
     def applicability(self, metric: DocumentMetric) -> Applicability:
         """``applicable`` si la vérité terrain du document alimente la métrique.
@@ -221,7 +222,14 @@ class ReferenceProbe:
                 exc,
             )
             return None
+        if isinstance(projected, str):
+            self._raw[reference_type] = projected
         return None if projected is None else _prepare(projected, self.view)
+
+    def raw_reference(self, reference_type: ArtifactType) -> str | None:
+        """Le texte de la référence **avant** le profil de la vue, ou ``None``."""
+        self.reference(reference_type)
+        return self._raw.get(reference_type)
 
     def zones(self, reference_type: ArtifactType) -> ExclusionZones | None:
         """Les zones exclues de la VT de ``reference_type`` (D-322), ou ``None`` ;
@@ -461,16 +469,17 @@ def _context_for(
         return None, ("output_unreadable" if found else "output_missing"), ()
     if hypothesis is None:
         return None, "output_unreadable", ()
+    raw = without_zones(hypothesis, probe.zones(reference_type))
     return (
         DocContext(
             document_id=probe.document.id,
             reference=reference,
-            hypothesis=_prepare(
-                without_zones(hypothesis, probe.zones(reference_type)), probe.view
-            ),
+            hypothesis=_prepare(raw, probe.view),
             partial=partial,
             inherited=inherited,
             layout_text_level=layout_text_level,
+            raw_reference=probe.raw_reference(reference_type),
+            raw_hypothesis=raw if isinstance(raw, str) else None,
         ),
         "available",
         tuple(

@@ -65,6 +65,11 @@ def add_errors_parser(subparsers: _SousCommandes) -> None:
     search.add_argument("--hypothesis", default=None, help="Texte exact lu.")
     search.add_argument("--contains", default=None, help="Dans l'un ou l'autre.")
     search.add_argument(
+        "--tolerated",
+        action="store_true",
+        help="Les différences que le profil de la vue replie (jamais comptées).",
+    )
+    search.add_argument(
         "--group-by", choices=("confusion", "kind", "document", "pipeline")
     )
     search.add_argument("--order", choices=("text", "edits"), default="text")
@@ -102,6 +107,7 @@ def run_errors(args: argparse.Namespace) -> int:
         reference=args.reference,
         hypothesis=args.hypothesis,
         contains=args.contains,
+        tolerated=args.tolerated,
         order=args.order,
         limit=min(max(args.limit, 1), MAX_LIMIT),
         offset=max(args.offset, 0),
@@ -121,11 +127,14 @@ def run_errors(args: argparse.Namespace) -> int:
     if args.json:
         print(page.model_dump_json(indent=2))
         return 0
-    print(f"Run {page.run_id} — vue | pipeline | document | type : VT → lu")
+    quoi = "différences tolérées (hors compte)" if page.tolerated else "occurrences"
+    print(f"Run {page.run_id} — {quoi} : vue | pipeline | document:ligne | type")
     for r in page.rows:
+        ligne = "?" if r.line is None else r.line
+        regle = "" if r.rule is None else f" ({r.rule})"
         print(
-            f"{r.view} | {r.pipeline} | {r.document} | {r.kind} : "
-            f"…{r.before[-12:]}[{r.reference}→{r.hypothesis}]{r.after[:12]}…"
+            f"{r.view} | {r.pipeline} | {r.document}:{ligne} | {r.kind} : "
+            f"…{r.before[-12:]}[{r.reference}→{r.hypothesis}]{r.after[:12]}…{regle}"
         )
     suite = (
         "" if page.next_offset is None else f" — suite : --offset {page.next_offset}"

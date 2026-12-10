@@ -151,3 +151,51 @@ def test_reading_the_index_cannot_write_it(demo: tuple[Path, RunSpec]) -> None:
     with pytest.raises(sqlite3.OperationalError, match="readonly"):
         connection.execute("DELETE FROM occurrences")
     connection.close()
+
+
+def test_tolerated_differences_are_apart_and_never_counted(
+    demo: tuple[Path, RunSpec],
+) -> None:
+    """G4 : sous le profil `medieval_french`, « ss » lu « ſſ » est replié — il
+    est rangé à part, avec la règle qui le replie, et n'entre dans aucun
+    compte ; sous `flat_text`, la même lecture est une occurrence comptée."""
+    root, spec = demo
+    _build(root, spec)
+    path = root / "demo.json"
+    folded = search_occurrences(path, OccurrenceQuery(tolerated=True))
+    assert folded.tolerated and folded.rows
+    assert all(r.rule and r.rule.startswith("profil ") for r in folded.rows)
+    pair = OccurrenceQuery(reference="ss", hypothesis="ſſ")
+    counted = search_occurrences(path, pair)
+    assert {r.view for r in counted.rows} == {"texte"}
+    assert all(r.rule is None for r in counted.rows)
+    medieval = search_occurrences(
+        path,
+        OccurrenceQuery(
+            view="francais_medieval", reference="ss", hypothesis="ſſ", tolerated=True
+        ),
+    )
+    assert medieval.total == 1
+    # Les comptes de l'index ne lisent que les occurrences comptées.
+    with sqlite3.connect(index_path_for(path)) as connection:
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
+    assert {"occurrences", "tolerated"} <= tables
+
+
+def test_each_occurrence_has_its_line_when_the_profile_keeps_lines(
+    demo: tuple[Path, RunSpec],
+) -> None:
+    root, spec = demo
+    _build(root, spec)
+    units = ErrorIndexStore(index_path_for(root / "demo.json")).units()
+    located = {(u.view, u.pipeline, u.document) for u in units if u.lines_located}
+    rows = search_occurrences(root / "demo.json", OccurrenceQuery(limit=500)).rows
+    for row in rows:
+        known = (row.view, row.pipeline, row.document) in located
+        assert (row.line is not None) == known
+        assert row.line is None or row.line >= 1

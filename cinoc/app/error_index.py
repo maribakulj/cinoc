@@ -23,7 +23,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+from bisect import bisect_right
 from collections.abc import Iterator
+from functools import partial
 from pathlib import Path
 from typing import Literal
 
@@ -42,9 +44,18 @@ from cinoc.app.orchestrator import run
 from cinoc.app.results import load_run_result
 from cinoc.app.resume import ResumeStore
 from cinoc.domain.errors import CinocError
+from cinoc.domain.evaluation import EvaluationView
 from cinoc.domain.run_spec import RunSpec
+from cinoc.evaluation.context import ScoredTexts
 from cinoc.evaluation.errors import EvaluationError
-from cinoc.evaluation.occurrences import check_counts, occurrences
+from cinoc.evaluation.occurrences import (
+    Occurrence,
+    check_counts,
+    line_starts,
+    occurrences,
+    tolerated,
+)
+from cinoc.evaluation.representations import prepare_text
 from cinoc.evaluation.result import RunResult
 from cinoc.evaluation.statistics import EditCounts
 
@@ -71,6 +82,7 @@ class IndexSummary(BaseModel):
     path: str
     units: int
     occurrences: int
+    tolerated: int
     fingerprint: str
 
 
@@ -86,6 +98,9 @@ class OccurrenceQuery(BaseModel):
     reference: str | None = None
     hypothesis: str | None = None
     contains: str | None = None
+    #: Les différences **tolérées** par le profil de la vue (G4) au lieu des
+    #: occurrences comptées.
+    tolerated: bool = False
     order: Literal["text", "edits"] = "text"
     limit: int = Field(default=50, ge=1, le=MAX_LIMIT)
     offset: int = Field(default=0, ge=0)
@@ -113,12 +128,18 @@ class OccurrenceRow(BaseModel):
     hypothesis: str
     before: str
     after: str
+    #: Ligne de la référence (à partir de 1), ``None`` si non localisée.
+    line: int | None
+    #: ``None`` : occurrence **comptée** ; sinon la règle qui la replie (G4).
+    rule: str | None
 
 
 class OccurrencePage(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     run_id: str
+    #: ``True`` : ces lignes sont des différences tolérées, hors de tout compte.
+    tolerated: bool
     total: int
     rows: tuple[OccurrenceRow, ...]
     next_offset: int | None
@@ -140,6 +161,7 @@ class GroupPage(BaseModel):
     run_id: str
     view: str | None
     metric: str
+    tolerated: bool
     by: str
     total_groups: int
     rows: tuple[GroupRow, ...]
@@ -164,10 +186,10 @@ def build_error_index(
     occurrences de chaque unité notée au CER, vérifie qu'elles retombent sur
     le ``RunResult`` de ``result_path``, et écrit l'index à côté de lui."""
     published = load_run_result(result_path)
-    texts: dict[_Key, tuple[str, str]] = {}
+    texts: dict[_Key, ScoredTexts] = {}
 
-    def keep(view: str, pipeline: str, document: str, ref: str, hyp: str) -> None:
-        texts[(view, pipeline, document)] = (ref, hyp)
+    def keep(scored: ScoredTexts) -> None:
+        texts[(scored.view, scored.pipeline, scored.document)] = scored
 
     run(
         spec,
@@ -178,25 +200,45 @@ def build_error_index(
         paths_root=paths_root,
         text_sink=keep,
     )
+    views = {view.name: view for view in spec.evaluation.views}
     units: list[UnitRecord] = []
     found: list[OccurrenceRecord] = []
+    folded: list[OccurrenceRecord] = []
     for key, stat, observation_id in _published_counts(published):
         if key not in texts:
             raise ErrorIndexError(
                 f"{_named(key)} : le run publie un CER que la re-notation n'a pas "
                 "relu — le cache n'est pas celui de ce run."
             )
-        unit = occurrences(*texts[key])
+        scored, view = texts[key], views[key[0]]
+        unit = occurrences(scored.reference, scored.hypothesis)
         try:
             check_counts(unit, stat)
         except EvaluationError as exc:
             raise ErrorIndexError(f"{_named(key)} : {exc}") from exc
-        units.append(UnitRecord(*key, observation_id, *_counts(stat)))
+        fold = partial(prepare_text, view=view)
+        raw_reference = scored.raw_reference
+        starts = None if raw_reference is None else line_starts(raw_reference, fold)
+        units.append(
+            UnitRecord(*key, observation_id, *_counts(stat), starts is not None)
+        )
         found += [
-            OccurrenceRecord(*key, **o.model_dump(exclude={"rank"}), rank=o.rank)
+            _record(
+                key,
+                o,
+                None if starts is None else bisect_right(starts, o.ref_start),
+                None,
+            )
             for o in unit
         ]
-    fingerprint = _fingerprint(units, found)
+        if raw_reference is not None and scored.raw_hypothesis is not None:
+            folded += [
+                _record(
+                    key, o, raw_reference.count("\n", 0, o.ref_start) + 1, _rule(view)
+                )
+                for o in tolerated(raw_reference, scored.raw_hypothesis, fold)
+            ]
+    fingerprint = _fingerprint(units, found, folded)
     path = index_path_for(result_path)
     ErrorIndexStore(path).write(
         {
@@ -209,12 +251,14 @@ def build_error_index(
         },
         units,
         found,
+        folded,
     )
     return IndexSummary(
         run_id=published.manifest.run_id,
         path=path.name,
         units=len(units),
         occurrences=len(found),
+        tolerated=len(folded),
         fingerprint=fingerprint,
     )
 
@@ -223,11 +267,16 @@ def search_occurrences(result_path: Path, query: OccurrenceQuery) -> OccurrenceP
     """Les occurrences de l'index de ``result_path`` qui répondent à ``query``."""
     store, meta = _opened(result_path, query.view, query.pipelines)
     total, records = store.search(
-        _selection(query), order=query.order, limit=query.limit, offset=query.offset
+        _selection(query),
+        order=query.order,
+        limit=query.limit,
+        offset=query.offset,
+        table="tolerated" if query.tolerated else "occurrences",
     )
     following = query.offset + len(records)
     return OccurrencePage(
         run_id=meta["run_id"],
+        tolerated=query.tolerated,
         total=total,
         rows=tuple(
             OccurrenceRow(metric=meta["metric"], **record.__dict__)
@@ -244,7 +293,11 @@ def group_occurrences(
     référence → sortie, type, page ou pipeline), les plus fréquentes d'abord."""
     store, meta = _opened(result_path, query.view, query.pipelines)
     total, groups = store.group(
-        _selection(query), by, limit=query.limit, offset=query.offset
+        _selection(query),
+        by,
+        limit=query.limit,
+        offset=query.offset,
+        table="tolerated" if query.tolerated else "occurrences",
     )
     names = {"confusion": ("reference", "hypothesis")}.get(by, (by,))
     following = query.offset + len(groups)
@@ -252,6 +305,7 @@ def group_occurrences(
         run_id=meta["run_id"],
         view=query.view,
         metric=meta["metric"],
+        tolerated=query.tolerated,
         by=by,
         total_groups=total,
         rows=tuple(
@@ -293,17 +347,46 @@ def _named(key: _Key) -> str:
     return f"vue {view!r}, pipeline {pipeline!r}, document {document!r}"
 
 
-def _fingerprint(units: list[UnitRecord], found: list[OccurrenceRecord]) -> str:
+def _fingerprint(
+    units: list[UnitRecord],
+    found: list[OccurrenceRecord],
+    folded: list[OccurrenceRecord],
+) -> str:
     """SHA-256 du contenu rangé, dans un ordre total : deux constructions des
     mêmes entrées ont la même empreinte (G3)."""
     digest = hashlib.sha256()
     for record in sorted(units, key=lambda u: (u.view, u.pipeline, u.document)):
         digest.update(json.dumps(record.__dict__, sort_keys=True).encode())
-    for occurrence in sorted(
-        found, key=lambda o: (o.view, o.pipeline, o.document, o.rank)
-    ):
-        digest.update(json.dumps(occurrence.__dict__, sort_keys=True).encode())
+    for table, records in (("occurrences", found), ("tolerated", folded)):
+        digest.update(table.encode())
+        for occurrence in sorted(
+            records, key=lambda o: (o.view, o.pipeline, o.document, o.rank)
+        ):
+            digest.update(json.dumps(occurrence.__dict__, sort_keys=True).encode())
     return digest.hexdigest()
+
+
+def _record(
+    key: _Key, occurrence: Occurrence, line: int | None, rule: str | None
+) -> OccurrenceRecord:
+    return OccurrenceRecord(
+        *key,
+        **occurrence.model_dump(exclude={"rank"}),
+        rank=occurrence.rank,
+        line=line,
+        rule=rule,
+    )
+
+
+def _rule(view: EvaluationView) -> str:
+    """Ce qui replie une différence tolérée : le profil de la vue, et les
+    caractères qu'elle exclut."""
+    parts = (
+        [f"profil {view.normalization_profile}"] if view.normalization_profile else []
+    )
+    if view.char_exclude:
+        parts.append(f"exclus {view.char_exclude!r}")
+    return " + ".join(parts) or "aucune"
 
 
 def _opened(

@@ -15,7 +15,7 @@ jamais le banc.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -108,6 +108,47 @@ def _occurrence(
     )
 
 
+def tolerated(
+    raw_reference: str, raw_hypothesis: str, fold: Callable[[str], str]
+) -> tuple[Occurrence, ...]:
+    """Les différences que la normalisation ``fold`` (le profil de la vue)
+    **replie** : les blocs d'éditions des textes **bruts** dont les deux côtés
+    deviennent égaux une fois normalisés (« ſ » lu « s » sous un profil qui
+    plie le s long). Positions en caractères des textes bruts.
+
+    Elles ne sont **jamais** comptées (G4) : la statistique les ignore, et
+    l'index les range à part. Un bloc qui mêle une différence repliée et une
+    vraie erreur n'est pas toléré : la vraie erreur est dans les occurrences."""
+    return tuple(
+        occurrence
+        for occurrence in occurrences(raw_reference, raw_hypothesis)
+        if fold(occurrence.reference) == fold(occurrence.hypothesis)
+    )
+
+
+def line_starts(
+    raw_reference: str, fold: Callable[[str], str]
+) -> tuple[int, ...] | None:
+    """Le début de chaque ligne de la référence dans le texte **normalisé** que
+    compare la métrique, ou ``None`` si la normalisation ne se fait pas ligne
+    à ligne (un profil qui fusionne les lignes, une césure recollée) : la
+    ligne d'une occurrence n'est alors pas devinée.
+
+    La normalisation est prise ligne à ligne, puis recollée par le séparateur
+    que le profil donne aux fins de ligne ; la localisation n'existe que si ce
+    recollement redonne **exactement** le texte normalisé entier."""
+    whole = fold(raw_reference)
+    lines = [fold(line) for line in raw_reference.split("\n")]
+    for separator in ("\n", " ", ""):
+        if separator.join(lines) == whole:
+            starts, at = [], 0
+            for line in lines:
+                starts.append(at)
+                at += len(line) + len(separator)
+            return tuple(starts)
+    return None
+
+
 def check_counts(found: Sequence[Occurrence], published: EditCounts) -> None:
     """Refuse des occurrences dont les comptes ne retombent pas **exactement**
     sur la statistique publiée (``EvaluationError``)."""
@@ -129,5 +170,7 @@ __all__ = [
     "Occurrence",
     "OccurrenceKind",
     "check_counts",
+    "line_starts",
     "occurrences",
+    "tolerated",
 ]

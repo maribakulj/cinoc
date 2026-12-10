@@ -14,7 +14,12 @@ from hypothesis import strategies as st
 
 from cinoc.evaluation._alignment import canonical_counts, canonical_path
 from cinoc.evaluation.errors import EvaluationError
-from cinoc.evaluation.occurrences import check_counts, occurrences
+from cinoc.evaluation.occurrences import (
+    check_counts,
+    line_starts,
+    occurrences,
+    tolerated,
+)
 from cinoc.evaluation.statistics import EditCounts, canonical_edit_counts
 
 _TEXT = st.text(alphabet="abcſ ", max_size=24)
@@ -87,3 +92,22 @@ def test_counts_that_disagree_are_refused() -> None:
     wrong = EditCounts(substitutions=0, deletions=1, insertions=1, reference_length=4)
     with pytest.raises(EvaluationError, match="contredirait le banc"):
         check_counts(found, wrong)
+
+
+def _fold_long_s(text: str) -> str:
+    return text.replace("ſ", "s")
+
+
+def test_a_folded_difference_is_tolerated_and_a_real_one_is_not() -> None:
+    found = tolerated("leſ chats ſont", "les chats sont", _fold_long_s)
+    assert [(o.reference, o.hypothesis) for o in found] == [("ſ", "s"), ("ſ", "s")]
+    # Une vraie erreur n'est jamais tolérée ; elle reste une occurrence comptée.
+    assert tolerated("chat", "chal", _fold_long_s) == ()
+    assert occurrences(_fold_long_s("leſ"), _fold_long_s("les")) == ()
+
+
+def test_lines_are_located_only_when_the_profile_keeps_them() -> None:
+    assert line_starts("abc\nſde\nf", _fold_long_s) == (0, 4, 8)
+    assert line_starts("ab\ncd", lambda t: t.replace("\n", " ")) == (0, 3)
+    # Une césure recollée fusionne deux lignes : la ligne n'est pas devinée.
+    assert line_starts("ab-\ncd", lambda t: t.replace("-\n", "")) is None

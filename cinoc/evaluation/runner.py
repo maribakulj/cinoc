@@ -14,7 +14,7 @@ et les supports apparié et global, dans ``evaluation.aggregation``.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 
 from cinoc.domain.artifacts import ArtifactType, StepArtifacts
 from cinoc.domain.corpus import CorpusSpec
@@ -32,6 +32,7 @@ from cinoc.evaluation.aggregation import (
 )
 from cinoc.evaluation.calibration import calibration_analysis
 from cinoc.evaluation.conformity import conformity_analysis
+from cinoc.evaluation.context import ScoredTexts, TextSink
 from cinoc.evaluation.correction import correction_analysis
 from cinoc.evaluation.decisions import decisions_analysis, declared_line_outcomes
 from cinoc.evaluation.economics import economics_analysis
@@ -118,9 +119,6 @@ def _analyses_actives(evaluation: EvaluationSpec) -> frozenset[str] | None:
     return voulues
 
 
-#: Reçoit ``(vue, pipeline, document, référence, sortie)`` d'une unité notée en
-#: texte : les deux textes que comparent les métriques texte de la vue.
-TextSink = Callable[[str, str, str, str, str], None]
 
 
 def evaluate_run(
@@ -242,12 +240,17 @@ def evaluate_run(
                     scored.layout_context,
                 )
                 if text_sink is not None and scored.text_context is not None:
+                    context = scored.text_context
                     text_sink(
-                        view.name,
-                        pipeline_name,
-                        document.id,
-                        str(scored.text_context.reference),
-                        str(scored.text_context.hypothesis),
+                        ScoredTexts(
+                            view.name,
+                            pipeline_name,
+                            document.id,
+                            str(context.reference),
+                            str(context.hypothesis),
+                            context.raw_reference,
+                            context.raw_hypothesis,
+                        )
                     )
                 for name, score, stat in zip(
                     view.metric_names, identified, scored.operational, strict=True
@@ -588,4 +591,4 @@ def _without_reference(
     return found is not None and not reference_defines(found)
 
 
-__all__ = ["PipelineOutputs", "TextSink", "evaluate_run"]
+__all__ = ["PipelineOutputs", "ScoredTexts", "TextSink", "evaluate_run"]
