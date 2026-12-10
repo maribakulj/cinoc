@@ -17,6 +17,7 @@ from cinoc.formats.pagexml import (
     parse_pagexml,
     write_pagexml,
 )
+from cinoc.formats.pagexml.layout_map import page_to_layout
 
 _NS = f'xmlns="{PAGE_NS}"'
 
@@ -94,6 +95,43 @@ def test_parse_text_region_and_line() -> None:
     assert region.coords == ((0, 0), (100, 0), (100, 30))
     line = region.text_lines[0]
     assert line.baseline == ((0, 25), (100, 25))
+
+
+def _page_2010(points: str) -> bytes:
+    """Une région à texte sans ligne, comme les VT d'IMPACT (PAGE 2010-03-19)."""
+    ns = "http://schema.primaresearch.org/PAGE/gts/pagecontent/2010-03-19"
+    return (
+        f'<PcGts xmlns="{ns}"><Page imageFilename="p.tif" imageWidth="200" '
+        f'imageHeight="300"><TextRegion id="r1" type="header"><Coords>{points}'
+        f"</Coords><TextEquiv><Unicode>L'AURORE</Unicode></TextEquiv></TextRegion>"
+        f"</Page></PcGts>"
+    ).encode()
+
+
+def test_the_2010_points_are_child_elements() -> None:
+    """Avant 2013, ``Coords`` porte des ``<Point>`` et pas d'attribut ``points`` :
+    la page était lue sans aucune géométrie, sans un avertissement."""
+    raw = _page_2010(
+        '\n<Point x="10" y="20"/>\n<Point x="90" y="20"/><Point x="90" y="60"/>'
+    )
+    region = parse_pagexml(raw).pages[0].regions[0]
+    assert region.coords == ((10, 20), (90, 20), (90, 60))
+    assert page_to_layout(parse_pagexml(raw)).pages[0].regions[0].geometry is not None
+
+
+@pytest.mark.parametrize("bad", ['<Point x="10"/>', '<Point x="a" y="2"/>'])
+def test_a_malformed_2010_point_drops_the_whole_polygon(
+    bad: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Un polygone amputé d'un point serait une autre forme : géométrie ignorée,
+    et dite."""
+    doc = parse_pagexml(_page_2010(f'<Point x="1" y="2"/>{bad}'))
+    assert doc.pages[0].regions[0].coords is None
+    assert "géométrie ignorée" in caplog.text
+
+
+def test_empty_coords_have_no_geometry() -> None:
+    assert parse_pagexml(_page_2010("")).pages[0].regions[0].coords is None
 
 
 def test_textequiv_lowest_index_wins() -> None:

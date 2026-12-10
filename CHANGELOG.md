@@ -766,7 +766,7 @@ suivantes ne les répètent pas.
   eScriptorium ou Transkribus. Les ALTO et PAGE écrits par Cinoc passent les XSD
   officiels (ALTO 4.4, PAGE 2019), vérifié en test.
 
-**Contrôle qualité de la segmentation Gallica** (D-316 → D-338, guide
+**Contrôle qualité de la segmentation Gallica** (D-316 → D-339, guide
 [`docs/qc-segmentation.md`](docs/qc-segmentation.md))
 
 - `cinoc corpus qc <dossier>` lit un corpus rangé (image, ALTO Gallica, vérité
@@ -799,6 +799,9 @@ suivantes ne les répètent pas.
   leur aire au moins) sont comparées d'un seul tenant. Un lecteur de bloc ne paie
   plus la taille de ses blocs, seulement ce qu'il lit mal ; c'est le coût du tri
   au grain du bloc (`--qc-unit region`).
+- Les coordonnées des **PAGE d'avant 2013** (`<Coords><Point x= y=/></Coords>` :
+  IMPACT, Europeana) sont lues. Ces pages passaient pour n'avoir aucune géométrie,
+  sans avertissement : blocs non découpés, mesures de structure sans objet.
 - **Tri par page** `keep` / `resegment` / `undetermined` sur une règle déclarée
   (`--triage-threshold`, `--triage-confidence`), avec intervalle par strate sur les
   grappes ; **attribution** des erreurs par région (lignes manquées, coupées,
