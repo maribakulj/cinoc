@@ -14,7 +14,7 @@ et les supports apparié et global, dans ``evaluation.aggregation``.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 from cinoc.domain.artifacts import ArtifactType, StepArtifacts
 from cinoc.domain.corpus import CorpusSpec
@@ -118,6 +118,11 @@ def _analyses_actives(evaluation: EvaluationSpec) -> frozenset[str] | None:
     return voulues
 
 
+#: Reçoit ``(vue, pipeline, document, référence, sortie)`` d'une unité notée en
+#: texte : les deux textes que comparent les métriques texte de la vue.
+TextSink = Callable[[str, str, str, str, str], None]
+
+
 def evaluate_run(
     *,
     corpus: CorpusSpec,
@@ -126,12 +131,19 @@ def evaluate_run(
     registry: MetricRegistry,
     manifest: RunManifest,
     usage: tuple[DocumentUsage, ...] = (),
+    text_sink: TextSink | None = None,
 ) -> RunResult:
     """Calcule le ``RunResult`` depuis les sorties de pipelines et la GT.
 
     ``usage`` (ressources mesurées par l'orchestrateur, une entrée par
     pipeline × document exécuté) est embarqué tel quel, **trié** (pipeline,
     document_id) pour un ordre déterministe.
+
+    ``text_sink`` (optionnel) reçoit, pour chaque unité notée en texte, la
+    référence et la sortie **telles que les métriques texte les comparent**
+    (normalisées par la vue, zones exclues retirées) : c'est par là que l'index
+    des erreurs localise les éditions d'une statistique publiée, sans seconde
+    normalisation qui pourrait diverger (D-406). Il ne change aucun résultat.
     """
     pipeline_order = [spec.name for spec in manifest.pipeline_specs]
     pipeline_specs = {spec.name: spec for spec in manifest.pipeline_specs}
@@ -229,6 +241,14 @@ def evaluate_run(
                     scored.entity_context,
                     scored.layout_context,
                 )
+                if text_sink is not None and scored.text_context is not None:
+                    text_sink(
+                        view.name,
+                        pipeline_name,
+                        document.id,
+                        str(scored.text_context.reference),
+                        str(scored.text_context.hypothesis),
+                    )
                 for name, score, stat in zip(
                     view.metric_names, identified, scored.operational, strict=True
                 ):
@@ -568,4 +588,4 @@ def _without_reference(
     return found is not None and not reference_defines(found)
 
 
-__all__ = ["PipelineOutputs", "evaluate_run"]
+__all__ = ["PipelineOutputs", "TextSink", "evaluate_run"]

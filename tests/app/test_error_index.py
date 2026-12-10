@@ -1,0 +1,153 @@
+"""L'index des erreurs : il range les éditions d'une statistique publiée, et ne
+la contredit jamais (G2), à chaque construction la même (G3) — D-406."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from cinoc.adapters.storage.error_index_store import ErrorIndexStore
+from cinoc.app import run
+from cinoc.app.demo import demo_run_spec, write_demo_corpus
+from cinoc.app.error_index import (
+    ErrorIndexError,
+    OccurrenceQuery,
+    build_error_index,
+    group_occurrences,
+    index_path_for,
+    search_occurrences,
+)
+from cinoc.app.modules import ModuleRegistry, register_default_modules
+from cinoc.app.results import dump_run_result, load_run_result
+from cinoc.app.resume import ResumeStore
+from cinoc.domain.run_spec import RunSpec
+from cinoc.evaluation.statistics import EditCounts
+
+
+def _registry() -> ModuleRegistry:
+    registry = ModuleRegistry()
+    register_default_modules(registry)
+    return registry
+
+
+@pytest.fixture
+def demo(tmp_path: Path) -> tuple[Path, RunSpec]:
+    """Un run de démonstration, son cache et son ``RunResult`` sur le disque."""
+    spec = demo_run_spec(write_demo_corpus(tmp_path))
+    result = run(
+        spec,
+        registry=_registry(),
+        code_version="t",
+        paths_root=tmp_path,
+        resume_store=ResumeStore(tmp_path / "cache"),
+    )
+    dump_run_result(result, tmp_path / "demo.json")
+    return tmp_path, spec
+
+
+def _build(root: Path, spec: RunSpec) -> str:
+    return build_error_index(
+        root / "demo.json",
+        spec,
+        resume_dir=root / "cache",
+        registry=_registry(),
+        code_version="t",
+        paths_root=root,
+    ).fingerprint
+
+
+def test_the_index_falls_back_exactly_on_the_published_counts(
+    demo: tuple[Path, RunSpec],
+) -> None:
+    root, spec = demo
+    first = _build(root, spec)
+    assert _build(root, spec) == first  # G3
+    result = load_run_result(root / "demo.json")
+    published = {
+        (d.view, d.pipeline, d.document_id): s.stat
+        for d in result.documents
+        for s in d.scores
+        if s.metric == "cer" and isinstance(s.stat, EditCounts)
+    }
+    units = ErrorIndexStore(index_path_for(root / "demo.json")).units()
+    assert {(u.view, u.pipeline, u.document) for u in units} == set(published)
+    with sqlite3.connect(index_path_for(root / "demo.json")) as connection:
+        sums = connection.execute(
+            "SELECT view, pipeline, document, SUM(substitutions), SUM(deletions), "
+            "SUM(insertions) FROM occurrences GROUP BY view, pipeline, document"
+        ).fetchall()
+    for view, pipeline, document, s, d, i in sums:
+        stat = published[(view, pipeline, document)]
+        assert (s, d, i) == (stat.substitutions, stat.deletions, stat.insertions)
+
+
+def test_an_index_that_would_contradict_the_run_is_refused(
+    demo: tuple[Path, RunSpec],
+) -> None:
+    """Un ``RunResult`` dont une statistique ne correspond pas au cache : la
+    construction échoue, et aucun index n'est écrit."""
+    root, spec = demo
+    path = root / "demo.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    stat = next(
+        score["stat"]
+        for document in data["documents"]
+        for score in document["scores"]
+        if score["metric"] == "cer" and (score.get("stat") or {}).get("substitutions")
+    )
+    # Même distance, donc même CER : seule la ventilation (S, D) change.
+    stat["substitutions"] -= 1
+    stat["deletions"] += 1
+    path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ErrorIndexError, match="contredirait le banc"):
+        _build(root, spec)
+    assert not index_path_for(root / "demo.json").exists()
+
+
+def test_search_and_group_name_their_provenance(demo: tuple[Path, RunSpec]) -> None:
+    root, spec = demo
+    _build(root, spec)
+    page = search_occurrences(
+        root / "demo.json", OccurrenceQuery(view="texte", order="edits", limit=2)
+    )
+    assert page.run_id == "demo" and page.total >= 2 and page.next_offset == 2
+    for row in page.rows:
+        assert (row.view, row.metric) == ("texte", "cer")
+        assert row.pipeline and row.document
+    groups = group_occurrences(
+        root / "demo.json", OccurrenceQuery(view="texte"), "confusion"
+    )
+    assert sum(g.occurrences for g in groups.rows) == page.total
+    assert set(groups.rows[0].key) == {"reference", "hypothesis"}
+    found = search_occurrences(
+        root / "demo.json", OccurrenceQuery(view="texte", contains="ſ")
+    )
+    assert found.rows and all(
+        "ſ" in r.reference or "ſ" in r.hypothesis for r in found.rows
+    )
+
+
+def test_a_missing_index_or_an_unknown_name_is_refused(
+    demo: tuple[Path, RunSpec],
+) -> None:
+    root, spec = demo
+    with pytest.raises(ErrorIndexError, match="cinoc errors build"):
+        search_occurrences(root / "demo.json", OccurrenceQuery())
+    _build(root, spec)
+    with pytest.raises(ErrorIndexError, match="'textes'"):
+        search_occurrences(root / "demo.json", OccurrenceQuery(view="textes"))
+    with pytest.raises(ErrorIndexError, match="absent"):
+        search_occurrences(root / "demo.json", OccurrenceQuery(pipelines=("x",)))
+
+
+def test_reading_the_index_cannot_write_it(demo: tuple[Path, RunSpec]) -> None:
+    root, spec = demo
+    _build(root, spec)
+    store = ErrorIndexStore(index_path_for(root / "demo.json"))
+    connection = store._connect()  # noqa: SLF001 — la connexion de lecture
+    with pytest.raises(sqlite3.OperationalError, match="readonly"):
+        connection.execute("DELETE FROM occurrences")
+    connection.close()

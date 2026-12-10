@@ -23,6 +23,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from cinoc.adapters.images import thumbnail_bytes
+from cinoc.adapters.storage.error_index_store import GroupBy
+from cinoc.app.error_index import MAX_LIMIT as ERRORS_MAX
+from cinoc.app.error_index import (
+    OccurrenceQuery,
+    group_occurrences,
+    search_occurrences,
+)
 from cinoc.app.portable_paths import confine_image_refs
 from cinoc.app.report_images import image_ref_for
 from cinoc.app.results import load_run_result
@@ -35,6 +42,7 @@ from cinoc.app.run_query import (
     run_overview,
 )
 from cinoc.app.security import PathSecurityError
+from cinoc.evaluation.occurrences import OccurrenceKind
 from cinoc.evaluation.result import RunResult
 from cinoc.interfaces.web.catalog import available_reports, resolve_report
 from cinoc.reports.compare import compare_runs
@@ -55,6 +63,8 @@ TOOLS: tuple[str, ...] = (
     "document_detail",
     "page_image",
     "compare",
+    "errors_search",
+    "errors_group",
 )
 
 _INSTRUCTIONS = (
@@ -77,9 +87,14 @@ _DIAGNOSE = """Diagnostiquer le run {run}.
 3. Pour trois à cinq de ces pages : document_detail (toutes ses observations et
    l'issue de chaque étape), puis page_image pour regarder la page avant d'en
    dire quoi que ce soit.
-4. Rendez des constats, chacun avec sa preuve : run, vue, métrique, pipeline,
-   document, valeur, et ce que montre l'image. Un constat sans preuve n'en est
-   pas un ; un nombre qui n'est pas rendu par un outil ne s'écrit pas.
+4. Si le run a son index des erreurs : errors_group (by="confusion") par
+   pipeline, pour les confusions les plus fréquentes, puis errors_search sur
+   chacune pour en voir les occurrences en contexte et les pages où elles
+   tombent. Sans index, l'outil le dit : ne concluez rien sur les erreurs.
+5. Rendez des constats, chacun avec sa preuve : run, vue, métrique, pipeline,
+   document, valeur ou occurrence, et ce que montre l'image. Un constat sans
+   preuve n'en est pas un ; un nombre qui n'est pas rendu par un outil ne
+   s'écrit pas.
 """
 
 
@@ -171,12 +186,112 @@ def build_server(reports_dir: Path) -> FastMCP:
             "deltas": [asdict(d) for d in compare_runs(a, b)],
         }
 
+    def indexed(run: str) -> Path:
+        """Le ``RunResult`` du run, dont l'index des erreurs est voisin."""
+        try:
+            return resolve_report(root, run)
+        except PathSecurityError as exc:
+            raise RunQueryError(f"run {run!r} introuvable dans le dossier.") from exc
+
+    @server.tool()
+    def errors_search(
+        run: str,
+        view: str | None = None,
+        pipelines: list[str] | None = None,
+        documents: list[str] | None = None,
+        kinds: list[OccurrenceKind] | None = None,
+        reference: str | None = None,
+        hypothesis: str | None = None,
+        contains: str | None = None,
+        order: Literal["text", "edits"] = "text",
+        limit: int = 50,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        """Les occurrences d'erreurs du CER, chacune à sa place : texte de la
+        VT et texte lu, contexte, page, pipeline, vue. ``reference`` et
+        ``hypothesis`` filtrent un texte exact ; ``contains`` cherche dans l'un
+        ou l'autre ; ``order="edits"`` met les plus longues d'abord. Exige
+        l'index du run (``cinoc errors build``)."""
+        return search_occurrences(
+            indexed(run),
+            _occurrence_query(
+                view,
+                pipelines,
+                documents,
+                kinds,
+                reference,
+                hypothesis,
+                contains,
+                order,
+                limit,
+                offset,
+            ),
+        ).model_dump(mode="json")
+
+    @server.tool()
+    def errors_group(
+        run: str,
+        by: GroupBy = "confusion",
+        view: str | None = None,
+        pipelines: list[str] | None = None,
+        documents: list[str] | None = None,
+        kinds: list[OccurrenceKind] | None = None,
+        contains: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        """Les occurrences groupées — ``confusion`` (VT → lu), ``kind``,
+        ``document`` ou ``pipeline`` —, les plus fréquentes d'abord, avec leur
+        nombre et leurs éditions."""
+        return group_occurrences(
+            indexed(run),
+            _occurrence_query(
+                view,
+                pipelines,
+                documents,
+                kinds,
+                None,
+                None,
+                contains,
+                "text",
+                limit,
+                offset,
+            ),
+            by,
+        ).model_dump(mode="json")
+
     @server.prompt(name="diagnostiquer")
     def diagnose(run: str) -> str:
         """Procédure de diagnostic d'un run, preuves à l'appui."""
         return _DIAGNOSE.format(run=run)
 
     return server
+
+
+def _occurrence_query(
+    view: str | None,
+    pipelines: list[str] | None,
+    documents: list[str] | None,
+    kinds: list[OccurrenceKind] | None,
+    reference: str | None,
+    hypothesis: str | None,
+    contains: str | None,
+    order: Literal["text", "edits"],
+    limit: int,
+    offset: int,
+) -> OccurrenceQuery:
+    return OccurrenceQuery(
+        view=view,
+        pipelines=tuple(pipelines or ()),
+        documents=tuple(documents or ()),
+        kinds=tuple(kinds or ()),
+        reference=reference,
+        hypothesis=hypothesis,
+        contains=contains,
+        order=order,
+        limit=min(max(limit, 1), ERRORS_MAX),
+        offset=max(offset, 0),
+    )
 
 
 __all__ = ["PAGE_PX", "TOOLS", "build_server"]

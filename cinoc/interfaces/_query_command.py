@@ -63,6 +63,7 @@ def add_query_parser(subparsers: _SousCommandes) -> None:
     cmd.add_argument(
         "--json", action="store_true", help="Réponse en JSON, telle que MCP la rend."
     )
+    cmd.set_defaults(handler=run_query)
 
 
 def run_query(args: argparse.Namespace) -> int:

@@ -1,0 +1,296 @@
+"""``ErrorIndexStore`` — l'index des occurrences d'erreurs d'un run, en SQLite
+(couche 5).
+
+Le rapport autonome plafonne ce qu'il embarque ; l'index n'a pas de plafond :
+chaque édition de chaque page, sous chaque pipeline et chaque vue, cherchable et
+groupable. Le store ne connaît que des **enregistrements primitifs**
+(``UnitRecord``, ``OccurrenceRecord``) : c'est la couche ``app``
+(``app/error_index.py``) qui les tire d'un ``RunResult`` et des textes notés, et
+qui vérifie qu'ils retombent sur ses statistiques (D-406).
+
+**Aucun SQL ne vient de l'appelant.** Une recherche est un ``OccurrenceFilter``
+typé ; le store en fait une requête paramétrée. Un agent ne peut ni écrire dans
+l'index ni lui faire exécuter autre chose qu'une lecture.
+
+**Écriture atomique.** L'index s'écrit dans un fichier voisin puis remplace
+l'ancien d'un seul geste : une construction interrompue ne laisse jamais un
+index à moitié écrit qu'on lirait comme complet.
+"""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+from collections.abc import Iterable, Mapping
+from contextlib import closing
+from dataclasses import astuple, dataclass, fields
+from pathlib import Path
+from typing import Literal
+
+from cinoc.domain.errors import CinocError
+
+_SCHEMA = """
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE units (
+    view TEXT NOT NULL, pipeline TEXT NOT NULL, document TEXT NOT NULL,
+    observation_id TEXT, substitutions INTEGER NOT NULL,
+    deletions INTEGER NOT NULL, insertions INTEGER NOT NULL,
+    reference_length INTEGER NOT NULL,
+    PRIMARY KEY (view, pipeline, document)
+);
+CREATE TABLE occurrences (
+    view TEXT NOT NULL, pipeline TEXT NOT NULL, document TEXT NOT NULL,
+    rank INTEGER NOT NULL, kind TEXT NOT NULL,
+    substitutions INTEGER NOT NULL, deletions INTEGER NOT NULL,
+    insertions INTEGER NOT NULL,
+    ref_start INTEGER NOT NULL, ref_end INTEGER NOT NULL,
+    hyp_start INTEGER NOT NULL, hyp_end INTEGER NOT NULL,
+    reference TEXT NOT NULL, hypothesis TEXT NOT NULL,
+    before TEXT NOT NULL, after TEXT NOT NULL,
+    PRIMARY KEY (view, pipeline, document, rank)
+);
+CREATE INDEX occurrences_pair ON occurrences (view, reference, hypothesis);
+CREATE INDEX occurrences_kind ON occurrences (view, kind);
+"""
+
+#: Les regroupements offerts, et les colonnes qui font la clé de chacun.
+GroupBy = Literal["confusion", "kind", "document", "pipeline"]
+_GROUP_COLUMNS: dict[str, tuple[str, ...]] = {
+    "confusion": ("reference", "hypothesis"),
+    "kind": ("kind",),
+    "document": ("document",),
+    "pipeline": ("pipeline",),
+}
+
+#: Ordre des occurrences : celui du texte, ou les plus longues d'abord.
+OccurrenceOrder = Literal["text", "edits"]
+
+
+class ErrorIndexStoreError(CinocError):
+    """Index absent, illisible, ou d'un autre schéma."""
+
+
+@dataclass(frozen=True)
+class UnitRecord:
+    """Une unité notée (vue × pipeline × document) et sa statistique publiée."""
+
+    view: str
+    pipeline: str
+    document: str
+    observation_id: str | None
+    substitutions: int
+    deletions: int
+    insertions: int
+    reference_length: int
+
+
+@dataclass(frozen=True)
+class OccurrenceRecord:
+    """Une occurrence, à sa place dans son unité."""
+
+    view: str
+    pipeline: str
+    document: str
+    rank: int
+    kind: str
+    substitutions: int
+    deletions: int
+    insertions: int
+    ref_start: int
+    ref_end: int
+    hyp_start: int
+    hyp_end: int
+    reference: str
+    hypothesis: str
+    before: str
+    after: str
+
+
+@dataclass(frozen=True)
+class OccurrenceFilter:
+    """Une sélection d'occurrences ; un champ vide ne filtre pas."""
+
+    view: str | None = None
+    pipelines: tuple[str, ...] = ()
+    documents: tuple[str, ...] = ()
+    kinds: tuple[str, ...] = ()
+    reference: str | None = None
+    hypothesis: str | None = None
+    #: Sous-chaîne cherchée dans le texte de la référence **ou** de la sortie.
+    contains: str | None = None
+
+
+@dataclass(frozen=True)
+class GroupRecord:
+    """Un groupe : sa clé, son nombre d'occurrences et d'éditions."""
+
+    key: tuple[str, ...]
+    occurrences: int
+    edits: int
+
+
+_OCCURRENCE_COLUMNS = tuple(f.name for f in fields(OccurrenceRecord))
+_UNIT_COLUMNS = tuple(f.name for f in fields(UnitRecord))
+_EDITS = "(substitutions + deletions + insertions)"
+
+
+class ErrorIndexStore:
+    """Un fichier d'index : l'écrire d'un bloc, le lire par filtres typés."""
+
+    def __init__(self, path: str | Path) -> None:
+        self.path = Path(path)
+
+    def write(
+        self,
+        meta: Mapping[str, str],
+        units: Iterable[UnitRecord],
+        occurrences: Iterable[OccurrenceRecord],
+    ) -> None:
+        """Écrit l'index entier dans un fichier voisin, puis le met en place."""
+        partial = self.path.with_name(self.path.name + ".partiel")
+        partial.unlink(missing_ok=True)
+        with closing(sqlite3.connect(partial)) as connection:
+            connection.executescript(_SCHEMA)
+            connection.executemany(
+                "INSERT INTO meta VALUES (?, ?)", sorted(meta.items())
+            )
+            connection.executemany(
+                f"INSERT INTO units VALUES ({_marks(_UNIT_COLUMNS)})",
+                (astuple(u) for u in units),
+            )
+            connection.executemany(
+                f"INSERT INTO occurrences VALUES ({_marks(_OCCURRENCE_COLUMNS)})",
+                (astuple(o) for o in occurrences),
+            )
+            connection.commit()
+        os.replace(partial, self.path)
+
+    def meta(self) -> dict[str, str]:
+        with closing(self._connect()) as connection:
+            return dict(connection.execute("SELECT key, value FROM meta").fetchall())
+
+    def units(self) -> tuple[UnitRecord, ...]:
+        """Toutes les unités, dans l'ordre (vue, pipeline, document)."""
+        with closing(self._connect()) as connection:
+            rows = connection.execute(
+                f"SELECT {', '.join(_UNIT_COLUMNS)} FROM units "
+                "ORDER BY view, pipeline, document"
+            ).fetchall()
+        return tuple(UnitRecord(*row) for row in rows)
+
+    def search(
+        self,
+        selection: OccurrenceFilter,
+        *,
+        order: OccurrenceOrder = "text",
+        limit: int,
+        offset: int = 0,
+    ) -> tuple[int, tuple[OccurrenceRecord, ...]]:
+        """``(total, page)`` des occurrences sélectionnées."""
+        where, params = _where(selection)
+        ordering = (
+            "view, pipeline, document, rank"
+            if order == "text"
+            else f"{_EDITS} DESC, view, pipeline, document, rank"
+        )
+        with closing(self._connect()) as connection:
+            (total,) = connection.execute(
+                f"SELECT COUNT(*) FROM occurrences {where}", params
+            ).fetchone()
+            rows = connection.execute(
+                f"SELECT {', '.join(_OCCURRENCE_COLUMNS)} FROM occurrences {where} "
+                f"ORDER BY {ordering} LIMIT ? OFFSET ?",
+                (*params, limit, offset),
+            ).fetchall()
+        return int(total), tuple(OccurrenceRecord(*row) for row in rows)
+
+    def group(
+        self,
+        selection: OccurrenceFilter,
+        by: GroupBy,
+        *,
+        limit: int,
+        offset: int = 0,
+    ) -> tuple[int, tuple[GroupRecord, ...]]:
+        """``(nombre de groupes, page)`` : les groupes les plus fréquents
+        d'abord, puis par clé (ordre total, donc déterministe)."""
+        columns = ", ".join(_GROUP_COLUMNS[by])
+        where, params = _where(selection)
+        with closing(self._connect()) as connection:
+            (total,) = connection.execute(
+                f"SELECT COUNT(*) FROM (SELECT 1 FROM occurrences {where} "
+                f"GROUP BY {columns})",
+                params,
+            ).fetchone()
+            rows = connection.execute(
+                f"SELECT {columns}, COUNT(*), SUM({_EDITS}) FROM occurrences "
+                f"{where} GROUP BY {columns} "
+                f"ORDER BY COUNT(*) DESC, SUM({_EDITS}) DESC, {columns} "
+                "LIMIT ? OFFSET ?",
+                (*params, limit, offset),
+            ).fetchall()
+        width = len(_GROUP_COLUMNS[by])
+        return int(total), tuple(
+            GroupRecord(tuple(row[:width]), int(row[width]), int(row[width + 1]))
+            for row in rows
+        )
+
+    def _connect(self) -> sqlite3.Connection:
+        """Connexion en **lecture seule** (``mode=ro``) : rien de ce qui lit
+        l'index ne peut l'écrire."""
+        if not self.path.is_file():
+            raise ErrorIndexStoreError(f"index introuvable : {self.path.name}")
+        try:
+            connection = sqlite3.connect(
+                f"{self.path.resolve().as_uri()}?mode=ro", uri=True
+            )
+            connection.execute("SELECT key FROM meta LIMIT 1")
+        except sqlite3.DatabaseError as exc:
+            raise ErrorIndexStoreError(
+                f"index illisible : {self.path.name} ({exc})"
+            ) from exc
+        return connection
+
+
+def _marks(columns: tuple[str, ...]) -> str:
+    return ", ".join("?" for _ in columns)
+
+
+def _where(selection: OccurrenceFilter) -> tuple[str, tuple[object, ...]]:
+    """La clause ``WHERE`` d'un filtre, **paramétrée** : aucune valeur n'entre
+    dans le texte de la requête."""
+    clauses: list[str] = []
+    params: list[object] = []
+    for column, value in (
+        ("view", selection.view),
+        ("reference", selection.reference),
+        ("hypothesis", selection.hypothesis),
+    ):
+        if value is not None:
+            clauses.append(f"{column} = ?")
+            params.append(value)
+    for column, values in (
+        ("pipeline", selection.pipelines),
+        ("document", selection.documents),
+        ("kind", selection.kinds),
+    ):
+        if values:
+            clauses.append(f"{column} IN ({_marks(values)})")
+            params.extend(values)
+    if selection.contains is not None:
+        clauses.append("(instr(reference, ?) > 0 OR instr(hypothesis, ?) > 0)")
+        params.extend((selection.contains, selection.contains))
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    return where, tuple(params)
+
+
+__all__ = [
+    "ErrorIndexStore",
+    "ErrorIndexStoreError",
+    "GroupBy",
+    "GroupRecord",
+    "OccurrenceFilter",
+    "OccurrenceOrder",
+    "OccurrenceRecord",
+    "UnitRecord",
+]

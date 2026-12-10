@@ -46,6 +46,7 @@ from __future__ import annotations
 
 from collections.abc import Hashable, Iterator, Sequence
 from functools import lru_cache
+from typing import Literal
 
 from rapidfuzz.distance import Levenshtein, Opcode
 
@@ -320,15 +321,45 @@ def canonical_equal(
     tail = 0
     while tail < min(n, m) and reference[n - 1 - tail] == hypothesis[m - 1 - tail]:
         tail += 1
-    equal = set(range(m - tail, m))
+    return frozenset(
+        j for tag, _, j in canonical_path(reference, hypothesis) if tag == "equal"
+    )
+
+
+#: Un pas du chemin canonique : ``(tag, i, j)`` — ``equal`` et ``replace``
+#: alignent ``reference[i]`` sur ``hypothesis[j]`` ; ``delete`` saute
+#: ``reference[i]`` (``j`` : le rang de l'hypothèse où il manque) ; ``insert``
+#: ajoute ``hypothesis[j]`` (``i`` : le rang de la référence avant lequel il
+#: s'insère).
+PathStep = tuple[Literal["equal", "replace", "delete", "insert"], int, int]
+
+
+def canonical_path(
+    reference: Sequence[Hashable], hypothesis: Sequence[Hashable]
+) -> tuple[PathStep, ...]:
+    """Le chemin **canonique** entier, dans l'ordre du texte : celui que
+    retrace :func:`canonical_equal` (coût minimal, puis S maximal). Ses
+    ``replace``, ``delete`` et ``insert`` comptés sont **exactement** les (S, D,
+    I) de :func:`canonical_counts` — c'est ce qui permet de localiser chaque
+    édition d'une statistique publiée sans en changer un compte."""
+    n, m = len(reference), len(hypothesis)
+    tail = 0
+    while tail < min(n, m) and reference[n - 1 - tail] == hypothesis[m - 1 - tail]:
+        tail += 1
     ref, hyp = list(reference[: n - tail]), list(hypothesis[: m - tail])
+    path = _traced_path(ref, hyp)
+    path += [("equal", len(ref) + k, len(hyp) + k) for k in range(tail)]
+    return tuple(path)
+
+
+def _traced_path(ref: list[Hashable], hyp: list[Hashable]) -> list[PathStep]:
+    """Le chemin de la DP lexicographique, retracé depuis la fin puis remis à
+    l'endroit ; vide si les deux côtés le sont."""
     n, m = len(ref), len(hyp)
-    if n and m:
-        equal |= _traced_equal(ref, hyp)
-    return frozenset(equal)
-
-
-def _traced_equal(ref: list[Hashable], hyp: list[Hashable]) -> set[int]:
+    if not n or not m:
+        return [("delete", i, 0) for i in range(n)] + [
+            ("insert", 0, j) for j in range(m)
+        ]
     n, m = len(ref), len(hyp)
     band = max(int(Levenshtein.distance(*_codes(ref, hyp))), abs(n - m))
     k = n + m + 1
@@ -358,19 +389,25 @@ def _traced_equal(ref: list[Hashable], hyp: list[Hashable]) -> set[int]:
         index = j - lows[i]
         return rows[i][index] if 0 <= index < len(rows[i]) else inf
 
-    i, j, equal = n, m, set()
+    i, j = n, m
+    back: list[PathStep] = []
     while i > 0 and j > 0:
         here, same = at(i, j), ref[i - 1] == hyp[j - 1]
         if same and here == at(i - 1, j - 1):
-            equal.add(j - 1)
+            back.append(("equal", i - 1, j - 1))
             i, j = i - 1, j - 1
         elif not same and here == at(i - 1, j - 1) + k - 1:
+            back.append(("replace", i - 1, j - 1))
             i, j = i - 1, j - 1
         elif here == at(i - 1, j) + k:
+            back.append(("delete", i - 1, j))
             i -= 1
         else:
+            back.append(("insert", i, j - 1))
             j -= 1
-    return equal
+    back += [("delete", r, 0) for r in reversed(range(i))]
+    back += [("insert", 0, h) for h in reversed(range(j))]
+    return back[::-1]
 
 
 def char_mer(reference: str, hypothesis: str) -> tuple[float, int, int]:
@@ -391,8 +428,10 @@ def char_mer(reference: str, hypothesis: str) -> tuple[float, int, int]:
 
 __all__ = [
     "Pair",
+    "PathStep",
     "canonical_counts",
     "canonical_equal",
+    "canonical_path",
     "aligned_to_reference",
     "alignment",
     "char_counts",
