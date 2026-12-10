@@ -204,6 +204,8 @@ cinoc correct corpus/ --pipeline ocr_simple_tesseract  # …or the ALTO a Cinoc 
 cinoc compare a.json b.json -o diff.html         # compare two runs (deltas; --lang en)
 cinoc history runs.db --pipeline tesseract       # one pipeline's series over time
 cinoc history runs.db --threshold 0.01           # or: which pipelines regressed
+cinoc query run.json --metric cer --order desc   # the worst pages first, with their provenance
+cinoc query run.json --document page_012        # everything the run says about one page
 cinoc serve --port 8080                          # local web app
 ```
 
@@ -507,6 +509,20 @@ Report **flavors**, four of them, differing only in *where the pixels come from*
 The served flavor is what `GET /reports/{name}` uses: the gallery is paginated and every card is lazy, so a 5000-page run opens without a 50 MB download and without silently dropping the previews past the cap. The report is **bilingual FR/EN** (`?lang=en`).
 
 **Serving a report made on the command line.** `cinoc serve --reports-dir <folder>` serves every `RunResult` JSON of that folder, and reads its images **against that folder**: a `RunResult` names its images relative to the folder of the run config that produced it (`corpus/folio_001.png`), so write `--json` beside the config — `cinoc run corpus/corpus.yaml --json corpus/run.json`, then `cinoc serve --reports-dir corpus`. A run launched from the page reads its images against the uploaded corpora instead. Either way the server reads no file outside that root: a `../` or an absolute path that leaves it (a `RunResult` written before relative paths) loses its image, and the report falls back to its synthetic preview. A report deposited in the same folder as the server's data directory (`CINOC_DATA_DIR`) cannot be told apart from a run of the server, and is read like one.
+
+## Reading runs with an agent
+
+`cinoc query` asks a `RunResult` a question; `cinoc mcp` lets an agent ask it. Both call one function, which **sorts and filters what the run published and computes nothing**: every number comes with its run, view, metric, pipeline and support (*n scored / n expected*), and a missing value comes with its reason (the axis that set it aside), never a zero. A view, metric, pipeline or document the run does not know is refused by name — a typo never returns an empty list that would pass for an answer.
+
+```bash
+cinoc query run.json                                  # aggregates, coverage, failed units
+cinoc query run.json --view texte --metric cer --order desc --limit 20
+cinoc query run.json --document page_012              # every observation, every step outcome
+cinoc query run.json --metric cer --order desc --json # the agent's answer, as JSON
+cinoc mcp --reports-dir runs/                         # MCP over stdio (pip install 'cinoc[mcp]')
+```
+
+The MCP server is **read‑only**: it lists the runs of the folder, reads one (`run_overview`, `query`, `document_detail`), shows a page as a reduced JPEG (`page_image`, images confined to the folder as on the web) and compares two runs (`compare`, the deltas of `cinoc compare`). No tool writes, runs an engine or reaches the network. Its `diagnostiquer` prompt walks an agent through a run and asks, for each finding, the run, view, metric, page and value that prove it. To plug it into Claude Code: `claude mcp add cinoc -- cinoc mcp --reports-dir /path/to/runs`. The web app answers the same question at `GET /api/reports/{name}/query`.
 
 ---
 

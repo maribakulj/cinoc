@@ -723,6 +723,17 @@ suivantes ne les répètent pas.
 
 **Le banc**
 
+- **Interroger un run, pour une personne ou un agent (D-405).** `cinoc query
+  run.json` rend les agrégats principaux avec leurs effectifs (*n notés / n
+  attendus*) ; `--metric cer --order desc` les observations par document,
+  triées, par pages ; `--document` tout ce que le run publie sur une page ;
+  `--json` la réponse telle qu'un agent la reçoit. La même fonction sert
+  `GET /api/reports/{name}/query` et le serveur MCP `cinoc mcp --reports-dir
+  DOSSIER` (extra `[mcp]`), en **lecture seule** : liste des runs, vue
+  d'ensemble, observations, détail d'un document, page en JPEG réduit,
+  comparaison de deux runs, et une consigne `diagnostiquer` qui demande de
+  citer, pour chaque constat, le run, la vue, la métrique et la page. Rien n'y
+  est calculé : chaque nombre est un nombre du `RunResult`.
 - **Moteur déterministe** : pipelines OCR / HTR / VLM / OCR→LLM, exécutés par
   un orchestrateur unique (CLI **et** web), `RunManifest` reproductible,
   annulation et timeout coopératifs.

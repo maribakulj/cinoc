@@ -23,7 +23,9 @@ from cinoc.app.recipes import roles
 from cinoc.interfaces._archive_command import add_archive_parser
 from cinoc.interfaces._corpus_command import add_standardize_parser
 from cinoc.interfaces._correction_command import add_correct_parser
+from cinoc.interfaces._mcp_command import add_mcp_parser
 from cinoc.interfaces._qc_corpus_command import add_qc_parser
+from cinoc.interfaces._query_command import add_query_parser
 
 if TYPE_CHECKING:  # pragma: no cover
     # Type de l'objet rendu par ``add_subparsers`` : ``argparse`` n'en publie
@@ -560,6 +562,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     add_correct_parser(subparsers, _add_scoring)
     add_archive_parser(subparsers)
+    add_query_parser(subparsers)
+    add_mcp_parser(subparsers)
     _add_corpus(subparsers)
     _add_list(subparsers)
     serve_cmd = subparsers.add_parser(
@@ -593,6 +597,8 @@ SUBCOMMANDS: tuple[str, ...] = (
     "history",
     "hybrid",
     "compare",
+    "query",
+    "mcp",
     "corpus",
     "list",
     "archive",

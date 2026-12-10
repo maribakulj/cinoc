@@ -50,10 +50,15 @@ from cinoc.interfaces._cli_parser import SUBCOMMANDS
 #: datée, plutôt que tolérée en silence — comme l'a été pendant des mois
 #: l'absence de surface web de la post-correction.
 DETTES: dict[str, str] = {
-    # Vide depuis D-299 (S27) : `spec-web` (la porte « spec complète » reçoit
+    # `revue-station` (D-405) : la route d'interrogation d'un run sert la CLI et
+    # MCP dès E1 ; la page qui l'appelle est le carnet de revue d'E3
+    # (`PLAN_STATION.md`), qui la ferme.
+    "revue-station": "E3 du plan station : le carnet de revue de la page "
+    "rapport appelle GET /api/reports/{name}/query.",
+    # Fermées par D-299 (S27) : `spec-web` (la porte « spec complète » reçoit
     # une zone de dépôt sur la page d'une instance privée, et se ferme en mode
     # public) et `annulation-web` (le bouton « Arrêter » du suivi de run) sont
-    # fermées. Le dictionnaire reste pour la prochaine.
+    # fermées. Le dictionnaire était vide de D-299 à D-405.
 }
 
 #: Route → statut. Trois formes, et trois seulement :
@@ -136,6 +141,9 @@ PARITE: dict[str, str] = {
     "GET /reports/{name}/image/{document_id}": "transport",
     "GET /reports/{name}/facsimile/{document_id}": "transport",
     "GET /reports/{name}/alto.zip": "cli:run",
+    # Interroger un run servi (D-405) : `cinoc query` appelle la même fonction,
+    # `cinoc.app.run_query.answer`, sur un fichier.
+    "GET /api/reports/{name}/query": "cli:query",
 }
 
 
@@ -257,7 +265,44 @@ PARITE_CLI: dict[str, str] = {
     "archive": "cli-only: une archive est un dossier BagIt publié et vérifié "
     "par son empreinte racine, jamais une page ni une route.",
     "correct": "web:POST /api/runs",
+    "query": "web:GET /api/reports/{name}/query",
+    # `mcp` **est** le transport MCP, comme `serve` est le web : il démarre le
+    # serveur ; ses outils ont chacun leur ligne dans la table `MCP`.
+    "mcp": "cli-only: c'est la commande qui démarre le serveur MCP.",
 }
+
+
+#: Outil MCP → la commande ou la route qui porte **la même** capacité (D-405).
+#: Une forme : ``"cli:<sous-commande>"`` ou ``"web:<route>"``. Un agent n'a pas
+#: de capacité à lui : un outil sans pendant serait une lecture que ni une
+#: personne au terminal ni la page ne pourraient refaire.
+MCP: dict[str, str] = {
+    # La liste des rapports : celle de la page d'accueil.
+    "runs_list": "web:GET /",
+    "run_overview": "cli:query",
+    "query": "cli:query",
+    "document_detail": "cli:query",
+    # La page d'un document : le fac-similé que sert le rapport.
+    "page_image": "web:GET /reports/{name}/facsimile/{document_id}",
+    "compare": "cli:compare",
+}
+
+
+def test_every_mcp_tool_has_a_cli_or_web_counterpart() -> None:
+    """Les outils déclarés par le serveur sont ceux de la table, et chaque
+    pendant cité existe."""
+    from cinoc.interfaces.mcp_server import TOOLS
+
+    assert set(TOOLS) == set(MCP), (
+        f"outils MCP sans statut : {sorted(set(TOOLS) - set(MCP))} ; "
+        f"entrées sans outil : {sorted(set(MCP) - set(TOOLS))}."
+    )
+    routes = _web_routes()
+    for outil, statut in MCP.items():
+        forme, _, cible = statut.partition(":")
+        assert forme in ("cli", "web"), f"{outil} : statut hors grammaire {statut!r}"
+        existe = cible in SUBCOMMANDS if forme == "cli" else cible in routes
+        assert existe, f"{outil} : pendant {statut!r} introuvable."
 
 
 def _cli_status_targets() -> set[str]:
@@ -388,6 +433,8 @@ FRONT: dict[str, str] = {
     "GET /reports/{name}/facsimile/{document_id}": "page:routers/reports.py",
     "GET /reports/{name}/alto.zip": "page:routers/home.py",
     "GET /reports/{name}/bundle.zip": "page:routers/home.py",
+    # --- Dettes datées. ------------------------------------------------------
+    "GET /api/reports/{name}/query": "dette:revue-station",
 }
 
 #: Racine du front, pour vérifier qu'un fichier déclaré existe.

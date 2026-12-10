@@ -113,10 +113,12 @@ Each of these is run end to end on the **installed wheel** by CI
 | `cinoc hybrid` | segment, then OCR each block, then one ALTO per page |
 | `cinoc compare` | compare two `RunResult` (deltas) |
 | `cinoc history` | one pipeline over time, or which pipelines regressed |
+| `cinoc query` | ask a `RunResult`: its aggregates with their support, the observations filtered and sorted (`--metric cer --order desc`), everything about one `--document`; `--json` for an agent |
 | `cinoc corpus` | import (IIIF, Gallica, eScriptorium, HuggingFace, ZIP), search, standardize |
 | `cinoc list` | engines, models, profiles, prompts, recipes — what this install can do |
 | `cinoc archive` | `seal` a campaign into a BagIt archive, `verify` it (with its published root fingerprint), `rescore` it without any engine, `reproduce` it |
 | `cinoc serve` | the local web app (extra `[serve]`) |
+| `cinoc mcp` | a read‑only MCP server over a folder of runs, for an agent (extra `[mcp]`) |
 
 ## Documentation
 

@@ -1,0 +1,182 @@
+"""Serveur MCP (couche 8) : un agent lit les runs d'un dossier, en lecture seule.
+
+Troisième transport, après la CLI et le web, des **mêmes** capacités : chaque
+outil appelle une fonction que ``cinoc query``, ``cinoc compare`` ou une route
+de ``cinoc serve`` appellent déjà (D-405). Le serveur ne calcule rien : il
+cherche un ``RunResult`` dans ``reports_dir`` et le passe à la couche ``app``.
+
+**Lecture seule.** Aucun outil n'écrit, ne lance un moteur ni ne joint le
+réseau : un agent branché ici peut tout lire d'un run et ne peut rien changer.
+Les images sont des **vignettes JPEG** produites à la demande, bornées en
+taille, jamais les octets d'origine — même voie que le web
+(``thumbnail_bytes``), mêmes références confinées au dossier
+(``confine_image_refs``).
+
+**Provenance.** Chaque nombre rendu vient avec son run, sa vue, sa métrique et
+ses effectifs ; la consigne ``diagnostiquer`` demande à l'agent de les citer.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Literal
+
+from cinoc.adapters.images import thumbnail_bytes
+from cinoc.app.portable_paths import confine_image_refs
+from cinoc.app.report_images import image_ref_for
+from cinoc.app.results import load_run_result
+from cinoc.app.run_query import (
+    MAX_LIMIT,
+    ObservationQuery,
+    RunQueryError,
+    document_detail,
+    query_observations,
+    run_overview,
+)
+from cinoc.app.security import PathSecurityError
+from cinoc.evaluation.result import RunResult
+from cinoc.interfaces.web.catalog import available_reports, resolve_report
+from cinoc.reports.compare import compare_runs
+
+if TYPE_CHECKING:  # pragma: no cover
+    from mcp.server.fastmcp import FastMCP
+
+#: Plus grand côté d'une page rendue à l'agent : celle du fac-similé du web.
+PAGE_PX = 1100
+
+#: Outils exposés → la capacité qu'ils transportent. Lu par le garde-fou de
+#: parité (``tests/guardrails/test_web_cli_parity.py``, table ``MCP``) : un
+#: outil sans pendant CLI ou web serait une capacité propre à l'agent.
+TOOLS: tuple[str, ...] = (
+    "runs_list",
+    "run_overview",
+    "query",
+    "document_detail",
+    "page_image",
+    "compare",
+)
+
+_INSTRUCTIONS = (
+    "Cinoc, banc d'essai de transcription (OCR, HTR, VLM) sur des corpus "
+    "patrimoniaux à vérité terrain. Ce serveur lit, sans rien modifier, les runs "
+    "d'un dossier. Commencez par runs_list puis run_overview. Chaque valeur a "
+    "une provenance : run, vue, métrique, pipeline, effectifs (support = "
+    "observations notées, expected = attendues). Citez-la avec le nombre ; une "
+    "valeur absente a un motif (absent), ce n'est jamais un zéro."
+)
+
+_DIAGNOSE = """Diagnostiquer le run {run}.
+
+1. run_overview : les pipelines, les vues, l'agrégat principal de chacun, ses
+   effectifs (n notés / n attendus) et les unités en échec. Un écart entre
+   notés et attendus est une couverture incomplète : dites-le avant tout
+   classement.
+2. query, trié par la métrique principale de la vue (order="desc" pour un taux
+   d'erreur), limit 20 : les pages où chaque pipeline perd le plus.
+3. Pour trois à cinq de ces pages : document_detail (toutes ses observations et
+   l'issue de chaque étape), puis page_image pour regarder la page avant d'en
+   dire quoi que ce soit.
+4. Rendez des constats, chacun avec sa preuve : run, vue, métrique, pipeline,
+   document, valeur, et ce que montre l'image. Un constat sans preuve n'en est
+   pas un ; un nombre qui n'est pas rendu par un outil ne s'écrit pas.
+"""
+
+
+def build_server(reports_dir: Path) -> FastMCP:
+    """Le serveur, ses outils et sa consigne, sur les runs de ``reports_dir``.
+
+    ``mcp`` est un extra (``pip install 'cinoc[mcp]'``) : importé ici, pas au
+    chargement du module (gate ``no_side_effect_imports``)."""
+    from mcp.server.fastmcp import FastMCP, Image
+
+    server = FastMCP("cinoc", instructions=_INSTRUCTIONS)
+    root = reports_dir.resolve()
+
+    def load(run: str) -> RunResult:
+        """Un run du dossier, ses images confinées au dossier (un JSON ne fait
+        lire aucun fichier hors de lui). Nom inconnu ou hors dossier : refusé
+        sans distinguer les deux, comme le web."""
+        try:
+            path = resolve_report(root, run)
+        except PathSecurityError as exc:
+            raise RunQueryError(f"run {run!r} introuvable dans le dossier.") from exc
+        return confine_image_refs(load_run_result(path), root)
+
+    @server.tool()
+    def runs_list() -> list[str]:
+        """Les runs du dossier (noms à passer aux autres outils)."""
+        return available_reports(root)
+
+    @server.tool(name="run_overview")
+    def overview(run: str) -> dict[str, Any]:
+        """Pipelines, vues, métriques, agrégats principaux et leurs effectifs,
+        unités en échec."""
+        return run_overview(load(run)).model_dump(mode="json")
+
+    @server.tool()
+    def query(
+        run: str,
+        view: str | None = None,
+        metric: str | None = None,
+        pipelines: list[str] | None = None,
+        documents: list[str] | None = None,
+        stratum: str | None = None,
+        order: Literal["asc", "desc"] | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        """Observations par document, filtrées ; triées par valeur si ``order``
+        (exige ``metric``). Par pages de ``limit`` lignes (au plus 500) :
+        ``next_offset`` dit où reprendre."""
+        question = ObservationQuery(
+            view=view,
+            metric=metric,
+            pipelines=tuple(pipelines or ()),
+            documents=tuple(documents or ()),
+            stratum=stratum,
+            order=order,
+            limit=min(max(limit, 1), MAX_LIMIT),
+            offset=max(offset, 0),
+        )
+        return query_observations(load(run), question).model_dump(mode="json")
+
+    @server.tool(name="document_detail")
+    def detail(run: str, document: str) -> dict[str, Any]:
+        """Tout ce que le run publie sur un document : ses observations sous
+        chaque pipeline et l'issue de chaque étape."""
+        return document_detail(load(run), document).model_dump(mode="json")
+
+    @server.tool()
+    def page_image(run: str, document: str) -> Any:  # un `Image` du SDK
+        """La page d'un document, en JPEG réduit (plus grand côté 1100 px)."""
+        result = load(run)
+        ref = image_ref_for(result, document, image_root=root)
+        raw = None if ref is None else thumbnail_bytes(ref, max_px=PAGE_PX)
+        if raw is None:
+            raise RunQueryError(f"pas d'image lisible pour {document!r}.")
+        return Image(data=raw, format="jpeg")
+
+    @server.tool()
+    def compare(run_a: str, run_b: str) -> dict[str, Any]:
+        """Deux runs côte à côte : par (pipeline, vue, métrique), la valeur
+        principale de chacun, ses effectifs et l'écart B − A — ce qu'écrit
+        ``cinoc compare``."""
+        a, b = load(run_a), load(run_b)
+        return {
+            "run_a": a.manifest.run_id,
+            "run_b": b.manifest.run_id,
+            "failure_policy_a": a.manifest.failure_policy,
+            "failure_policy_b": b.manifest.failure_policy,
+            "deltas": [asdict(d) for d in compare_runs(a, b)],
+        }
+
+    @server.prompt(name="diagnostiquer")
+    def diagnose(run: str) -> str:
+        """Procédure de diagnostic d'un run, preuves à l'appui."""
+        return _DIAGNOSE.format(run=run)
+
+    return server
+
+
+__all__ = ["PAGE_PX", "TOOLS", "build_server"]

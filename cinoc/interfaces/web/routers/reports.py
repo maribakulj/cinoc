@@ -19,9 +19,10 @@ possibles sans trois renderers.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Annotated, Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import HTMLResponse, Response
 
 from cinoc.adapters.images import thumbnail_bytes
@@ -33,6 +34,7 @@ from cinoc.app.report_images import (
     image_ref_for,
 )
 from cinoc.app.results import RunResultError, load_run_result
+from cinoc.app.run_query import MAX_LIMIT, ObservationQuery, RunQueryError, answer
 from cinoc.app.security import PathSecurityError
 from cinoc.evaluation.result import RunResult
 from cinoc.interfaces.web.catalog import report_image_root, resolve_report
@@ -107,6 +109,38 @@ def build_reports_router(
             ),
         )
 
+    @router.get("/api/reports/{name}/query")
+    def query_report(
+        name: str,
+        document: str | None = None,
+        view: str | None = None,
+        metric: str | None = None,
+        pipeline: Annotated[list[str] | None, Query()] = None,
+        stratum: str | None = None,
+        order: Literal["asc", "desc"] | None = None,
+        limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = 50,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ) -> dict[str, object]:
+        """Interroger un run servi : la fonction de ``cinoc query`` et de l'outil
+        MCP ``query`` (``cinoc.app.run_query.answer``, D-405)."""
+        try:
+            result, _ = _load(name)
+        except (PathSecurityError, RunResultError) as exc:
+            raise HTTPException(status_code=404, detail="rapport introuvable") from exc
+        question = ObservationQuery(
+            view=view,
+            metric=metric,
+            pipelines=tuple(pipeline or ()),
+            stratum=stratum,
+            order=order,
+            limit=limit,
+            offset=offset,
+        )
+        try:
+            reply = answer(result, question, document=document)
+        except RunQueryError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return reply.model_dump(mode="json")
 
     def _document_image(name: str, document_id: str, max_px: int) -> Response:
         """Vignette JPEG d'un document, produite à la demande.
