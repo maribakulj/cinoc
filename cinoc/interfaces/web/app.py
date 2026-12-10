@@ -16,7 +16,9 @@ une sous-tranche à la fois.
 from __future__ import annotations
 
 import os
+import shutil
 import tempfile
+import weakref
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -111,8 +113,25 @@ def _resolve_reports_dir(reports_dir: Path | str | None) -> Path:
     return Path(env) if env else Path("reports")
 
 
+def _temporary_dir(app: FastAPI, name: str) -> Path:
+    """Dossier temporaire neuf, supprimé avec l'application qui l'a demandé.
+
+    ``weakref.finalize`` agit quand l'application est libérée, ou à la sortie de
+    l'interpréteur. Le ``lifespan`` ne suffirait pas : il ne s'exécute pas pour
+    une application construite sans être servie.
+    """
+    path = Path(tempfile.mkdtemp(prefix=f"cinoc-{name}-"))
+    weakref.finalize(app, shutil.rmtree, path, ignore_errors=True)
+    return path
+
+
 def _runtime_subdir(
-    explicit: Path | str | None, runtime: DataDir, name: str, *, public: bool
+    app: FastAPI,
+    explicit: Path | str | None,
+    runtime: DataDir,
+    name: str,
+    *,
+    public: bool,
 ) -> Path:
     """Dossier d'un état du serveur (corpus déposés, exports ALTO).
 
@@ -125,7 +144,7 @@ def _runtime_subdir(
     if explicit is not None:
         return Path(explicit)
     if public:
-        return Path(tempfile.mkdtemp(prefix=f"cinoc-{name}-"))
+        return _temporary_dir(app, name)
     return runtime.path / name
 
 
@@ -243,17 +262,21 @@ def create_app(
     # (layout + image de page). Le sink du runner y persiste les ``LAYOUT`` des
     # runs réels ; l'aperçu du lanceur (``/api/segmentation/preview``) rend le plus
     # récent (run réel > démo). Créé **avant** le runner pour le lui passer.
-    seg_store = SegmentationStore(Path(tempfile.mkdtemp(prefix="cinoc-seg-")))
+    seg_store = SegmentationStore(_temporary_dir(app, "seg"))
     # Graine de démo (layout + image) : l'aperçu du lanceur affiche ces régions
     # tant qu'aucun run réel n'a été lancé.
     seg_store.save(demo_layout(), image_ext=".png", image_bytes=demo_page_image())
     # Export ALTO : un store disque par application, indexé par run_id. Le sink du
     # runner y dépose les ``ALTO_XML`` produits ; le routeur des rapports les
     # rezippe à la demande (téléchargement par run).
-    alto_store = AltoStore(_runtime_subdir(None, runtime, "alto", public=is_public))
+    alto_store = AltoStore(
+        _runtime_subdir(app, None, runtime, "alto", public=is_public)
+    )
     # Dossier des corpus déposés : racine des chemins des ``RunResult`` du web
     # (écrits relatifs, relus contre elle par la saveur servie).
-    uploads_root = _runtime_subdir(uploads_dir, runtime, "uploads", public=is_public)
+    uploads_root = _runtime_subdir(
+        app, uploads_dir, runtime, "uploads", public=is_public
+    )
     runner = JobRunner(
         store=JobStore(),
         registry=registry,
