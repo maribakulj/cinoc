@@ -23,6 +23,7 @@ from fastapi.testclient import TestClient
 
 from cinoc.app.engines import CLI_ONLY_KINDS
 from cinoc.app.modules import ModuleRegistry, register_default_modules
+from cinoc.app.modules.registry import socle_params
 from cinoc.app.recipe_queue import RecipeEntry, plan_recipe_run
 from cinoc.app.structure_planning import plan_segmentation_run, segmenter_kinds
 from cinoc.domain.artifacts import ArtifactType
@@ -54,7 +55,10 @@ def _proposed(tmp_path: Path) -> list[str]:
 
 
 def _options(segmenter: str) -> dict[str, str]:
-    return {"endpoint": _ENDPOINT} if segmenter == "remote_segmenter" else {}
+    """Une adresse pour tout segmenteur qui en **déclare** une requise."""
+    declared = {p.name: p for p in socle_params(segmenter) or ()}
+    needed = "endpoint" in declared and declared["endpoint"].required
+    return {"endpoint": _ENDPOINT} if needed else {}
 
 
 def _first_step_is_buildable(spec: RunSpec, segmenter: str) -> None:

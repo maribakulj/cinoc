@@ -766,7 +766,7 @@ suivantes ne les répètent pas.
   eScriptorium ou Transkribus. Les ALTO et PAGE écrits par Cinoc passent les XSD
   officiels (ALTO 4.4, PAGE 2019), vérifié en test.
 
-**Contrôle qualité de la segmentation Gallica** (D-316 → D-335, guide
+**Contrôle qualité de la segmentation Gallica** (D-316 → D-336, guide
 [`docs/qc-segmentation.md`](docs/qc-segmentation.md))
 
 - `cinoc corpus qc <dossier>` lit un corpus rangé (image, ALTO Gallica, vérité
@@ -785,6 +785,10 @@ suivantes ne les répètent pas.
   `reference_region_cer` (le texte de chaque région de la vérité terrain ; une
   ligne sans géométrie s'y range par la boîte de sa région — le texte d'un VLM lu
   bloc par bloc était perdu tout entier).
+- Brique **`granite_docling`** : Granite Docling V2 (IBM) servi à une adresse
+  compatible OpenAI (`vllm serve`), segmenteur **et** lecteur de bloc — la page
+  découpée et lue d'une passe, sa sortie DocLang lue par `formats/doclang.py`.
+  Refusée en mode public (elle poste la page à une adresse).
 - **Tri par page** `keep` / `resegment` / `undetermined` sur une règle déclarée
   (`--triage-threshold`, `--triage-confidence`), avec intervalle par strate sur les
   grappes ; **attribution** des erreurs par région (lignes manquées, coupées,

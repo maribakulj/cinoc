@@ -36,6 +36,7 @@ def test_kinds_listed() -> None:
         "doclayout_yolo",
         "gap_fill",
         "google_vision",
+        "granite_docling",
         "kraken",
         "layout_to_text",
         "mistral",

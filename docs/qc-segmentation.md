@@ -170,6 +170,18 @@ cinoc run corpus.yaml --qc-segmentation --qc-unit region \
     --brick reco=tesseract_layout --brick seg=doclayout_yolo --output qc.html
 ```
 
+Un VLM qui découpe et lit sert de R et de S à la fois : `granite_docling`
+(Granite Docling V2 servi par `vllm serve`, D-336) lit chaque bloc découpé et, en
+segmenteur, refait les blocs de la page. Les requêtes partent en parallèle avec
+`--workers` et `CINOC_NETWORK_CONCURRENCY` (le plafond par serveur, 3 par défaut) :
+
+```bash
+CINOC_NETWORK_CONCURRENCY=16 cinoc run corpus.yaml --qc-segmentation \
+    --qc-unit region --workers 16 \
+    --brick reco=granite_docling --set reco.endpoint=http://127.0.0.1:8000/v1 \
+    --brick seg=granite_docling --set seg.endpoint=http://127.0.0.1:8000/v1
+```
+
 Le coût de la segmentation Gallica se lit `CER(GG) − CER(VV)`, le gain de la
 resegmentation `CER(GG) − CER(NN)`. Le CER est ici `reference_region_cer` (vue
 `structure`) : chaque ligne de la sortie rejoint la région de la vérité terrain
