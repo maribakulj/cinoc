@@ -264,6 +264,22 @@ région VT et document, profil de métriques `segmentation`.
 > essai à blanc `tests/app/test_qc_dry_run.py` (interruption et reprise,
 > `--workers 2`). Le passage à v9 attend les archives de référence (§ 8.9).
 
+### Q13 — VT à régions seules (couches 3, 6, 8)
+> **Livrée (D-335).** Demandée par le mainteneur le 2026-12-10 : la presse OLR de la
+> BnF (vérité terrain PAGE, texte porté par la région, sans ligne) doit se mesurer
+> par Cinoc, et le texte d'un VLM lu bloc par bloc (Granite Docling) y être jugé.
+- **Texte localisé par sa région** (`line_matching`) : une ligne sans géométrie dans
+  une région localisée se range par la boîte de sa région — côté VT
+  (`ref_region_texts`, une région dont aucune ligne n'est localisée), côté sortie
+  (`hyp_texts`, tout le texte dans l'ordre de la page). `reference_region_cer` et
+  `region_attribution` les lisent ; les métriques de lignes, non (rien à apparier).
+- **Unité de la campagne** déclarée (`--qc-unit line|region`) : au grain du bloc, G0,
+  GN, NN et **VB** (`qc_vb`, blocs de la VT relus par R), tri CER(GN) − CER(VB) ;
+  `--check` signale une VT sans ligne localisée au grain ligne.
+- Tests à réponse connue : VT à régions seules contre elle-même et contre des lignes
+  localisées, lecteur de bloc sans géométrie de ligne, bloc sur deux régions,
+  régions non localisées ; plan, tri et refus de l'unité.
+
 ## 4. Critère « prêt pour la campagne »
 
 Toutes les phases livrées et :
@@ -317,6 +333,7 @@ au-delà de ceux nommés en Q6.
 | Q10 Échelle | livrée (Q10a, Q10b) | #209, #210 | — |
 | Q11 Validation ArGiMi | livrée sans moteur (D-333) ; partie à moteur : § 8.8 | #211 | — |
 | Q12 Documentation | livrée sauf v9 (D-334) ; v9 : § 8.9 | #212 | — |
+| Q13 VT à régions seules | livrée (D-335) | — | — |
 
 Dépendances : Q1 → Q3, Q4 ; Q2 → Q3, Q7 ; Q3 + Q4 → Q5 ; Q6 → Q7 ; Q5 + Q7 → Q8 ;
 Q8 → Q9 ; Q2…Q9 → Q10 ; Q5…Q8 → Q11 ; tout → Q12.

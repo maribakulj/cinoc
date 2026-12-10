@@ -72,6 +72,11 @@ FILE_BUDGETS: dict[str, int] = {
     # grandit d'un graphe à la fois (axe 2). Budget re-basé au courant (703 LOC)
     # + ~15 %.
     "reports/svg.py": 810,
+    # Le parseur de la CLI : une déclaration d'option par réglage exposé, toutes
+    # les commandes dans un seul ``build_parser`` (une seule source de l'aide,
+    # comparée au web par ``test_web_cli_parity``). Atteint 600 lignes avec
+    # ``--qc-unit`` (D-335) ; grandit d'une option à la fois. 600 + ~15 %.
+    "interfaces/_cli_parser.py": 690,
 }
 
 

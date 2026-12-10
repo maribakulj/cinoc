@@ -51,8 +51,11 @@ _LAYOUTS = (ArtifactType.LAYOUT, ArtifactType.LAYOUT)
 _TAGS = frozenset({"structure", "layout", "geometry", "segmentation", "lines"})
 
 
-def _pages(ctx: DocContext) -> list[LinePageMatch] | None:
-    """L'appariement des lignes, ou ``None`` si la VT n'a aucune ligne localisée."""
+def _pages(
+    ctx: DocContext, *, region_texts: bool = False
+) -> list[LinePageMatch] | None:
+    """L'appariement des lignes, ou ``None`` si la VT n'a aucune ligne localisée —
+    ni, avec ``region_texts``, aucune région localisée à texte (D-335)."""
     if not isinstance(ctx.reference, CanonicalLayout) or not isinstance(
         ctx.hypothesis, CanonicalLayout
     ):
@@ -61,7 +64,9 @@ def _pages(ctx: DocContext) -> list[LinePageMatch] | None:
             "CanonicalLayout."
         )
     pages = match_lines(ctx.reference, ctx.hypothesis)
-    if not any(page.ref_lines for page in pages):
+    if not any(
+        page.ref_lines or (region_texts and page.ref_region_texts) for page in pages
+    ):
         return None
     return pages
 
@@ -317,8 +322,9 @@ def line_misorder_rate(ctx: DocContext) -> Proportion | None:
     unit=MetricUnit.CHARACTER,
     description=(
         "CER par région de la vérité terrain : chaque ligne de la sortie rejoint "
-        "la région qu'elle recouvre le plus, son texte y est comparé à celui de "
-        "la région. Le coût d'une segmentation, à reconnaisseur constant."
+        "la région qu'elle recouvre le plus (par la boîte de sa région si elle "
+        "n'en a pas), son texte y est comparé à celui de la région. Le coût "
+        "d'une segmentation, à reconnaisseur constant."
     ),
     higher_is_better=False,
     tags=frozenset({"structure", "layout", "edit_distance", "lines"}),
@@ -329,10 +335,12 @@ def reference_region_cer(ctx: DocContext) -> ErrorCounts | None:
     l'ordre **entre** régions n'y entrent ; une ligne coupée, fusionnée ou mal
     placée y coûte ses éditions. Les lignes hors des blocs de la VT ne sont pas
     jugées (Q3) ; celles des blocs qui ne recouvrent aucune région comptent en
-    insertions. Un segmenteur sans texte : non applicable."""
+    insertions. Un segmenteur sans texte : non applicable. Une VT à régions seules
+    se mesure par ses régions localisées, une sortie sans lignes localisées par
+    les régions qui portent son texte (D-335)."""
     if ctx.layout_text_level == "absent":
         return None
-    pages = _pages(ctx)
+    pages = _pages(ctx, region_texts=True)
     if pages is None:
         return None
     costs = [cost for page in pages for cost in region_costs(page)]

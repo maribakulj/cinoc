@@ -28,6 +28,16 @@ Ce critère, lui, laisse voir ce qui compte :
 Une ligne sans géométrie (ou d'aire nulle) n'est appariée à rien et comptée à part
 (``unlocalized_*``), comme les régions non localisées.
 
+**Le texte localisé par sa région** (D-335). Une ligne sans géométrie n'est pas pour
+autant sans lieu quand sa **région** est localisée : une VT à régions seules (PAGE dont
+le ``TextEquiv`` est porté par la région, IMPACT, presse OLR) ou la sortie d'un
+lecteur de bloc qui ne rend que du texte (un VLM, sous le fan-out). Ce texte n'entre
+dans aucun appariement de lignes — il n'a pas de ligne à apparier —, mais il se
+**range** par la boîte de sa région, là où le coût par région de la VT
+(``region_attribution``) le lit : ``ref_region_texts`` pour une région de la VT dont
+aucune ligne n'est localisée, ``hyp_texts`` pour tout le texte de la sortie, dans
+l'ordre de la page, chacun avec la boîte qui le range.
+
 **La VT ne juge que l'intérieur de ses blocs** (Q3, D-320). Une VT de mise en page ne
 transcrit pas toujours la page entière (marges, titre courant, folio, ornements) : une
 ligne de la sortie qui tombe **hors de tout bloc localisé de la VT** n'y est ni juste
@@ -41,9 +51,9 @@ from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import dataclass
 
-from cinoc.domain.layout import CanonicalLayout, LayoutPage, Line, Region
+from cinoc.domain.layout import CanonicalLayout, Geometry, LayoutPage, Line, Region
 from cinoc.evaluation.matching import Box, Candidate, intersection, match, scale
-from cinoc.evaluation.regions import frame_factors
+from cinoc.evaluation.regions import _JOIN, frame_factors
 from cinoc.formats._geometry import geometry_box
 
 
@@ -57,6 +67,16 @@ def lines_admissible(a: Box, b: Box) -> bool:
     return 2 * overlap_y >= min(a[3] - a[1], b[3] - b[1]) and 2 * overlap_x >= min(
         a[2] - a[0], b[2] - b[0]
     )
+
+
+@dataclass(frozen=True)
+class RegionText:
+    """Le texte d'une région **localisée** dont aucune ligne ne l'est, rangé par la
+    boîte de la région (dans le repère commun)."""
+
+    region: str
+    box: Box
+    text: str
 
 
 @dataclass(frozen=True)
@@ -84,6 +104,12 @@ class LinePageMatch:
     #: (arrondie à l'entier inférieur) ; ``None`` : la ligne n'en déclare pas.
     ref_baselines: tuple[int | None, ...] = ()
     hyp_baselines: tuple[int | None, ...] = ()
+    #: Les régions localisées de la VT dont aucune ligne ne l'est (voir le module).
+    ref_region_texts: tuple[RegionText, ...] = ()
+    #: Le texte de la sortie dans l'ordre de la page, chacun avec la boîte qui le
+    #: range : la sienne pour une ligne localisée, celle de sa région pour une
+    #: ligne qui n'en a pas ; restreint aux blocs de la VT comme les lignes.
+    hyp_texts: tuple[tuple[str, Box], ...] = ()
 
     def hyps_of(self, ref: int) -> tuple[int, ...]:
         """Les lignes de l'hypothèse candidates pour la ligne de référence ``ref``."""
@@ -94,12 +120,22 @@ class LinePageMatch:
         return tuple(i for i, j in self.admissible if j == hyp)
 
 
-def _lines(regions: tuple[Region, ...]) -> Iterator[tuple[Line, str]]:
-    """Toutes les lignes, avec l'id de la région qui les porte, en descendant."""
+def _carriers(regions: tuple[Region, ...]) -> Iterator[Region]:
+    """Les régions, dans l'ordre de la page, chacune avant ses sous-régions."""
     for region in regions:
-        for line in region.lines:
-            yield line, region.id
-        yield from _lines(region.regions)
+        yield region
+        yield from _carriers(region.regions)
+
+
+def _box(geometry: Geometry | None, factors: tuple[int, int] | None) -> Box | None:
+    """La boîte de ``geometry`` dans le repère commun, ``None`` si elle n'en a pas
+    (ou d'aire nulle)."""
+    if factors is None:
+        return None
+    box = scale(geometry_box(geometry), *factors)
+    if box is None or box[2] <= box[0] or box[3] <= box[1]:
+        return None
+    return box
 
 
 def _blocks(regions: tuple[Region, ...], factors: tuple[int, int]) -> Iterator[Box]:
@@ -125,23 +161,40 @@ def baseline_height(line: Line, factors: tuple[int, int]) -> int | None:
     return sum(y for _, y in line.baseline) * factors[1] // len(line.baseline)
 
 
-def _located(
-    page: LayoutPage | None, factors: tuple[int, int] | None
-) -> tuple[list[tuple[Line, str, Box]], int]:
-    """Les lignes localisées (ligne, région, boîte), et le nombre des autres."""
+@dataclass
+class _Side:
+    """Ce qu'une page apporte à l'appariement : ses lignes localisées (ligne, région,
+    boîte), le nombre des autres, son texte rangé (texte, boîte) et les régions
+    localisées dont aucune ligne ne l'est."""
+
+    located: list[tuple[Line, str, Box]]
+    lost: int
+    routed: list[tuple[str, Box]]
+    region_texts: list[RegionText]
+
+
+def _located(page: LayoutPage | None, factors: tuple[int, int] | None) -> _Side:
+    """Les lignes de ``page`` et son texte rangé (voir :class:`_Side`)."""
+    side = _Side([], 0, [], [])
     if page is None:
-        return [], 0
-    located: list[tuple[Line, str, Box]] = []
-    lost = 0
-    for line, region in _lines(page.regions):
-        box = None
-        if factors is not None:
-            box = scale(geometry_box(line.geometry), *factors)
-        if box is None or box[2] <= box[0] or box[3] <= box[1]:
-            lost += 1
-            continue
-        located.append((line, region, box))
-    return located, lost
+        return side
+    for region in _carriers(page.regions):
+        region_box = _box(region.geometry, factors)
+        own = 0
+        for line in region.lines:
+            box = _box(line.geometry, factors)
+            if box is None:
+                side.lost += 1
+                if region_box is not None:
+                    side.routed.append((line.text, region_box))
+                continue
+            own += 1
+            side.located.append((line, region.id, box))
+            side.routed.append((line.text, box))
+        if region_box is not None and region.lines and not own:
+            text = _JOIN.join(line.text for line in region.lines)
+            side.region_texts.append(RegionText(region.id, region_box, text))
+    return side
 
 
 def match_lines(
@@ -153,8 +206,8 @@ def match_lines(
         ref_page = reference.pages[rank] if rank < len(reference.pages) else None
         hyp_page = hypothesis.pages[rank] if rank < len(hypothesis.pages) else None
         ref_f, hyp_f = frame_factors(ref_page, hyp_page)
-        refs, ref_lost = _located(ref_page, ref_f)
-        hyps, hyp_lost = _located(hyp_page, hyp_f)
+        ref_side, hyp_side = _located(ref_page, ref_f), _located(hyp_page, hyp_f)
+        refs, hyps, routed = ref_side.located, hyp_side.located, hyp_side.routed
         blocks = (
             list(_blocks(ref_page.regions, ref_f))
             if ref_page is not None and ref_f is not None
@@ -164,6 +217,7 @@ def match_lines(
         if blocks:
             kept = [h for h in hyps if _inside(h[2], blocks)]
             outside, hyps = len(hyps) - len(kept), kept
+            routed = [r for r in routed if _inside(r[1], blocks)]
         ref_c = [Candidate(b, line.text, rank=k) for k, (line, _, b) in enumerate(refs)]
         hyp_c = [Candidate(b, line.text, rank=k) for k, (line, _, b) in enumerate(hyps)]
         pairs = match(ref_c, hyp_c, admissible=lines_admissible)
@@ -182,8 +236,8 @@ def match_lines(
                 ref_regions=tuple(region for _, region, _ in refs),
                 pairs=tuple(pairs),
                 admissible=admissible,
-                unlocalized_reference=ref_lost,
-                unlocalized_hypothesis=hyp_lost,
+                unlocalized_reference=ref_side.lost,
+                unlocalized_hypothesis=hyp_side.lost,
                 outside_reference=outside,
                 ref_baselines=tuple(
                     baseline_height(line, ref_f) if ref_f else None
@@ -193,9 +247,17 @@ def match_lines(
                     baseline_height(line, hyp_f) if hyp_f else None
                     for line, _, _ in hyps
                 ),
+                ref_region_texts=tuple(ref_side.region_texts),
+                hyp_texts=tuple(routed),
             )
         )
     return out
 
 
-__all__ = ["LinePageMatch", "baseline_height", "lines_admissible", "match_lines"]
+__all__ = [
+    "LinePageMatch",
+    "RegionText",
+    "baseline_height",
+    "lines_admissible",
+    "match_lines",
+]

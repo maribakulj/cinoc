@@ -318,6 +318,11 @@ def build_parser() -> argparse.ArgumentParser:
         "(--brick seg=…). Voir docs/qc-segmentation.md.",
     )
     run_cmd.add_argument(
+        "--qc-unit", choices=("line", "region"), default="line",
+        help="Avec --qc-segmentation : grain de la mesure ; region (VT à régions "
+        "seules) : G0, GN, NN, VB.",
+    )  # fmt: skip
+    run_cmd.add_argument(
         "--triage-threshold",
         type=float,
         metavar="POINTS",
