@@ -49,6 +49,8 @@ def spec_loader(args: argparse.Namespace) -> Callable[[str | Path], RunSpec]:
             "--triage-threshold, --triage-confidence : seulement avec "
             "--qc-segmentation (le tri compare ses chaînes GG et VV)."
         )
+    if getattr(args, "qc_unit", "line") != "line":
+        raise CinocError("--qc-unit : seulement avec --qc-segmentation.")
     if not args.recipe:
         orphelines = [
             nom
@@ -88,7 +90,7 @@ def spec_loader(args: argparse.Namespace) -> Callable[[str | Path], RunSpec]:
 def _qc_loader(
     args: argparse.Namespace, options: EvaluationOptions
 ) -> Callable[[str | Path], RunSpec]:
-    """``--qc-segmentation`` : les cinq chaînes, par la même fonction que tout
+    """``--qc-segmentation`` : les chaînes de l'unité, par la même fonction que tout
     appelant (``plan_qc_segmentation``) ; une recette ou une étape facultative en
     plus n'aurait pas de sens dans la campagne — refusées, nommées."""
     if args.recipe or args.with_steps:
@@ -96,7 +98,9 @@ def _qc_loader(
             "--qc-segmentation instancie ses propres chaînes : sans --recipe ni "
             "--with."
         )
-    entries = qc_segmentation_entries(bricks=args.brick, settings=args.set)
+    entries = qc_segmentation_entries(
+        unit=args.qc_unit, bricks=args.brick, settings=args.set
+    )
     threshold, confidence = args.triage_threshold, args.triage_confidence
     if (threshold is None) != (confidence is None):
         raise CinocError(

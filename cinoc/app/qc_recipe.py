@@ -12,7 +12,16 @@ GG   ``alto_source`` → lignes         lignes Gallica figées, relues par R
 GN   ``alto_source`` → blocs          blocs Gallica, lignes refaites par R
 NN   segmenteur S → blocs             tout resegmenté
 VV   ``truth_layout`` → lignes        lignes de la VT relues par R (plafond)
+VB   ``truth_layout`` → blocs         blocs de la VT relus par R (plafond)
 ==== ================================ =======================================
+
+**L'unité de la campagne** (D-335) se déclare (``--qc-unit``), elle ne se devine
+pas : ``line`` (défaut) mesure la segmentation Gallica au grain de la ligne — G0,
+GG, GN, NN, VV, le coût CER(GG) − CER(VV) ; ``region`` la mesure au grain du bloc,
+pour une VT à **régions seules** (presse OLR, IMPACT : le texte porté par la région,
+sans ligne localisée), qui n'a pas de lignes à relire — G0, GN, NN, VB, le coût
+CER(GN) − CER(VB). ``--check`` signale les VT sans ligne localisée d'une campagne
+au grain ligne : leur VV n'aurait rien à lire.
 
 Toute la mesure tient à ce que R soit **le même** d'une chaîne à l'autre : même
 moteur, même modèle, mêmes réglages. ``--brick reco=…`` et ``--set reco.…=…``
@@ -39,8 +48,11 @@ from cinoc.app.recipe_queue import RecipeEntry, plan_recipe_run, recipe_entries
 from cinoc.app.recipes import RECIPES_DIR, RecipeError, roles
 from cinoc.domain.artifacts import ArtifactType
 from cinoc.domain.corpus import CorpusSpec
+from cinoc.domain.errors import CinocError
 from cinoc.domain.evaluation import EvaluationSpec, TriageRule
+from cinoc.domain.layout import CanonicalLayout
 from cinoc.domain.run_spec import RunSpec
+from cinoc.evaluation.representations import load_representation
 from cinoc.formats.layout_xml import declared_software
 
 QC_RECIPES_DIR = RECIPES_DIR / "qc_segmentation"
@@ -52,6 +64,20 @@ QC_CHAINS: Mapping[str, str] = {
     "GN": "qc_gn",
     "NN": "qc_nn",
     "VV": "qc_vv",
+    "VB": "qc_vb",
+}
+
+#: Les unités d'une campagne (voir le module), et leurs chaînes dans l'ordre du
+#: plan ; la première est le défaut.
+QC_UNITS: Mapping[str, tuple[str, ...]] = {
+    "line": ("G0", "GG", "GN", "NN", "VV"),
+    "region": ("G0", "GN", "NN", "VB"),
+}
+
+#: Le tri compare, à chaque unité, la segmentation gardée à l'idéale.
+_KEPT_IDEAL: Mapping[str, tuple[str, str]] = {
+    "line": ("GG", "VV"),
+    "region": ("GN", "VB"),
 }
 
 #: Les chaînes qui lisent **ligne par ligne** une segmentation donnée.
@@ -74,13 +100,19 @@ _UNIT = frozenset({"psm"})
 
 
 def qc_segmentation_entries(
-    *, bricks: Sequence[str] = (), settings: Sequence[str] = ()
+    *, unit: str = "line", bricks: Sequence[str] = (), settings: Sequence[str] = ()
 ) -> tuple[RecipeEntry, ...]:
-    """La file des cinq chaînes, pour ``--brick``/``--set`` de la ligne de commande
-    (``[N:]étape=brique``, ``[N:]étape.réglage=valeur``, rangs dans l'ordre de
-    :data:`QC_CHAINS`), R mis sous sa forme ligne là où la chaîne lit des lignes."""
+    """La file des chaînes de l'unité ``unit`` (:data:`QC_UNITS`), pour
+    ``--brick``/``--set`` de la ligne de commande (``[N:]étape=brique``,
+    ``[N:]étape.réglage=valeur``, rangs dans l'ordre de ses chaînes), R mis sous sa
+    forme ligne là où la chaîne lit des lignes."""
+    if unit not in QC_UNITS:
+        raise RecipeError(
+            f"unité de campagne inconnue : {unit!r} (connues : "
+            f"{', '.join(QC_UNITS)})."
+        )
     entries = recipe_entries(
-        tuple(QC_CHAINS.values()),
+        tuple(QC_CHAINS[chain] for chain in QC_UNITS[unit]),
         bricks=bricks,
         settings=settings,
         directory=QC_RECIPES_DIR,
@@ -196,10 +228,15 @@ def _chain_pipeline(spec: RunSpec, chain: str) -> str | None:
 
 def _triage_rule(spec: RunSpec, threshold: float, confidence: float) -> TriageRule:
     """Le coût CER(GG) − CER(VV) par région de la VT (``reference_region_cer``,
-    vue ``structure``), le gain par NN s'il est là."""
-    kept, ideal = _chain_pipeline(spec, "GG"), _chain_pipeline(spec, "VV")
+    vue ``structure``) — CER(GN) − CER(VB) au grain du bloc —, le gain par NN s'il
+    est là."""
+    unit = "region" if _chain_pipeline(spec, "VB") is not None else "line"
+    kept_chain, ideal_chain = _KEPT_IDEAL[unit]
+    kept, ideal = _chain_pipeline(spec, kept_chain), _chain_pipeline(spec, ideal_chain)
     if kept is None or ideal is None:
-        raise RecipeError("règle de tri : les chaînes GG et VV sont requises.")
+        raise RecipeError(
+            f"règle de tri : les chaînes {kept_chain} et {ideal_chain} sont requises."
+        )
     if not any(
         view.name == STRUCTURE_VIEW and TRIAGE_METRIC in view.metric_names
         for view in spec.evaluation.views
@@ -287,6 +324,27 @@ def _declares(spec: RunSpec, segmenter: str) -> list[str]:
     return pages
 
 
+def _truths_without_lines(spec: RunSpec) -> list[str]:
+    """Les pages dont la VT n'a aucune ligne localisée (une VT à régions seules)."""
+    pages: list[str] = []
+    for document in spec.corpus.documents:
+        truth = document.gt_for(ArtifactType.LAYOUT)
+        if truth is None or truth.uri is None:
+            continue
+        try:
+            layout = load_representation(truth.uri, ArtifactType.LAYOUT)
+        except CinocError:
+            continue  # illisible : le contrôle des pages le dit déjà
+        if isinstance(layout, CanonicalLayout) and not any(
+            line.geometry is not None
+            for page in layout.pages
+            for region in page.leaf_regions()
+            for line in region.lines
+        ):
+            pages.append(document.id)
+    return pages
+
+
 def qc_check_notes(spec: RunSpec) -> tuple[str, ...]:
     """Les avertissements de ``--check`` pour une campagne de contrôle de
     segmentation ; ``()`` pour toute autre spec. Ils n'empêchent rien : ils disent
@@ -295,6 +353,7 @@ def qc_check_notes(spec: RunSpec) -> tuple[str, ...]:
     - le segmenteur S de NN est celui que **déclare** la VT : NN serait jugé contre
       sa propre sortie (``PLAN_QC_SEGMENTATION.md`` § 1.2) ;
     - une VT suspecte de **filiation** avec l'ALTO Gallica (§ 1.1) ;
+    - une VT sans ligne localisée dans une campagne au grain ligne (D-335) ;
     - une page qui n'est plus mesurable : fichier disparu ou illisible, repères
       incohérents (Q1) — le contrôle de ``cinoc corpus qc``, refait sur les
       fichiers tels qu'ils sont.
@@ -314,6 +373,12 @@ def qc_check_notes(spec: RunSpec) -> tuple[str, ...]:
         notes.append(
             "aucune règle de tri déclarée : les pages ne seront pas étiquetées "
             "(--triage-threshold, --triage-confidence)."
+        )
+    if QC_CHAINS["VV"] in names and (pages := _truths_without_lines(spec)):
+        notes.append(
+            f"la vérité terrain de {len(pages)} page(s) ({_named(pages)}) n'a "
+            "aucune ligne localisée : VV n'y a rien à relire. Une VT à régions "
+            "seules se mesure au grain du bloc (--qc-unit region)."
         )
     excluded, suspects = recheck_documents(spec.corpus.documents)
     if suspects:
@@ -335,6 +400,7 @@ def qc_check_notes(spec: RunSpec) -> tuple[str, ...]:
 __all__ = [
     "QC_CHAINS",
     "QC_RECIPES_DIR",
+    "QC_UNITS",
     "RECOGNIZER_STEP",
     "check_constant_recognizer",
     "qc_check_notes",
