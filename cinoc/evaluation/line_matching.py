@@ -44,6 +44,13 @@ ligne de la sortie qui tombe **hors de tout bloc localisé de la VT** n'y est ni
 ni fausse. Elle sort de l'appariement et se compte à part (``outside_reference``).
 Une ligne est dans les blocs quand la moitié au moins de son aire les recouvre. Une
 VT sans aucun bloc localisé ne restreint rien : on ne sait pas ce qu'elle couvre.
+
+**Un bloc que la VT délimite sans le transcrire ne juge pas non plus** (D-341) : un
+tableau de cours de Bourse dont seul le contour est saisi porte du texte, que la VT
+tait. Une sortie qui le lit n'invente rien ; elle se compte à part de la même façon.
+La règle ne vaut que dans une page que la VT transcrit ailleurs, et jamais pour les
+types sans texte (:data:`~cinoc.evaluation.region_types.TEXTLESS`) : du texte lu dans
+une illustration reste du bruit.
 """
 
 from __future__ import annotations
@@ -53,6 +60,7 @@ from dataclasses import dataclass
 
 from cinoc.domain.layout import CanonicalLayout, Geometry, LayoutPage, Line, Region
 from cinoc.evaluation.matching import Box, Candidate, intersection, match, scale
+from cinoc.evaluation.region_types import TEXTLESS, region_category
 from cinoc.evaluation.regions import _JOIN, frame_factors
 from cinoc.formats._geometry import geometry_box
 
@@ -98,7 +106,8 @@ class LinePageMatch:
     admissible: tuple[tuple[int, int], ...]
     unlocalized_reference: int
     unlocalized_hypothesis: int
-    #: Lignes localisées de la sortie hors de tout bloc de la VT (voir le module).
+    #: Lignes localisées de la sortie que la VT ne juge pas : hors de tout bloc, ou
+    #: dans un bloc qu'elle ne transcrit pas (voir le module).
     outside_reference: int = 0
     #: Hauteur moyenne de la ligne de base de chaque ligne, dans le repère commun
     #: (arrondie à l'entier inférieur) ; ``None`` : la ligne n'en déclare pas.
@@ -151,6 +160,38 @@ def _inside(box: Box, blocks: list[Box]) -> bool:
     """La moitié au moins de l'aire de ``box`` recouvre les blocs."""
     area = (box[2] - box[0]) * (box[3] - box[1])
     return 2 * sum(intersection(box, block) for block in blocks) >= area
+
+
+def _untranscribed(page: LayoutPage, factors: tuple[int, int]) -> list[Box]:
+    """Les boîtes des régions feuilles que la VT délimite sans les transcrire (voir
+    le module) ; aucune si elle ne transcrit rien dans la page."""
+    regions = list(_carriers(page.regions))
+    if not any(line.text.strip() for region in regions for line in region.lines):
+        return []
+    return [
+        box
+        for region in regions
+        if not region.regions
+        and not region.lines
+        and region_category(region.region_type) not in TEXTLESS
+        and (box := _box(region.geometry, factors)) is not None
+    ]
+
+
+def _judged(
+    box: Box, blocks: list[Box], silent: list[Box], transcribed: list[Box]
+) -> bool:
+    """Faux si ``box`` est hors des ``blocks`` de la VT, ou pour moitié au moins dans
+    ceux qu'elle ne transcrit pas (``silent``) — sauf si elle l'est autant dans du
+    texte transcrit, ou en recouvre une région (la moitié de son aire) : un bloc qui
+    mêle les deux reste jugé."""
+    if not _inside(box, blocks):
+        return False
+    if not silent or not _inside(box, silent):
+        return True
+    return _inside(box, transcribed) or any(
+        2 * intersection(box, t) >= (t[2] - t[0]) * (t[3] - t[1]) for t in transcribed
+    )
 
 
 def baseline_height(line: Line, factors: tuple[int, int]) -> int | None:
@@ -215,9 +256,13 @@ def match_lines(
         )
         outside = 0
         if blocks:
-            kept = [h for h in hyps if _inside(h[2], blocks)]
+            assert ref_page is not None and ref_f is not None
+            silent = _untranscribed(ref_page, ref_f)
+            transcribed = [box for _, _, box in refs]
+            transcribed += [text.box for text in ref_side.region_texts]
+            kept = [h for h in hyps if _judged(h[2], blocks, silent, transcribed)]
             outside, hyps = len(hyps) - len(kept), kept
-            routed = [r for r in routed if _inside(r[1], blocks)]
+            routed = [r for r in routed if _judged(r[1], blocks, silent, transcribed)]
         ref_c = [Candidate(b, line.text, rank=k) for k, (line, _, b) in enumerate(refs)]
         hyp_c = [Candidate(b, line.text, rank=k) for k, (line, _, b) in enumerate(hyps)]
         pairs = match(ref_c, hyp_c, admissible=lines_admissible)

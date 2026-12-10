@@ -639,8 +639,9 @@ line_outside_reference_rate:
   title: "Lignes hors de la vérité terrain"
   definition: >-
     Part des lignes de la sortie dont moins de la moitié de l'aire recouvre les
-    blocs de la vérité terrain : elle ne les transcrit pas, les autres métriques
-    de lignes ne les jugent pas. Dénominateur : les lignes localisées de la
+    blocs de la vérité terrain, ou qui tombent dans un bloc qu'elle délimite
+    sans le transcrire (un tableau) : les autres métriques de lignes ne les
+    jugent pas. Dénominateur : les lignes localisées de la
     sortie.
   measures: >-
     Ce que la vérité terrain ne couvre pas (marges, titre courant, folio,
