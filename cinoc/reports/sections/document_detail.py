@@ -276,7 +276,7 @@ class DocumentDetailSection:
         # docs (une seule fiche vivante). Tous les documents restent présents et
         # atteignables ; sans JS, les fiches ne s'affichent pas (dégradation). Les
         # ancres ``#doc-<idx>`` restent alignées avec les cartes de la galerie.
-        # La mise en page dessinée (D-335) : sur le fac-similé, sinon la vignette.
+        # La mise en page dessinée (D-400) : sur le fac-similé, sinon la vignette.
         drawn = layout_views(result)
         layouts = {p.document_id: p for p in drawn.pages} if drawn else {}
         templates = "".join(

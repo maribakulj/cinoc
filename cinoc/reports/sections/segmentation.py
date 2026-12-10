@@ -17,7 +17,7 @@ Trois blocs, chacun présent seulement si son analyse l'est :
   de la chaîne gardée et de la resegmentation, sur les pages les plus coûteuses — un
   chemin SVG par calque (le moins d'octets), sur la vignette de la page quand le
   rapport en a une.
-- **Typologie des zones appariées** (``layout_views``, D-335) : par pipeline, la
+- **Typologie des zones appariées** (``layout_views``, D-400) : par pipeline, la
   part des paires dont la sortie déclare le type de la VT, et les confusions les
   plus fréquentes. Les zones elles-mêmes sont dessinées dans la fiche de chaque
   page (``_layout_view``).

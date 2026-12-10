@@ -1,5 +1,5 @@
 """La mise en page dessinée page par page : vérité terrain et sorties, leurs types,
-leurs erreurs, leur ordre de lecture (D-335) — couche 3.
+leurs erreurs, leur ordre de lecture (D-400) — couche 3.
 
 Le rapport ne lit que le ``RunResult`` : pour dessiner, sur l'image d'une page, les
 régions de la vérité terrain et celles de chaque pipeline, il faut que leur

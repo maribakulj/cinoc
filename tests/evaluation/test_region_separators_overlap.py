@@ -1,4 +1,4 @@
-"""D-336 : les séparateurs ne sont pas des zones à trouver, et deux zones voisines
+"""D-401 : les séparateurs ne sont pas des zones à trouver, et deux zones voisines
 de la vérité terrain qui se touchent de quelques pixels restent jugées pour les
 fusions et les scissions."""
 

@@ -1,4 +1,4 @@
-"""La mise en page d'une page, dessinée dans sa fiche (D-335) — couche 7, lecture
+"""La mise en page d'une page, dessinée dans sa fiche (D-400) — couche 7, lecture
 pure du payload ``layout_views``.
 
 Sur l'image de la page, un SVG : chaque source — la vérité terrain et chaque

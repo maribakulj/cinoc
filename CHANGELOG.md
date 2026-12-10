@@ -796,7 +796,7 @@ suivantes ne les répètent pas.
   d'octets (`--json`, `--csv`, saveur dossier) ; une page décodée une fois pour
   toutes ses lignes.
 
-**La mise en page dessinée page par page** (D-335)
+**La mise en page dessinée page par page** (D-400)
 
 - Dans la fiche de chaque page, sur son image : la vérité terrain et chaque
   pipeline de la vue `structure` sont des **vues**, à zones remplies ; une ou deux
@@ -822,11 +822,11 @@ suivantes ne les répètent pas.
 - Les régions PAGE non textuelles sans `@type` (`ImageRegion`, `TableRegion`…) et
   l'étiquette `picture` sont rangées dans leur catégorie (`illustration`,
   `table`) au lieu de `other`.
-- **Les séparateurs ne sont plus des zones** (D-336) : `SeparatorRegion` d'un
+- **Les séparateurs ne sont plus des zones** (D-401) : `SeparatorRegion` d'un
   PAGE et `GraphicalElement` d'un ALTO ne sont des unités d'appariement d'aucun
   côté. Ils comptaient comme zones à trouver — toujours « manquées » — et
   faisaient une zone sur cinq de la presse BnF (1 941 sur 9 291).
-- **`region_ref_overlap` amendé** (D-336) : deux zones de la vérité terrain se
+- **`region_ref_overlap` amendé** (D-401) : deux zones de la vérité terrain se
   recouvrent quand la moitié au moins de la plus petite est dans l'autre (la
   règle était : toute intersection). Des voisines qui se touchent de quelques
   pixels restent jugées pour les fusions et les scissions : la règle d'origine en
@@ -834,7 +834,7 @@ suivantes ne les répètent pas.
   était sous-estimé. Le seuil est le plus faible chevauchement qui puisse, à lui
   seul, faire compter une segmentation identique à la vérité terrain comme une
   fusion ou une scission.
-- **Fusions et scissions admissibles, comptées à part** (D-337) : réunir deux
+- **Fusions et scissions admissibles, comptées à part** (D-402) : réunir deux
   paragraphes qui se suivent dans un même article, l'un sous l'autre, ou couper
   une zone à l'horizontale, ne brouille pas la lecture. Ces fusions et scissions
   sont comptées par deux nouvelles métriques (`region_merge_allowable_rate`,

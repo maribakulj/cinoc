@@ -1,4 +1,4 @@
-"""D-337 : les fusions et découpages **admissibles** — paragraphes qui se suivent
+"""D-402 : les fusions et découpages **admissibles** — paragraphes qui se suivent
 dans un même groupe ordonné et empilés, coupe horizontale — sont comptés à part
 des autres, qui brouillent la lecture."""
 

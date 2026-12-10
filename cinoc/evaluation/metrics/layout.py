@@ -25,7 +25,7 @@ nécessité, et des ids partagés par hasard ne prouvent aucune homologie.
   scissions, **hors bijection** (§ 2.4 c) : elles ne modifient ni tp, ni fp, ni fn ;
   les fusions et scissions **admissibles** — paragraphes qui se suivent, coupe
   horizontale — sont comptées à part (``region_merge_allowable_rate``,
-  ``region_split_allowable_rate``, D-337) : un écart de grain, pas une erreur.
+  ``region_split_allowable_rate``, D-402) : un écart de grain, pas une erreur.
 
 Chaque métrique rend sa **statistique** (``evaluation.statistics``). Convention
 métier (CLAUDE.md §3) : **niveau absent → non applicable (``None``)**.

@@ -873,11 +873,11 @@ def relations_attendues(
 ) -> dict[str, tuple[int, int]]:
     """Les métriques de relations, **par définition** (§ 2.4 d), pour **une**
     page : ``(k, n)`` de ``region_ref_overlap``, des fusions et des scissions qui
-    brouillent la lecture, et des admissibles (D-337).
+    brouillent la lecture, et des admissibles (D-402).
 
     - ``ref_overlap`` : k = régions de VT dont l'intersection avec une autre
       région de VT couvre la moitié au moins de la plus petite des deux
-      (2·|a ∩ b| ≥ min(|a|, |b|), D-336) ; n = régions de VT.
+      (2·|a ∩ b| ≥ min(|a|, |b|), D-401) ; n = régions de VT.
     - fusion : parmi les régions de VT **sans** ``ref_overlap`` (l'ensemble S),
       les régions couvertes (2·|g ∩ d| ≥ |g|) par une région d'hypothèse d qui en
       couvre au moins deux. Elle est **admissible** s'il existe un ordre des

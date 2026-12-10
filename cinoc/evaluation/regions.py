@@ -24,13 +24,13 @@ métriques sont ``not_applicable`` (niveau absent). Ainsi un layout identique à
 vérité terrain n'a jamais d'erreur, et produire du texte non localisé n'est jamais
 pire que ne rien produire (les vues texte, elles, comptent tout le texte).
 
-**Séparateurs** (D-336). Un filet — ``SeparatorRegion`` d'un PAGE,
+**Séparateurs** (D-401). Un filet — ``SeparatorRegion`` d'un PAGE,
 ``GraphicalElement`` d'un ALTO (dont c'est la définition : « un graphique qui
 sépare des blocs ») — n'est pas une zone à trouver : aucun segmenteur n'en rend
 comme des zones, et la presse en compte une sur cinq. Il n'est une unité
 d'appariement d'aucun côté (:data:`SEPARATOR_TYPES`).
 
-**Fusions et découpages admissibles** (D-337). Réunir deux paragraphes qui se
+**Fusions et découpages admissibles** (D-402). Réunir deux paragraphes qui se
 suivent dans une même colonne ne change rien à la lecture : le texte sort dans
 le bon ordre. Réunir deux colonnes, ou deux articles, la brouille. Le cadre
 d'évaluation de PRImA (Clausner *et al.*, ICDAR 2011), celui qui a servi à juger
@@ -326,7 +326,7 @@ class Relations:
     que le rapport colore région par région — une seule définition pour les deux.
 
     ``crossing`` : régions de référence dont la moitié au moins de l'une est dans
-    l'autre (``2·|∩| ≥`` l'aire de la plus petite, D-336), exclues des deux
+    l'autre (``2·|∩| ≥`` l'aire de la plus petite, D-401), exclues des deux
     relations suivantes — c'est le plus faible chevauchement qui pourrait, à lui
     seul, faire passer une segmentation identique à la vérité terrain pour une
     fusion ou un découpage ; en deçà (deux zones voisines qui se touchent de
@@ -339,7 +339,7 @@ class Relations:
     de régions de référence saines.
 
     Les quatre ensembles ``allowable_*`` en sont les parties **admissibles**
-    (D-337) : une fusion l'est quand les régions qu'elle réunit se suivent
+    (D-402) : une fusion l'est quand les régions qu'elle réunit se suivent
     directement dans un même groupe ordonné de l'ordre de lecture de la référence
     et sont **empilées** deux à deux (:func:`stacked`) ; un découpage, quand ses
     fragments sont empilés deux à deux — une coupe horizontale, qui ne tranche
@@ -494,7 +494,7 @@ def relation_counts(pages: Sequence[PageMatch]) -> dict[str, tuple[int, int]]:
     page (définitions : § 2.4 d), sur les régions localisées : ceux qui brouillent
     la lecture (``region_merge_rate``, ``region_split_rate``) et, à part, les
     admissibles (``region_merge_allowable_rate``, ``region_split_allowable_rate``,
-    D-337)."""
+    D-402)."""
     overlap = overlap_n = healthy_n = 0
     merged = split = merged_ok = split_ok = 0
     for page in pages:

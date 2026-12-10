@@ -1,5 +1,5 @@
 """Les payloads de la segmentation : contrôle qualité (QC segmentation Q5c, Q8,
-Q9b ; D-326 à D-330) et mise en page dessinée page par page (D-335) — couche 3.
+Q9b ; D-326 à D-330) et mise en page dessinée page par page (D-400) — couche 3.
 
 Sortis de ``analysis`` (budget de fichier) : ``analysis.AnalysisPayload`` les
 réunit dans l'union des payloads ; leurs producteurs (``region_types``,
@@ -131,7 +131,7 @@ class OutlineGroup(BaseModel):
 
 
 class LayoutLayerView(BaseModel):
-    """Une mise en page dessinée sur sa page (D-335) : la vérité terrain
+    """Une mise en page dessinée sur sa page (D-400) : la vérité terrain
     (``name`` = ``truth``) ou la sortie d'un pipeline.
 
     Une entrée par région **localisée** appariable, dans l'ordre déclaré :
@@ -140,7 +140,7 @@ class LayoutLayerView(BaseModel):
     ramené au vocabulaire commun (``evaluation.region_types``). Pour une sortie :
     ``status``, un caractère par région — ``a`` appariée, ``f`` fusionne plusieurs
     régions de la VT, ``d`` fragment d'une région découpée, ``c`` et ``t`` les
-    mêmes quand la fusion ou le découpage est admissible (D-337 : paragraphes qui
+    mêmes quand la fusion ou le découpage est admissible (D-402 : paragraphes qui
     se suivent, coupe horizontale), ``i`` imprécise (sans paire, sur la VT), ``e``
     en trop (sans paire, hors de la VT pour plus de moitié) ; ``pairs`` : l'indice
     de la région de la VT appariée, ou −1 ; ``truth_status`` : un caractère par
@@ -206,7 +206,7 @@ class TypeAgreement(BaseModel):
 
 class LayoutViewsPayload(BaseModel):
     """La mise en page dessinée page par page (``evaluation.layout_views``,
-    D-335) : ``pages``, au plus ``LAYOUT_VIEW_PAGES`` pages ; ``omitted`` : les
+    D-400) : ``pages``, au plus ``LAYOUT_VIEW_PAGES`` pages ; ``omitted`` : les
     pages mesurées qui n'y sont pas ; ``types`` : la typologie des paires, sur
     toutes les pages."""
 

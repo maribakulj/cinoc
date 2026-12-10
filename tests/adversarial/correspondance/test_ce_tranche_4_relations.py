@@ -5,18 +5,18 @@ dans la vue de structure, qui ne touchent ni tp, ni fp, ni fn de
 ``region_detection`` :
 
 - ``region_ref_overlap`` : k = régions feuilles de VT dont la moitié au moins de
-  la plus petite est dans une autre (2·|a ∩ b| ≥ min(|a|, |b|), D-336) ; n =
+  la plus petite est dans une autre (2·|a ∩ b| ≥ min(|a|, |b|), D-401) ; n =
   régions feuilles de VT ;
 - ``region_merge_rate`` : k = régions de VT non ``ref_overlap`` couvertes par une
   région d'hypothèse qui couvre au moins deux telles régions, avec
   2·|g ∩ d| ≥ |g| (IoGT ≥ θ_m = 1/2, inclusif, exact), hors fusions
-  **admissibles** (D-337) ; n = régions de VT non ``ref_overlap`` ;
+  **admissibles** (D-402) ; n = régions de VT non ``ref_overlap`` ;
 - ``region_split_rate`` : k = régions de VT non ``ref_overlap`` couvertes par au
   moins deux régions d'hypothèse avec 2·|g ∩ d| ≥ |d| (IoDT ≥ θ_m), hors
   scissions admissibles ; n = idem ;
 - ``region_merge_allowable_rate``, ``region_split_allowable_rate`` : les
   admissibles — régions qui se suivent directement dans un même groupe ordonné et
-  empilées ; morceaux empilés deux à deux (D-337).
+  empilées ; morceaux empilés deux à deux (D-402).
 
 L'oracle (``_correspondance.relations_attendues``) applique ces définitions
 littéralement, en ``Fraction``, page par page, aux régions **feuilles**.
@@ -187,7 +187,7 @@ def colonnes_et_ordre(draw: st.DrawFn) -> tuple[list[Boite], list[Boite], list[i
 @PROFIL
 @given(cas=colonnes_et_ordre())
 def test_d337__l_admissibilite_suit_l_ordre_declare(cas) -> None:  # type: ignore[no-untyped-def]
-    """D-337 : une fusion n'est admissible que si les régions réunies se suivent
+    """D-402 : une fusion n'est admissible que si les régions réunies se suivent
     directement dans l'ordre **déclaré** — une permutation quelconque, jamais
     l'ordre du fichier — et sont empilées ; l'oracle cherche cet ordre par
     énumération de toutes les permutations."""

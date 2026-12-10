@@ -232,7 +232,7 @@ Les coûts y sont en points de CER.
 
 En mode détaillé (`--analyses toutes`, ou `--analyses layout_views`), toute vue
 `structure` — une campagne de contrôle comme un run ordinaire qui compare des
-segmenteurs — dessine aussi ses pages (D-335). La fiche de chaque page montre, sur
+segmenteurs — dessine aussi ses pages (D-400). La fiche de chaque page montre, sur
 son image, des **vues** : la vérité terrain et chaque pipeline, chacune à zones
 remplies, au même titre. On en montre une ou deux (boutons au-dessus de l'image ;
 le zoom reste celui du fac-similé) : la première en trait plein, la seconde en
@@ -252,7 +252,7 @@ la vérité terrain et un pipeline, ou deux pipelines entre eux. Trois lectures 
   `region_merge_rate`, `region_split_rate` et leurs admissibles), jamais une
   seconde définition.
 
-  **Admissible** (D-337) : une fusion de zones qui se suivent directement dans un
+  **Admissible** (D-402) : une fusion de zones qui se suivent directement dans un
   même groupe ordonné de l'ordre de lecture de la vérité terrain — deux
   paragraphes d'un même article — et empilées dans la même colonne (étendues
   horizontales communes sur la moitié au moins de la plus étroite) ; un découpage
@@ -285,7 +285,7 @@ Dans les trois lectures, une zone qui en contient une plus petite de la même vu
 composé) n'est dessinée qu'en contour, sous les autres : remplie, elle voilerait
 tout ce qu'elle contient.
 
-Les séparateurs (filets) ne sont pas des zones (D-336) : ils ne sont ni dessinés
+Les séparateurs (filets) ne sont pas des zones (D-401) : ils ne sont ni dessinés
 ni comptés.
 
 Sous l'image, la **description logique** des vues montrées, côte à côte : leur

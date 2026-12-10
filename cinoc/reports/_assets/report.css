@@ -571,7 +571,7 @@ z-index:50;}
 .palette-cb .compare-banner .cb-row.better .cb-delta{color:#7FB0D9;}
 .palette-cb del.d-del{background:rgba(224,162,60,0.32);}
 .palette-cb ins.d-ins{background:rgba(127,176,217,0.38);}
-/* Mise en page d'une page (D-335) : chaque source est une vue (data-layer). */
+/* Mise en page d'une page (D-400) : chaque source est une vue (data-layer). */
 /* Une ou deux montrées : seg-p1 trait plein, seg-p2 pointillés plus sombres. */
 /* Trois lectures (data-mode) ; la couleur d'une zone est --k. */
 .seg-ctl{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:4px 0 2px;

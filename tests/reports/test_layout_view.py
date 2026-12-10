@@ -1,4 +1,4 @@
-"""La mise en page dessinée dans la fiche de chaque page (D-335) : un SVG sur
+"""La mise en page dessinée dans la fiche de chaque page (D-400) : un SVG sur
 l'image, une sortie à la fois, trois lectures, la description logique ; et la
 typologie des paires dans la section segmentation."""
 

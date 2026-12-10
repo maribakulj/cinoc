@@ -1,4 +1,4 @@
-"""La mise en page dessinée page par page (D-335) : ce que le rapport dessine est
+"""La mise en page dessinée page par page (D-400) : ce que le rapport dessine est
 ce que les métriques ont mesuré — même bijection, mêmes fusions et découpages —,
 avec le type déclaré de chaque région et l'ordre de lecture et ses groupes."""
 
@@ -119,7 +119,7 @@ def test_the_drawing_uses_the_relations_the_metrics_count() -> None:
     assert relations.merging == {1}
     assert relations.fragments == {2, 3}
     # les paragraphes réunis sont côte à côte : fusion qui mêle les textes ; la
-    # colonne est coupée à l'horizontale : découpage admissible (D-337)
+    # colonne est coupée à l'horizontale : découpage admissible (D-402)
     assert relations.allowable_merged == set() and relations.allowable_split == {3}
     assert relations.allowable_fragments == {2, 3}
     counts = relation_counts([page])
