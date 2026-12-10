@@ -16,6 +16,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from cinoc.app.engines import segmenter_statuses
+from cinoc.app.modules.registry import socle_params
 from cinoc.domain.artifacts import ArtifactType
 from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.errors import CinocError
@@ -95,20 +96,22 @@ def plan_segmentation_run(
 ) -> Callable[[Path], RunSpec]:
     """Builder de spec d'un run de **segmentation**.
 
-    ``segmenter`` choisit le module (l'un de ``segmenter_kinds()``). Pour
-    ``remote_segmenter``, ``endpoint`` est **requis** (la cible object-detection) ;
-    ``token`` est optionnel (auth de l'endpoint).
+    ``segmenter`` choisit le module (l'un de ``segmenter_kinds()``). Pour un
+    segmenteur qui **déclare** un ``endpoint`` requis (``remote_segmenter``,
+    ``granite_docling``), il est exigé ; ``token`` est optionnel, pour qui le
+    déclare (auth de l'endpoint).
     """
     if segmenter not in segmenter_kinds():
         raise RunPlanningError(f"segmenteur inconnu : {segmenter!r}.")
     adapter_kwargs: dict[str, dict[str, str | int | float | bool]] = {}
-    if segmenter == "remote_segmenter":
+    declared = {param.name: param for param in socle_params(segmenter) or ()}
+    if "endpoint" in declared and declared["endpoint"].required:
         if not endpoint:
             raise RunPlanningError(
-                "remote_segmenter : 'endpoint' requis (cible object-detection)."
+                f"{segmenter} : 'endpoint' requis (l'adresse du modèle distant)."
             )
         kwargs: dict[str, str | int | float | bool] = {"endpoint": endpoint}
-        if token:
+        if token and "token" in declared:
             kwargs["token"] = token
         adapter_kwargs[segmenter] = kwargs
     return lambda _ws: _segmentation_spec(

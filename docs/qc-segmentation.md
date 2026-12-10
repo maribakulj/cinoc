@@ -170,6 +170,18 @@ cinoc run corpus.yaml --qc-segmentation --qc-unit region \
     --brick reco=tesseract_layout --brick seg=doclayout_yolo --output qc.html
 ```
 
+Un VLM qui découpe et lit sert de R et de S à la fois : `granite_docling`
+(Granite Docling V2 servi par `vllm serve`, D-336) lit chaque bloc découpé et, en
+segmenteur, refait les blocs de la page. Les requêtes partent en parallèle avec
+`--workers` et `CINOC_NETWORK_CONCURRENCY` (le plafond par serveur, 3 par défaut) :
+
+```bash
+CINOC_NETWORK_CONCURRENCY=16 cinoc run corpus.yaml --qc-segmentation \
+    --qc-unit region --workers 16 \
+    --brick reco=granite_docling --set reco.endpoint=http://127.0.0.1:8000/v1 \
+    --brick seg=granite_docling --set seg.endpoint=http://127.0.0.1:8000/v1
+```
+
 Le coût de la segmentation Gallica se lit `CER(GG) − CER(VV)`, le gain de la
 resegmentation `CER(GG) − CER(NN)`. Le CER est ici `reference_region_cer` (vue
 `structure`) : chaque ligne de la sortie rejoint la région de la vérité terrain
@@ -177,6 +189,16 @@ qu'elle recouvre le plus, et le texte de chaque région est comparé au sien. De
 colonnes fusionnées en un bloc gardent ainsi leur texte ; une ligne oubliée, coupée,
 fusionnée ou rangée dans la mauvaise colonne coûte ses éditions. Les lignes hors des
 blocs de la vérité terrain ne sont pas jugées (§ 3).
+
+Au grain du bloc, le CER est `reference_group_cer` (D-338). Un lecteur de bloc ne
+rend pas de lignes localisées : son texte entier rejoint **une** région de la
+vérité terrain, et un bloc Gallica qui couvre trois paragraphes laisserait les deux
+autres vides, même lu sans faute. Les régions qu'un même bloc recouvre (au moins la
+moitié de leur aire) forment donc un groupe, comparé d'un seul tenant : le bloc n'y
+coûte que ce qu'il lit mal, perdu, inventé ou mêlé entre groupes.
+`reference_region_cer` reste publié à côté : l'écart entre les deux est le prix de
+la granularité des blocs. Le fan-out ne relit pas une région déclarée sans texte
+(illustration, graphique, séparateur ; D-337).
 
 ### Trier les pages
 

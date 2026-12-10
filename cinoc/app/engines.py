@@ -404,7 +404,7 @@ def segmenter_statuses(
     segmenteur du socle tourne en **local** (PaddleX) ou **délègue** à un endpoint
     distant (``remote_segmenter``) → pas de surface filesystem cloud à masquer.
 
-    Quatre segmenteurs maison :
+    Cinq segmenteurs maison :
 
     - ``tesseract_layout`` — **l'analyse de page de Tesseract lui-même**, sans
       modèle en plus. C'est le segmenteur de la chaîne NDNP de référence, celle
@@ -420,7 +420,9 @@ def segmenter_statuses(
       exécutable sur une machine où PaddleX n'entre pas et sans endpoint ;
     - ``remote_segmenter`` — **délégué** à un endpoint object-detection HF
       (``httpx``), le modèle tourne à distance : on change de modèle en
-      changeant l'``endpoint``, rien à installer ni à baker.
+      changeant l'``endpoint``, rien à installer ni à baker ;
+    - ``granite_docling`` — Granite Docling servi à un ``endpoint`` compatible
+      OpenAI (vLLM) : il découpe **et** lit la page (D-336).
     """
     if has_module("paddlex"):
         paddle_detail, paddle_ok = "prêt (PaddleX installé)", True
@@ -464,6 +466,12 @@ def segmenter_statuses(
             label="Segmenteur distant (HF)",
             available=remote_ok,
             detail=remote_detail,
+        ),
+        EngineStatus(
+            kind="granite_docling",
+            label="Granite Docling (serveur)",
+            available=True,
+            detail="prêt (serveur compatible OpenAI à fournir) — découpe et lit",
         ),
     )
 

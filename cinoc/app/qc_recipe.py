@@ -215,8 +215,10 @@ def plan_qc_segmentation(
     return spec.model_copy(update={"evaluation": evaluation})
 
 
-#: La métrique du coût de segmentation : le CER par région de la VT (D-327).
-TRIAGE_METRIC = "reference_region_cer"
+#: La métrique du coût de segmentation, par unité : le CER par région de la VT
+#: (D-327) ; au grain du bloc, par groupe de régions (D-338) — un lecteur de bloc
+#: sans géométrie de ligne ne peut répartir son texte entre les paragraphes.
+TRIAGE_METRICS = {"line": "reference_region_cer", "region": "reference_group_cer"}
 
 
 def _chain_pipeline(spec: RunSpec, chain: str) -> str | None:
@@ -228,9 +230,10 @@ def _chain_pipeline(spec: RunSpec, chain: str) -> str | None:
 
 def _triage_rule(spec: RunSpec, threshold: float, confidence: float) -> TriageRule:
     """Le coût CER(GG) − CER(VV) par région de la VT (``reference_region_cer``,
-    vue ``structure``) — CER(GN) − CER(VB) au grain du bloc —, le gain par NN s'il
-    est là."""
+    vue ``structure``) — CER(GN) − CER(VB) par groupe de régions au grain du bloc
+    (``reference_group_cer``) —, le gain par NN s'il est là."""
     unit = "region" if _chain_pipeline(spec, "VB") is not None else "line"
+    metric = TRIAGE_METRICS[unit]
     kept_chain, ideal_chain = _KEPT_IDEAL[unit]
     kept, ideal = _chain_pipeline(spec, kept_chain), _chain_pipeline(spec, ideal_chain)
     if kept is None or ideal is None:
@@ -238,17 +241,17 @@ def _triage_rule(spec: RunSpec, threshold: float, confidence: float) -> TriageRu
             f"règle de tri : les chaînes {kept_chain} et {ideal_chain} sont requises."
         )
     if not any(
-        view.name == STRUCTURE_VIEW and TRIAGE_METRIC in view.metric_names
+        view.name == STRUCTURE_VIEW and metric in view.metric_names
         for view in spec.evaluation.views
     ):
         raise RecipeError(
             f"règle de tri : la vue {STRUCTURE_VIEW!r} et sa métrique "
-            f"{TRIAGE_METRIC!r} sont requises (une VT de mise en page)."
+            f"{metric!r} sont requises (une VT de mise en page)."
         )
     try:
         return TriageRule(
             view=STRUCTURE_VIEW,
-            metric=TRIAGE_METRIC,
+            metric=metric,
             kept=kept,
             ideal=ideal,
             resegmented=_chain_pipeline(spec, "NN"),

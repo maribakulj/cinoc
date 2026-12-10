@@ -230,6 +230,7 @@ _REFERENCE_DENOMINATOR = {
     # lignes coupées, fusionnées, texte manqué : sur les lignes de la référence
     "line_split_rate", "line_merge_rate", "line_missed_char_rate",
     "reference_region_cer",  # caractères des régions de la référence
+    "reference_group_cer",  # idem, par groupe
 }  # fmt: skip
 _HYPOTHESIS_DENOMINATOR = {
     "mer", "cmer",  # finalisation non linéaire

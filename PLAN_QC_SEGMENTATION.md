@@ -280,6 +280,28 @@ région VT et document, profil de métriques `segmentation`.
   localisées, lecteur de bloc sans géométrie de ligne, bloc sur deux régions,
   régions non localisées ; plan, tri et refus de l'unité.
 
+### Q14 — Brique Granite Docling (couches 2, 5, 6)
+> **Livrée (D-336).** Le reconnaisseur R et le segmenteur S de la campagne presse
+> du mainteneur (2026-12-10) : Granite Docling V2, servi par vLLM sur un GPU.
+- `formats/doclang.py` : DocLang → `CanonicalLayout`, lecteur tolérant (sortie
+  tronquée, balises non fermées), éléments typés et localisés (grille de 512),
+  lignes sans géométrie (D-335 les range).
+- `adapters/layout/granite_docling.py` : `IMAGE → LAYOUT` par un serveur compatible
+  OpenAI (`endpoint` requis), rôles `segmenter` et `region_recognizer` ; refusée en
+  mode public. Les planificateurs exigent l'`endpoint` de **toute** brique qui le
+  déclare requis (et non plus du seul `remote_segmenter`).
+- Tests : lecteur DocLang, requête de la fiche du modèle contre un faux serveur
+  local, pannes en erreurs d'étape.
+- Fan-out (D-337) : une région que sa source déclare sans texte (catégorie
+  `illustration` ou `separator`) n'est plus lue. L'essai sur deux pages l'a
+  montré : GN relisait une `Illustration` Gallica de 6 000 caractères, le texte
+  qu'elle recouvre comptait double.
+- Métrique `reference_group_cer` (D-338) : le même essai donnait encore 78 % à GN
+  pour un texte de la bonne longueur. Un bloc Gallica couvre plusieurs paragraphes
+  de la VT ; sans lignes localisées, son texte rejoignait une seule région. Les
+  régions qu'un même texte recouvre forment un groupe ; le tri au grain du bloc le
+  lit.
+
 ## 4. Critère « prêt pour la campagne »
 
 Toutes les phases livrées et :
@@ -333,7 +355,8 @@ au-delà de ceux nommés en Q6.
 | Q10 Échelle | livrée (Q10a, Q10b) | #209, #210 | — |
 | Q11 Validation ArGiMi | livrée sans moteur (D-333) ; partie à moteur : § 8.8 | #211 | — |
 | Q12 Documentation | livrée sauf v9 (D-334) ; v9 : § 8.9 | #212 | — |
-| Q13 VT à régions seules | livrée (D-335) | — | — |
+| Q13 VT à régions seules | livrée (D-335) | #215 | — |
+| Q14 Brique Granite Docling | livrée (D-336 → D-338) | — | — |
 
 Dépendances : Q1 → Q3, Q4 ; Q2 → Q3, Q7 ; Q3 + Q4 → Q5 ; Q6 → Q7 ; Q5 + Q7 → Q8 ;
 Q8 → Q9 ; Q2…Q9 → Q10 ; Q5…Q8 → Q11 ; tout → Q12.

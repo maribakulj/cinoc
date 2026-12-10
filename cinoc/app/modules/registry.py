@@ -224,6 +224,7 @@ _SOCLE: tuple[tuple[str, str, ModuleBuilder | None], ...] = (
     ("cli_layout", "layout.cli_source:CliLayoutSource", None),
     ("ocrd", "layout.ocrd_processor:OcrdProcessor", None),
     ("remote_segmenter", "layout.remote:RemoteSegmenter", None),
+    ("granite_docling", "layout.granite_docling:GraniteDoclingReader", None),
     ("ner", "ner.spacy_extractor:SpacyNerExtractor", None),
     ("text_confidences", "quality.text_confidences:LanguageConfidenceScorer", None),
     ("alto_source", "layout.alto_source:AltoLayoutSource", None),
