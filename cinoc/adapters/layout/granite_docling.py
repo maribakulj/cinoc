@@ -35,6 +35,7 @@ from cinoc.adapters._params import instance_label_param, instance_name, timeout_
 from cinoc.adapters._resilience import call_resilient, request_timeout, step_deadline
 from cinoc.adapters.images import image_size
 from cinoc.adapters.layout._base import layout_step_output
+from cinoc.adapters.llm._base import page_media_type
 from cinoc.domain.artifacts import Artifact, ArtifactType
 from cinoc.domain.errors import AdapterStepError
 from cinoc.domain.layout import CanonicalLayout, LayoutTextLevel
@@ -51,11 +52,6 @@ PROMPT = "<doclang>"
 
 DEFAULT_MAX_TOKENS = 8192
 DEFAULT_TIMEOUT = 600.0
-
-_MEDIA = {
-    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-    ".tif": "image/tiff", ".tiff": "image/tiff", ".webp": "image/webp",
-}  # fmt: skip
 
 
 class GraniteDoclingReader:
@@ -146,7 +142,7 @@ class GraniteDoclingReader:
             data = path.read_bytes()
         except OSError as exc:
             raise AdapterStepError(f"{self.name} : image illisible : {exc}") from exc
-        media = _MEDIA.get(path.suffix.lower(), "image/png")
+        media = page_media_type(path, self.name)
         url = f"data:{media};base64,{base64.b64encode(data).decode('ascii')}"
         doclang = self._convert(url, context, control)
         return layout_step_output(self.to_layout(doclang, size), context, self.name)

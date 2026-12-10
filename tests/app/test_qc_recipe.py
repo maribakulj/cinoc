@@ -432,13 +432,15 @@ def test_an_unknown_unit_is_refused() -> None:
 
 
 def test_the_region_unit_triages_the_blocks(tmp_path: Path) -> None:
+    """Un lecteur de bloc ne répartit pas son texte entre les paragraphes : au
+    grain du bloc, le tri compare GN et VB par groupe de régions (D-338)."""
     from cinoc.app.loader import load_corpus_spec
 
     corpus = load_corpus_spec(_corpus_file(tmp_path))
     entries = qc_segmentation_entries(unit="region")
     spec = plan_qc_segmentation(corpus, entries, run_id="r", triage=(0.02, 0.95))
     rule = spec.evaluation.triage
-    assert rule is not None
+    assert rule is not None and rule.metric == "reference_group_cer"
     chains = {name: p.name for name, p in _by_chain(spec).items()}  # type: ignore[attr-defined]
     assert (rule.kept, rule.ideal, rule.resegmented) == (
         chains["GN"], chains["VB"], chains["NN"],

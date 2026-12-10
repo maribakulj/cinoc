@@ -76,30 +76,61 @@ def _reference_texts(page: LinePageMatch) -> dict[str, str]:
     return texts
 
 
-def region_costs(page: LinePageMatch) -> list[RegionCost]:
+def _area(box: Box) -> int:
+    return (box[2] - box[0]) * (box[3] - box[1])
+
+
+def region_costs(page: LinePageMatch, *, grouped: bool = False) -> list[RegionCost]:
     """Une :class:`RegionCost` par région de la VT, dans l'ordre de ses lignes, et une
-    dernière sans région pour le texte qui n'en recouvre aucune (s'il y en a)."""
+    dernière sans région pour le texte qui n'en recouvre aucune (s'il y en a).
+
+    ``grouped`` (``reference_group_cer``, D-338) : les régions de la VT qu'un même
+    texte de la sortie recouvre — sa meilleure, et toute autre dont il couvre la
+    moitié de l'aire au moins — forment un **groupe**, comparé d'un seul tenant
+    (textes de la VT dans son ordre, de la sortie dans le sien) ; le coût porte
+    l'``id`` de la première région du groupe. Un bloc plus gros que les régions de
+    la VT n'y coûte que ce qu'il lit mal."""
     boxes = _region_boxes(page)
     references = _reference_texts(page)
-    hyp_texts: dict[str, list[str]] = {region: [] for region in boxes}
-    stray = 0
+    group = {region: region for region in boxes}
+
+    def root(region: str) -> str:
+        while group[region] != region:
+            group[region] = group[group[region]]
+            region = group[region]
+        return region
+
+    routed: list[tuple[str | None, str]] = []
     for text, box in page.hyp_texts:
         best, overlap = None, 0
         for region, region_box in boxes.items():
             if (shared := intersection(box, region_box)) > overlap:
                 best, overlap = region, shared
+        routed.append((best, text))
+        if grouped and best is not None:
+            for region, region_box in boxes.items():
+                if 2 * intersection(box, region_box) >= _area(region_box):
+                    group[root(region)] = root(best)
+    members: dict[str, list[str]] = {}
+    for region in boxes:
+        members.setdefault(root(region), []).append(region)
+    hyp_texts: dict[str, list[str]] = {head: [] for head in members}
+    stray = 0
+    for best, text in routed:
         if best is None:
             stray += len(text)
         else:
-            hyp_texts[best].append(text)
+            hyp_texts[root(best)].append(text)
     costs = []
-    for region in boxes:
-        reference = references[region]
+    for head, regions in members.items():
+        reference = _JOIN.join(references[region] for region in regions)
         costs.append(
             RegionCost(
-                region,
-                _edit_distance(reference, _JOIN.join(hyp_texts[region])),
-                len(reference),
+                regions[0],
+                _edit_distance(reference, _JOIN.join(hyp_texts[head])),
+                # Les régions, pas leurs jointures : le dénominateur ne dépend
+                # pas des groupes que forme chaque sortie.
+                sum(len(references[region]) for region in regions),
             )
         )
     if stray:

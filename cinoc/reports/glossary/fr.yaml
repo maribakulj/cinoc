@@ -328,6 +328,26 @@ searchability:
     transposition 1). Non exécutée en test ; vérifié contre : valeurs
     calculées à la main dans les tests.
 
+reference_group_cer:
+  title: "CER par groupe de régions de la vérité terrain"
+  definition: >-
+    Comme le CER par région de la vérité terrain, mais les régions qu'un même
+    texte de la sortie recouvre (la meilleure, et toute autre dont il couvre la
+    moitié de l'aire) forment un groupe, comparé d'un seul tenant. Éditions sur
+    caractères des régions de la vérité terrain.
+  measures: >-
+    Ce que coûte une segmentation au texte quand la sortie ne sait pas répartir
+    son texte entre les paragraphes (un lecteur de bloc) : un bloc plus gros que
+    les régions de la vérité terrain n'y coûte que ce qu'il lit mal. C'est le
+    coût du tri au grain du bloc.
+  limits: >-
+    Un bloc qui couvre toute la page en fait un seul groupe : l'ordre de
+    lecture entre ses régions y entre alors. Moins de la moitié d'une région
+    sous un bloc ne la groupe pas.
+  oracle: >-
+    Référence : la distance de Levenshtein par groupe. Vérifiée par : un bloc
+    sur deux colonnes lu sans faute ne coûte rien, et le même bloc privé d'une
+    ligne coûte ses caractères.
 reference_region_cer:
   title: "CER par région de la vérité terrain"
   definition: >-

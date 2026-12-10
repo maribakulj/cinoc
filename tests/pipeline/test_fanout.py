@@ -97,6 +97,36 @@ def test_a_region_without_a_class_passes_an_empty_string(tmp_path: Any) -> None:
     assert _appel(tmp_path, None) == [""]
 
 
+@pytest.mark.parametrize(
+    "region_type", ["illustration", "graphical", "ImageRegion", "SeparatorRegion"]
+)
+def test_a_region_declared_textless_is_not_read(
+    tmp_path: Any, region_type: str
+) -> None:
+    """Une ``Illustration`` Gallica recouvre souvent du texte : la lire faisait
+    compter ce texte deux fois. Elle reste, sans lignes, et n'est pas perdue."""
+    perdues: list[str] = []
+    espion = _Espion()
+    region = Region(
+        id="r1",
+        region_type=region_type,
+        geometry=Geometry(bbox=BBox(x=0, y=0, width=10, height=10)),
+    )
+    image = Artifact(
+        id="i",
+        document_id="d",
+        type=ArtifactType.IMAGE,
+        uri=str(tmp_path / "p.png"),
+        content_hash="0" * 64,
+    )
+    rendue, usage = _fill_region(
+        region, LayoutPage(width=100, height=100, regions=()), image, espion,
+        _contexte(tmp_path), RunControl(), {}, None, lost=perdues,
+    )  # fmt: skip
+    assert espion.vus == []
+    assert (rendue, usage, perdues) == (region, None, [])
+
+
 def test_the_filled_layout_keeps_its_coordinate_unit(tmp_path: Any) -> None:
     """Un ALTO ``mm10`` relu reste en ``mm10`` une fois rempli : l'assemblage
     réécrit cette unité, il ne doit pas la recevoir réinitialisée en pixels."""

@@ -190,6 +190,16 @@ colonnes fusionnées en un bloc gardent ainsi leur texte ; une ligne oubliée, c
 fusionnée ou rangée dans la mauvaise colonne coûte ses éditions. Les lignes hors des
 blocs de la vérité terrain ne sont pas jugées (§ 3).
 
+Au grain du bloc, le CER est `reference_group_cer` (D-338). Un lecteur de bloc ne
+rend pas de lignes localisées : son texte entier rejoint **une** région de la
+vérité terrain, et un bloc Gallica qui couvre trois paragraphes laisserait les deux
+autres vides, même lu sans faute. Les régions qu'un même bloc recouvre (au moins la
+moitié de leur aire) forment donc un groupe, comparé d'un seul tenant : le bloc n'y
+coûte que ce qu'il lit mal, perdu, inventé ou mêlé entre groupes.
+`reference_region_cer` reste publié à côté : l'écart entre les deux est le prix de
+la granularité des blocs. Le fan-out ne relit pas une région déclarée sans texte
+(illustration, graphique, séparateur ; D-337).
+
 ### Trier les pages
 
 Le tri `garder` / `resegmenter` / `indéterminé` n'a **pas de seuil par défaut** : on
