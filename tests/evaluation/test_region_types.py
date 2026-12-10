@@ -48,6 +48,8 @@ from cinoc.evaluation.region_types import (
         ("ImageRegion", "illustration"),
         ("picture", "illustration"),
         ("TableRegion", "table"),
+        ("SeparatorRegion", "separator"),
+        ("TextRegion", "text"),
         ("table", "table"),
         ("advertisement", "advertisement"),
         ("text", "text"),

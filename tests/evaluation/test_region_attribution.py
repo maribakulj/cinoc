@@ -128,3 +128,33 @@ def test_a_segmenter_without_text_keeps_its_segmentation_errors() -> None:
 
 def test_nothing_observed_builds_nothing() -> None:
     assert RegionAttributionCollector().build("structure") is None
+
+
+def test_a_ground_truth_of_regions_only_has_text_rows_without_lines() -> None:
+    """Une VT à régions seules (D-335) : une ligne par région, son texte jugé, ses
+    comptes de lignes nuls — le grain ligne n'y est pas mesurable."""
+    regions_only = _layout(
+        *(
+            region.model_copy(
+                update={"lines": tuple(Line(text=x.text) for x in region.lines)}
+            )
+            for region in _GT.pages[0].regions
+        )
+    )
+    collector = RegionAttributionCollector()
+    collector.observe(
+        "GN",
+        DocContext(
+            document_id="p",
+            reference=regions_only,
+            hypothesis=_layout(_column("g", 50, "aaaaa"), _GT.pages[0].regions[1]),
+            layout_text_level="present",
+        ),
+    )
+    analysis = collector.build("structure")
+    assert analysis is not None
+    assert isinstance(analysis.payload, RegionAttributionPayload)
+    rows = {row.region_id: row for row in analysis.payload.rows}
+    assert _counts(rows["g"]) == (6, 0, 0, 0, 0, 0)
+    assert _counts(rows["d"]) == (0, 0, 0, 0, 0, 0)
+    assert rows["g"].region_type == "main_text"

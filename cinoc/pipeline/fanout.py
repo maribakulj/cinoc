@@ -13,6 +13,11 @@ Le recognizer reçoit une IMAGE **cadrée par région**. Deux modes :
   pièce qui rend « segmentation externe → OCR des blocs » réel. Le découpage PIL
   vit en couche 5 (``cropper``) ; ici on ne calcule que la **boîte relative**
   (arithmétique, unités neutralisées : ALTO ``mm10`` vs pixels).
+
+Une région que sa source **déclare** sans texte (illustration, séparateur :
+``evaluation.region_types.TEXTLESS``) n'est pas lue : elle reste, sans lignes, et
+n'est pas perdue. La lire faisait relire par le reconnaisseur le texte qu'une
+``Illustration`` Gallica recouvre, compté en double (D-337).
 """
 
 from __future__ import annotations
@@ -31,6 +36,7 @@ from cinoc.domain.artifacts import (
 from cinoc.domain.errors import AdapterStepError, EngineUnavailableError
 from cinoc.domain.layout import CanonicalLayout, LayoutPage, Line, Region
 from cinoc.domain.usage import ResourceUsage
+from cinoc.evaluation.region_types import TEXTLESS, region_category
 from cinoc.pipeline.protocols import Module, ParamValue
 from cinoc.pipeline.run_control import RunControl
 from cinoc.pipeline.types import (
@@ -243,6 +249,8 @@ def _fill_region(
             usage = usage.merged_with(usage_enfant)
         return region.model_copy(update={"regions": tuple(enfants)}), usage
 
+    if not region.lines and region_category(region.region_type) in TEXTLESS:
+        return region, None
     region_image = _region_image(region, page, page_image, context, cropper)
     if region_image is None:
         if lost is not None:

@@ -320,6 +320,25 @@ searchability:
     Not executed in the tests; checked against: values worked out by
     hand in the tests.
 
+reference_group_cer:
+  title: "CER per group of ground-truth regions"
+  definition: >-
+    As the CER per ground-truth region, but the regions one output text
+    overlaps (its best one, and any other it covers by half its area) form a
+    group, compared as one. Edits over the ground-truth regions' characters.
+  measures: >-
+    What a segmentation costs the text when the output cannot share its text
+    among paragraphs (a block reader): a block larger than the ground-truth
+    regions only costs what it misreads. It is the triage cost at the block
+    grain.
+  limits: >-
+    A block over the whole page makes one group: the reading order between
+    its regions then enters. Less than half a region under a block does not
+    group it.
+  oracle: >-
+    Reference: Levenshtein distance per group. Checked against: a block over
+    two columns read without error costs nothing, and the same block missing a
+    line costs its characters.
 reference_region_cer:
   title: "CER per ground-truth region"
   definition: >-

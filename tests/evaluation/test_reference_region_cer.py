@@ -1,6 +1,7 @@
-"""Le CER par région de la VT (``reference_region_cer``, QC segmentation Q8, D-327) :
-le coût d'une segmentation au texte, à reconnaisseur constant — tests à réponse
-connue sur deux colonnes de deux lignes."""
+"""Le CER par région de la VT (``reference_region_cer``, QC segmentation Q8, D-327)
+et par groupe de régions (``reference_group_cer``, D-338) : le coût d'une
+segmentation au texte, à reconnaisseur constant — tests à réponse connue sur deux
+colonnes de deux lignes."""
 
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ from cinoc.domain.layout import (
     Region,
 )
 from cinoc.evaluation.context import DocContext
-from cinoc.evaluation.metrics.lines import reference_region_cer
+from cinoc.evaluation.metrics.lines import reference_group_cer, reference_region_cer
 from cinoc.evaluation.statistics import ErrorCounts
 
 
@@ -102,3 +103,130 @@ def test_lines_outside_the_ground_truth_blocks_are_not_judged() -> None:
 
 def test_a_segmenter_without_text_is_not_applicable() -> None:
     assert _stat(_GT, absent=True) is None
+
+
+# --------------------------------------------------------------------------- #
+# Le texte localisé par sa région (D-335)
+# --------------------------------------------------------------------------- #
+
+
+def _block(
+    rid: str, x: int, *texts: str, y: int = 100, h: int = 120, w: int = 400
+) -> Region:
+    """Une région localisée dont les lignes n'ont pas de géométrie : une VT à
+    régions seules, ou un bloc lu par un lecteur qui ne rend que du texte."""
+    return Region(
+        id=rid,
+        geometry=_box(x, y, w, h),
+        lines=tuple(Line(text=t) for t in texts),
+    )
+
+
+#: La même page, sans lignes localisées : le texte est porté par les régions.
+_GT_BLOCKS = _layout(
+    _block("g", 50, "aaaaa", "bbbbb"), _block("d", 550, "cccc", "dddd")
+)
+
+
+def _stat_on(
+    reference: CanonicalLayout, hyp: CanonicalLayout, *, grouped: bool = False
+) -> ErrorCounts | None:
+    context = DocContext(
+        document_id="p",
+        reference=reference,
+        hypothesis=hyp,
+        layout_text_level="present",
+    )
+    metric = reference_group_cer if grouped else reference_region_cer
+    observation = metric.fn(context)
+    return None if observation is None else observation.stat  # type: ignore[return-value]
+
+
+def test_a_ground_truth_of_regions_only_is_measured_by_its_regions() -> None:
+    assert _stat_on(_GT_BLOCKS, _GT_BLOCKS) == ErrorCounts(
+        errors=0, reference_length=20
+    )
+    # Les lignes localisées d'une sortie se rangent dans ces régions.
+    assert _stat_on(_GT_BLOCKS, _GT) == ErrorCounts(errors=0, reference_length=20)
+
+
+def test_a_block_reader_without_line_geometry_is_judged() -> None:
+    """Un lecteur de bloc qui ne rend que du texte (le fan-out d'un VLM) : ses
+    lignes n'ont pas de géométrie, son texte se range par la boîte du bloc. Il
+    était perdu tout entier — 20 caractères d'erreur sur 20."""
+    assert _stat_on(_GT, _GT_BLOCKS) == ErrorCounts(errors=0, reference_length=20)
+    one_block_short = _layout(
+        _block("g", 50, "aaaaa"), _block("d", 550, "cccc", "dddd")
+    )
+    assert _stat_on(_GT, one_block_short) == ErrorCounts(errors=6, reference_length=20)
+
+
+def test_a_block_over_both_regions_gives_its_text_to_one() -> None:
+    """Un seul bloc de la sortie sur les deux colonnes de la VT, sans lignes
+    localisées : son texte entier rejoint la colonne qu'il recouvre le plus (la
+    gauche, à égalité la première) ; la droite perd ses 9 caractères, la gauche
+    reçoit les siens et un saut de ligne de trop."""
+    both = _layout(
+        Region(
+            id="m",
+            geometry=_box(50, 100, 900, 120),
+            lines=(Line(text="aaaaa\nbbbbb"), Line(text="cccc\ndddd")),
+        )
+    )
+    assert _stat_on(_GT_BLOCKS, both) == ErrorCounts(errors=9 + 10, reference_length=20)
+
+
+def test_unlocalized_regions_stay_unjudged() -> None:
+    """Ni la région ni ses lignes localisées : aucun lieu, rien à mesurer."""
+    nowhere = _layout(Region(id="g", lines=(Line(text="aaaaa"),)))
+    assert _stat_on(nowhere, _GT) is None
+
+
+# Par groupe de régions (D-338)
+# --------------------------------------------------------------------------- #
+
+#: Un seul bloc de la sortie sur les deux colonnes, lu sans faute.
+_BOTH = _layout(
+    Region(
+        id="m",
+        geometry=_box(50, 100, 900, 120),
+        lines=(Line(text="aaaaa\nbbbbb"), Line(text="cccc\ndddd")),
+    )
+)
+
+
+def test_a_block_over_both_regions_reads_them_as_one_group() -> None:
+    """Le bloc qui couvre les deux colonnes les réunit : lu sans faute, il ne coûte
+    rien — 19 erreurs par région. Le dénominateur reste celui des régions."""
+    assert _stat_on(_GT_BLOCKS, _BOTH, grouped=True) == ErrorCounts(
+        errors=0, reference_length=20
+    )
+
+
+def test_a_group_still_pays_what_its_block_misreads() -> None:
+    misread = _layout(
+        Region(
+            id="m",
+            geometry=_box(50, 100, 900, 120),
+            lines=(Line(text="aaaaa\nbbbbb"), Line(text="cccc")),
+        )
+    )
+    assert _stat_on(_GT_BLOCKS, misread, grouped=True) == ErrorCounts(
+        errors=5, reference_length=20
+    )
+
+
+def test_without_a_covering_block_groups_are_the_regions() -> None:
+    """Des lignes localisées, chacune dans sa colonne : aucun groupe, la mesure est
+    celle par région — une ligne manquée coûte pareil des deux côtés."""
+    for hyp in (_GT, _GT_BLOCKS, _layout(_block("g", 50, "aaaaa"))):
+        assert _stat_on(_GT_BLOCKS, hyp, grouped=True) == _stat_on(_GT_BLOCKS, hyp)
+
+
+def test_a_block_that_only_grazes_a_region_does_not_absorb_it() -> None:
+    """Moins de la moitié de la colonne droite sous le bloc gauche : pas de groupe,
+    la droite reste jugée seule (et perd ses 9 caractères)."""
+    grazing = _layout(_block("m", 50, "aaaaa", "bbbbb", w=600))
+    assert _stat_on(_GT_BLOCKS, grazing, grouped=True) == ErrorCounts(
+        errors=9, reference_length=20
+    )

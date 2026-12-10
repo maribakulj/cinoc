@@ -4,6 +4,10 @@ Extrait : régions de tout type (TextRegion + génériques non-texte), imbriqué
 géométrie en polygones (``Coords``) + ``Baseline`` ; lignes et **mots**, texte
 via le ``TextEquiv`` d'``index`` le plus bas ; arbre d'ordre de lecture.
 
+Les points ont deux écritures selon le millésime : l'attribut ``points`` (2013 et
+après) ou des enfants ``<Point x= y=>`` (2009, 2010 : IMPACT, Europeana). Les deux
+sont lues (D-339) ; n'en lire qu'une rendait ces pages sans aucune géométrie.
+
 L'attribut ``custom`` (``clé {prop:valeur;}``, convention Transkribus) est lu
 pour deux choses, celles qu'y écrit ``write_pagexml`` : le type de région hors
 de l'énumération PRImA (``structure {type:…;}``) et la géométrie inconnue
@@ -86,16 +90,31 @@ def _points_child(el: etree._Element, child_name: str) -> tuple[Point, ...] | No
     for child in el:
         if _lname(child) == child_name:
             raw = child.get("points")
-            if raw is None:
-                return None
             try:
-                return parse_points(raw)
-            except ValueError:
+                return _point_elements(child) if raw is None else parse_points(raw)
+            except ValueError as exc:
                 logger.warning(
-                    "[page] %s illisible, géométrie ignorée : %r", child_name, raw
+                    "[page] %s illisible, géométrie ignorée : %s", child_name, exc
                 )
                 return None
     return None
+
+
+def _point_elements(el: etree._Element) -> tuple[Point, ...] | None:
+    """Les enfants ``<Point x= y=>`` (PAGE 2009 et 2010) ; ``None`` sans aucun.
+    Un point sans ``x`` ou ``y`` entier rend tout le polygone illisible : le lire
+    amputé donnerait une autre forme."""
+    points: list[Point] = []
+    for child in el:
+        if _lname(child) != "Point":
+            continue
+        x, y = _int_attr(child, "x"), _int_attr(child, "y")
+        if x is None or y is None:
+            raise ValueError(
+                f"point malformé : x={child.get('x')!r} y={child.get('y')!r}"
+            )
+        points.append((x, y))
+    return tuple(points) or None
 
 
 def _textequiv_text_conf(te: etree._Element) -> tuple[str, float | None]:

@@ -60,6 +60,7 @@ CATEGORIES: dict[str, MetricCategory] = {
     "line_cross_region_rate": X, "line_outside_reference_rate": X,
     "baseline_deviation_rate": X, "line_misorder_rate": X,
     "reference_region_cer": A,
+    "reference_group_cer": A,
 }
 
 _FIELDS = ("title", "definition", "measures", "limits", "oracle")
@@ -253,6 +254,8 @@ SAMPLES: list[tuple[str, object, object, dict[MetricUnit, int]]] = [
     ),
     # Les mêmes lignes ; une région en porte deux, jointes par un saut de ligne.
     ("reference_region_cer", _LINE_LAYOUT, _LINE_LAYOUT,
+     {**_LAYOUT_COUNTS, MetricUnit.CHARACTER: 15}),
+    ("reference_group_cer", _LINE_LAYOUT, _LINE_LAYOUT,
      {**_LAYOUT_COUNTS, MetricUnit.CHARACTER: 15}),
     # Les mêmes lignes, chacune avec sa ligne de base.
     ("baseline_deviation_rate", _BASELINE_LAYOUT, _BASELINE_LAYOUT,

@@ -115,6 +115,9 @@ def roles() -> Mapping[str, Role]:
                 "doclayout_yolo",
                 "pp_doclayout",
                 "remote_segmenter",
+                # Granite Docling servi à une adresse (vLLM) : il découpe et lit
+                # d'une passe, comme ``tesseract_layout`` (D-336).
+                "granite_docling",
                 # Le rejeu d'une mise en page figée (``<doc>.layout.json``) :
                 # comme ``precomputed`` pour l'OCR, il sert la démo, la CI, et
                 # « segmenter une fois, comparer plusieurs lectures dessus ».
@@ -141,7 +144,7 @@ def roles() -> Mapping[str, Role]:
             (LAYOUT,),
             (
                 "tesseract_layout", *ocr, "precomputed_region",
-                *fournisseurs("zero_shot"),
+                *fournisseurs("zero_shot"), "granite_docling",
             ),
             fanout=True,
             mode="zero_shot",

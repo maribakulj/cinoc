@@ -1,0 +1,19 @@
+# Chaîne VB : les blocs de la vérité terrain, relus par R. Le plafond au grain du
+# bloc, pour une VT à régions seules (D-335). Sa structure, héritée de la vérité
+# terrain, n'est jamais notée comme une segmentation (app.filiation).
+name: qc_vb
+title:
+  fr: Contrôle de segmentation, VB (blocs de la vérité terrain)
+  en: Segmentation check, VB (ground-truth blocks)
+description:
+  fr: >-
+    Chaque bloc de la vérité terrain, découpé et relu par le reconnaisseur :
+    le plafond, à segmentation idéale, au grain du bloc.
+  en: >-
+    Each ground-truth block, cropped and re-read by the recognizer: the
+    ceiling, with an ideal segmentation, at block level.
+steps:
+  - id: vt
+    role: truth_source
+  - id: reco
+    role: region_recognizer
