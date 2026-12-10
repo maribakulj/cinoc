@@ -41,20 +41,16 @@ avant un job de plusieurs Go. Étapes 1 à 5 (récolte, signaux, relecture, comp
 rendu, PR) : faites. Reste l'annotation des 200 pages de
 `$D/selection-annotation.csv` dans BBVLM, côté utilisateur.
 
-6. **Exploiter les dumps ALTO déjà présents sur Num_Datasets** (découverts le
-   2026-12-10, `~/Num_Datasets/api.bnf.fr/`, lecture seule), avant toute
-   nouvelle récolte sur Gallica :
-   - `jeux_de_donnees/OCR/Mono/Sonnets/Sonnets-{1,2}.zip` : 4 489 monographies
-     en METS et ALTO. 78 documents sur 80 tirés au sort ont l'ALTO, avec
-     environ 180 pages par document. L'en-tête donne souvent la date, le
-     moteur et le taux d'OCR.
+6. **Dumps ALTO de Num_Datasets** (`~/Num_Datasets/api.bnf.fr/`, lecture seule).
+   Sonnets est fait : 840 182 pages, résultat dans `$D/../sonnets/LECTURE.md`. Les
+   signaux sans image ne trient pas mieux que le hasard. Restent :
    - `jeux_de_donnees/OCR/Presse/EN-OCR/` : 12 titres de presse en METS et
      ALTO, environ 275 000 fascicules selon le readme (ABBYY 10 et 11). Index
      des zips illisible par `zipfile` sur les archives testées : lire en
      séquence.
    - `jeux_de_donnees/OCR/Presse/EN-OLR/XML/` : pas encore ouvert.
-   - À vérifier : que ces ALTO sont bien ceux que Gallica diffuse aujourd'hui ;
-     le biais de sélection du lot Sonnets.
+   - Sonnets est identique à l'ALTO servi par Gallica sur les 2 documents communs au
+     pilote (40 pages, éléments et coordonnées). À faire pour EN-OCR.
    - `Gallica/Dumps/OCR/` est du texte sans géométrie : inutilisable ici.
    - Aucune image de page n'a été vue : l'image D reste à demander à Gallica.
 7. **Pilote 2, sur l'inventaire complet.** C'est le zip ci-dessus : 730 000

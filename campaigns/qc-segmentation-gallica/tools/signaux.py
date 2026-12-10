@@ -2,10 +2,10 @@
 
     python signaux.py tirage.csv DEST [--apercus 40]
 
-Écrit DEST/pages.csv, DEST/selection-annotation.csv,
-DEST/rapport.md et DEST/apercus/*.png (blocs ALTO en vert, lignes hors blocs
-en rouge). Ne juge rien : il signale. Le seuil d'un « vrai » oubli se calibre sur
-les pages annotées.
+Écrit DEST/pages.csv, DEST/selection-annotation.csv, DEST/rapport.md et
+DEST/apercus/*.png : blocs ALTO en vert, lignes hors blocs en rouge, lignes
+couvertes seulement par une illustration en bleu. Ne juge rien : il signale. Le
+seuil d'un « vrai » oubli se calibre sur les pages annotées.
 
 Signal principal (pages avec image D) : lignes de caractères visibles sur
 l'image qu'aucun bloc ALTO ne couvre. Un caractère est une petite composante
@@ -219,6 +219,20 @@ def signaux_image(
         return not couvert[int((c[1] + c[3]) / 2), int((c[0] + c[2]) / 2)]
 
     hors = [li for li in lignes if sum(map(dehors, li)) >= 0.7 * len(li)]
+    # Texte couvert seulement par une illustration : il n'a pas été lu comme texte.
+    texte = _masque(
+        [b for n, b in blocs if n == "TextBlock"], w, hp, ech, ech, DILATATION
+    )
+
+    def sans_texte(c: Boite) -> bool:
+        return not texte[int((c[1] + c[3]) / 2), int((c[0] + c[2]) / 2)]
+
+    dans_illus = [
+        li
+        for li in lignes
+        if li not in hors and sum(map(sans_texte, li)) >= 0.7 * len(li)
+    ]
+    s["n_lignes_dans_illustration"] = len(dans_illus)
     total = sum(map(len, lignes))
     s["n_lignes_vues"] = len(lignes)
     s["n_lignes_hors_blocs"] = len(hors)
@@ -231,7 +245,9 @@ def signaux_image(
         dessin = ImageDraw.Draw(im)
         for _, b in blocs:
             dessin.rectangle(tuple(v * ech for v in b), outline=(0, 160, 0), width=2)
-        for li in hors:
+        for li, teinte in [(x, (220, 0, 0)) for x in hors] + [
+            (x, (0, 80, 230)) for x in dans_illus
+        ]:
             dessin.rectangle(
                 (
                     min(c[0] for c in li) - 2,
@@ -239,7 +255,7 @@ def signaux_image(
                     max(c[2] for c in li) + 2,
                     max(c[3] for c in li) + 2,
                 ),
-                outline=(220, 0, 0),
+                outline=teinte,
                 width=3,
             )
         apercu.parent.mkdir(parents=True, exist_ok=True)
@@ -296,7 +312,7 @@ def main() -> None:
     imagees = [x for x in pages if "part_caracteres_hors_blocs" in x]
     imagees.sort(
         key=lambda x: (
-            -int(x["n_lignes_hors_blocs"]),  # type: ignore[call-overload]
+            -_sans_texte(x),  # type: ignore[call-overload]
             -float(x["part_caracteres_hors_blocs"]),
         )
     )  # type: ignore[arg-type]
@@ -341,10 +357,15 @@ def _ecrire_csv(chemin: Path, lignes: list[dict[str, object]]) -> None:
         w.writerows(lignes)
 
 
+def _sans_texte(x: dict[str, object]) -> int:
+    """Lignes vues hors de tout bloc de texte, illustration comprise."""
+    return _entier(x["n_lignes_hors_blocs"]) + _entier(x["n_lignes_dans_illustration"])
+
+
 def _selection(chemin: Path, imagees: list[dict[str, object]], n: int = 100) -> None:
-    """Pages avec au moins une ligne hors blocs (n au plus), complétées à 2n par
-    des témoins tirés par MD5 parmi les autres."""
-    suspectes = [x for x in imagees if _entier(x["n_lignes_hors_blocs"]) > 0][:n]
+    """Pages avec au moins une ligne sans bloc de texte (n au plus), complétées à
+    2n par des témoins tirés par MD5 parmi les autres."""
+    suspectes = [x for x in imagees if _sans_texte(x) > 0][:n]
     reste = sorted(
         imagees[len(suspectes) :],
         key=lambda x: hashlib.md5(
