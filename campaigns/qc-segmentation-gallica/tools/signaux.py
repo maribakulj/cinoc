@@ -2,15 +2,19 @@
 
     python signaux.py tirage.csv DEST [--apercus 40]
 
-Écrit DEST/pages.csv, DEST/documents.csv, DEST/selection-annotation.csv,
-DEST/rapport.md et DEST/apercus/*.png (blocs ALTO en vert, encre hors blocs en
-rouge). Ne juge rien : il signale. Le seuil d'un « vrai » oubli se calibre sur
+Écrit DEST/pages.csv, DEST/selection-annotation.csv,
+DEST/rapport.md et DEST/apercus/*.png (blocs ALTO en vert, lignes hors blocs
+en rouge). Ne juge rien : il signale. Le seuil d'un « vrai » oubli se calibre sur
 les pages annotées.
 
-Signal principal (pages avec image D) : part de l'encre qui n'est couverte par
-aucun bloc ALTO (TextBlock, Illustration, GraphicalElement, marges comprises).
-Encre = pixels sous le seuil d'Otsu ; on écarte un cadre de 3 % (bords du
-scan) et la mention de source incrustée en bas à droite de l'image D.
+Signal principal (pages avec image D) : lignes de caractères visibles sur
+l'image qu'aucun bloc ALTO ne couvre. Un caractère est une petite composante
+nettement plus sombre que le papier qui l'entoure (contraste local, et non un
+seuil par page : papier teinté, taches et tranche du livre le trompaient).
+Une ligne est une suite horizontale d'au moins 4 caractères de tailles proches.
+
+L'image D porte, sous la page, un bandeau « Source gallica.bnf.fr » d'environ
+30 px : la page occupe le haut de l'image, à la même échelle en x et en y.
 """
 
 from __future__ import annotations
@@ -30,7 +34,6 @@ from cinoc.formats._xml import safe_parse_xml
 
 GRAINE = "cinoc-qcseg-gallica-pilote-1"
 BLOCS = {"TextBlock", "Illustration", "GraphicalElement"}
-GRILLE = (16, 24)  # colonnes, rangées
 DILATATION = 6  # px à l'échelle de l'image D
 Boite = tuple[float, float, float, float]  # x0, y0, x1, y1
 
@@ -94,13 +97,51 @@ def _masque(
     return m
 
 
-def _otsu(g: np.ndarray) -> float:
-    hist = np.bincount(g.ravel(), minlength=256).astype(float)
-    p = hist / hist.sum()
-    omega, mu = np.cumsum(p), np.cumsum(p * np.arange(256))
-    with np.errstate(divide="ignore", invalid="ignore"):
-        sb = (mu[-1] * omega - mu) ** 2 / (omega * (1 - omega))
-    return float(np.nanargmax(sb))
+def _caracteres(g: np.ndarray) -> list[Boite]:
+    """Boîtes des petites composantes plus sombres que leur voisinage."""
+    f = g.astype(np.float32)
+    papier = ndimage.uniform_filter(ndimage.grey_closing(g, size=(31, 31)), 15)
+    papier = papier.astype(np.float32)
+    encre = (papier - f) > np.maximum(25.0, 0.30 * papier)
+    etiq, n = ndimage.label(encre, structure=np.ones((3, 3)))
+    if n == 0:
+        return []
+    aires = np.bincount(etiq.ravel(), minlength=n + 1)
+    out: list[Boite] = []
+    for k, (sy, sx) in enumerate(ndimage.find_objects(etiq), 1):
+        hh, ww = sy.stop - sy.start, sx.stop - sx.start
+        if 5 <= hh <= 60 and 2 <= ww <= 90 and aires[k] >= 10:
+            out.append((sx.start, sy.start, sx.stop, sy.stop))
+    return out
+
+
+def _lignes(cars: list[Boite]) -> list[list[Boite]]:
+    """Suites horizontales de caractères voisins et de hauteurs comparables."""
+    reste = sorted(cars)
+    ouvertes: list[list[Boite]] = []
+    for c in reste:
+        hc, yc = c[3] - c[1], (c[1] + c[3]) / 2
+        mieux, ecart = None, 1e9
+        for li in ouvertes:
+            d = li[-1]
+            hd, yd = d[3] - d[1], (d[1] + d[3]) / 2
+            hm = max(hc, hd)
+            if (
+                -0.5 * hm <= c[0] - d[2] <= 2.0 * hm
+                and abs(yc - yd) <= 0.45 * hm
+                and min(hc, hd) >= 0.4 * hm
+                and abs(yc - yd) < ecart
+            ):
+                mieux, ecart = li, abs(yc - yd)
+        if mieux is None:
+            ouvertes.append([c])
+        else:
+            mieux.append(c)
+    return [
+        li
+        for li in ouvertes
+        if len(li) >= 4 and li[-1][2] - li[0][0] >= 2.5 * max(c[3] - c[1] for c in li)
+    ]
 
 
 def signaux_alto(a: dict[str, object]) -> dict[str, float | int | str]:
@@ -163,61 +204,39 @@ def signaux_image(
     s: dict[str, float | int] = {"img_w": w, "img_h": h}
     if aw <= 0 or ah <= 0:
         return s
-    s["ecart_proportions"] = round(abs((h / w) / (ah / aw) - 1), 4)
-    seuil = _otsu(g)
-    encre = g < seuil
-    if g.std() < 8:  # page uniforme : Otsu n'a pas de sens
-        encre[:] = False
-    cadre = np.zeros_like(encre)
-    mx, my = int(0.03 * w), int(0.03 * h)
-    cadre[my : h - my, mx : w - mx] = True
-    cadre[h - 40 :, int(0.55 * w) :] = False  # mention de source incrustée
-    encre &= cadre
+    ech = w / aw
+    hp = min(h, round(ah * ech))  # bas de la page ; le bandeau est dessous
+    s["bandeau_px"] = h - round(ah * ech)
     blocs: list[tuple[str, Boite]] = a["blocs"]  # type: ignore[assignment]
-    if blocs:  # voisinage de la zone imprimée : marges du scan écartées
-        x0 = min(b[0] for _, b in blocs) * w / aw - 0.10 * w
-        y0 = min(b[1] for _, b in blocs) * h / ah - 0.06 * h
-        x1 = max(b[2] for _, b in blocs) * w / aw + 0.10 * w
-        y1 = max(b[3] for _, b in blocs) * h / ah + 0.06 * h
-        zone = np.zeros_like(cadre)
-        zone[max(0, int(y0)) : int(y1), max(0, int(x0)) : int(x1)] = True
-        encre &= zone
-    couvert = _masque([b for _, b in blocs], w, h, w / aw, h / ah, DILATATION)
-    hors = encre & ~couvert
-    # Bords du scan, pliures : composantes longues et minces, écartées.
-    etiq, _ = ndimage.label(hors, structure=np.ones((3, 3)))
-    for k, sl in enumerate(ndimage.find_objects(etiq), 1):
-        hh, ww = sl[0].stop - sl[0].start, sl[1].stop - sl[1].start
-        if (hh > 0.15 * h and ww < 0.03 * w) or (ww > 0.15 * w and hh < 0.02 * h):
-            bord = etiq[sl] == k
-            hors[sl][bord] = False
-            encre[sl][bord] = False
-    total = int(encre.sum())
-    s["part_encre_page"] = round(total / cadre.sum(), 4)
-    s["part_encre_hors_blocs"] = round(int(hors.sum()) / total, 4) if total else 0
-    gc, gr = GRILLE
-    n = 0
-    for r in range(gr):
-        for c in range(gc):
-            sl = (
-                slice(r * h // gr, (r + 1) * h // gr),
-                slice(c * w // gc, (c + 1) * w // gc),
-            )
-            ce, ch = encre[sl].sum(), hors[sl].sum()
-            if ce >= 0.03 * encre[sl].size and ch >= 0.7 * ce:
-                n += 1
-    s["cellules_encre_hors_blocs"] = n
+    couvert = _masque([b for _, b in blocs], w, hp, ech, ech, DILATATION)
+    lignes = _lignes(_caracteres(g[:hp]))
+
+    def dehors(c: Boite) -> bool:
+        return not couvert[int((c[1] + c[3]) / 2), int((c[0] + c[2]) / 2)]
+
+    hors = [li for li in lignes if sum(map(dehors, li)) >= 0.7 * len(li)]
+    total = sum(map(len, lignes))
+    s["n_lignes_vues"] = len(lignes)
+    s["n_lignes_hors_blocs"] = len(hors)
+    s["n_caracteres_vus"] = total
+    s["part_caracteres_hors_blocs"] = (
+        round(sum(map(len, hors)) / total, 4) if total else 0
+    )
     if apercu is not None:
-        fond = Image.fromarray(g).convert("RGB")
-        rouge = np.asarray(fond).copy()
-        rouge[hors] = (220, 0, 0)
-        im = Image.fromarray(rouge)
+        im = Image.fromarray(g).convert("RGB")
         dessin = ImageDraw.Draw(im)
-        for _, (x0, y0, x1, y1) in blocs:
+        for _, b in blocs:
+            dessin.rectangle(tuple(v * ech for v in b), outline=(0, 160, 0), width=2)
+        for li in hors:
             dessin.rectangle(
-                (x0 * w / aw, y0 * h / ah, x1 * w / aw, y1 * h / ah),
-                outline=(0, 160, 0),
-                width=2,
+                (
+                    min(c[0] for c in li) - 2,
+                    min(c[1] for c in li) - 2,
+                    max(c[2] for c in li) + 2,
+                    max(c[3] for c in li) + 2,
+                ),
+                outline=(220, 0, 0),
+                width=3,
             )
         apercu.parent.mkdir(parents=True, exist_ok=True)
         im.save(apercu)
@@ -270,11 +289,11 @@ def main() -> None:
             )
 
     # Aperçus des pages les plus suspectes.
-    imagees = [x for x in pages if "part_encre_hors_blocs" in x]
+    imagees = [x for x in pages if "part_caracteres_hors_blocs" in x]
     imagees.sort(
         key=lambda x: (
-            -int(x["cellules_encre_hors_blocs"]),  # type: ignore[call-overload]
-            -float(x["part_encre_hors_blocs"]),
+            -int(x["n_lignes_hors_blocs"]),  # type: ignore[call-overload]
+            -float(x["part_caracteres_hors_blocs"]),
         )
     )  # type: ignore[arg-type]
     for x in imagees[: a.apercus]:
@@ -319,14 +338,15 @@ def _ecrire_csv(chemin: Path, lignes: list[dict[str, object]]) -> None:
 
 
 def _selection(chemin: Path, imagees: list[dict[str, object]], n: int = 100) -> None:
-    """Les n pages les plus suspectes + n témoins tirés par MD5 parmi les autres."""
-    suspectes = imagees[:n]
+    """Pages avec au moins une ligne hors blocs (n au plus), complétées à 2n par
+    des témoins tirés par MD5 parmi les autres."""
+    suspectes = [x for x in imagees if _entier(x["n_lignes_hors_blocs"]) > 0][:n]
     reste = sorted(
-        imagees[n:],
+        imagees[len(suspectes) :],
         key=lambda x: hashlib.md5(
             f"{x['ident']}/f{x['vue']}{GRAINE}".encode()
         ).hexdigest(),
-    )[:n]
+    )[: 2 * n - len(suspectes)]
     lignes = [{**x, "motif": "suspecte"} for x in suspectes]
     lignes += [{**x, "motif": "temoin"} for x in reste]
     _ecrire_csv(chemin, lignes)
@@ -340,6 +360,10 @@ def _med(v: list[float]) -> str:
     return f"{statistics.median(v):.3f}" if v else "—"
 
 
+def _moy(v: list[float]) -> str:
+    return f"{statistics.fmean(v):.3f}" if v else "—"
+
+
 def _rapport(
     chemin: Path,
     docs: dict[str, dict[str, str]],
@@ -351,14 +375,14 @@ def _rapport(
         for x in pages:
             groupes[str(x.get(cle, "?"))].append(x)
         out = [
-            f"| {cle} | pages | ALTO absent | sans bloc | encre hors blocs (méd.) "
-            "| pages > 5 % | pages ≥ 3 cellules | mots WC < 0,5 (méd.) |",
+            f"| {cle} | pages | ALTO absent | sans bloc | caractères hors blocs (moy.) "
+            "| pages ≥ 1 ligne | pages ≥ 3 lignes | mots WC < 0,5 (méd.) |",
             "|---|---|---|---|---|---|---|---|",
         ]
         for g in sorted(groupes):
             xs = groupes[g]
-            im = [x for x in xs if "part_encre_hors_blocs" in x]
-            ph = [float(x["part_encre_hors_blocs"]) for x in im]  # type: ignore[arg-type]
+            im = [x for x in xs if "part_caracteres_hors_blocs" in x]
+            ph = [float(x["part_caracteres_hors_blocs"]) for x in im]  # type: ignore[arg-type]
             wcf = [
                 float(x["part_mots_wc_faible"])
                 for x in xs  # type: ignore[arg-type]
@@ -366,16 +390,17 @@ def _rapport(
             ]  # type: ignore[arg-type]
             out.append(
                 f"| {g} | {len(xs)} | {sum(x['alto'] != 'ok' for x in xs)} "
-                f"| {sum(x.get('n_blocs_texte') == 0 for x in xs)} | {_med(ph)} "
-                f"| {sum(v > 0.05 for v in ph)}/{len(ph)} "
-                f"| {sum(_entier(x['cellules_encre_hors_blocs']) >= 3 for x in im)}"
+                f"| {sum(x.get('n_blocs_texte') == 0 for x in xs)} | {_moy(ph)} "
+                f"| {sum(_entier(x['n_lignes_hors_blocs']) >= 1 for x in im)}"
+                f"/{len(im)} "
+                f"| {sum(_entier(x['n_lignes_hors_blocs']) >= 3 for x in im)}"
                 f"/{len(im)} "
                 f"| {_med(wcf)} |"
             )
         return out
 
     nqa = [float(x["nqamoyen"]) for x in imagees]  # type: ignore[arg-type]
-    ph = [float(x["part_encre_hors_blocs"]) for x in imagees]  # type: ignore[arg-type]
+    ph = [float(x["part_caracteres_hors_blocs"]) for x in imagees]  # type: ignore[arg-type]
     rho = "—"
     if len(nqa) > 3 and len(set(nqa)) > 1:
         rang = lambda v: np.argsort(np.argsort(v))  # noqa: E731
@@ -386,13 +411,11 @@ def _rapport(
         f"{len(docs)} documents, {len(pages)} pages ALTO demandées, "
         f"{len(imagees)} avec image D.",
         "",
-        "Encre hors blocs : part des pixels d'encre de l'image D qu'aucun bloc "
-        "ALTO ne couvre (cadre de 3 % et mention de source exclus). Cellule : case "
-        f"d'une grille {GRILLE[0]}×{GRILLE[1]} encrée à ≥ 3 % dont ≥ 70 % de "
-        "l'encre est hors blocs. "
+        "Ligne hors blocs : suite d'au moins 4 caractères visibles sur l'image D, "
+        "dont ≥ 70 % ne sont couverts par aucun bloc ALTO. "
         "Ce sont des signaux, pas des erreurs mesurées.",
         "",
-        f"Corrélation de rang NQA × encre hors blocs (pages imagées) : {rho}.",
+        f"Corrélation de rang NQA × caractères hors blocs (pages imagées) : {rho}.",
         "",
         "## Par génération de rangement",
         "",
@@ -408,13 +431,14 @@ def _rapport(
         "",
         "## Pages les plus suspectes",
         "",
-        "| page | génération | NQA | encre hors blocs | cellules | blocs | lignes |",
+        "| page | génération | NQA | caractères hors blocs | lignes hors blocs "
+        "| blocs | lignes |",
         "|---|---|---|---|---|---|---|",
     ]
     for x in imagees[:30]:
         lignes.append(
             f"| {x['ident']} f{x['vue']} | {x['generation']} | {x['nqamoyen']} "
-            f"| {x['part_encre_hors_blocs']} | {x['cellules_encre_hors_blocs']} "
+            f"| {x['part_caracteres_hors_blocs']} | {x['n_lignes_hors_blocs']} "
             f"| {x.get('n_blocs_texte')} | {x.get('n_lignes')} |"
         )
     chemin.write_text("\n".join(lignes) + "\n", encoding="utf-8")

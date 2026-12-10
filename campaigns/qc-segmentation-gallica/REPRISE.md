@@ -16,7 +16,7 @@ session). Session Claude d'origine : `907d6765-c157-437f-aadc-f0e4fd4df755`
 
 | Quoi | Où |
 |---|---|
-| Outils (branche `claude/qcseg-pilote-gallica`, pas encore de PR) | `~/cinoc/campaigns/qc-segmentation-gallica/tools/` |
+| Outils (branche `claude/qcseg-pilote-gallica`) | `~/cinoc/campaigns/qc-segmentation-gallica/tools/` |
 | Données du pilote (258 Mo) | `~/Num_Datasets/ArGiMi/recherche-OCR/qc-segmentation-gallica/pilote-1/` (`$D`) |
 | Base d'échantillonnage (pièce jointe du wiki) + provenance | `$D/echantillon-fonds.csv`, `$D/PROVENANCE.md` |
 | Notices SRU (335) / tirage (100 docs, 13 strates) | `$D/notices.csv`, `$D/tirage.csv` |
@@ -26,41 +26,21 @@ session). Session Claude d'origine : `907d6765-c157-437f-aadc-f0e4fd4df755`
 | Mail à l'équipe Gallica (non envoyé) | `~/analyse-ocr/rapports/mail-equipe-gallica-acces-alto.md` |
 | Inventaire par document (export d'un collègue) | `~/Downloads/documents_20261209.zip` (non copié ailleurs) |
 
-## Bilan de la récolte
+## Bilan du pilote 1
 
-- 2 545 requêtes : 100 manifestes, **1 922 ALTO**, **496 images D**.
-- **27 ALTO manquantes** : 22 refus 429 après 4 essais, 5 délais dépassés.
-  Elles sont réparties sur 9 documents. Ce sont des échecs transitoires, à
-  récupérer (étape 1).
-- Rythme tenu : 1 ALTO toutes les 18 s. La limite constatée est d'environ
-  5 ALTO par 80 s, puis 429.
+- Récolte complète : 100 manifestes, **1 927 ALTO**, **496 images D**, aucun manque.
+- Signaux calculés, aperçus relus : voir « Résultat » dans `README.md` et
+  `$D/LECTURE-DES-APERCUS.md`.
+- Piège corrigé : le bandeau de 30 px sous l'image D décalait les blocs. L'exemple
+  `bpt6k6382082m` f10, donné un temps comme un vrai oubli, était ce défaut.
 
 ## Prochaines étapes, dans l'ordre
 
-Toujours lancer les jobs lourds sous
-`systemd-run --user --scope -p MemoryMax=2G …`, depuis le dossier `tools/` et
-avec `~/cinoc/.venv/bin/python`. Pour tuer un job, ne jamais utiliser
-`pkill -f` avec un motif présent dans la ligne de commande du shell.
+Lancer les traitements dans `--slice=calcul.slice` avec un `MemoryMax` ; demander
+avant un job de plusieurs Go. Étapes 1 à 5 (récolte, signaux, relecture, compte
+rendu, PR) : faites. Reste l'annotation des 200 pages de
+`$D/selection-annotation.csv` dans BBVLM, côté utilisateur.
 
-1. **Récupérer les 27 ALTO manquantes** (environ 10 min). La récolte reprend
-   là où elle s'est arrêtée et saute les fichiers existants :
-   `python recolte.py $D/tirage.csv $D --pages 20 --images 5 --delai 1.0 --delai-alto 18`
-2. **Calculer les signaux** :
-   `python signaux.py $D/tirage.csv $D --apercus 40`
-   Sorties : `$D/pages.csv`, `$D/selection-annotation.csv` (100 pages
-   suspectes et 100 témoins), `$D/rapport.md`, `$D/apercus/*.png`.
-3. **Relire les aperçus** (blocs en vert, encre non couverte en rouge) pour
-   écarter les faux positifs. Faux positif connu : les mouchetures de papier
-   en haut de page.
-4. **Rendre compte à l'utilisateur, en français** :
-   - les résultats par strate (génération, tranche de NQA, format du master) ;
-   - la corrélation de Spearman entre le NQA et l'encre non couverte ;
-   - les pages les plus suspectes ;
-   - la liste des 200 pages à annoter dans BBVLM. On la fournit telle quelle,
-     sans coupler BBVLM à cinoc.
-5. **Ouvrir la PR** de `claude/qcseg-pilote-gallica` et la fusionner quand la
-   CI est verte. La CI ne lint pas `campaigns/`. Lancer quand même
-   `ruff check campaigns/qc-segmentation-gallica/tools` avant de pousser.
 6. **Exploiter les dumps ALTO déjà présents sur Num_Datasets** (découverts le
    2026-12-10, `~/Num_Datasets/api.bnf.fr/`, lecture seule), avant toute
    nouvelle récolte sur Gallica :
