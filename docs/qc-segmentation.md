@@ -69,7 +69,9 @@ protections se cumulent :
 - **toujours** : les métriques de lignes ne jugent que l'intérieur des **blocs** de la
   vérité terrain. Une ligne de la sortie dont moins de la moitié de l'aire recouvre ces
   blocs (marge, titre courant, folio) n'est ni juste ni fausse ; elle est comptée dans
-  `line_outside_reference_rate`.
+  `line_outside_reference_rate`. De même pour un bloc que la vérité terrain **délimite
+  sans le transcrire** (un tableau de cours de Bourse, D-341) : le lire n'est pas
+  inventer du texte. Les illustrations et les séparateurs, eux, restent jugés.
 - **facultatif** : `<nom>.exclusions.json` déclare ce que le producteur de la vérité
   terrain a laissé de côté. Ce qui tombe dans une zone (pour moitié au moins de son
   aire) sort **des deux côtés** — lignes et régions de la vérité terrain comme de la

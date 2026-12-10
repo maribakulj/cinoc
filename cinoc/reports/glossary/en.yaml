@@ -680,8 +680,8 @@ line_outside_reference_rate:
   title: "Lines outside the ground truth"
   definition: >-
     Share of output lines with less than half their area over the ground-truth
-    blocks: the ground truth does not transcribe them, the other line metrics do
-    not judge them. Denominator: the localized output lines.
+    blocks, or lying in a block it outlines without transcribing (a table): the
+    other line metrics do not judge them. Denominator: the localized output lines.
   measures: >-
     What the ground truth does not cover (margins, running head, folio,
     ornaments): a high share says the other measures cover only part of the
