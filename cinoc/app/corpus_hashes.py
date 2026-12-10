@@ -87,7 +87,7 @@ def _hashed_truth(document: DocumentRef, truth: GroundTruthRef) -> GroundTruthRe
         file_sha256(truth.uri),
     )
     # Les zones exclues changent la mesure : hachées comme la VT, toujours relues
-    # (D-344, F4).
+    # (D-404, F4).
     zones = truth.exclusions_sha256
     if truth.exclusions is not None:
         zones = _checked(

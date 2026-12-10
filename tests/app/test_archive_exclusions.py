@@ -1,4 +1,4 @@
-"""Les zones exclues d'une VT font partie de l'expérience (D-344, F4).
+"""Les zones exclues d'une VT font partie de l'expérience (D-404, F4).
 
 Le fichier ``GroundTruthRef.exclusions`` change les mesures de structure : il est
 donc haché avec la VT, entre dans l'identité du corpus et dans celle de chaque

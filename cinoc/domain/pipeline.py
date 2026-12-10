@@ -225,7 +225,7 @@ class PipelineSpec(BaseModel):
         **déclarée** de l'étape, lue sur la spec seule.
 
         ``inputs_from`` nomme la source quand il le fait, ``INITIAL_STEP_ID``
-        compris (les entrées initiales, D-344). Sinon, c'est l'étape **la plus
+        compris (les entrées initiales, D-404). Sinon, c'est l'étape **la plus
         récente** qui précède et déclare ce type en sortie — la « dernière
         version du type » que l'exécuteur donne pour un type déclaré —, et à
         défaut les entrées initiales (``INITIAL_STEP_ID``). C'est ce que

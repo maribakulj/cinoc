@@ -654,11 +654,11 @@ suivantes ne les répètent pas.
   lui-même.
 - Deux pipelines qui écriraient le même fichier ALTO (ils s'écrasaient).
 - Deux pipelines de même nom dans une spec écrite à la main : leurs résultats se
-  rangeaient sous la même clé (D-344).
+  rangeaient sous la même clé (D-404).
 - Un réglage d'étape, un `adapter_kwargs` ou une métadonnée de spec modifié après
-  validation : les mappages d'une spec sont figés, `TypeError` (D-344).
+  validation : les mappages d'une spec sont figés, `TypeError` (D-404).
 
-**Ce qui change de sens (D-344)**
+**Ce qui change de sens (D-404)**
 
 - `inputs_from: {image: __initial__}` lit désormais **la page d'origine**, comme
   le documente `PipelineStep`, et non la dernière image produite (un
@@ -943,7 +943,7 @@ suivantes ne les répètent pas.
 
 ### Corrigé
 
-- **Archives fermées sur leurs entrées (D-344).** Une image distante (IIIF,
+- **Archives fermées sur leurs entrées (D-404).** Une image distante (IIIF,
   Gallica) lue par un run est gardée dans le cache, par son empreinte, et copiée
   dans le sac : l'archive se relit et se reproduit sans réseau, même si le serveur
   a retiré l'image. Sceller une image distante que le cache n'a pas gardée est
@@ -952,12 +952,12 @@ suivantes ne les répètent pas.
   dans l'identité du corpus et de chaque observation qu'il touche — deux runs sur
   des zones différentes ne partagent plus d'identité. Sans zones, rien ne change.
 - **Un secret déclaré par une brique n'entre plus au manifeste ni dans l'archive
-  (D-344).** Le scellement ne masquait que les noms usuels (`token`, `api_key`…) ;
+  (D-404).** Le scellement ne masquait que les noms usuels (`token`, `api_key`…) ;
   un plugin qui nomme son secret autrement le voyait écrit en clair dans
   `spec.json`. Un module qui renvoyait un secret parmi ses réglages effectifs le
   faisait entrer au manifeste : il y est masqué.
 - `cinoc run --check` avertit quand une vue n'a de vérité terrain pour aucun
-  document : elle ne mesurera rien (D-344).
+  document : elle ne mesurera rien (D-404).
 
 - **L'application web laissait ses dossiers temporaires sur le disque** : un
   `cinoc-seg-*` à chaque lancement, plus `cinoc-alto-*` et `cinoc-uploads-*` en

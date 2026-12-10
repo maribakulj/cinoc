@@ -2,7 +2,7 @@
 
 ``ConfigDict(frozen=True)`` interdit de réassigner un champ, pas de modifier le
 dictionnaire qu'il contient : un réglage d'étape ou un ``adapter_kwargs`` pouvait
-changer après validation, alors que l'identité d'un run en dérive (D-344, F5).
+changer après validation, alors que l'identité d'un run en dérive (D-404, F5).
 ``FrozenDict`` est un ``dict`` — la sérialisation, l'égalité, la copie et le
 pickle restent ceux d'un dictionnaire — dont toute méthode qui le modifierait
 lève ``TypeError``. ``frozen_mapping`` l'applique, imbrications comprises, au

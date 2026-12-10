@@ -538,7 +538,7 @@ class PipelineExecutor:
         # Sans source nommée : la dernière version du type (le pool). Une source
         # nommée est lue telle quelle — ``INITIAL_STEP_ID`` compris, qui désigne
         # les entrées initiales et non l'artefact qu'une étape a mis à leur
-        # place (D-344, F2 : une ablation qui nomme l'original le reçoit).
+        # place (D-404, F2 : une ablation qui nomme l'original le reçoit).
         pool = latest_by_type(by_step)
         resolved: dict[ArtifactType, Artifact] = {}
         for t in step.input_types:

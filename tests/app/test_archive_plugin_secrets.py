@@ -2,7 +2,7 @@
 
 Le filet des noms usuels (``token``, ``api_key``…) ne couvre pas un plugin qui
 nomme son secret autrement : c'est sa déclaration (``Param(secret=True)``) qui fait
-foi, au manifeste comme au scellement (D-344, F6). Une valeur secrète que le module
+foi, au manifeste comme au scellement (D-404, F6). Une valeur secrète que le module
 renverrait parmi ses réglages effectifs est masquée de même.
 """
 

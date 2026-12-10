@@ -169,7 +169,7 @@ def test_a_remote_image_is_kept_and_sealed_in_the_archive(
 ) -> None:
     """L'image distante lue par le run est gardée dans le cache, par son
     empreinte, puis scellée dans le sac : l'archive se relit et se reproduit sans
-    réseau, même si le serveur a retiré l'image (D-344, F3). Le ``RunResult``
+    réseau, même si le serveur a retiré l'image (D-404, F3). Le ``RunResult``
     garde la référence distante."""
     from cinoc.app.archive import Archive
     from cinoc.app.resume import ResumeStore

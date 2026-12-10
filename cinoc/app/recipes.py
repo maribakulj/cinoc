@@ -350,7 +350,7 @@ def plan_from_recipe(
     precedente: str | None = None
     # L'image qu'une étape lit : la dernière qu'une étape retenue a produite
     # (prétraitement), sinon la page d'origine. Nommée explicitement — sous
-    # ``INITIAL_STEP_ID``, l'étape recevrait l'original (D-344).
+    # ``INITIAL_STEP_ID``, l'étape recevrait l'original (D-404).
     image: str = INITIAL_STEP_ID
     for step in recipe.steps:
         if step.optional and step.id not in retenues:

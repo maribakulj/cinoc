@@ -42,7 +42,7 @@ class RunSpec(BaseModel):
 
     @model_validator(mode="after")
     def _check_one_name_per_pipeline(self) -> RunSpec:
-        """Un nom = un pipeline (D-344, F1).
+        """Un nom = un pipeline (D-404, F1).
 
         L'orchestrateur range résultats, ledgers et dossiers par
         ``(pipeline.name, document.id)`` : deux pipelines homonymes s'y

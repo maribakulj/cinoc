@@ -120,7 +120,7 @@ def module_identities(
         saisis = sans_secrets(spec.adapter_kwargs.get(name, {}), secrets)
         exploitation = operational_names(params)
         # Masqué **après** la fusion : un module qui renvoie un secret parmi ses
-        # réglages effectifs ne le fait pas entrer au manifeste (D-344, F6).
+        # réglages effectifs ne le fait pas entrer au manifeste (D-404, F6).
         settings = sans_secrets(
             {
                 **{k: v for k, v in saisis.items() if k not in exploitation},

@@ -58,7 +58,7 @@ class GroundTruthRef(BaseModel):
     exclusions: str | None = Field(default=None, min_length=1, max_length=2048)
     #: SHA-256 des octets du fichier de zones, posée avec ``content_sha256`` : les
     #: zones changent la mesure, elles entrent donc dans l'identité du corpus et
-    #: des observations (D-344, F4). Sérialisée seulement quand elle est posée.
+    #: des observations (D-404, F4). Sérialisée seulement quand elle est posée.
     exclusions_sha256: str | None = Field(default=None, pattern=SHA256_PATTERN)
 
     @model_serializer(mode="wrap")

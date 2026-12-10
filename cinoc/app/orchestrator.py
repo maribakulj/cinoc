@@ -573,7 +573,7 @@ def _materialize_remote_images(
     injoignable n'abat pas le banc (philosophie « échec isolé d'unité ») — ses
     unités sont marquées échouées (motif ``infrastructure``), le reste tourne.
     Chaque image lue est aussi gardée dans ``keep`` (le cache), par son empreinte :
-    le scellement la copie dans le sac, l'archive se rejoue sans réseau (D-344).
+    le scellement la copie dans le sac, l'archive se rejoue sans réseau (D-404).
     """
     localized: list[DocumentRef] = []
     failed: dict[str, str] = {}

@@ -645,7 +645,7 @@ def _prep_then_read(source: str | None) -> str | None:
 
 def test_initial_named_explicitly_reads_the_original_input() -> None:
     """``__initial__`` désigne les entrées initiales, pas la dernière version du
-    type (D-344, F2) : une ablation qui le nomme reçoit bien l'original."""
+    type (D-404, F2) : une ablation qui le nomme reçoit bien l'original."""
     assert _prep_then_read(INITIAL_STEP_ID) == "img://doc1.png"
     assert _prep_then_read("prep") == "img://prepared.png"
     # Sans source nommée : la dernière version du type, comme avant.

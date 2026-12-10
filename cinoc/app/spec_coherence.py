@@ -142,7 +142,7 @@ def views_without_truth(spec: RunSpec) -> tuple[str, ...]:
     """Les vues qu'aucun document ne peut mesurer, faute de vérité terrain du type
     qu'attendent leurs métriques (directe ou projetée). Un avertissement, pas un
     refus : un run peut servir à produire des sorties ; mais une vue qui ne
-    mesurera rien doit se lire avant le run, pas dans un rapport vide (D-344, F7).
+    mesurera rien doit se lire avant le run, pas dans un rapport vide (D-404, F7).
     """
     from cinoc.app.metric_registry import metric_registry_for  # noqa: PLC0415
     from cinoc.evaluation.scoring import ground_truth_of, metric_of  # noqa: PLC0415

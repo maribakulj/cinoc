@@ -153,7 +153,7 @@ def _text_spec(truth: bool) -> RunSpec:
 
 def test_a_view_no_document_can_measure_is_named_before_the_run() -> None:
     """Une vue sans vérité terrain pour aucun document ne mesurera rien : le
-    contrôle le dit avant le run, sans le refuser (D-344, F7)."""
+    contrôle le dit avant le run, sans le refuser (D-404, F7)."""
     from cinoc.app.spec_coherence import views_without_truth
 
     (note,) = views_without_truth(_text_spec(truth=False))

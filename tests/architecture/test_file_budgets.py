@@ -54,7 +54,7 @@ FILE_BUDGETS: dict[str, int] = {
     "app/orchestrator.py": 700,
     # Archive BagIt (couche 6) : sceller, relire, reproduire, réévaluer et rejouer
     # un run forment un seul contrat, dont chaque verbe relit ce que le scellement
-    # a écrit. Station E0 (D-344) : l'archive se ferme sur ses entrées — image
+    # a écrit. Station E0 (D-404) : l'archive se ferme sur ses entrées — image
     # distante prise au cache, zones exclues scellées avec leur VT, secrets
     # déclarés lus au manifeste (590 → 646 LOC).
     "app/archive.py": 740,

@@ -1,4 +1,4 @@
-"""Ce qu'une spec validée porte ne change plus (D-344, F5).
+"""Ce qu'une spec validée porte ne change plus (D-404, F5).
 
 ``frozen=True`` interdit de réassigner un champ ; ces tests vérifient qu'on ne
 peut pas non plus modifier le dictionnaire qu'il contient — réglages d'étape,

@@ -479,7 +479,7 @@ def _seal_corpus(
     """La spec de l'archive : images et vérités terrain **copiées** sous
     ``objects/`` et ``ground_truth/`` (adressées par leur SHA-256), leurs chemins
     d'origine remplacés, les secrets masqués. Une image distante est prise dans le
-    ``cache``, où le run l'a gardée par son empreinte (D-344, F3)."""
+    ``cache``, où le run l'a gardée par son empreinte (D-404, F3)."""
     published = result.manifest.corpus
     documents = []
     for document in spec.corpus.documents:
@@ -517,7 +517,7 @@ def _seal_corpus(
         )
     # Les secrets que chaque brique **déclare** sont ceux que le manifeste du run
     # a déjà masqués : on les y lit, plutôt que de s'en tenir aux noms usuels
-    # (D-344, F6 — un plugin peut nommer son secret autrement).
+    # (D-404, F6 — un plugin peut nommer son secret autrement).
     masked = result.manifest.adapter_kwargs
     kwargs = {
         name: sans_secrets(
@@ -585,7 +585,7 @@ def _seal_truth(
     _share(Path(truth.uri), bag / name, "auto")
     update: dict[str, str] = {"uri": name, "content_sha256": digest}
     if truth.exclusions is not None:
-        # Les zones exclues changent la mesure : scellées avec la VT (D-344, F4).
+        # Les zones exclues changent la mesure : scellées avec la VT (D-404, F4).
         zones = file_sha256(truth.exclusions)
         if zones is None:
             raise ArchiveError(f"document {document.id!r} : zones exclues illisibles.")

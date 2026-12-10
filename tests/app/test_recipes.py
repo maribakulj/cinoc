@@ -120,7 +120,7 @@ def test_a_region_recognizer_gets_fanout_without_saying_so() -> None:
 
 def test_the_steps_after_a_preprocessing_read_the_prepared_page() -> None:
     """Le segmenteur et le lecteur de blocs lisent la page redressée, nommée
-    par son étape : sous ``__initial__``, ils recevraient l'original (D-344)."""
+    par son étape : sous ``__initial__``, ils recevraient l'original (D-404)."""
     spec, _ = plan_from_recipe(recipe_by_name("presse_ancienne"))
     prep = next(s for s in spec.steps if s.kind == "preprocess")
     assert prep.inputs_from[ArtifactType.IMAGE] == INITIAL_STEP_ID
