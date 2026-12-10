@@ -314,7 +314,7 @@ def run(
             local, unreachable = documents, {}
         else:
             local, unreachable = _materialize_remote_images(
-                documents, Path(workspace) / _IMAGES_DIR
+                documents, Path(workspace) / _IMAGES_DIR, resume_store
             )
         # Chaque image et chaque vérité terrain est lue **une fois** : leur
         # empreinte fait la clé des étapes et l'identité du corpus.
@@ -332,8 +332,6 @@ def run(
         documents = tuple(
             d.model_copy(update={"image_sha256": shas[d.id]}) for d in local
         )
-        if resume_store is not None and mode != "rescore":
-            _keep_remote_images(spec.corpus.documents, local, resume_store)
         executor = PipelineExecutor(
             code_version,
             identities,
@@ -558,7 +556,7 @@ _SAFE_SUFFIX = re.compile(r"\.[A-Za-z0-9]{1,8}$")
 
 
 def _materialize_remote_images(
-    documents: tuple[DocumentRef, ...], images_dir: Path
+    documents: tuple[DocumentRef, ...], images_dir: Path, keep: ResumeStore | None
 ) -> tuple[tuple[DocumentRef, ...], dict[str, str]]:
     """Télécharge les images **distantes** du corpus dans le workspace du run.
 
@@ -574,6 +572,8 @@ def _materialize_remote_images(
     Renvoie ``(documents exécutables, {id irrécupérable: raison})`` : une image
     injoignable n'abat pas le banc (philosophie « échec isolé d'unité ») — ses
     unités sont marquées échouées (motif ``infrastructure``), le reste tourne.
+    Chaque image lue est aussi gardée dans ``keep`` (le cache), par son empreinte :
+    le scellement la copie dans le sac, l'archive se rejoue sans réseau (D-344).
     """
     localized: list[DocumentRef] = []
     failed: dict[str, str] = {}
@@ -598,27 +598,10 @@ def _materialize_remote_images(
             failed[document.id] = f"image distante irrécupérable : {exc}"
             localized.append(document)
             continue
+        if keep is not None:
+            keep.store(dest)
         localized.append(document.model_copy(update={"image_uri": str(dest)}))
     return tuple(localized), failed
-
-
-def _keep_remote_images(
-    declared: tuple[DocumentRef, ...],
-    local: tuple[DocumentRef, ...],
-    store: ResumeStore,
-) -> None:
-    """Garde dans le cache, par son empreinte, chaque image **distante** que le
-    run a lue : le scellement la copie dans le sac, et l'archive se rejoue sans
-    réseau, même si le serveur l'a retirée ou changée (D-344, F3)."""
-    copies = {d.id: d.image_uri for d in local}
-    for document in declared:
-        uri, copy = document.image_uri, copies.get(document.id)
-        if uri is None or not uri.startswith(_REMOTE_SCHEMES):
-            continue
-        if copy is None or copy.startswith(_REMOTE_SCHEMES):
-            continue  # injoignable : l'unité est déjà en échec
-        store.store(Path(copy))
-    store.sync()
 
 
 #: Unités nommées au plus dans le message d'une archive incomplète.
