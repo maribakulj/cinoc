@@ -61,7 +61,23 @@ avec `~/cinoc/.venv/bin/python`. Pour tuer un job, ne jamais utiliser
 5. **Ouvrir la PR** de `claude/qcseg-pilote-gallica` et la fusionner quand la
    CI est verte. La CI ne lint pas `campaigns/`. Lancer quand même
    `ruff check campaigns/qc-segmentation-gallica/tools` avant de pousser.
-6. **Pilote 2, sur l'inventaire complet.** C'est le zip ci-dessus : 730 000
+6. **Exploiter les dumps ALTO déjà présents sur Num_Datasets** (découverts le
+   2026-12-10, `~/Num_Datasets/api.bnf.fr/`, lecture seule), avant toute
+   nouvelle récolte sur Gallica :
+   - `jeux_de_donnees/OCR/Mono/Sonnets/Sonnets-{1,2}.zip` : 4 489 monographies
+     en METS et ALTO. 78 documents sur 80 tirés au sort ont l'ALTO, avec
+     environ 180 pages par document. L'en-tête donne souvent la date, le
+     moteur et le taux d'OCR.
+   - `jeux_de_donnees/OCR/Presse/EN-OCR/` : 12 titres de presse en METS et
+     ALTO, environ 275 000 fascicules selon le readme (ABBYY 10 et 11). Index
+     des zips illisible par `zipfile` sur les archives testées : lire en
+     séquence.
+   - `jeux_de_donnees/OCR/Presse/EN-OLR/XML/` : pas encore ouvert.
+   - À vérifier : que ces ALTO sont bien ceux que Gallica diffuse aujourd'hui ;
+     le biais de sélection du lot Sonnets.
+   - `Gallica/Dumps/OCR/` est du texte sans géométrie : inutilisable ici.
+   - Aucune image de page n'a été vue : l'image D reste à demander à Gallica.
+7. **Pilote 2, sur l'inventaire complet.** C'est le zip ci-dessus : 730 000
    monographies, 8,5 millions de fascicules et 165 000 manuscrits, avec les
    champs pages, dewey, date, nqamoyen, mode_indexation, language, rights,
    source et datestamp. Il y a un fichier JSON par tranche de 20 000 documents.
