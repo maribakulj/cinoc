@@ -53,7 +53,11 @@ def _boite(el: object) -> Boite | None:
 
 
 def lire_alto(chemin: Path) -> dict[str, object] | None:
-    racine = safe_parse_xml(chemin.read_bytes())
+    return lire_alto_octets(chemin.read_bytes())
+
+
+def lire_alto_octets(brut: bytes) -> dict[str, object] | None:
+    racine = safe_parse_xml(brut)
     if racine is None:
         return None
     page = next((e for e in racine.iter() if _nom(e) == "Page"), None)
