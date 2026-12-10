@@ -43,6 +43,7 @@ CATEGORIES: tuple[str, ...] = (
     "signature",
     "table",
     "illustration",
+    "separator",
     "decoration",
     "advertisement",
     "other",
@@ -68,8 +69,13 @@ _LABELS: Mapping[str, str] = {
     ),
     "table": "table",
     **dict.fromkeys(
-        ("illustration", "graphic", "graphical", "image", "figure"), "illustration"
-    ),
+        (
+            "illustration", "graphic", "graphical", "image", "figure", "picture",
+            "linedrawing", "chart",
+        ),
+        "illustration",
+    ),  # fmt: skip
+    "separator": "separator",
     **dict.fromkeys(("decoration", "dropcapital", "ornament"), "decoration"),
     **dict.fromkeys(("advertisement", "advert", "publicite", "ad"), "advertisement"),
 }
@@ -78,14 +84,22 @@ _NOT_ALNUM = re.compile(r"[^a-z0-9]+")
 _NUMBERED = re.compile(r"^(title|heading)\d+$")
 
 
+#: Catégories **sans texte à lire** : une région que sa source déclare ainsi n'est
+#: pas envoyée à un lecteur par le fan-out (``pipeline.fanout``).
+TEXTLESS: frozenset[str] = frozenset({"illustration", "separator"})
+
+
 def region_category(declared: str | None) -> str:
-    """La catégorie commune d'un type déclaré (voir le module)."""
+    """La catégorie commune d'un type déclaré (voir le module). Un nom d'élément
+    PAGE (``ImageRegion``, ``SeparatorRegion``) se lit comme son type :
+    ``layout_map`` le prête à la région générique qui n'en déclare pas."""
     if not declared or not declared.strip():
         return "untyped"
     head = re.split(r"[:#]", declared.strip(), maxsplit=1)[0]
     key = _NOT_ALNUM.sub("", head.lower())
-    if key.endswith("zone") and key != "zone":
-        key = key[: -len("zone")]
+    for suffix in ("zone", "region"):
+        if key.endswith(suffix) and key != suffix:
+            key = key[: -len(suffix)]
     if _NUMBERED.match(key):
         return "title"
     return _LABELS.get(key, "other")
@@ -145,4 +159,4 @@ class RegionTypesCollector:
         )
 
 
-__all__ = ["CATEGORIES", "RegionTypesCollector", "region_category"]
+__all__ = ["CATEGORIES", "TEXTLESS", "RegionTypesCollector", "region_category"]

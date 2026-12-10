@@ -278,6 +278,14 @@ def test_a_declared_default_is_not_copied_outside_its_adapter() -> None:
     assert not coupables, f"défauts recopiés hors de l'adaptateur : {coupables}"
 
 
+def _needs_endpoint(kind: str) -> bool:
+    """La brique **déclare**-t-elle une adresse requise (un modèle distant) ?"""
+    from cinoc.app.modules.registry import socle_params
+
+    declared = {p.name: p for p in socle_params(kind) or ()}
+    return "endpoint" in declared and declared["endpoint"].required
+
+
 def test_every_segmenter_pairs_with_every_block_reader() -> None:
     """La même intention ne peut pas recevoir deux réponses selon l'entrée.
 
@@ -300,11 +308,13 @@ def test_every_segmenter_pairs_with_every_block_reader() -> None:
     for segmenteur in segmenteurs:
         for reconnaisseur in roles()["region_recognizer"].briques:
             reglages: dict[str, dict[str, str | int | float | bool]] = {}
-            if segmenteur == "remote_segmenter":
+            if _needs_endpoint(segmenteur):
                 reglages["seg"] = {"endpoint": "https://e.test"}
             reglages["reco"] = (
                 {"source_label": "l"}
                 if reconnaisseur == "precomputed_region"
+                else {"endpoint": "https://e.test"}
+                if _needs_endpoint(reconnaisseur)
                 else {"model": "m"}
                 if reconnaisseur
                 not in {"tesseract", "tesseract_layout", "google_vision", "azure_di"}

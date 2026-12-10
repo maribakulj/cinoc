@@ -20,7 +20,7 @@ import pytest
 from cinoc.app.corpus_upload import GT_SOURCE_KEY
 from cinoc.app.engines import providers_for_mode, segmenter_statuses
 from cinoc.app.modules import ModuleRegistry, register_default_modules
-from cinoc.app.modules.registry import check_spec_settings
+from cinoc.app.modules.registry import check_spec_settings, socle_params
 from cinoc.app.recipe_queue import RecipeEntry, plan_recipe_run, recipe_entries
 from cinoc.app.recipes import RecipeError
 from cinoc.domain.artifacts import ArtifactType
@@ -145,10 +145,14 @@ def test_a_vision_model_reads_the_page(vlm: str) -> None:
 def test_every_segmenter_the_page_proposed_heads_a_hybrid(segmenter: str) -> None:
     """Chaque segmenteur que proposait l'onglet hybride (``segmenter_statuses``)
     se construit en tête de ``segmentation_puis_lecture`` — l'adresse et le
-    jeton du segmenteur distant compris."""
+    jeton de qui les déclare compris."""
+    declared = {p.name for p in socle_params(segmenter) or ()}
     reglages = (
-        {"seg": {"endpoint": "https://seg.example", "token": "t"}}
-        if segmenter == "remote_segmenter"
+        {
+            "seg": {"endpoint": "https://seg.example"}
+            | ({"token": "t"} if "token" in declared else {})
+        }
+        if "endpoint" in declared
         else {}
     )
     spec = _plan(

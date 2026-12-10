@@ -122,6 +122,7 @@ _STRUCTURE_METRICS = (
     "line_misorder_rate",
     "region_cer",
     "reference_region_cer",
+    "reference_group_cer",
     "line_identity_cer",
     "line_identity_coverage",
     "reading_order_tau",

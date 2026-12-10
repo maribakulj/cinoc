@@ -264,6 +264,51 @@ région VT et document, profil de métriques `segmentation`.
 > essai à blanc `tests/app/test_qc_dry_run.py` (interruption et reprise,
 > `--workers 2`). Le passage à v9 attend les archives de référence (§ 8.9).
 
+### Q13 — VT à régions seules (couches 3, 6, 8)
+> **Livrée (D-335).** Demandée par le mainteneur le 2026-12-10 : la presse OLR de la
+> BnF (vérité terrain PAGE, texte porté par la région, sans ligne) doit se mesurer
+> par Cinoc, et le texte d'un VLM lu bloc par bloc (Granite Docling) y être jugé.
+- **Texte localisé par sa région** (`line_matching`) : une ligne sans géométrie dans
+  une région localisée se range par la boîte de sa région — côté VT
+  (`ref_region_texts`, une région dont aucune ligne n'est localisée), côté sortie
+  (`hyp_texts`, tout le texte dans l'ordre de la page). `reference_region_cer` et
+  `region_attribution` les lisent ; les métriques de lignes, non (rien à apparier).
+- **Unité de la campagne** déclarée (`--qc-unit line|region`) : au grain du bloc, G0,
+  GN, NN et **VB** (`qc_vb`, blocs de la VT relus par R), tri CER(GN) − CER(VB) ;
+  `--check` signale une VT sans ligne localisée au grain ligne.
+- Tests à réponse connue : VT à régions seules contre elle-même et contre des lignes
+  localisées, lecteur de bloc sans géométrie de ligne, bloc sur deux régions,
+  régions non localisées ; plan, tri et refus de l'unité.
+
+### Q14 — Brique Granite Docling (couches 2, 5, 6)
+> **Livrée (D-336).** Le reconnaisseur R et le segmenteur S de la campagne presse
+> du mainteneur (2026-12-10) : Granite Docling V2, servi par vLLM sur un GPU.
+- `formats/doclang.py` : DocLang → `CanonicalLayout`, lecteur tolérant (sortie
+  tronquée, balises non fermées), éléments typés et localisés (grille de 512),
+  lignes sans géométrie (D-335 les range).
+- `adapters/layout/granite_docling.py` : `IMAGE → LAYOUT` par un serveur compatible
+  OpenAI (`endpoint` requis), rôles `segmenter` et `region_recognizer` ; refusée en
+  mode public. Les planificateurs exigent l'`endpoint` de **toute** brique qui le
+  déclare requis (et non plus du seul `remote_segmenter`).
+- Tests : lecteur DocLang, requête de la fiche du modèle contre un faux serveur
+  local, pannes en erreurs d'étape.
+- Fan-out (D-337) : une région que sa source déclare sans texte (catégorie
+  `illustration` ou `separator`) n'est plus lue. L'essai sur deux pages l'a
+  montré : GN relisait une `Illustration` Gallica de 6 000 caractères, le texte
+  qu'elle recouvre comptait double.
+- Métrique `reference_group_cer` (D-338) : le même essai donnait encore 78 % à GN
+  pour un texte de la bonne longueur. Un bloc Gallica couvre plusieurs paragraphes
+  de la VT ; sans lignes localisées, son texte rejoignait une seule région. Les
+  régions qu'un même texte recouvre forment un groupe ; le tri au grain du bloc le
+  lit.
+
+### Q15 — Coordonnées des PAGE d'avant 2013 (couche 2)
+> **Livrée (D-339).** Trouvée par la campagne presse du mainteneur : 19 vérités
+> terrain sur 61 sont en PAGE 2010.
+- `formats/pagexml/parser` : `Coords` et `Baseline` se lisent de l'attribut
+  `points` ou des enfants `<Point x= y=>`. Un point malformé fait ignorer tout le
+  polygone, avec un avertissement.
+
 ## 4. Critère « prêt pour la campagne »
 
 Toutes les phases livrées et :
@@ -317,6 +362,9 @@ au-delà de ceux nommés en Q6.
 | Q10 Échelle | livrée (Q10a, Q10b) | #209, #210 | — |
 | Q11 Validation ArGiMi | livrée sans moteur (D-333) ; partie à moteur : § 8.8 | #211 | — |
 | Q12 Documentation | livrée sauf v9 (D-334) ; v9 : § 8.9 | #212 | — |
+| Q13 VT à régions seules | livrée (D-335) | #215 | — |
+| Q14 Brique Granite Docling | livrée (D-336 → D-338) | #216 | — |
+| Q15 Coordonnées PAGE d'avant 2013 | livrée (D-339) | — | — |
 
 Dépendances : Q1 → Q3, Q4 ; Q2 → Q3, Q7 ; Q3 + Q4 → Q5 ; Q6 → Q7 ; Q5 + Q7 → Q8 ;
 Q8 → Q9 ; Q2…Q9 → Q10 ; Q5…Q8 → Q11 ; tout → Q12.

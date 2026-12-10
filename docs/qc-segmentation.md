@@ -156,6 +156,32 @@ Cinq chaînes, comparées dans un seul run, **toutes lues par le même reconnais
 - VV part de la vérité terrain : sa structure est reconnue comme héritée et n'est
   jamais notée comme une segmentation ; seul son texte compte.
 
+**Une vérité terrain à régions seules** (presse OLR, IMPACT : le texte porté par
+la région, sans ligne localisée) n'a pas de lignes à relire : VV n'y lit rien. On
+déclare alors l'unité de la campagne, `--qc-unit region` — G0, GN, NN et **VB**
+(`qc_vb` : chaque bloc de la vérité terrain découpé et relu par R, le plafond au
+grain du bloc), le coût `CER(GN) − CER(VB)`. `--check` signale une telle vérité
+terrain dans une campagne au grain ligne. Son texte se range par la boîte de sa
+région, et le texte d'un lecteur de bloc qui ne rend pas de lignes localisées (un
+VLM) par celle du bloc qu'il a lu (D-335).
+
+```bash
+cinoc run corpus.yaml --qc-segmentation --qc-unit region \
+    --brick reco=tesseract_layout --brick seg=doclayout_yolo --output qc.html
+```
+
+Un VLM qui découpe et lit sert de R et de S à la fois : `granite_docling`
+(Granite Docling V2 servi par `vllm serve`, D-336) lit chaque bloc découpé et, en
+segmenteur, refait les blocs de la page. Les requêtes partent en parallèle avec
+`--workers` et `CINOC_NETWORK_CONCURRENCY` (le plafond par serveur, 3 par défaut) :
+
+```bash
+CINOC_NETWORK_CONCURRENCY=16 cinoc run corpus.yaml --qc-segmentation \
+    --qc-unit region --workers 16 \
+    --brick reco=granite_docling --set reco.endpoint=http://127.0.0.1:8000/v1 \
+    --brick seg=granite_docling --set seg.endpoint=http://127.0.0.1:8000/v1
+```
+
 Le coût de la segmentation Gallica se lit `CER(GG) − CER(VV)`, le gain de la
 resegmentation `CER(GG) − CER(NN)`. Le CER est ici `reference_region_cer` (vue
 `structure`) : chaque ligne de la sortie rejoint la région de la vérité terrain
@@ -163,6 +189,16 @@ qu'elle recouvre le plus, et le texte de chaque région est comparé au sien. De
 colonnes fusionnées en un bloc gardent ainsi leur texte ; une ligne oubliée, coupée,
 fusionnée ou rangée dans la mauvaise colonne coûte ses éditions. Les lignes hors des
 blocs de la vérité terrain ne sont pas jugées (§ 3).
+
+Au grain du bloc, le CER est `reference_group_cer` (D-338). Un lecteur de bloc ne
+rend pas de lignes localisées : son texte entier rejoint **une** région de la
+vérité terrain, et un bloc Gallica qui couvre trois paragraphes laisserait les deux
+autres vides, même lu sans faute. Les régions qu'un même bloc recouvre (au moins la
+moitié de leur aire) forment donc un groupe, comparé d'un seul tenant : le bloc n'y
+coûte que ce qu'il lit mal, perdu, inventé ou mêlé entre groupes.
+`reference_region_cer` reste publié à côté : l'écart entre les deux est le prix de
+la granularité des blocs. Le fan-out ne relit pas une région déclarée sans texte
+(illustration, graphique, séparateur ; D-337).
 
 ### Trier les pages
 
@@ -285,8 +321,9 @@ cinoc run pages/corpus.yaml --qc-segmentation --brick seg=doclayout_yolo \
   région, lui, reste informatif. `corpus qc` et `--check` les signalent ; les
   écarter ou non est une décision du mainteneur.
 - Une vérité terrain **sans lignes** (texte au niveau de la région) n'a ni verdict
-  de filiation ni chaîne VV : ses pages sont partielles pour VV, et le tri ne les
-  étiquette pas.
+  de filiation ni chaîne VV : elle se mesure au grain du bloc (`--qc-unit region`,
+  chaîne VB, D-335), où les erreurs de lignes (manquées, coupées, fusionnées) ne
+  sont pas mesurables — seul le texte de chaque région l'est.
 - Les **intervalles par page** traitent les caractères comme indépendants : ils
   sont optimistes. L'intervalle par strate, sur les grappes, ne l'est pas.
 - L'ALTO livré à la numérisation peut différer de celui que Gallica sert

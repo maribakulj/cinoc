@@ -250,7 +250,9 @@ def test_declared_software_is_read_from_alto_and_page() -> None:
     assert declared_software(b"<pas du xml") == ()
 
 
-def _campaign(tmp_path: Path, *, truth: bytes, source: bytes | None) -> RunSpec:
+def _campaign(
+    tmp_path: Path, *, truth: bytes, source: bytes | None, unit: str = "line"
+) -> RunSpec:
     (tmp_path / "p.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 32)
     (tmp_path / "p.gt.xml").write_bytes(truth)
     if source is not None:
@@ -269,7 +271,9 @@ def _campaign(tmp_path: Path, *, truth: bytes, source: bytes | None) -> RunSpec:
             ),
         ),
     )
-    return plan_qc_segmentation(corpus, qc_segmentation_entries(), run_id="r")
+    return plan_qc_segmentation(
+        corpus, qc_segmentation_entries(unit=unit), run_id="r"
+    )
 
 
 def test_check_warns_on_the_declared_segmenter_and_on_lineage(tmp_path: Path) -> None:
@@ -393,3 +397,82 @@ def test_a_rule_without_layout_ground_truth_is_refused() -> None:
         plan_qc_segmentation(
             _CORPUS, qc_segmentation_entries(), run_id="r", triage=(0.02, 0.95)
         )
+
+
+# --------------------------------------------------------------------------- #
+# L'unité de la campagne : une VT à régions seules (D-335)
+# --------------------------------------------------------------------------- #
+
+#: Une VT PAGE à régions seules : le texte porté par la région, sans ligne.
+_REGIONS_ONLY = (
+    b'<PcGts xmlns="http://schema.primaresearch.org/PAGE/gts/pagecontent/'
+    b'2019-07-15"><Page imageFilename="p.png" imageWidth="1000" '
+    b'imageHeight="1500"><TextRegion id="r1"><Coords points="90,90 910,90 '
+    b'910,150 90,150"/><TextEquiv><Unicode>vrai</Unicode></TextEquiv>'
+    b"</TextRegion></Page></PcGts>"
+)
+
+
+def test_the_region_unit_reads_the_ground_truth_blocks() -> None:
+    entries = qc_segmentation_entries(unit="region")
+    spec = plan_qc_segmentation(_CORPUS, entries, run_id="r")
+    chains = _by_chain(spec)
+    assert list(chains) == ["G0", "GN", "NN", "VB"]
+    vb = [
+        (s.adapter_name.split(":", 1)[0], s.fanout_unit if s.fanout else None)
+        for s in chains["VB"].steps  # type: ignore[attr-defined]
+    ]
+    assert vb == [("truth_layout", None), ("tesseract_layout", "region")]
+    assert _reco(spec, "VB") == _reco(spec, "GN")
+
+
+def test_an_unknown_unit_is_refused() -> None:
+    with pytest.raises(RecipeError, match="unité de campagne inconnue"):
+        qc_segmentation_entries(unit="word")
+
+
+def test_the_region_unit_triages_the_blocks(tmp_path: Path) -> None:
+    """Un lecteur de bloc ne répartit pas son texte entre les paragraphes : au
+    grain du bloc, le tri compare GN et VB par groupe de régions (D-338)."""
+    from cinoc.app.loader import load_corpus_spec
+
+    corpus = load_corpus_spec(_corpus_file(tmp_path))
+    entries = qc_segmentation_entries(unit="region")
+    spec = plan_qc_segmentation(corpus, entries, run_id="r", triage=(0.02, 0.95))
+    rule = spec.evaluation.triage
+    assert rule is not None and rule.metric == "reference_group_cer"
+    chains = {name: p.name for name, p in _by_chain(spec).items()}  # type: ignore[attr-defined]
+    assert (rule.kept, rule.ideal, rule.resegmented) == (
+        chains["GN"], chains["VB"], chains["NN"],
+    )  # fmt: skip
+
+
+def test_check_says_a_regions_only_truth_needs_the_region_unit(
+    tmp_path: Path,
+) -> None:
+    from cinoc.app.qc_recipe import qc_check_notes
+
+    notes = qc_check_notes(_campaign(tmp_path, truth=_REGIONS_ONLY, source=_ALTO))
+    assert any("aucune ligne localisée" in n and "--qc-unit region" in n for n in notes)
+    notes = qc_check_notes(
+        _campaign(tmp_path, truth=_REGIONS_ONLY, source=_ALTO, unit="region")
+    )
+    assert not any("aucune ligne localisée" in n for n in notes)
+    notes = qc_check_notes(_campaign(tmp_path, truth=_ALTO, source=_ALTO))
+    assert not any("aucune ligne localisée" in n for n in notes)
+
+
+def test_the_cli_unit_needs_the_campaign(tmp_path: Path) -> None:
+    from cinoc.domain.errors import CinocError
+    from cinoc.interfaces._cli_parser import build_parser
+    from cinoc.interfaces._recipe_spec import spec_loader
+
+    corpus = _corpus_file(tmp_path)
+    args = build_parser().parse_args(
+        ["run", str(corpus), "--qc-segmentation", "--qc-unit", "region"]
+    )
+    spec = spec_loader(args)(corpus)
+    assert list(_by_chain(spec)) == ["G0", "GN", "NN", "VB"]
+    args = build_parser().parse_args(["run", str(corpus), "--qc-unit", "region"])
+    with pytest.raises(CinocError, match="--qc-unit"):
+        spec_loader(args)
