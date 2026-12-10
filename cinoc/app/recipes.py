@@ -348,6 +348,10 @@ def plan_from_recipe(
     kwargs: Settings = {}
     marques: list[tuple[RecipeStep, str, Mapping[str, object]]] = []
     precedente: str | None = None
+    # L'image qu'une étape lit : la dernière qu'une étape retenue a produite
+    # (prétraitement), sinon la page d'origine. Nommée explicitement — sous
+    # ``INITIAL_STEP_ID``, l'étape recevrait l'original (D-344).
+    image: str = INITIAL_STEP_ID
     for step in recipe.steps:
         if step.optional and step.id not in retenues:
             continue
@@ -383,7 +387,7 @@ def plan_from_recipe(
         else:
             source = step.after or precedente
             inputs_from = {
-                t: (source if source and t is not IMAGE else INITIAL_STEP_ID)
+                t: (image if t is IMAGE else source or INITIAL_STEP_ID)
                 for t in role.entrees
             }
             etapes.append(
@@ -401,6 +405,8 @@ def plan_from_recipe(
             )
         kwargs[nom] = reglage
         marques.append((step, brique, reglage))
+        if IMAGE in sorties:
+            image = step.id
         if not step.optional:
             precedente = step.id
 

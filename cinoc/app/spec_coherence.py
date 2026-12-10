@@ -138,10 +138,40 @@ def independence_note(spec: RunSpec) -> str | None:
     )
 
 
+def views_without_truth(spec: RunSpec) -> tuple[str, ...]:
+    """Les vues qu'aucun document ne peut mesurer, faute de vérité terrain du type
+    qu'attendent leurs métriques (directe ou projetée). Un avertissement, pas un
+    refus : un run peut servir à produire des sorties ; mais une vue qui ne
+    mesurera rien doit se lire avant le run, pas dans un rapport vide (D-344, F7).
+    """
+    from cinoc.app.metric_registry import metric_registry_for  # noqa: PLC0415
+    from cinoc.evaluation.scoring import ground_truth_of, metric_of  # noqa: PLC0415
+
+    registry = metric_registry_for(spec)
+    notes: list[str] = []
+    for view in spec.evaluation.views:
+        references = {
+            metric_of(registry, name).input_types[0] for name in view.metric_names
+        }
+        if not references:
+            continue
+        if not any(
+            ground_truth_of(document, view, reference) is not None
+            for document in spec.corpus.documents
+            for reference in references
+        ):
+            notes.append(
+                f"vue {view.name!r} : aucun document n'a de vérité terrain pour "
+                "elle — elle ne mesurera rien."
+            )
+    return tuple(notes)
+
+
 __all__ = [
     "SpecCoherenceError",
     "check",
     "check_region_class_settings",
     "declared_labels",
     "independence_note",
+    "views_without_truth",
 ]

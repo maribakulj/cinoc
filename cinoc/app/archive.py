@@ -105,7 +105,7 @@ from cinoc.app.modules.registry import ModuleRegistry
 from cinoc.app.orchestrator import run
 from cinoc.app.results import run_result_bytes
 from cinoc.app.resume import Cache, ResumeStore, read_verified
-from cinoc.app.run_manifest import sans_secrets
+from cinoc.app.run_manifest import SECRET_PLACEHOLDER, sans_secrets
 from cinoc.app.versioning import resolve_code_version
 from cinoc.domain.artifacts import compute_content_hash
 from cinoc.domain.documents import DocumentRef, GroundTruthRef
@@ -227,7 +227,7 @@ class Archive:
         data = partial / "objects"
         try:
             data.mkdir(parents=True)
-            sealed_spec = _seal_corpus(spec, result, partial, sharing)
+            sealed_spec = _seal_corpus(spec, result, partial, sharing, store)
             check_complete(result, spec)
             units, outputs = _seal_records(store, result, partial, sharing)
             check_observations(result, spec, outputs)
@@ -302,7 +302,12 @@ class Archive:
                 update={
                     "image_uri": self._resolved(document.image_uri),
                     "ground_truths": tuple(
-                        truth.model_copy(update={"uri": self._resolved(truth.uri)})
+                        truth.model_copy(
+                            update={
+                                "uri": self._resolved(truth.uri),
+                                "exclusions": self._resolved(truth.exclusions),
+                            }
+                        )
                         for truth in document.ground_truths
                     ),
                 }
@@ -469,11 +474,12 @@ def _suffix(uri: str) -> str:
 
 
 def _seal_corpus(
-    spec: RunSpec, result: RunResult, bag: Path, sharing: Sharing
+    spec: RunSpec, result: RunResult, bag: Path, sharing: Sharing, cache: Cache
 ) -> RunSpec:
     """La spec de l'archive : images et vérités terrain **copiées** sous
     ``objects/`` et ``ground_truth/`` (adressées par leur SHA-256), leurs chemins
-    d'origine remplacés, les secrets masqués. Une image distante garde son URL."""
+    d'origine remplacés, les secrets masqués. Une image distante est prise dans le
+    ``cache``, où le run l'a gardée par son empreinte (D-344, F3)."""
     published = result.manifest.corpus
     documents = []
     for document in spec.corpus.documents:
@@ -492,6 +498,10 @@ def _seal_corpus(
             name = f"objects/{digest}{_suffix(image_uri)}"
             _share(Path(image_uri), bag / name, "auto")
             image_uri, image_sha = name, digest
+        elif image_uri is not None:
+            image_uri = _seal_remote_image(
+                document.id, image_uri, image_sha, bag, cache
+            )
         truths = tuple(
             _seal_truth(document, truth, declared, bag)
             for truth in document.ground_truths
@@ -505,8 +515,20 @@ def _seal_corpus(
                 }
             )
         )
+    # Les secrets que chaque brique **déclare** sont ceux que le manifeste du run
+    # a déjà masqués : on les y lit, plutôt que de s'en tenir aux noms usuels
+    # (D-344, F6 — un plugin peut nommer son secret autrement).
+    masked = result.manifest.adapter_kwargs
     kwargs = {
-        name: sans_secrets(values) for name, values in spec.adapter_kwargs.items()
+        name: sans_secrets(
+            values,
+            frozenset(
+                key
+                for key, value in masked.get(name, {}).items()
+                if value == SECRET_PLACEHOLDER
+            ),
+        )
+        for name, values in spec.adapter_kwargs.items()
     }
     return spec.model_copy(
         update={
@@ -514,6 +536,32 @@ def _seal_corpus(
             "adapter_kwargs": kwargs,
         }
     )
+
+
+def _seal_remote_image(
+    document_id: str, uri: str, sha: str | None, bag: Path, cache: Cache
+) -> str:
+    """L'image distante lue par le run, copiée depuis le cache dans le sac."""
+    kept = (
+        []
+        if sha is None
+        else sorted(cache.folder.glob(f"{sha}.*")) + sorted(cache.folder.glob(sha))
+    )
+    if sha is None or not kept:
+        raise ArchiveError(
+            f"document {document_id!r} : image distante absente du cache ({uri}) — "
+            "relancez le run en reprise sur ce cache pour la conserver ; une archive "
+            "ne dépend pas d'un serveur."
+        )
+    source = kept[0]
+    if file_sha256(str(source)) != sha:
+        raise ArchiveError(
+            f"document {document_id!r} : la copie de l'image distante ne correspond "
+            "plus à son empreinte."
+        )
+    name = f"objects/{sha}{_suffix(uri)}"
+    _share(source, bag / name, "auto")
+    return name
 
 
 def _seal_truth(
@@ -535,7 +583,24 @@ def _seal_truth(
         )
     name = f"ground_truth/{digest}{_suffix(truth.uri)}"
     _share(Path(truth.uri), bag / name, "auto")
-    return truth.model_copy(update={"uri": name, "content_sha256": digest})
+    update: dict[str, str] = {"uri": name, "content_sha256": digest}
+    if truth.exclusions is not None:
+        # Les zones exclues changent la mesure : scellées avec la VT (D-344, F4).
+        zones = file_sha256(truth.exclusions)
+        if zones is None:
+            raise ArchiveError(f"document {document.id!r} : zones exclues illisibles.")
+        expected = (
+            declared.exclusions_sha256 if declared is not None else None
+        ) or truth.exclusions_sha256
+        if expected is not None and zones != expected:
+            raise ArchiveError(
+                f"document {document.id!r} : les zones exclues ont changé depuis "
+                "le run."
+            )
+        zones_name = f"ground_truth/{zones}{_suffix(truth.exclusions)}"
+        _share(Path(truth.exclusions), bag / zones_name, "auto")
+        update |= {"exclusions": zones_name, "exclusions_sha256": zones}
+    return truth.model_copy(update=update)
 
 
 def _seal_records(

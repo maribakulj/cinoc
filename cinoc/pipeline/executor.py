@@ -535,14 +535,15 @@ class PipelineExecutor:
         step: PipelineStep,
         by_step: Mapping[str, Mapping[ArtifactType, Artifact]],
     ) -> dict[ArtifactType, Artifact]:
-        # ``INITIAL_STEP_ID`` lit le pool (dernière version du type), comme
-        # avant : une recette qui prétraite l'image puis nomme ``__initial__``
-        # pour l'OCR reçoit l'image prétraitée. Le changer changerait des sorties.
+        # Sans source nommée : la dernière version du type (le pool). Une source
+        # nommée est lue telle quelle — ``INITIAL_STEP_ID`` compris, qui désigne
+        # les entrées initiales et non l'artefact qu'une étape a mis à leur
+        # place (D-344, F2 : une ablation qui nomme l'original le reçoit).
         pool = latest_by_type(by_step)
         resolved: dict[ArtifactType, Artifact] = {}
         for t in step.input_types:
             src = step.inputs_from.get(t)
-            if src is None or src == INITIAL_STEP_ID:
+            if src is None:
                 art = pool.get(t)
             else:
                 art = by_step.get(src, {}).get(t)

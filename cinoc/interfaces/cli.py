@@ -241,12 +241,20 @@ def _print_plan(spec: RunSpec, registry: ModuleRegistry) -> int:
     from cinoc.app.models import check_spec_models  # noqa: PLC0415
     from cinoc.app.modules.registry import check_spec_settings  # noqa: PLC0415
     from cinoc.app.qc_recipe import qc_check_notes  # noqa: PLC0415
-    from cinoc.app.spec_coherence import check, independence_note  # noqa: PLC0415
+    from cinoc.app.spec_coherence import (  # noqa: PLC0415
+        check,
+        independence_note,
+        views_without_truth,
+    )
 
     check(spec)
     # Chaque modèle nommé est demandé **en direct** au fournisseur (D13) : un
     # modèle absent est refusé ; une liste illisible est dite, pas tranchée.
-    notes = (*check_spec_models(spec, live=True), *qc_check_notes(spec))
+    notes = (
+        *check_spec_models(spec, live=True),
+        *qc_check_notes(spec),
+        *views_without_truth(spec),
+    )
     check_spec_settings(spec, registry)
     print(f"Corpus     : {spec.corpus.name} — {len(spec.corpus.documents)} document(s)")
     print(f"Pipelines  : {len(spec.pipelines)}")

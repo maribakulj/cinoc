@@ -162,3 +162,63 @@ def test_private_ip_reference_refused_by_ssrf_guard(tmp_path: Path) -> None:
     # côté HTTP : aucune connexion n'a été tentée vers l'IP privée.
     scores = {s.metric: s.value for s in result.documents[0].scores}
     assert scores["cer"] is None
+
+
+def test_a_remote_image_is_kept_and_sealed_in_the_archive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """L'image distante lue par le run est gardée dans le cache, par son
+    empreinte, puis scellée dans le sac : l'archive se relit et se reproduit sans
+    réseau, même si le serveur a retiré l'image (D-344, F3). Le ``RunResult``
+    garde la référence distante."""
+    from cinoc.app.archive import Archive
+    from cinoc.app.resume import ResumeStore
+
+    def fake_download(url: str, dest: Path, **_: object) -> None:
+        dest.write_bytes(b"\x89PNG remote bytes")
+        dest.with_name(f"{dest.stem}.eng.txt").write_text("abxd", encoding="utf-8")
+
+    monkeypatch.setattr(orchestrator, "download", fake_download)
+    store = ResumeStore(tmp_path / "cache")
+    spec = _spec(CorpusSpec(name="c", documents=(_remote_document(tmp_path),)))
+    result = run(spec, registry=_registry(), code_version="1.0", resume_store=store)
+
+    def gone(url: str, dest: Path, **_: object) -> None:
+        raise AssertionError("l'archive ne doit plus rien télécharger")
+
+    monkeypatch.setattr(orchestrator, "download", gone)
+    archive = Archive.seal(
+        cache=store, spec=spec, result=result, destination=tmp_path / "archive"
+    )
+    (document,) = archive.spec.corpus.documents
+    assert document.image_uri is not None
+    assert Path(document.image_uri).is_relative_to(tmp_path / "archive")
+    assert Path(document.image_uri).read_bytes() == b"\x89PNG remote bytes"
+    reproduced = archive.reproduce()
+    assert reproduced.documents[0].image_ref == _REMOTE_URL
+
+
+def test_sealing_a_remote_image_the_cache_never_kept_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Un run fait sans cache ne peut pas être scellé avec un cache qui n'a pas
+    l'image : refusé en le disant, plutôt qu'une archive qui dépend du réseau."""
+    from cinoc.app.archive import Archive, ArchiveError
+    from cinoc.app.resume import ResumeStore
+
+    def fake_download(url: str, dest: Path, **_: object) -> None:
+        dest.write_bytes(b"\x89PNG remote bytes")
+        dest.with_name(f"{dest.stem}.eng.txt").write_text("abxd", encoding="utf-8")
+
+    monkeypatch.setattr(orchestrator, "download", fake_download)
+    store = ResumeStore(tmp_path / "cache")
+    spec = _spec(CorpusSpec(name="c", documents=(_remote_document(tmp_path),)))
+    result = run(spec, registry=_registry(), code_version="1.0", resume_store=store)
+    assert result.manifest.corpus is not None
+    sha = result.manifest.corpus.documents[0].image_sha256
+    for blob in store.folder.glob(f"{sha}*"):
+        blob.unlink()
+    with pytest.raises(ArchiveError, match="image distante"):
+        Archive.seal(
+            cache=store, spec=spec, result=result, destination=tmp_path / "archive"
+        )

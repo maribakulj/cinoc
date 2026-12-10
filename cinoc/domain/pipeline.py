@@ -13,9 +13,10 @@ instancier aucun module.
 from __future__ import annotations
 
 import re
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -26,6 +27,7 @@ from pydantic import (
 )
 
 from cinoc.domain.artifacts import ArtifactType
+from cinoc.domain.frozen import FrozenDict, frozen_mapping
 
 # Identifiant d'étape : alphanum + ``_-``. Nom court lisible dans les logs
 # et le rapport.
@@ -93,10 +95,14 @@ class PipelineStep(BaseModel):
     id: str = Field(min_length=1, max_length=128)
     kind: str = Field(min_length=1, max_length=64)
     adapter_name: str = Field(min_length=1, max_length=256)
-    params: dict[str, str | int | float | bool] = Field(default_factory=dict)
+    params: Annotated[
+        dict[str, str | int | float | bool], AfterValidator(frozen_mapping)
+    ] = Field(default_factory=FrozenDict)
     input_types: tuple[ArtifactType, ...] = Field(default_factory=tuple)
     output_types: tuple[ArtifactType, ...] = Field(default_factory=tuple)
-    inputs_from: dict[ArtifactType, str] = Field(default_factory=dict)
+    inputs_from: Annotated[dict[ArtifactType, str], AfterValidator(frozen_mapping)] = (
+        Field(default_factory=FrozenDict)
+    )
     fanout: bool = False
     fanout_unit: Literal["region", "line"] = "region"
     crop: bool = False
@@ -218,19 +224,19 @@ class PipelineSpec(BaseModel):
         """L'étape dont ``step_id`` **lit** l'artefact de ce type — l'entrée
         **déclarée** de l'étape, lue sur la spec seule.
 
-        ``inputs_from`` nomme la source quand il le fait. Sinon (ou pour
-        ``INITIAL_STEP_ID``), c'est l'étape **la plus récente** qui précède et
-        déclare ce type en sortie — la « dernière version du type » que
-        l'exécuteur donne pour un type déclaré —, et à défaut les entrées
-        initiales (``INITIAL_STEP_ID``). C'est ce que l'évaluation lit pour
-        savoir ce qu'une étape a consommé (le « avant » d'une correction),
-        sans jamais passer par le pool d'un pipeline.
+        ``inputs_from`` nomme la source quand il le fait, ``INITIAL_STEP_ID``
+        compris (les entrées initiales, D-344). Sinon, c'est l'étape **la plus
+        récente** qui précède et déclare ce type en sortie — la « dernière
+        version du type » que l'exécuteur donne pour un type déclaré —, et à
+        défaut les entrées initiales (``INITIAL_STEP_ID``). C'est ce que
+        l'évaluation lit pour savoir ce qu'une étape a consommé (le « avant »
+        d'une correction), sans jamais passer par le pool d'un pipeline.
         """
         step = self.step_by_id(step_id)
         if step is None:
             raise KeyError(step_id)
         named = step.inputs_from.get(artifact_type)
-        if named is not None and named != INITIAL_STEP_ID:
+        if named is not None:
             return named
         for earlier in reversed(self.steps[: self.steps.index(step)]):
             if artifact_type in earlier.output_types:
