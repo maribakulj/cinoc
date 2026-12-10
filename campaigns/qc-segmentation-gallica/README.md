@@ -52,15 +52,29 @@ Le Python est celui de `.venv` (cinoc pour `safe_parse_xml`, numpy, scipy, Pillo
 
 ## Résultat
 
-Sur 496 pages imagées de 100 monographies, 56 sont signalées et **16 portent un vrai
-texte hors blocs** (lecture sur aperçus, à confirmer par l'annotation) : presque
-toujours une à quatre lignes, une case de tableau ou une note marginale ; aucune
-colonne entière. La moitié de ces pages vient de documents au NQA ≥ 98. Détail :
+**Pilote.** Sur 496 pages imagées de 100 monographies, **19 portent un vrai texte sans
+bloc de texte** (lecture sur aperçus, à confirmer par l'annotation) : presque toujours
+une à quatre lignes, une case de tableau ou une note marginale ; aucune colonne
+entière. Dix de ces pages viennent de documents au NQA ≥ 98. Sur trois pages, le texte
+est couvert par un bloc « illustration » : un signal à part le compte. Détail :
 `LECTURE-DES-APERCUS.md`, à côté des données.
+
+**Dumps locaux (Sonnets).** 840 182 pages d'ALTO lues sans image. Sur 300 pages
+vérifiées avec leur image, les signaux propres à l'ALTO (chevauchements, lignes trop
+larges, grand vide) ne trouvent pas nettement plus d'oublis que le hasard : 4, 2 et
+0 sur 75, contre 2 sur 75 au hasard. **Repérer un oubli demande l'image.** Détail :
+`sonnets/LECTURE.md`.
 
 `tools/controle_rappel.py` retire un bloc de l'ALTO par page et compte les signaux :
 99 % des blocs de 4 lignes et plus sont retrouvés, 94 % de ceux de 2-3 lignes, 63 %
 de ceux d'une ligne.
+
+Dumps METS/ALTO de Num_Datasets, sans requête d'ALTO à Gallica :
+
+```bash
+python tools/dumps.py SORTIE.csv Sonnets-1.zip Sonnets-2.zip
+python tools/controle_images.py SORTIE.csv inventaire.json DEST Sonnets-1.zip Sonnets-2.zip
+```
 
 ## Ce que ce pilote ne dit pas
 
@@ -68,4 +82,5 @@ Il **signale**, il ne mesure pas un taux d'erreur. Il ne couvre que des monograp
 domaine public, sans les livres de plus de 1 000 vues.
 
 Les seuils sont à calibrer sur les pages annotées (`selection-annotation.csv` : les
-56 pages signalées et 144 témoins).
+56 pages signalées et 144 témoins ; `selection-annotation-complement.csv` : 24 pages
+au texte couvert par une illustration).
