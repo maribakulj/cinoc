@@ -926,6 +926,10 @@ suivantes ne les répètent pas.
 
 ### Corrigé
 
+- **L'application web laissait ses dossiers temporaires sur le disque** : un
+  `cinoc-seg-*` à chaque lancement, plus `cinoc-alto-*` et `cinoc-uploads-*` en
+  mode public. Ils sont supprimés avec l'application. Le dossier de données
+  temporaire (`cinoc-data-*`) reste, pour que ses rapports puissent être relus.
 - **Le support macro d'une métrique sans macro dépendait de l'ordre des
   pipelines** : `air`, `unanchored_trigrams` et les précisions publiaient un
   D^M calculé sur le premier pipeline de la spec (`(d0,)` ou `()` selon qu'on
