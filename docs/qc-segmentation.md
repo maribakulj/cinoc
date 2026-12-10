@@ -179,8 +179,14 @@ segmenteur, refait les blocs de la page. Les requêtes partent en parallèle ave
 CINOC_NETWORK_CONCURRENCY=16 cinoc run corpus.yaml --qc-segmentation \
     --qc-unit region --workers 16 \
     --brick reco=granite_docling --set reco.endpoint=http://127.0.0.1:8000/v1 \
-    --brick seg=granite_docling --set seg.endpoint=http://127.0.0.1:8000/v1
+    --brick seg=granite_docling --set seg.endpoint=http://127.0.0.1:8000/v1 \
+    --set seg.max_tokens=20480
 ```
+
+Une page de presse dense dépasse les 8 192 jetons par défaut : sans
+`seg.max_tokens`, la réponse du segmenteur est coupée, et l'unité déclarée
+`truncated` (non notée par défaut, D-340). Image et réponse doivent tenir ensemble
+dans le contexte du serveur (`--max-model-len`).
 
 Le coût de la segmentation Gallica se lit `CER(GG) − CER(VV)`, le gain de la
 resegmentation `CER(GG) − CER(NN)`. Le CER est ici `reference_region_cer` (vue
