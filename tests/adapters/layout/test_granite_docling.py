@@ -131,6 +131,33 @@ def test_an_answer_cut_by_the_token_limit_is_declared(
         assert "max_tokens=8192" in (out.truncation or "")
 
 
+def test_a_large_page_is_read_by_bands_and_put_back_together(
+    server: _Server, tmp_path: Path
+) -> None:
+    """2048 × 512 px, une tuile par bande : quatre demandes, chacune à l'image de sa
+    bande, et des régions dans le repère de la page (D-342)."""
+    from PIL import Image
+
+    art, ctx = _scene(tmp_path)
+    Image.new("L", (512, 2048), 255).save(art.uri or "")
+    server.reply = {
+        "choices": [{"message": {"content": _DOCLANG}, "finish_reason": "length"}]
+    }
+    reader = GraniteDoclingReader(
+        endpoint=f"http://127.0.0.1:{server.server_address[1]}/v1",
+        band_pixels=512 * 512, timeout=10,
+    )  # fmt: skip
+    out = reader.execute({ArtifactType.IMAGE: art}, {}, ctx, RunControl())
+    layout = CanonicalLayout.model_validate_json(
+        Path(out.artifacts[ArtifactType.LAYOUT].uri or "").read_bytes()
+    )
+    (page,) = layout.pages
+    assert (page.width, page.height, len(server.seen)) == (512, 2048, 4)
+    tops = [region.geometry.bbox.y for region in page.regions]  # type: ignore[union-attr]
+    assert tops == [0, 512, 1024, 1536]
+    assert "bandes 1, 2, 3, 4 sur 4" in (out.truncation or "")
+
+
 def test_an_empty_answer_is_not_a_blank_page() -> None:
     with pytest.raises(AdapterStepError, match="aucun texte"):
         completion_text({"choices": [{"message": {"content": " "}}]}, "g")
@@ -143,5 +170,7 @@ def test_settings_are_checked_at_construction() -> None:
         GraniteDoclingReader(endpoint="file:///etc")
     with pytest.raises(AdapterStepError, match="max_tokens"):
         GraniteDoclingReader(endpoint="http://127.0.0.1:1/v1", max_tokens=1)
+    with pytest.raises(AdapterStepError, match="band_pixels"):
+        GraniteDoclingReader(endpoint="http://127.0.0.1:1/v1", band_pixels=1000)
     reader = GraniteDoclingReader(endpoint="http://127.0.0.1:1/v1", label="b")
     assert reader.name == "granite_docling:b"
