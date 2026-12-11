@@ -45,7 +45,8 @@ from cinoc.evaluation.result import RunResult
 from cinoc.reports._numbers import localize_decimal
 from cinoc.reports.html import escape, localized
 from cinoc.reports.section import Html, SectionContext
-from cinoc.reports.sections._layout_view import layout_views, type_agreement
+from cinoc.reports.sections._layout_types import type_agreement
+from cinoc.reports.sections._layout_view import layout_views
 from cinoc.reports.svg import bar_series
 
 #: Pages les plus coûteuses listées, et barres de l'histogramme au plus.

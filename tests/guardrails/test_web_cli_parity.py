@@ -273,6 +273,10 @@ PARITE_CLI: dict[str, str] = {
     # (`cinoc.app.archive.Archive`), appelée par les quatre verbes.
     "archive": "cli-only: une archive est un dossier BagIt publié et vérifié "
     "par son empreinte racine, jamais une page ni une route.",
+    # `inspect` (D-410) lit **en place** des dossiers d'images et de découpages que
+    # l'utilisateur a sur son disque, et écrit un HTML autonome : aucune route.
+    "inspect": "cli-only: des dossiers locaux lus en place, un HTML autonome écrit "
+    "à côté.",
     "correct": "web:POST /api/runs",
     "query": "web:GET /api/reports/{name}/query",
     "errors": "web:GET /api/reports/{name}/errors",

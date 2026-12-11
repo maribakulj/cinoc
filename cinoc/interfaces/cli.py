@@ -51,6 +51,7 @@ from cinoc.interfaces._correction_command import (
     run_correction,
     write_variance,
 )
+from cinoc.interfaces._inspect_command import run_inspect
 from cinoc.interfaces._list_command import (
     run_list_engines,
     run_list_models,
@@ -558,6 +559,8 @@ def main(argv: list[str] | None = None) -> int:
         # `query`, `errors`, `notes`, `mcp` : chaque parseur porte sa fonction.
         if hasattr(args, "handler"):
             return int(args.handler(args))
+        if args.command == "inspect":
+            return run_inspect(args)
         if args.command == "serve":
             return serve_command(args.host, args.port, args.reports_dir)
     except (CinocError, OSError) as exc:

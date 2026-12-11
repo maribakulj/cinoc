@@ -29,6 +29,7 @@ pages.
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Iterable
 
 from cinoc.domain.layout import CanonicalLayout, LayoutPage, OrderGroup, Region
 from cinoc.evaluation.analysis import Analysis
@@ -44,6 +45,7 @@ from cinoc.evaluation.qc_payloads import (
 from cinoc.evaluation.region_types import CATEGORIES, region_category
 from cinoc.evaluation.regions import (
     PageMatch,
+    localized_regions,
     match_pages,
     page_relations,
     region_text,
@@ -230,6 +232,23 @@ def _area(box: tuple[int, int, int, int]) -> int:
     return (box[2] - box[0]) * (box[3] - box[1])
 
 
+def unscored_page(
+    document_id: str, layouts: Iterable[tuple[str, LayoutPage]]
+) -> LayoutPageView:
+    """Des découpages d'une page **sans vérité terrain** (``cinoc inspect``, D-410) :
+    un calque par ``(nom, page)``, dans l'ordre donné, avec le début du texte de
+    chaque zone. Aucun statut : rien n'est apparié, rien n'est noté. Le nom
+    :data:`TRUTH` est réservé, et la page doit porter ses dimensions."""
+    layers = []
+    for name, page in layouts:
+        if name == TRUTH:
+            raise ValueError(f"{TRUTH!r} est réservé au calque de la vérité terrain.")
+        if not page.width or not page.height:
+            raise ValueError(f"{name} : page sans dimensions.")
+        layers.append(_layer(name, page, localized_regions(page), excerpts=True))
+    return LayoutPageView(document_id=document_id, layers=tuple(layers))
+
+
 class LayoutViewsCollector:
     """Accumule, par document, le calque de la vérité terrain et celui de chaque
     pipeline, et la typologie des paires ; ``build`` →
@@ -320,4 +339,5 @@ __all__ = [
     "TEXT_TYPES",
     "TRUTH",
     "LayoutViewsCollector",
+    "unscored_page",
 ]

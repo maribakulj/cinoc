@@ -147,10 +147,11 @@ class LayoutLayerView(BaseModel):
     région de la VT, vue par ce pipeline — ``a``, ``f`` fusionnée, ``d`` découpée,
     ``c`` et ``t`` les mêmes, admissibles, ``i`` imprécise (sans paire, couverte),
     ``m`` manquée (moins de la moitié de son aire couverte). ``excerpts`` : le
-    début du texte de chaque région (la VT seulement). ``outline`` : l'ordre de
-    lecture et ses groupes, sur les indices (une région que l'ordre ne nomme pas
-    est dans le groupe non ordonné final). ``typed`` : au moins une région a un
-    type de zone de texte (``layout_views.TEXT_TYPES``) — la sortie fait de l'OLR.
+    début du texte de chaque région (la VT ; les sorties, dans une page sans VT).
+    ``outline`` : l'ordre de lecture et ses groupes, sur les indices (une région que
+    l'ordre ne nomme pas est dans le groupe non ordonné final). ``typed`` : au moins
+    une région a un type de zone de texte (``layout_views.TEXT_TYPES``) — la sortie
+    fait de l'OLR.
     ``truncated`` : au-delà du plafond, les régions suivantes sont omises."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -183,7 +184,8 @@ class LayoutLayerView(BaseModel):
 
 class LayoutPageView(BaseModel):
     """Une page et ses calques : la vérité terrain d'abord, puis un calque par
-    pipeline (ordre des noms)."""
+    pipeline (ordre des noms). Sans vérité terrain (``cinoc inspect``, D-410) : les
+    découpages montrés, dans l'ordre demandé, sans statut."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 

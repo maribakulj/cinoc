@@ -199,6 +199,7 @@ cinoc run   config.yaml --resume-dir cache/ --offline  # re-score the cache, no 
 cinoc archive seal cache/ --spec config.yaml --result run.json -o campaign/  # seal it (BagIt)
 cinoc hybrid images/ --out images/              # segment → per-block OCR → one ALTO per page
 cinoc hybrid images/ --segment-only --out seg/   # stop at the layout, one LAYOUT per page
+cinoc inspect images/ --layouts seg=seg/         # draw those layouts over the pages, no ground truth
 cinoc correct alto/ -o report.html               # post-correct existing ALTO, inside the layout
 cinoc correct corpus/ --pipeline ocr_simple_tesseract  # …or the ALTO a Cinoc run wrote
 cinoc compare a.json b.json -o diff.html         # compare two runs (deltas; --lang en)
@@ -404,6 +405,8 @@ publish a zero by construction. For the ALTO a Cinoc run wrote
 `"alto_source": {pipeline: ocr_simple_tesseract}`.
 
 `cinoc hybrid --segment-only` stops after segmentation and writes one `<doc>.layout.json` per page — exactly what `precomputed_layout` reads back, so you can segment once and then compare several recognisers on the same layout. These two JSON replays (`precomputed_layout`, `precomputed_region`) are command-line only: a corpus uploaded on the web carries images, `.txt` and `.xml`, never their JSON, so the benchmark page does not offer them.
+
+`cinoc inspect IMAGES --layouts NAME=FOLDER [--layouts NAME2=FOLDER2] --output inspection.html` draws one or several layouts over their page images **without ground truth**: coloured regions by type, reading order, the start of each region's text, one or two layouts at a time. It reads `<image>.layout.json` (what `--segment-only` writes), or an ALTO or PAGE file named after the image. Nothing is matched and nothing is scored — the page is there to be judged by eye, before any ground truth exists. A layout that is missing, unreadable, or whose page does not have the image's proportions is named with its reason, never shown as an empty page.
 
 ### Getting a corpus
 
