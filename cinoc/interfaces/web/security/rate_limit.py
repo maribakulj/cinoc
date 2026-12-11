@@ -88,7 +88,7 @@ class RateLimitMiddleware:
         if scope["type"] != "http":
             await self._app(scope, receive, send)
             return
-        embedded = _EMBEDDED.match(scope["path"]) is not None
+        embedded = _EMBEDDED.match(scope.get("path", "")) is not None
         if self._allow(self._client_ip(scope), time.monotonic(), embedded=embedded):
             await self._app(scope, receive, send)
             return
