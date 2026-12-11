@@ -184,7 +184,7 @@ class LayoutLayerView(BaseModel):
 
 class LayoutPageView(BaseModel):
     """Une page et ses calques : la vérité terrain d'abord, puis un calque par
-    pipeline (ordre des noms). Sans vérité terrain (``cinoc inspect``, D-410) : les
+    pipeline (ordre des noms). Sans vérité terrain (``cinoc inspect``, D-419) : les
     découpages montrés, dans l'ordre demandé, sans statut."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")

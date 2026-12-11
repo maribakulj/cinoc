@@ -235,7 +235,7 @@ def _area(box: tuple[int, int, int, int]) -> int:
 def unscored_page(
     document_id: str, layouts: Iterable[tuple[str, LayoutPage]]
 ) -> LayoutPageView:
-    """Des découpages d'une page **sans vérité terrain** (``cinoc inspect``, D-410) :
+    """Des découpages d'une page **sans vérité terrain** (``cinoc inspect``, D-419) :
     un calque par ``(nom, page)``, dans l'ordre donné, avec le début du texte de
     chaque zone. Aucun statut : rien n'est apparié, rien n'est noté. Le nom
     :data:`TRUTH` est réservé, et la page doit porter ses dimensions."""

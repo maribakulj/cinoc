@@ -1,4 +1,4 @@
-"""Regarder des découpages de page **sans vérité terrain** (D-410) — couche 6.
+"""Regarder des découpages de page **sans vérité terrain** (D-419) — couche 6.
 
 Avant de constituer une vérité terrain, ou devant une page qui n'en aura jamais, la
 première question est visuelle : les zones tombent-elles sur les blocs ? Ce module

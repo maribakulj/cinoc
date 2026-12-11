@@ -91,7 +91,7 @@ FILE_BUDGETS: dict[str, int] = {
     "interfaces/_cli_parser.py": 690,
     # L'aiguillage de la CLI : un appel par sous-commande, la logique de chacune
     # vit déjà dans son module ``_*_command``. Atteint 601 lignes avec ``inspect``
-    # (D-410) ; grandit de trois lignes par commande. 601 + ~15 %.
+    # (D-419) ; grandit de trois lignes par commande. 601 + ~15 %.
     "interfaces/cli.py": 690,
 }
 

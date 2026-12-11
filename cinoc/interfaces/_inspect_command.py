@@ -1,4 +1,4 @@
-"""Commande ``cinoc inspect`` : regarder des découpages sans vérité terrain (D-410).
+"""Commande ``cinoc inspect`` : regarder des découpages sans vérité terrain (D-419).
 
 Transport mince de :func:`cinoc.app.inspection.inspect_layouts` et de
 :func:`cinoc.reports.inspection.render_inspection`.

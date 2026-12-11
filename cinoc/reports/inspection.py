@@ -1,4 +1,4 @@
-"""La page HTML de ``cinoc inspect`` (D-410) — couche 7 : des découpages dessinés
+"""La page HTML de ``cinoc inspect`` (D-419) — couche 7 : des découpages dessinés
 sur leurs images, sans vérité terrain ni chiffre de qualité.
 
 Le dessin est celui de la fiche d'un document (``sections._layout_view``), avec le

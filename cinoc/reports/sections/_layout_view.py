@@ -16,7 +16,7 @@ en trait plein, la seconde en pointillés et d'un ton plus sombre. Trois lecture
 - **ordre et articles** : la couleur de l'article (groupe ordonné) de chaque zone,
   son rang de lecture dans l'article, et le chemin de lecture.
 
-Une page **sans vérité terrain** (``cinoc inspect``, D-410) se dessine de même, sans
+Une page **sans vérité terrain** (``cinoc inspect``, D-419) se dessine de même, sans
 la lecture des erreurs : un seul découpage montré d'abord, coloré par type, et le
 début du texte de chaque zone.
 

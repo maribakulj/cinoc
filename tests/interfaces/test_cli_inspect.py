@@ -1,4 +1,4 @@
-"""``cinoc inspect`` (D-410) : des découpages dessinés sans vérité terrain."""
+"""``cinoc inspect`` (D-419) : des découpages dessinés sans vérité terrain."""
 
 from __future__ import annotations
 
