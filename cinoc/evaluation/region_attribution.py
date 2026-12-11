@@ -30,7 +30,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from cinoc.domain.layout import CanonicalLayout, Region
+from cinoc.domain.layout import CanonicalLayout, Line, Region
 from cinoc.evaluation.analysis import Analysis
 from cinoc.evaluation.context import DocContext
 from cinoc.evaluation.line_matching import LinePageMatch, match_lines
@@ -81,9 +81,27 @@ def _area(box: Box) -> int:
     return (box[2] - box[0]) * (box[3] - box[1])
 
 
-def region_costs(page: LinePageMatch, *, grouped: bool = False) -> list[RegionCost]:
-    """Une :class:`RegionCost` par région de la VT, dans l'ordre de ses lignes, et une
-    dernière sans région pour le texte qui n'en recouvre aucune (s'il y en a).
+@dataclass(frozen=True)
+class RegionPair:
+    """Les deux textes que compare le CER par région : celui d'une région de la VT
+    (ou d'un groupe) et celui de la sortie qui s'y range.
+
+    ``lines`` : les lignes localisées de la VT dont ``reference`` est la jointure,
+    dans son ordre ; vide si une région du groupe n'en a aucune. ``chars`` : les
+    caractères des régions, sans leurs jointures — le dénominateur ne dépend pas
+    des groupes que forme chaque sortie. ``region_id`` ``None`` : un texte de la
+    sortie qui ne recouvre aucune région."""
+
+    region_id: str | None
+    reference: str
+    hypothesis: str
+    chars: int
+    lines: tuple[Line, ...] = ()
+
+
+def region_pairs(page: LinePageMatch, *, grouped: bool = False) -> list[RegionPair]:
+    """Une :class:`RegionPair` par région de la VT, dans l'ordre de ses lignes, puis
+    une sans région par texte de la sortie qui n'en recouvre aucune.
 
     ``grouped`` (``reference_group_cer``, D-338) : les régions de la VT qu'un même
     texte de la sortie recouvre — sa meilleure, et toute autre dont il couvre la
@@ -116,24 +134,55 @@ def region_costs(page: LinePageMatch, *, grouped: bool = False) -> list[RegionCo
     for region in boxes:
         members.setdefault(root(region), []).append(region)
     hyp_texts: dict[str, list[str]] = {head: [] for head in members}
-    stray = 0
+    stray: list[RegionPair] = []
     for best, text in routed:
         if best is None:
-            stray += len(text)
+            stray.append(RegionPair(None, "", text, 0))
         else:
             hyp_texts[root(best)].append(text)
-    costs = []
-    for head, regions in members.items():
-        reference = _JOIN.join(references[region] for region in regions)
-        costs.append(
-            RegionCost(
-                regions[0],
-                _edit_distance(reference, _JOIN.join(hyp_texts[head])),
-                # Les régions, pas leurs jointures : le dénominateur ne dépend
-                # pas des groupes que forme chaque sortie.
-                sum(len(references[region]) for region in regions),
-            )
+    lines: dict[str, list[Line]] = {}
+    for line, owner in zip(page.ref_lines, page.ref_regions, strict=True):
+        lines.setdefault(owner, []).append(line)
+    pairs = [
+        RegionPair(
+            regions[0],
+            _JOIN.join(references[region] for region in regions),
+            _JOIN.join(hyp_texts[head]),
+            sum(len(references[region]) for region in regions),
+            tuple(line for region in regions for line in lines[region])
+            if all(region in lines for region in regions)
+            else (),
         )
+        for head, regions in members.items()
+    ]
+    return pairs + stray
+
+
+def layout_pairs(context: DocContext, *, grouped: bool) -> tuple[RegionPair, ...]:
+    """Les :func:`region_pairs` de toutes les pages de l'unité : ce que comparent
+    ``reference_region_cer`` et ``reference_group_cer`` (D-416)."""
+    if not isinstance(context.reference, CanonicalLayout) or not isinstance(
+        context.hypothesis, CanonicalLayout
+    ):
+        return ()
+    return tuple(
+        pair
+        for page in match_lines(context.reference, context.hypothesis)
+        for pair in region_pairs(page, grouped=grouped)
+    )
+
+
+def region_costs(page: LinePageMatch, *, grouped: bool = False) -> list[RegionCost]:
+    """Une :class:`RegionCost` par région de la VT (:func:`region_pairs`), et une
+    dernière sans région pour le texte qui n'en recouvre aucune (s'il y en a)."""
+    costs: list[RegionCost] = []
+    stray = 0
+    for pair in region_pairs(page, grouped=grouped):
+        if pair.region_id is None:
+            stray += len(pair.hypothesis)
+            continue
+        errors = _edit_distance(pair.reference, pair.hypothesis)
+        costs.append(RegionCost(pair.region_id, errors, pair.chars))
     if stray:
         costs.append(RegionCost(None, stray, 0))
     return costs
@@ -221,4 +270,11 @@ class RegionAttributionCollector:
         )
 
 
-__all__ = ["RegionAttributionCollector", "RegionCost", "region_costs"]
+__all__ = [
+    "RegionAttributionCollector",
+    "RegionCost",
+    "RegionPair",
+    "layout_pairs",
+    "region_costs",
+    "region_pairs",
+]

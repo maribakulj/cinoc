@@ -44,7 +44,7 @@ def add_errors_parser(subparsers: _SousCommandes) -> None:
     """``cinoc errors build|search`` : leur surface."""
     cmd = subparsers.add_parser(
         "errors",
-        help="Index des erreurs d'un run : chaque édition du CER, à sa place, "
+        help="Index des erreurs d'un run : chaque édition de texte, à sa place, "
         "cherchable et groupable.",
     )
     verbs = cmd.add_subparsers(dest="errors_command", required=True)
@@ -126,7 +126,8 @@ def run_errors(args: argparse.Namespace) -> int:
         if args.json:
             print(groups.model_dump_json(indent=2))
             return 0
-        print(f"Run {groups.run_id} — {groups.metric}, groupes par {groups.by}")
+        metrics = ", ".join(groups.metrics)
+        print(f"Run {groups.run_id} — {metrics}, groupes par {groups.by}")
         for g in groups.rows:
             key = " → ".join(repr(v) for v in g.key.values())
             print(f"{g.occurrences:6d} × {key} ({g.edits} édition(s))")

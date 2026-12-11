@@ -289,7 +289,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         # Erreurs d'un run (index des erreurs, D-406 ; page D-408)
         "open_errors": "Erreurs",
         "errors_eyebrow": "Rapport · erreurs",
-        "errors_desc": "Chaque édition du CER, à sa place : la VT, le texte lu, "
+        "errors_desc": "Chaque édition du texte, à sa place : la VT, le texte lu, "
         "leur contexte. Rien n'est recalculé : ce sont les éditions des "
         "statistiques publiées par le run.",
         "errors_stat_counted": "occurrences comptées",
@@ -627,7 +627,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         # Errors of a run (error index, D-406; page D-408)
         "open_errors": "Errors",
         "errors_eyebrow": "Report · errors",
-        "errors_desc": "Every CER edit, at its place: the ground truth, the text "
+        "errors_desc": "Every text edit, at its place: the ground truth, the text "
         "read, their context. Nothing is recomputed: these are the edits of "
         "the statistics the run publishes.",
         "errors_stat_counted": "counted occurrences",

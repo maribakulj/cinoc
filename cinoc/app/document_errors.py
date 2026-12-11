@@ -11,6 +11,7 @@ jamais une boîte approchée.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
@@ -63,6 +64,8 @@ class DocumentErrors(BaseModel):
     run_id: str
     document: str
     view: str
+    #: La métrique dont les occurrences de cette vue sont les éditions.
+    metric: str
     views: tuple[str, ...]
     lines: tuple[LineBox, ...]
     units: tuple[UnitErrors, ...]
@@ -86,6 +89,7 @@ def document_errors(
             f"(notées : {list(views)})."
         )
     shown = [u for u in units if u.view == chosen]
+    metric: str = json.loads(meta["metrics"])[chosen]
     rows: list[UnitErrors] = []
     for unit in shown:
         compared = store.text(unit.view, unit.pipeline, unit.document)
@@ -102,7 +106,7 @@ def document_errors(
             )
             total = max(total, count)
             found[table] = tuple(
-                OccurrenceRow(metric=meta["metric"], **r.__dict__) for r in records
+                OccurrenceRow(metric=metric, **r.__dict__) for r in records
             )
         rows.append(
             UnitErrors(
@@ -124,6 +128,7 @@ def document_errors(
         run_id=meta["run_id"],
         document=document,
         view=chosen,
+        metric=metric,
         views=views,
         lines=_line_boxes(store, document) if drawn else (),
         units=tuple(rows),

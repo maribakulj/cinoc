@@ -210,9 +210,9 @@ def test_every_number_comes_with_its_provenance(runs: tuple[Path, RunResult]) ->
     assert errors["rows"] and all(
         {"view", "metric", "pipeline", "document"} <= set(row) for row in errors["rows"]
     )
-    assert (groups["view"], groups["metric"], groups["by"]) == (
+    assert (groups["view"], groups["metrics"], groups["by"]) == (
         "texte",
-        "cer",
+        ["cer"],
         "confusion",
     )
     for answer in (overview, page, detail):

@@ -43,7 +43,7 @@
         <div class="panel doc-unit">
           <div class="trend-head">
             <span class="t-pipe">{{ u.unit.pipeline }}</span>
-            <span class="mono">{{ u.counts }}</span>
+            <span class="mono">{{ seen.metric }} · {{ u.counts }}</span>
           </div>
           <div class="sec-sub">{{ t.doc_reference }}</div>
           <p class="mono err-context">{% for text, at in u.reference %}{% if at %}<a class="err-ref" href="#{{ at }}">{{ text or '‸' }}</a>{% else %}{{ text }}{% endif %}{% endfor %}</p>

@@ -233,10 +233,11 @@ def build_server(reports_dir: Path, actions: AgentActions | None = None) -> Fast
         limit: int = 50,
         offset: int = 0,
     ) -> dict[str, Any]:
-        """Les occurrences d'erreurs du CER, chacune à sa place : texte de la
-        VT et texte lu, contexte, page, pipeline, vue. ``reference`` et
-        ``hypothesis`` filtrent un texte exact ; ``contains`` cherche dans l'un
-        ou l'autre ; ``order="edits"`` met les plus longues d'abord ;
+        """Les occurrences d'erreurs de texte, chacune à sa place : texte de la
+        VT et texte lu, contexte, page, pipeline, vue, et ``metric``, la métrique
+        dont elles sont les éditions (le CER, ou un CER par région de la VT).
+        ``reference`` et ``hypothesis`` filtrent un texte exact ; ``contains``
+        cherche dans l'un ou l'autre ; ``order="edits"`` met les plus longues d'abord ;
         ``tolerated`` rend les différences que le profil de la vue replie —
         jamais comptées. ``error_types`` : les types d'erreurs (``other`` = non
         classée) ; ``share`` dit toujours la part non classée de la sélection.

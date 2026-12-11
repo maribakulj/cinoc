@@ -84,9 +84,9 @@ def test_no_other_module_reads_the_candidates_to_define_an_event() -> None:
     reads = re.compile(r"\.(hyps_of|refs_of)\(|\.admissible\b")
     allowed = {"evaluation/line_matching.py", "evaluation/structure_events.py"}
     offenders = [
-        str(path.relative_to(ROOT))
+        path.relative_to(ROOT).as_posix()
         for path in ROOT.rglob("*.py")
-        if str(path.relative_to(ROOT)) not in allowed
+        if path.relative_to(ROOT).as_posix() not in allowed
         and reads.search(path.read_text(encoding="utf-8"))
     ]
     assert offenders == []

@@ -752,6 +752,11 @@ suivantes ne les répètent pas.
   rangées à part, avec la règle qui les replie, et n'entrent dans aucun
   compte : `--tolerated`, `tolerated=true` sur la route et les outils MCP
   (D-407).
+  Une campagne de contrôle de segmentation, qui ne note que la mise en page, a
+  aussi son index : les éditions de son CER par région de la VT. Chaque vue a une
+  métrique indexée, nommée dans chaque réponse (`metrics`) ; un run qui ne note
+  aucun texte est refusé, jamais rangé vide. L'index passe au schéma 4 : un index
+  plus ancien se reconstruit (D-416).
 - **Page « Erreurs » d'un rapport servi** (`/reports/<nom>/errors`) : l'index
   des erreurs lu côté serveur, sans script — filtres (vue, pipeline, type,
   texte, tolérées), regroupements (confusion, type, page, pipeline) dont chaque

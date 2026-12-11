@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from cinoc.evaluation._alignment import PathStep, canonical_path
 from cinoc.evaluation.errors import EvaluationError
-from cinoc.evaluation.statistics import EditCounts
+from cinoc.evaluation.statistics import EditCounts, ErrorCounts
 
 #: Ce qu'un bloc d'éditions contient : un seul type d'édition, ou plusieurs.
 OccurrenceKind = Literal["substitution", "deletion", "insertion", "mixed"]
@@ -149,14 +149,24 @@ def line_starts(
     return None
 
 
-def check_counts(found: Sequence[Occurrence], published: EditCounts) -> None:
+def check_counts(
+    found: Sequence[Occurrence], published: EditCounts | ErrorCounts
+) -> None:
     """Refuse des occurrences dont les comptes ne retombent pas **exactement**
-    sur la statistique publiée (``EvaluationError``)."""
+    sur la statistique publiée (``EvaluationError``) : (S, D, I), ou leur somme
+    pour une métrique qui ne publie que son nombre d'erreurs."""
     totals = (
         sum(o.substitutions for o in found),
         sum(o.deletions for o in found),
         sum(o.insertions for o in found),
     )
+    if isinstance(published, ErrorCounts):
+        if sum(totals) != published.errors:
+            raise EvaluationError(
+                f"occurrences S + D + I = {sum(totals)}, erreurs publiées = "
+                f"{published.errors} : l'index contredirait le banc."
+            )
+        return
     expected = (published.substitutions, published.deletions, published.insertions)
     if totals != expected:
         raise EvaluationError(
