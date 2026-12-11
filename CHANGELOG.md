@@ -773,6 +773,11 @@ suivantes ne les répètent pas.
   mode public), outils MCP `notes_list` et `note_add`. Un agent propose ;
   « confirmé » et « VT fausse » sont réservés aux personnes. Le carnet ne
   change aucun chiffre (D-410).
+- **Un run, un seul chemin** (`app.run_case`) : la CLI, l'app web et l'agent
+  lancent un run par la même fonction — mêmes contrôles, même budget.
+  `cinoc run --check` compte les **appels facturés** et chiffre ce qui se borne
+  avant l'appel (les pages, le plafond de sortie d'un modèle au jeton) ;
+  `--budget N` refuse, avant tout appel, un run qui en ferait plus (D-411).
 - **Moteur déterministe** : pipelines OCR / HTR / VLM / OCR→LLM, exécutés par
   un orchestrateur unique (CLI **et** web), `RunManifest` reproductible,
   annulation et timeout coopératifs.

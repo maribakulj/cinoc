@@ -132,7 +132,7 @@ def test_check_refuses_an_unknown_setting(
 ) -> None:
     """``--check`` disait « Spec valide » d'une spec qui portait ``tempreature``."""
     monkeypatch.setattr(
-        "cinoc.app.models.check_spec_models", lambda spec, *, live: ()
+        "cinoc.app.run_case.check_spec_models", lambda spec, *, live: ()
     )
     config = _ecrire_spec(tmp_path, {**_VLM, "tempreature": 0.5})
 
@@ -148,7 +148,7 @@ def test_check_refuses_settings_for_a_brick_no_step_uses(
     """Des réglages sous ``ollama:qwen`` pour une étape ``ollama:v`` : personne
     ne les lit, de la même façon qu'un réglage mal orthographié."""
     monkeypatch.setattr(
-        "cinoc.app.models.check_spec_models", lambda spec, *, live: ()
+        "cinoc.app.run_case.check_spec_models", lambda spec, *, live: ()
     )
     config = _ecrire_spec(tmp_path, _VLM)
     brut = yaml.safe_load(config.read_text(encoding="utf-8"))

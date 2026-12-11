@@ -432,6 +432,14 @@ def build_parser() -> argparse.ArgumentParser:
         "(un fichier par pipeline — soumission leaderboard).",
     )
     run_cmd.add_argument(
+        "--budget",
+        type=int,
+        default=None,
+        help="Plafond d'appels facturés (fournisseurs que pricing.json facture) : "
+        "un run qui en ferait plus est refusé avant tout appel ; --check les "
+        "compte. Sans --budget, pas de plafond.",
+    )
+    run_cmd.add_argument(
         "--repeat",
         type=int,
         default=1,

@@ -108,7 +108,7 @@ Each of these is run end to end on the **installed wheel** by CI
 | Command | What it does |
 |---|---|
 | `cinoc demo` | a demo report, no engine required |
-| `cinoc run` | run a spec or a queue of recipes; `--check` reads the plan without running it, `--resume-dir` keeps every step in a cache, `--offline` re‑scores the cache without calling any engine |
+| `cinoc run` | run a spec or a queue of recipes; `--check` reads the plan without running it, `--resume-dir` keeps every step in a cache, `--offline` re‑scores the cache without calling any engine, `--budget N` refuses a run that would make more than N billed calls |
 | `cinoc correct` | structured post‑correction of existing ALTO, line by line |
 | `cinoc hybrid` | segment, then OCR each block, then one ALTO per page |
 | `cinoc compare` | compare two `RunResult` (deltas) |

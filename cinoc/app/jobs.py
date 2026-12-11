@@ -39,9 +39,9 @@ from cinoc.app.alto_store import AltoStore
 from cinoc.app.history import record_run
 from cinoc.app.modules.registry import ModuleRegistry
 from cinoc.app.orchestrator import PipelineOutputs, UnitProgress
-from cinoc.app.orchestrator import run as run_orchestrator
 from cinoc.app.results import dump_run_result
 from cinoc.app.resume import ResumeStore
+from cinoc.app.run_case import execute_run
 from cinoc.app.segmentation import SegmentationStore
 from cinoc.domain.artifacts import Artifact, ArtifactType, latest_by_type
 from cinoc.domain.errors import CinocError, RunCancelledError
@@ -107,13 +107,16 @@ class JobRunner:
         """Le ``JobStore`` lu par le web pour restituer l'état des jobs."""
         return self._store
 
-    def launch(self, build_spec: SpecBuilder) -> str:
-        """Crée un job, démarre son thread, renvoie son identifiant."""
+    def launch(self, build_spec: SpecBuilder, *, budget: int | None = None) -> str:
+        """Crée un job, démarre son thread, renvoie son identifiant.
+
+        ``budget`` : plafond d'appels facturés (``app.run_case``) ; dépassé, le
+        job échoue avant tout appel. ``None`` : pas de plafond."""
         job = self._store.create()
         control = RunControl()
         thread = threading.Thread(
             target=self._execute,
-            args=(job.id, build_spec, control),
+            args=(job.id, build_spec, control, budget),
             name=f"cinoc-job-{job.id[:8]}",
             daemon=True,
         )
@@ -155,7 +158,11 @@ class JobRunner:
         return not thread.is_alive()
 
     def _execute(
-        self, job_id: str, build_spec: SpecBuilder, control: RunControl
+        self,
+        job_id: str,
+        build_spec: SpecBuilder,
+        control: RunControl,
+        budget: int | None = None,
     ) -> None:
         self._store.update(job_id, state=JobState.RUNNING)
         try:
@@ -172,10 +179,13 @@ class JobRunner:
                         outcome=unit.outcome,
                     )
 
-                result = run_orchestrator(
+                # Le cas d'usage unique (D-411) : les contrôles et le budget
+                # de tout run, puis l'orchestrateur.
+                (result,), _ = execute_run(
                     spec,
                     registry=self._registry,
                     code_version=self._code_version,
+                    budget=budget,
                     control=control,
                     artifact_sink=self._persist_artifacts,
                     on_progress=_on_progress,

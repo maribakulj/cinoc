@@ -32,13 +32,12 @@ from cinoc.app.report_images import (
     write_report_bundle,
 )
 from cinoc.app.resume import ResumeStore, RunMode
-from cinoc.app.variance import run_repeatedly
+from cinoc.app.run_case import execute_run, plan_run
 from cinoc.domain.errors import CinocError
 from cinoc.domain.run import RunManifest
 from cinoc.domain.run_spec import RunSpec
 from cinoc.domain.usage import ResourceUsage
 from cinoc.evaluation.analysis import EconomicsPayload
-from cinoc.evaluation.result import RunResult
 from cinoc.interfaces._archive_command import run_archive
 from cinoc.interfaces._cli_parser import build_parser
 from cinoc.interfaces._corpus_command import (
@@ -222,45 +221,29 @@ def _report_alto(out_dir: Path, outputs: PipelineOutputs) -> None:
     print(f"{len(ecrits)} ALTO écrit(s) dans {out_dir}")
 
 
-def _print_plan(spec: RunSpec, registry: ModuleRegistry) -> int:
-    """Décrit ce qu'un run **ferait**, sans rien exécuter.
-
-    Une spec de benchmark engage des appels facturés et des heures de calcul ;
-    pouvoir la relire avant de la lancer n'est pas un confort.
-
-    La cohérence est contrôlée **ici aussi**, et pas seulement au run : une spec
-    dont le montage ne ferait pas ce qu'il annonce doit être refusée avant le
-    premier appel facturé, pas après. De même pour les réglages : chaque brique
-    est construite (sans rien exécuter), donc un réglage qu'elle ne déclare pas
-    est refusé ici, nommé — pas accepté puis ignoré au run (D14).
-    """
-    from cinoc.app import spec_coherence as coherence  # noqa: PLC0415
-    from cinoc.app.models import check_spec_models  # noqa: PLC0415
-    from cinoc.app.modules.registry import check_spec_settings  # noqa: PLC0415
-    from cinoc.app.qc_recipe import qc_check_notes  # noqa: PLC0415
-
-    coherence.check(spec)
-    # Chaque modèle nommé est demandé **en direct** au fournisseur (D13) : un
-    # modèle absent est refusé ; une liste illisible est dite, pas tranchée.
-    notes = check_spec_models(spec, live=True) + qc_check_notes(spec)
-    notes += coherence.views_without_truth(spec)
-    check_spec_settings(spec, registry)
-    print(f"Corpus     : {spec.corpus.name} — {len(spec.corpus.documents)} document(s)")
-    print(f"Pipelines  : {len(spec.pipelines)}")
-    for pipeline in spec.pipelines:
-        etapes = " → ".join(
-            f"{step.kind}:{step.adapter_name}" for step in pipeline.steps
-        )
-        print(f"  {pipeline.name}\n    {etapes or '(aucune étape)'}")
-    print(f"Évaluation : {len(spec.evaluation.views)} vue(s)")
-    for view in spec.evaluation.views:
-        cible = f" (étape notée : {view.target_step})" if view.target_step else ""
-        metriques = ", ".join(view.metric_names) or "(aucune métrique)"
-        print(f"  {view.name} — {metriques}{cible}")
-    for note in notes:
+def _print_plan(spec: RunSpec, registry: ModuleRegistry, repeat: int = 1) -> int:
+    """Décrit ce qu'un run **ferait**, contrôlé et chiffré, sans rien exécuter
+    (``app.run_case.plan_run`` : les mêmes contrôles que le run, et les modèles
+    demandés en direct au fournisseur, D13)."""
+    plan = plan_run(spec, registry, live_models=True, repeat=repeat)
+    print(f"Corpus     : {plan.corpus} — {plan.documents} document(s)")
+    print(f"Pipelines  : {len(plan.pipelines)}")
+    for name, steps in plan.pipelines:
+        print(f"  {name}\n    {' → '.join(steps) or '(aucune étape)'}")
+    print(f"Évaluation : {len(plan.views)} vue(s)")
+    for view, metrics, target in plan.views:
+        cible = f" (étape notée : {target})" if target else ""
+        print(f"  {view} — {', '.join(metrics) or '(aucune métrique)'}{cible}")
+    cost = plan.estimate
+    print(f"Facturé    : {cost.billed_calls} appel(s) (tarifs du {cost.pricing_date})")
+    for b in cost.steps:
+        par = " par région, au moins" if b.per_region else ""
+        montant = "?" if b.eur_bounded is None else f"{b.eur_bounded} {cost.currency}"
+        print(f"  {b.pipeline}/{b.step} :{par} {b.calls} — {montant} ({b.basis})")
+    for note in plan.notes:
         print(f"Attention  : {note}")
-    if unite := coherence.independence_note(spec):
-        print(f"Unité      : {unite}")
+    if plan.independence:
+        print(f"Unité      : {plan.independence}")
     print("\nSpec valide. Rien n'a été exécuté (--check).")
     return 0
 
@@ -281,6 +264,7 @@ def _run_config(
     offline: bool = False,
     load: Callable[[str | Path], RunSpec] = load_run_spec,
     lang: str = "fr",
+    budget: int | None = None,
 ) -> int:
     if offline and not resume_dir:
         raise CinocError(
@@ -294,19 +278,9 @@ def _run_config(
     # ponctuelle ne doit pas demander d'éditer un fichier partagé.
     spec = appliquer_analyses(spec, analyses)
     if check:
-        # Valider **sans exécuter** : le chargement a déjà refusé une spec
-        # invalide (Pydantic + chemins sécurisés) ; reste à montrer ce qui
-        # serait lancé, pour qu'on le lise avant de payer des appels d'API.
-        return _print_plan(spec, registry)
-    # Même contrôle hors ``--check`` : un run lancé sans relecture ne doit pas
-    # échapper à ce qu'une relecture aurait refusé.
-    from cinoc.app.models import check_spec_models  # noqa: PLC0415
-    from cinoc.app.modules.registry import check_spec_settings  # noqa: PLC0415
-    from cinoc.app.spec_coherence import check as _coherent  # noqa: PLC0415
-
-    _coherent(spec)
-    check_spec_models(spec, live=False)  # aucun modèle par défaut
-    check_spec_settings(spec, registry)  # aucun réglage ignoré en silence
+        # Valider **sans exécuter** : montrer ce qui serait lancé, et ce qu'il
+        # coûterait, pour qu'on le lise avant de payer des appels d'API.
+        return _print_plan(spec, registry, repeat)
     # Export HIPE = sink d'artefacts (les textes sont lus avant le nettoyage du
     # workspace) — le format JSONL porte les textes, pas les scores.
     sinks: list[ArtifactSink] = []
@@ -331,27 +305,27 @@ def _run_config(
     mode: RunMode = "rescore" if offline else "resume" if resume_dir else "fresh"
     store = ResumeStore(Path(resume_dir)) if resume_dir else None
 
-    def _once(index: int) -> RunResult:
+    def _announce(index: int) -> None:
         if repeat > 1:
             print(f"run {index + 1}/{repeat}…", flush=True)
-        return run_orchestrator(
+
+    with cancel_on_interrupt() as control:  # Ctrl-C = annulation coopérative
+        # Le cas d'usage unique (D-411) : contrôles, budget, répétitions.
+        results, variance = execute_run(
             spec,
             registry=registry,
             code_version=resolve_code_version(),
-            control=control,
-            # Un seul dossier pour toutes les répétitions : la répétition entre
-            # dans la clé de chaque étape, aucune ne relit une autre.
-            resume_store=store,
+            budget=budget,
             mode=mode,
-            repetition_id=index,
+            resume_store=store,
+            control=control,
             artifact_sink=artifact_sink,
             max_workers=max_workers,
             paths_root=root,
             on_progress=print_progress,
+            repeat=repeat,
+            on_repetition=_announce,
         )
-
-    with cancel_on_interrupt() as control:  # Ctrl-C = annulation coopérative
-        results, variance = run_repeatedly(_once, repeat)
     # Le rapport porte le DERNIER run : un rapport qui mélangerait des runs
     # n'en décrirait aucun. La fourchette vit à côté, dans son propre fichier.
     result = results[-1]
@@ -523,6 +497,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.offline,
                 spec_loader(args),
                 args.lang,
+                args.budget,
             )
         if args.command == "correct":
             return run_correction(
