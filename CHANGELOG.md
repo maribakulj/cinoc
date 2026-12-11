@@ -788,7 +788,11 @@ suivantes ne les répètent pas.
   `run_rescore`. L'agent lance les specs déposées par une personne, sans en
   écrire ; le budget (zéro par défaut) est commun à tous les runs qu'il lance, et
   un run qui n'y tient plus est refusé avant tout appel, correcteur `saknussemm`
-  sur Mistral compris (D-415) ; aucun outil ne relève le budget ; jamais en mode public. **Journal des
+  sur Mistral compris (D-415) ; il est tenu aussi pendant le run, tentatives
+  recommencées comprises (`cinoc run --budget` de même) ; un run ou une
+  re-notation de l'agent ne remplace jamais un résultat existant ; le dossier des
+  specs est dans celui des rapports, pour que leurs images s'y relisent (D-417) ;
+  aucun outil ne relève le budget ; jamais en mode public. **Journal des
   actions** (`journal.jsonl`, en ajout seul) : chaque lancement, refus,
   annulation, re-notation et fin de run, de l'agent comme du web (D-412).
 - **Types d'erreurs** (`cinoc/app/error_types.yaml`) : chaque occurrence de

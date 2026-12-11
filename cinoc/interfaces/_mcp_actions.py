@@ -11,8 +11,18 @@ qu'une personne a relus.
 (``app.run_case``). Il vaut pour **tous** les runs lancés depuis le démarrage du
 serveur, pas pour chacun (D-415) : les appels d'un run accepté sont engagés à son
 lancement et ne sont pas rendus s'il échoue ou est annulé — une partie a pu être
-payée. Aucun outil ne le lit en argument ni ne le relève : un run qui le
-dépasserait est refusé avant tout appel.
+payée. Il est aussi tenu **pendant** les runs (D-417) : un appel coupé puis
+recommencé en consomme deux, et quand il n'en reste plus, rien ne part. Aucun
+outil ne le lit en argument ni ne le relève : un run qui le dépasserait est
+refusé avant tout appel.
+
+**Ce qu'il ne touche pas** : un résultat déjà là. Chaque lancement et chaque
+re-notation a son propre nom de run (celui de la spec, suivi d'un identifiant) ;
+aucun fichier de résultat n'est remplacé (D-417).
+
+Le dossier des specs est **dans** celui des rapports (ou le même) : une image se
+relit depuis le dossier des rapports, par l'agent comme par la personne qui
+relit ses constats sur le web ; ailleurs, aucun des deux ne la verrait (G9).
 
 **Ce qu'il laisse** : une ligne au journal (``app.action_journal``) pour
 chaque lancement, refus, annulation, re-notation et fin de run.
@@ -24,6 +34,7 @@ le serveur reste en lecture seule.
 from __future__ import annotations
 
 import re
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -37,11 +48,12 @@ from cinoc.app.modules import (
     discover_plugins,
     register_default_modules,
 )
-from cinoc.app.results import dump_run_result
+from cinoc.app.results import write_new_run_result
 from cinoc.app.resume import ResumeStore
 from cinoc.app.run_case import CostEstimate, check_budget, execute_run, plan_run
 from cinoc.domain.errors import CinocError
 from cinoc.domain.run_spec import RunSpec
+from cinoc.pipeline.run_control import CallBudget
 
 if TYPE_CHECKING:  # pragma: no cover
     from mcp.server.fastmcp import FastMCP
@@ -74,8 +86,16 @@ class AgentActions:
     registry: ModuleRegistry
     runner: JobRunner
     journal: ActionJournal
-    #: Appels facturés des runs déjà lancés : le budget est commun à tous.
-    engaged: int = 0
+    #: Le plafond tenu à l'exécution, commun à tous les runs lancés ici.
+    calls: CallBudget
+    #: Appels prévus par les runs déjà lancés : le budget est commun à tous.
+    planned: int = 0
+
+    @property
+    def engaged(self) -> int:
+        """Appels engagés : ceux que les runs lancés prévoyaient, plus ceux qui ont
+        échoué en ayant pu être facturés."""
+        return self.planned + self.calls.lost
 
     @classmethod
     def build(cls, reports_dir: Path, specs_dir: Path, budget: int) -> AgentActions:
@@ -89,26 +109,37 @@ class AgentActions:
             reports_dir=reports_dir,
             code_version=resolve_code_version(),
             archive_dir=reports_dir / "archives",
-            paths_root=specs_dir,
+            paths_root=reports_dir,
             journal=journal,
         )
-        return cls(reports_dir, specs_dir, budget, registry, runner, journal)
+        return cls(
+            reports_dir,
+            specs_dir,
+            budget,
+            registry,
+            runner,
+            journal,
+            CallBudget(budget),
+        )
 
     def spec(self, name: str) -> RunSpec:
-        """La spec ``name`` du dossier de specs, et rien d'autre."""
+        """La spec ``name`` du dossier de specs, et rien d'autre, sous un nom de
+        run à elle."""
         known = sorted(p.name for p in self.specs_dir.glob("*.y*ml"))
         if not _SPEC_NAME.fullmatch(name) or name not in known:
             raise ActionRefusedError(
                 f"spec inconnue : {name!r}. Specs déposées : {', '.join(known) or '—'}."
             )
-        return load_run_spec(self.specs_dir / name)
+        loaded = load_run_spec(self.specs_dir / name)
+        run_id = f"{(loaded.run_id or 'run')[:200]}-{uuid.uuid4().hex[:12]}"
+        return loaded.model_copy(update={"run_id": run_id})
 
     def engage(self, estimate: CostEstimate) -> int:
         """Engage les appels du run sur le budget commun et rend ce dont il
         dispose ; refusé (``BudgetError``), rien n'est engagé."""
         check_budget(estimate, self.budget, engaged=self.engaged)
         left = self.budget - self.engaged
-        self.engaged += estimate.billed_calls
+        self.planned += estimate.billed_calls
         return left
 
     def refuse(self, action: str, target: str, exc: CinocError) -> None:
@@ -158,6 +189,7 @@ def register_actions(server: FastMCP, actions: AgentActions) -> None:
         job_id = actions.runner.launch(
             lambda _ws: loaded,
             budget=left,
+            calls=actions.calls,
             actor="agent",
             transport="mcp",
             target=spec,
@@ -194,13 +226,13 @@ def register_actions(server: FastMCP, actions: AgentActions) -> None:
                 code_version=resolve_code_version(),
                 mode="rescore",
                 resume_store=ResumeStore(archive),
-                paths_root=actions.specs_dir,
+                paths_root=actions.reports_dir,
             )
+            run_id = result.manifest.run_id
+            write_new_run_result(result, actions.reports_dir / f"{run_id}.json")
         except CinocError as exc:
             actions.refuse("run_rescore", target, exc)
             raise
-        run_id = result.manifest.run_id
-        dump_run_result(result, actions.reports_dir / f"{run_id}.json")
         actions.journal.record(
             actor="agent",
             transport="mcp",

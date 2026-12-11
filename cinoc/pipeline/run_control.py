@@ -25,8 +25,48 @@ from cinoc.domain.errors import RunCancelledError
 CancelHandle = Callable[[], None]
 
 
+class CallBudget:
+    """Plafond d'appels facturés, tenu **à l'exécution** (G8, D-417) : partagé par
+    les fils d'un run, ou par tous les runs d'un agent. Thread-safe.
+
+    Un appel se réserve avant de partir ; il ne se rend que si rien n'a pu être
+    facturé. Les appels partis ne dépassent donc jamais ``limit``, nouvelles
+    tentatives comprises."""
+
+    def __init__(self, limit: int) -> None:
+        self.limit = limit
+        self._lock = threading.Lock()
+        self._used = 0
+        self._lost = 0
+
+    def reserve(self) -> bool:
+        """Réserve un appel ; ``False`` : il ne reste rien, l'appel ne part pas."""
+        with self._lock:
+            if self._used >= self.limit:
+                return False
+            self._used += 1
+            return True
+
+    def failed(self, *, billed: bool) -> None:
+        """L'appel réservé a échoué : rendu, sauf s'il a pu être facturé."""
+        with self._lock:
+            if billed:
+                self._lost += 1
+            else:
+                self._used -= 1
+
+    @property
+    def lost(self) -> int:
+        """Appels échoués mais peut-être facturés : en plus de ceux qu'annonçait
+        l'estimation des runs."""
+        with self._lock:
+            return self._lost
+
+
 class RunControl:
     """Poignée d'annulation coopérative, partagée le temps d'un run.
+
+    ``calls`` : le plafond d'appels facturés du run, ``None`` s'il n'en a pas.
 
     Thread-safe (``threading.Event`` + ``Lock``). Le sondage coopératif
     (``raise_if_cancelled``) est la garantie d'arrêt ; ``register_cancel_handle``
@@ -41,7 +81,13 @@ class RunControl:
     coopératif reste alors actif. Les handles sont liés à l'API ``trigger_cancel``.
     """
 
-    def __init__(self, cancel_event: threading.Event | None = None) -> None:
+    def __init__(
+        self,
+        cancel_event: threading.Event | None = None,
+        *,
+        calls: CallBudget | None = None,
+    ) -> None:
+        self.calls = calls
         self._cancel = (
             cancel_event if cancel_event is not None else threading.Event()
         )
@@ -94,4 +140,4 @@ class RunControl:
             raise RunCancelledError("run annulé (annulation coopérative).")
 
 
-__all__ = ["CancelHandle", "RunControl"]
+__all__ = ["CallBudget", "CancelHandle", "RunControl"]

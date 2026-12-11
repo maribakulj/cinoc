@@ -153,6 +153,7 @@ def _invoke_azure_di(
                 deadline=deadline,
                 control=ctrl,
                 meter=meter,
+                billable=True,
                 sleep=sleep,
             )
         except httpx.HTTPStatusError as exc:

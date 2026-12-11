@@ -197,7 +197,7 @@ def _anthropic_client(
         # Cap de concurrence (≤ N appels Anthropic simultanés) + retry borné sur
         # 429/5xx/transport (Retry-After respecté), dans le délai de l'étape.
         response = call_resilient(
-            "anthropic", _create, deadline=deadline, control=ctrl
+            "anthropic", _create, deadline=deadline, control=ctrl, billable=True
         )
     except CinocError:
         raise  # délai, annulation : déjà typés

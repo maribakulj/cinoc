@@ -176,6 +176,7 @@ def _invoke_google_vision(
                 deadline=deadline,
                 control=ctrl,
                 meter=meter,
+                billable=True,
                 sleep=sleep,
             )
     except httpx.HTTPStatusError as exc:

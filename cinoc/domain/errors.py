@@ -121,6 +121,12 @@ class DeadlineExceeded(AdapterStepError):
     """
 
 
+class CallBudgetExceeded(AdapterStepError):
+    """Le plafond d'appels facturés du run est atteint : l'appel n'est pas parti
+    (D-417). Comme un délai dépassé, cela ne dit rien du moteur : l'étape est
+    arrêtée (motif ``cancelled``), les autres unités continuent."""
+
+
 class RunCancelledError(CinocError):
     """Levée quand une cancellation coopérative a été signalée.
 
@@ -157,6 +163,7 @@ __all__ = [
     "AdapterStepError",
     "UNDECLARED",
     "Undeclared",
+    "CallBudgetExceeded",
     "DeadlineExceeded",
     "RunCancelledError",
     "FormatError",

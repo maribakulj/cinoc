@@ -250,7 +250,12 @@ def _openai_client(
         # Cap de concurrence (≤ N appels simultanés **par serveur**) + retry borné sur
         # 429/5xx/transport (Retry-After respecté), dans le délai de l'étape.
         response = call_resilient(
-            "openai", _create, deadline=deadline, endpoint=base_url, control=ctrl
+            "openai",
+            _create,
+            deadline=deadline,
+            endpoint=base_url,
+            control=ctrl,
+            billable=True,
         )
     except CinocError:
         raise  # délai, annulation : déjà typés
