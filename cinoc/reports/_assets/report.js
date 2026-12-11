@@ -220,6 +220,7 @@
       live.replaceChildren(tpl.content.cloneNode(true));
       wireEngineTabs(live);
       wireFacZoom(live);
+      wireSegView(live);
       var detail = live.closest(".tab-detail");
       var scope = detail ? detail.closest(".drill-scope") : null;
       var master = scope ? scope.querySelector(".tab-master") : null;
@@ -566,6 +567,71 @@
     );
   }
 
+  /* 10) Mise en page (détail document) : une ou deux vues montrées (la
+   *     vérité terrain est une vue comme les pipelines), la première seg-p1, la
+   *     seconde seg-p2 (ton plus sombre, pointillés : report.css) ; la lecture
+   *     (erreurs, types, ordre) se lit dans data-mode. Les éléments d'une vue
+   *     portent data-layer ; les statuts de la VT jugée par un pipeline,
+   *     data-judge (montrés quand la VT et ce pipeline le sont). */
+  function wireSegView(root) {
+    Array.prototype.forEach.call(root.querySelectorAll(".seg-view"), function (v) {
+      var truth = "truth";
+      var shown = Array.prototype.map.call(
+        v.querySelectorAll("[data-seg-layer].on"),
+        function (b) { return b; },
+      ).sort(function (a, b) {
+        return a.classList.contains("seg-p2") - b.classList.contains("seg-p2");
+      }).map(function (b) { return b.getAttribute("data-seg-layer"); });
+      function show(el, pos) {
+        el.classList.remove("seg-p1", "seg-p2");
+        if (pos) el.classList.add(pos);
+        if (el instanceof SVGElement) el.setAttribute("display", pos ? "inline" : "none");
+        else el.hidden = !pos;
+      }
+      function apply() {
+        function pos(name) {
+          var k = shown.indexOf(name);
+          return k < 0 ? "" : "seg-p" + (k + 1);
+        }
+        Array.prototype.forEach.call(v.querySelectorAll("[data-layer]"), function (el) {
+          show(el, pos(el.getAttribute("data-layer")));
+        });
+        Array.prototype.forEach.call(v.querySelectorAll("[data-judge]"), function (el) {
+          var judged = pos(truth) && pos(el.getAttribute("data-judge"));
+          show(el, judged ? pos(truth) : "");
+        });
+        Array.prototype.forEach.call(v.querySelectorAll("[data-seg-layer]"), function (b) {
+          var p = pos(b.getAttribute("data-seg-layer"));
+          b.classList.remove("on", "seg-p1", "seg-p2");
+          if (p) b.classList.add("on", p);
+          b.setAttribute("aria-pressed", p ? "true" : "false");
+        });
+        v.classList.toggle("seg-judged", shown.length === 2 && shown.indexOf(truth) >= 0);
+      }
+      v.addEventListener("click", function (e) {
+        var b = e.target.closest && e.target.closest("button");
+        if (!b || !v.contains(b)) return;
+        if (b.hasAttribute("data-seg-layer")) {
+          var name = b.getAttribute("data-seg-layer");
+          var k = shown.indexOf(name);
+          if (k >= 0) {
+            if (shown.length > 1) shown.splice(k, 1);
+          } else {
+            shown.push(name);
+            if (shown.length > 2) shown.shift();
+          }
+          apply();
+        } else if (b.hasAttribute("data-seg-mode")) {
+          var mode = b.getAttribute("data-seg-mode");
+          v.setAttribute("data-mode", mode);
+          Array.prototype.forEach.call(v.querySelectorAll("[data-seg-mode]"), function (m) {
+            m.classList.toggle("on", m.getAttribute("data-seg-mode") === mode);
+          });
+        }
+      });
+    });
+  }
+
   /* 11) Scroll-spy du sommaire collant (spine) : surligne le lien du groupe en
      cours de lecture. On observe les sous-titres (.tab-subhead[id]) ; l'actif est
      le dernier dont le haut a franchi une bande sous le spine. Enrichissement
@@ -618,4 +684,5 @@
      document, en <template>, seront recâblées à l'ouverture par openDocDetail). */
   wireEngineTabs(document);
   wireFacZoom(document);
+  wireSegView(document);
 })();
