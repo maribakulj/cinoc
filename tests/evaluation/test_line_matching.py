@@ -199,3 +199,54 @@ def test_without_located_blocks_nothing_is_set_apart() -> None:
     hyp = _layout(_line(100, 100, 800, 40), _line(100, 1400, 800, 40))
     page = _match(ref, hyp)
     assert page.outside_reference == 0 and len(page.hyp_lines) == 2
+
+
+def _typed(kind: str, box: tuple[int, int, int, int], text: str = "") -> Region:
+    x, y, w, h = box
+    return Region(
+        id=kind,
+        region_type=kind,
+        geometry=Geometry(bbox=BBox(x=x, y=y, width=w, height=h)),
+        lines=(Line(text=text),) if text else (),
+    )
+
+
+def _page(*regions: Region) -> CanonicalLayout:
+    return CanonicalLayout(
+        pages=(LayoutPage(width=1000, height=1500, regions=regions),)
+    )
+
+
+_PARAGRAPH = _typed("paragraph", (100, 100, 800, 200), "un article")
+
+
+def test_a_block_the_ground_truth_leaves_untranscribed_judges_nothing() -> None:
+    """Un tableau délimité sans son texte (D-341) : la sortie qui le lit n'invente
+    rien. La ligne localisée et le bloc sans lignes suivent la même règle."""
+    ref = _page(_PARAGRAPH, _typed("TableRegion", (100, 400, 800, 600)))
+    read = _page(_PARAGRAPH, _typed("t", (100, 400, 800, 600), "Rente 3 0/0 98 25"))
+    assert [text for text, _ in _match(ref, read).hyp_texts] == ["un article"]
+    page = _match(ref, _layout(_line(120, 420, 300, 40, "Rente 3 0/0")))
+    assert (page.outside_reference, page.hyp_lines) == (1, ())
+
+
+def test_text_read_in_an_illustration_is_still_judged() -> None:
+    ref = _page(_PARAGRAPH, _typed("ImageRegion", (100, 400, 800, 600)))
+    page = _match(ref, _layout(_line(120, 420, 300, 40, "bruit")))
+    assert (page.outside_reference, len(page.hyp_lines)) == (0, 1)
+
+
+def test_a_ground_truth_without_any_text_still_judges_its_blocks() -> None:
+    """Une VT de segmentation seule ne transcrit rien : ses blocs ne disent rien de
+    moins que les autres, leurs lignes restent jugées."""
+    ref = _page(_typed("paragraph", (100, 100, 800, 200)))
+    page = _match(ref, _layout(_line(120, 120, 300, 40, "texte")))
+    assert (page.outside_reference, len(page.hyp_lines)) == (0, 1)
+
+
+def test_an_output_block_mixing_both_stays_judged() -> None:
+    """Article et tableau fusionnés en un bloc : il recouvre l'article, son texte
+    reste jugé — l'écarter ferait passer l'article pour manqué."""
+    ref = _page(_PARAGRAPH, _typed("TableRegion", (100, 300, 800, 900)))
+    merged = _page(_typed("b", (100, 100, 800, 1100), "un article Rente 3 0/0"))
+    assert len(_match(ref, merged).hyp_texts) == 1

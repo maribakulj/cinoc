@@ -1,17 +1,17 @@
-"""Les payloads du contrôle qualité de la segmentation (QC segmentation Q5c, Q8,
-Q9b ; D-326 à D-330) — couche 3.
+"""Les payloads de la segmentation : contrôle qualité (QC segmentation Q5c, Q8,
+Q9b ; D-326 à D-330) et mise en page dessinée page par page (D-400) — couche 3.
 
 Sortis de ``analysis`` (budget de fichier) : ``analysis.AnalysisPayload`` les
 réunit dans l'union des payloads ; leurs producteurs (``region_types``,
-``region_attribution``, ``triage``, ``overlays``) et leurs lecteurs (rapport,
-exports) les importent d'ici.
+``region_attribution``, ``triage``, ``overlays``, ``layout_views``) et leurs
+lecteurs (rapport, exports) les importent d'ici.
 """
 
 from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class RegionTypeCounts(BaseModel):
@@ -119,6 +119,105 @@ class SegmentationOverlaysPayload(BaseModel):
     pages: tuple[PageOverlay, ...] = ()
 
 
+class OutlineGroup(BaseModel):
+    """Un groupe de l'ordre de lecture (un article, une colonne…) : ses membres
+    sont des indices de régions du calque ou des groupes. ``ordered`` : le groupe
+    ordonne ses membres (PAGE ``OrderedGroup``) ; sinon il les réunit sans ordre."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    ordered: bool
+    members: tuple[int | OutlineGroup, ...] = ()
+
+
+class LayoutLayerView(BaseModel):
+    """Une mise en page dessinée sur sa page (D-400) : la vérité terrain
+    (``name`` = ``truth``) ou la sortie d'un pipeline.
+
+    Une entrée par région **localisée** appariable, dans l'ordre déclaré :
+    ``boxes`` ``(x0, y0, x1, y1)`` dans un repère de largeur 1000 et de hauteur
+    ``height`` (les proportions de la page) ; ``categories`` : le type déclaré,
+    ramené au vocabulaire commun (``evaluation.region_types``). Pour une sortie :
+    ``status``, un caractère par région — ``a`` appariée, ``f`` fusionne plusieurs
+    régions de la VT, ``d`` fragment d'une région découpée, ``c`` et ``t`` les
+    mêmes quand la fusion ou le découpage est admissible (D-402 : paragraphes qui
+    se suivent, coupe horizontale), ``i`` imprécise (sans paire, sur la VT), ``e``
+    en trop (sans paire, hors de la VT pour plus de moitié) ; ``pairs`` : l'indice
+    de la région de la VT appariée, ou −1 ; ``truth_status`` : un caractère par
+    région de la VT, vue par ce pipeline — ``a``, ``f`` fusionnée, ``d`` découpée,
+    ``c`` et ``t`` les mêmes, admissibles, ``i`` imprécise (sans paire, couverte),
+    ``m`` manquée (moins de la moitié de son aire couverte). ``excerpts`` : le
+    début du texte de chaque région (la VT seulement). ``outline`` : l'ordre de
+    lecture et ses groupes, sur les indices (une région que l'ordre ne nomme pas
+    est dans le groupe non ordonné final). ``typed`` : au moins une région a un
+    type de zone de texte (``layout_views.TEXT_TYPES``) — la sortie fait de l'OLR.
+    ``truncated`` : au-delà du plafond, les régions suivantes sont omises."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: str = Field(min_length=1, max_length=128)
+    height: int = Field(ge=1)
+    boxes: tuple[tuple[int, int, int, int], ...] = ()
+    categories: tuple[str, ...] = ()
+    status: str = Field(default="", pattern=r"^[afdctie]*$")
+    pairs: tuple[int, ...] = ()
+    truth_status: str = Field(default="", pattern=r"^[afdctim]*$")
+    excerpts: tuple[str, ...] = ()
+    outline: tuple[int | OutlineGroup, ...] = ()
+    typed: bool = False
+    truncated: bool = False
+
+    @model_validator(mode="after")
+    def _aligned(self) -> LayoutLayerView:
+        n = len(self.boxes)
+        for name, column in (
+            ("categories", self.categories),
+            ("status", self.status),
+            ("pairs", self.pairs),
+            ("excerpts", self.excerpts),
+        ):
+            if column and len(column) != n:
+                raise ValueError(f"{name} : {len(column)} valeurs pour {n} régions")
+        return self
+
+
+class LayoutPageView(BaseModel):
+    """Une page et ses calques : la vérité terrain d'abord, puis un calque par
+    pipeline (ordre des noms)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    document_id: str = Field(min_length=1, max_length=256)
+    layers: tuple[LayoutLayerView, ...] = ()
+
+
+class TypeAgreement(BaseModel):
+    """Les paires de la bijection d'un pipeline dont la région de la VT est du
+    type ``truth`` et celle de la sortie du type ``output`` (vocabulaire commun),
+    sur tout le corpus."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    pipeline: str = Field(min_length=1, max_length=128)
+    truth: str = Field(min_length=1, max_length=64)
+    output: str = Field(min_length=1, max_length=64)
+    count: int = Field(ge=1)
+
+
+class LayoutViewsPayload(BaseModel):
+    """La mise en page dessinée page par page (``evaluation.layout_views``,
+    D-400) : ``pages``, au plus ``LAYOUT_VIEW_PAGES`` pages ; ``omitted`` : les
+    pages mesurées qui n'y sont pas ; ``types`` : la typologie des paires, sur
+    toutes les pages."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: Literal["layout_views"] = "layout_views"
+    pages: tuple[LayoutPageView, ...] = ()
+    omitted: int = Field(default=0, ge=0)
+    types: tuple[TypeAgreement, ...] = ()
+
+
 class PageTriage(BaseModel):
     """Le coût de la segmentation d'une page, et son étiquette (QC Q8, D-327).
 
@@ -181,6 +280,10 @@ class SegmentationTriagePayload(BaseModel):
 
 
 __all__ = [
+    "LayoutLayerView",
+    "LayoutPageView",
+    "LayoutViewsPayload",
+    "OutlineGroup",
     "OverlayLayer",
     "OverlayRole",
     "PageOverlay",
@@ -193,4 +296,5 @@ __all__ = [
     "SegmentationTriagePayload",
     "StratumTriage",
     "TriageLabel",
+    "TypeAgreement",
 ]

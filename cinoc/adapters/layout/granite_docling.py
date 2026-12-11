@@ -21,12 +21,16 @@ les balises DocLang disparaissent). ``httpx`` (dépendance de base) est importé
 paresseusement ; l'appel passe par ``call_resilient`` sous le créneau du serveur.
 
 Une réponse sans texte ou illisible est une **erreur d'étape**, jamais une page
-vide : une panne du serveur ne doit pas passer pour un document blanc.
+vide : une panne du serveur ne doit pas passer pour un document blanc. Une réponse
+arrêtée par ``max_tokens`` est gardée et **déclarée coupée**
+(``StepOutput.truncation``, D-340) : une page de presse dense dépasse le défaut, et
+ses blocs manquants passeraient sinon pour des blocs que le modèle n'a pas vus.
 """
 
 from __future__ import annotations
 
 import base64
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -144,8 +148,16 @@ class GraniteDoclingReader:
             raise AdapterStepError(f"{self.name} : image illisible : {exc}") from exc
         media = page_media_type(path, self.name)
         url = f"data:{media};base64,{base64.b64encode(data).decode('ascii')}"
-        doclang = self._convert(url, context, control)
-        return layout_step_output(self.to_layout(doclang, size), context, self.name)
+        body = self._convert(url, context, control)
+        layout = self.to_layout(completion_text(body, self.name), size)
+        output = layout_step_output(layout, context, self.name)
+        if not stopped_by_length(body):
+            return output
+        return replace(
+            output,
+            truncation=f"{self.name} : réponse coupée par un plafond de jetons "
+            f"(raison d'arrêt 'length', max_tokens={self._max_tokens})",
+        )
 
     def to_layout(self, doclang: str, size: tuple[int, int]) -> CanonicalLayout:
         """DocLang → ``CanonicalLayout`` à la taille de l'image lue."""
@@ -154,7 +166,7 @@ class GraniteDoclingReader:
         except ValueError as exc:
             raise AdapterStepError(f"{self.name} : DocLang illisible — {exc}") from exc
 
-    def _convert(self, url: str, context: RunContext, control: RunControl) -> str:
+    def _convert(self, url: str, context: RunContext, control: RunControl) -> object:
         import httpx
 
         deadline = step_deadline(context.deadline, self._timeout)
@@ -186,7 +198,7 @@ class GraniteDoclingReader:
             raise AdapterStepError(
                 f"{self.name} : appel au serveur échoué : {exc}"
             ) from exc
-        return completion_text(body, self.name)
+        return body
 
 
 def completion_text(body: object, owner: str) -> str:
@@ -198,6 +210,15 @@ def completion_text(body: object, owner: str) -> str:
     if not isinstance(text, str) or not text.strip():
         raise AdapterStepError(f"{owner} : le serveur n'a rendu aucun texte.")
     return text
+
+
+def stopped_by_length(body: object) -> bool:
+    """La réponse s'est-elle arrêtée au plafond de jetons (``finish_reason``) ?"""
+    try:
+        reason = body["choices"][0]["finish_reason"]  # type: ignore[index]
+    except (KeyError, IndexError, TypeError):
+        return False
+    return bool(reason == "length")
 
 
 __all__ = ["PROMPT", "GraniteDoclingReader", "completion_text"]

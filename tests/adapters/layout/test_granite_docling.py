@@ -114,6 +114,23 @@ def test_a_server_error_is_a_step_error(server: _Server, tmp_path: Path) -> None
         _reader(server).execute({ArtifactType.IMAGE: art}, {}, ctx, RunControl())
 
 
+@pytest.mark.parametrize(("reason", "cut"), [("length", True), ("stop", False)])
+def test_an_answer_cut_by_the_token_limit_is_declared(
+    server: _Server, tmp_path: Path, reason: str, cut: bool
+) -> None:
+    """Une page dense coupée en route : sa mise en page est gardée, et dite coupée —
+    sinon ses blocs manquants passent pour des blocs que le modèle n'a pas vus."""
+    server.reply = {
+        "choices": [{"message": {"content": _DOCLANG}, "finish_reason": reason}]
+    }
+    art, ctx = _scene(tmp_path)
+    out = _reader(server).execute({ArtifactType.IMAGE: art}, {}, ctx, RunControl())
+    assert ArtifactType.LAYOUT in out.artifacts
+    assert (out.truncation is not None) is cut
+    if cut:
+        assert "max_tokens=8192" in (out.truncation or "")
+
+
 def test_an_empty_answer_is_not_a_blank_page() -> None:
     with pytest.raises(AdapterStepError, match="aucun texte"):
         completion_text({"choices": [{"message": {"content": " "}}]}, "g")

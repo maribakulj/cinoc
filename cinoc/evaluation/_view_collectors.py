@@ -28,6 +28,7 @@ from cinoc.evaluation.document_hallucination import DocumentHallucinationCollect
 from cinoc.evaluation.document_lines import DocumentLinesCollector
 from cinoc.evaluation.document_texts import DocumentTextsCollector
 from cinoc.evaluation.inter_engine import InterEngineCollector
+from cinoc.evaluation.layout_views import LayoutViewsCollector
 from cinoc.evaluation.lines import LinesCollector, newline_preserved
 from cinoc.evaluation.markers import MarkerCollector
 from cinoc.evaluation.ner import EntitiesCollector, EntitySet
@@ -61,6 +62,7 @@ COLLECTEURS: Mapping[str, str] = {
     "doc_lines": "document_lines",
     "region_types": "region_types",
     "region_attribution": "region_attribution",
+    "layout_views": "layout_views",
 }
 
 
@@ -89,6 +91,7 @@ class ViewCollectors:
         self.entities = EntitiesCollector()
         self.region_types = RegionTypesCollector()
         self.region_attribution = RegionAttributionCollector()
+        self.layout_views = LayoutViewsCollector()
         # Tout ce qui se lit **par ligne** (distribution, pires lignes) n'est
         # applicable que si la normalisation de la vue préserve les sauts de
         # ligne (sonde comportementale) ; sous le défaut à plat, c'est la vue
@@ -122,6 +125,8 @@ class ViewCollectors:
             self.region_types.observe(pipeline_name, layout_context)
         if layout_context is not None and self._actif("region_attribution"):
             self.region_attribution.observe(pipeline_name, layout_context)
+        if layout_context is not None and self._actif("layout_views"):
+            self.layout_views.observe(pipeline_name, document_id, layout_context)
         if (
             entity_context is not None
             and isinstance(entity_context.reference, EntitySet)
@@ -194,6 +199,7 @@ class ViewCollectors:
             self.doc_texts.build(view_name),
             self.region_types.build(view_name),
             self.region_attribution.build(view_name),
+            self.layout_views.build(view_name),
         ]
         out.extend(
             analysis
