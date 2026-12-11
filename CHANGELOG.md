@@ -830,7 +830,7 @@ suivantes ne les répètent pas.
   eScriptorium ou Transkribus. Les ALTO et PAGE écrits par Cinoc passent les XSD
   officiels (ALTO 4.4, PAGE 2019), vérifié en test.
 
-**Contrôle qualité de la segmentation Gallica** (D-316 → D-341, guide
+**Contrôle qualité de la segmentation Gallica** (D-316 → D-342, guide
 [`docs/qc-segmentation.md`](docs/qc-segmentation.md))
 
 - `cinoc corpus qc <dossier>` lit un corpus rangé (image, ALTO Gallica, vérité
@@ -870,6 +870,8 @@ suivantes ne les répètent pas.
   page dense perdait ses derniers blocs sans un mot.
 - Un bloc que la vérité terrain délimite **sans le transcrire** (un tableau) ne juge
   plus : le texte lu dedans comptait en insertions.
+- `granite_docling` lit une grande page **par bandes** (`band_pixels`) à la définition
+  que son entrée accepte, et les recoud ; par défaut, la page entière comme avant.
 - **Tri par page** `keep` / `resegment` / `undetermined` sur une règle déclarée
   (`--triage-threshold`, `--triage-confidence`), avec intervalle par strate sur les
   grappes ; **attribution** des erreurs par région (lignes manquées, coupées,

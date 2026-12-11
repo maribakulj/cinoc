@@ -25,6 +25,10 @@ vide : une panne du serveur ne doit pas passer pour un document blanc. Une répo
 arrêtée par ``max_tokens`` est gardée et **déclarée coupée**
 (``StepOutput.truncation``, D-340) : une page de presse dense dépasse le défaut, et
 ses blocs manquants passeraient sinon pour des blocs que le modèle n'a pas vus.
+
+Une page plus grande que l'entrée du modèle (:data:`NATIVE_PIXELS`) y arrive réduite.
+``band_pixels`` la fait lire **par bandes** d'au plus autant de pixels, recousues
+(:mod:`~cinoc.adapters.layout._bands`, D-342) ; nul, la page part d'un seul tenant.
 """
 
 from __future__ import annotations
@@ -38,7 +42,9 @@ from cinoc.adapters._native import validate_endpoint
 from cinoc.adapters._params import instance_label_param, instance_name, timeout_param
 from cinoc.adapters._resilience import call_resilient, request_timeout, step_deadline
 from cinoc.adapters.images import image_size
+from cinoc.adapters.layout._bands import band_edges, stitch
 from cinoc.adapters.layout._base import layout_step_output
+from cinoc.adapters.layout.crop import crop_region
 from cinoc.adapters.llm._base import page_media_type
 from cinoc.domain.artifacts import Artifact, ArtifactType
 from cinoc.domain.errors import AdapterStepError
@@ -57,6 +63,9 @@ PROMPT = "<doclang>"
 DEFAULT_MAX_TOKENS = 8192
 DEFAULT_TIMEOUT = 600.0
 
+#: Ce que Granite Docling V2 voit sans réduction : 32 tuiles de 512 × 512 pixels.
+NATIVE_PIXELS = 32 * 512 * 512
+
 
 class GraniteDoclingReader:
     """``IMAGE → LAYOUT`` par Granite Docling servi à ``endpoint`` (voir le
@@ -72,6 +81,8 @@ class GraniteDoclingReader:
               default="granite-docling-v2-2b"),
         Param("max_tokens", "int", "Jetons au plus", "Max tokens",
               default=DEFAULT_MAX_TOKENS, minimum=16, maximum=32768),
+        Param("band_pixels", "int", "Pixels par bande (0 : page entière)",
+              "Pixels per band (0: whole page)", default=0, minimum=0),
         timeout_param(DEFAULT_TIMEOUT),
         instance_label_param(),
     )  # fmt: skip
@@ -90,6 +101,7 @@ class GraniteDoclingReader:
         endpoint: str,
         model: str = "granite-docling-v2-2b",
         max_tokens: int = DEFAULT_MAX_TOKENS,
+        band_pixels: int = 0,
         timeout: float = DEFAULT_TIMEOUT,
         label: str | None = None,
     ) -> None:
@@ -100,12 +112,18 @@ class GraniteDoclingReader:
             raise AdapterStepError(
                 f"GraniteDoclingReader : max_tokens ∈ [16, 32768], reçu {max_tokens}."
             )
+        if band_pixels != 0 and band_pixels < 512 * 512:
+            raise AdapterStepError(
+                "GraniteDoclingReader : band_pixels nul (page entière) ou au moins "
+                f"une tuile du modèle (262144), reçu {band_pixels}."
+            )
         if not 0 < timeout <= 3600:
             raise AdapterStepError(
                 f"GraniteDoclingReader : timeout ∈ ]0, 3600] secondes, reçu {timeout}."
             )
         self._model = model
         self._max_tokens = max_tokens
+        self._band_pixels = band_pixels
         self._timeout = timeout
         self._label = label
 
@@ -142,22 +160,39 @@ class GraniteDoclingReader:
         size = image_size(path)
         if size is None:
             raise AdapterStepError(f"{self.name} : image illisible ({path.name}).")
+        width, height = size
+        edges = band_edges(width, height, self._band_pixels)
+        count = len(edges) - 1
+        pages, cut = [], []
+        for k, (top, bottom) in enumerate(zip(edges, edges[1:], strict=False), 1):
+            control.raise_if_cancelled()
+            part = path
+            if count > 1:
+                box = (0.0, top / height, 1.0, bottom / height)
+                band = crop_region(image, box, f"{self.name}:bande{k}", context)
+                part = Path(band.uri or "")
+            body = self._convert(self._data_url(part), context, control)
+            text = completion_text(body, self.name)
+            pages.append(self.to_layout(text, (width, bottom - top)).pages[0])
+            if stopped_by_length(body):
+                cut.append(k)
+        output = layout_step_output(stitch(pages, edges, width), context, self.name)
+        if not cut:
+            return output
+        where = f", bandes {', '.join(map(str, cut))} sur {count}" if count > 1 else ""
+        return replace(
+            output,
+            truncation=f"{self.name} : réponse coupée par un plafond de jetons "
+            f"(raison d'arrêt 'length', max_tokens={self._max_tokens}{where})",
+        )
+
+    def _data_url(self, path: Path) -> str:
         try:
             data = path.read_bytes()
         except OSError as exc:
             raise AdapterStepError(f"{self.name} : image illisible : {exc}") from exc
         media = page_media_type(path, self.name)
-        url = f"data:{media};base64,{base64.b64encode(data).decode('ascii')}"
-        body = self._convert(url, context, control)
-        layout = self.to_layout(completion_text(body, self.name), size)
-        output = layout_step_output(layout, context, self.name)
-        if not stopped_by_length(body):
-            return output
-        return replace(
-            output,
-            truncation=f"{self.name} : réponse coupée par un plafond de jetons "
-            f"(raison d'arrêt 'length', max_tokens={self._max_tokens})",
-        )
+        return f"data:{media};base64,{base64.b64encode(data).decode('ascii')}"
 
     def to_layout(self, doclang: str, size: tuple[int, int]) -> CanonicalLayout:
         """DocLang → ``CanonicalLayout`` à la taille de l'image lue."""
@@ -221,4 +256,4 @@ def stopped_by_length(body: object) -> bool:
     return bool(reason == "length")
 
 
-__all__ = ["PROMPT", "GraniteDoclingReader", "completion_text"]
+__all__ = ["NATIVE_PIXELS", "PROMPT", "GraniteDoclingReader", "completion_text"]
