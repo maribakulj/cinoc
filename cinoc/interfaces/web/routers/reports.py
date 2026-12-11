@@ -46,7 +46,11 @@ from cinoc.app.run_query import MAX_LIMIT, ObservationQuery, RunQueryError, answ
 from cinoc.app.security import PathSecurityError
 from cinoc.evaluation.occurrences import OccurrenceKind
 from cinoc.evaluation.result import RunResult
-from cinoc.interfaces.web.catalog import report_image_root, resolve_report
+from cinoc.interfaces.web.catalog import (
+    report_image_root,
+    report_origin,
+    resolve_report,
+)
 from cinoc.reports import default_report_renderer
 
 #: Tailles servies : la vignette de galerie et le fac-similé de détail. Mêmes
@@ -174,13 +178,9 @@ def build_reports_router(
             path = resolve_report(reports_dir, name)
         except PathSecurityError as exc:
             raise HTTPException(status_code=404, detail="rapport introuvable") from exc
-        if deposit_dir is not None and image_root is not None:
-            # Un rapport déposé est servi depuis sa copie ; son index est resté
-            # à côté de l'original (même règle que ses images, D-305).
-            origin = report_image_root(
-                path, deposit_dir=deposit_dir, uploads_dir=image_root
-            )
-            path = origin / path.name if origin == deposit_dir else path
+        # Un rapport déposé est servi depuis sa copie ; son index est resté
+        # à côté de l'original (même règle que ses images, D-305).
+        path = report_origin(path, deposit_dir=deposit_dir, uploads_dir=image_root)
         question = OccurrenceQuery(
             view=view,
             pipelines=tuple(pipeline or ()),

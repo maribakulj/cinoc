@@ -326,6 +326,8 @@ def create_app(
             curated_author=resolve_curated_author(),
             public_mode=is_public,
             alto_store=alto_store,
+            deposit_dir=catalog_dir,
+            uploads_dir=uploads_root,
         )
     )
     app.include_router(

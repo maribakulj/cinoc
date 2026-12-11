@@ -752,6 +752,12 @@ suivantes ne les répètent pas.
   rangées à part, avec la règle qui les replie, et n'entrent dans aucun
   compte : `--tolerated`, `tolerated=true` sur la route et les outils MCP
   (D-407).
+- **Page « Erreurs » d'un rapport servi** (`/reports/<nom>/errors`) : l'index
+  des erreurs lu côté serveur, sans script — filtres (vue, pipeline, type,
+  texte, tolérées), regroupements (confusion, type, page, pipeline) dont chaque
+  ligne ouvre ses occurrences, pagination ; tous les filtres sont dans l'URL.
+  Un lien « Erreurs » apparaît dans la liste des rapports quand l'index existe ;
+  sans index, la page donne la commande qui le construit (D-408).
 - **Moteur déterministe** : pipelines OCR / HTR / VLM / OCR→LLM, exécutés par
   un orchestrateur unique (CLI **et** web), `RunManifest` reproductible,
   annulation et timeout coopératifs.

@@ -58,6 +58,11 @@ FILE_BUDGETS: dict[str, int] = {
     # distante prise au cache, zones exclues scellées avec leur VT, secrets
     # déclarés lus au manifeste (590 → 646 LOC).
     "app/archive.py": 740,
+    # Chaînes FR/EN de la coquille web : un dictionnaire de données, pas du
+    # code. Une table par langue, tenue en un fichier pour que leur parité se
+    # lise et se teste (``test_i18n_strict``). Station E3 (D-408) : la page
+    # Erreurs (566 → 648 LOC).
+    "interfaces/web/i18n.py": 720,
     # Notation par document (couche 3) : la référence d'un document, lue une fois,
     # les trois axes de chaque observation, les étiquettes des projections
     # (``order_by_id``) et la filiation d'une mise en page y forment un seul flux

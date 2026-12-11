@@ -51,10 +51,11 @@ from cinoc.interfaces._cli_parser import SUBCOMMANDS
 #: l'absence de surface web de la post-correction.
 DETTES: dict[str, str] = {
     # `revue-station` (D-405) : la route d'interrogation d'un run sert la CLI et
-    # MCP dès E1 ; la page qui l'appelle est le carnet de revue d'E3
-    # (`PLAN_STATION.md`), qui la ferme.
-    "revue-station": "E3 du plan station : le carnet de revue et la page "
-    "Erreurs appellent GET /api/reports/{name}/query et .../errors.",
+    # MCP dès E1 ; la page qui l'appelle est la page d'une page de corpus d'E3
+    # (`PLAN_STATION.md`), qui la ferme. La page Erreurs (D-408) a fermé la
+    # part `.../errors`.
+    "revue-station": "E3 du plan station : la page d'une page de corpus "
+    "appelle GET /api/reports/{name}/query.",
     # Fermées par D-299 (S27) : `spec-web` (la porte « spec complète » reçoit
     # une zone de dépôt sur la page d'une instance privée, et se ferme en mode
     # public) et `annulation-web` (le bouton « Arrêter » du suivi de run) sont
@@ -147,6 +148,8 @@ PARITE: dict[str, str] = {
     # L'index des erreurs d'un run servi (D-406) : `cinoc errors search`. Le
     # construire reste en CLI (`cinoc errors build`), qui a la spec et le cache.
     "GET /api/reports/{name}/errors": "cli:errors",
+    # La page Erreurs (D-408) lit le même index, par la même fonction.
+    "GET /reports/{name}/errors": "cli:errors",
 }
 
 
@@ -441,7 +444,10 @@ FRONT: dict[str, str] = {
     "GET /reports/{name}/bundle.zip": "page:routers/home.py",
     # --- Dettes datées. ------------------------------------------------------
     "GET /api/reports/{name}/query": "dette:revue-station",
-    "GET /api/reports/{name}/errors": "dette:revue-station",
+    "GET /api/reports/{name}/errors": "front-absent: la page Erreurs "
+    "(GET /reports/{name}/errors) lit la même fonction côté serveur, sans "
+    "script ; la route JSON sert les agents et les scripts",
+    "GET /reports/{name}/errors": "vue",
 }
 
 #: Racine du front, pour vérifier qu'un fichier déclaré existe.

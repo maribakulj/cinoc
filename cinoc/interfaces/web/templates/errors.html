@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block title %}{{ t.open_errors }} · {{ report_name }}{% endblock %}
+{% block main %}
+<section class="view-hero">
+  <div class="view-hero-title">
+    <div class="view-hero-eyebrow">{{ t.errors_eyebrow }}</div>
+    <div class="view-hero-name"><a href="{{ report_href }}">{{ report_name }}</a></div>
+    <div class="view-hero-desc">{{ t.errors_desc }}</div>
+  </div>
+  {% if index is defined %}
+  <div class="view-hero-stats">
+    <div class="hero-stat">
+      <div class="v">{{ index.occurrences }}</div>
+      <div class="k">{{ t.errors_stat_counted }}</div>
+    </div>
+    <div class="hero-stat">
+      <div class="v">{{ index.tolerated }}</div>
+      <div class="k">{{ t.errors_stat_tolerated }}</div>
+    </div>
+  </div>
+  {% endif %}
+</section>
+
+{% if missing %}
+<section class="sec">
+  <div class="sec-body">
+    <p class="empty">{{ t.errors_missing }}</p>
+    <pre class="mono errors-command">{{ build_command }}</pre>
+  </div>
+</section>
+{% elif problem %}
+<section class="sec">
+  <div class="sec-body"><p class="empty">{{ problem }}</p></div>
+</section>
+{% else %}
+<section class="sec">
+  <div class="sec-body">
+    <form class="errors-filters" method="get" action="{{ base }}/errors">
+      <input type="hidden" name="lang" value="{{ lang }}">
+      {% if filters.document %}<input type="hidden" name="document" value="{{ filters.document }}">{% endif %}
+      {% if filters.reference is not none %}<input type="hidden" name="reference" value="{{ filters.reference }}">{% endif %}
+      {% if filters.hypothesis is not none %}<input type="hidden" name="hypothesis" value="{{ filters.hypothesis }}">{% endif %}
+      <label>{{ t.errors_filter_view }}
+        <select class="input" name="view">
+          <option value="">{{ t.errors_all }}</option>
+          {% for v in views %}<option value="{{ v }}"{% if v == filters.view %} selected{% endif %}>{{ v }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>{{ t.errors_filter_pipeline }}
+        <select class="input" name="pipeline">
+          <option value="">{{ t.errors_all }}</option>
+          {% for p in pipelines %}<option value="{{ p }}"{% if p == filters.pipeline %} selected{% endif %}>{{ p }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>{{ t.errors_filter_kind }}
+        <select class="input" name="kind">
+          <option value="">{{ t.errors_all }}</option>
+          {% for k, label in kinds.items() %}<option value="{{ k }}"{% if k == filters.kind %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>{{ t.errors_filter_contains }}
+        <input class="input" type="search" name="contains" value="{{ filters.contains or '' }}">
+      </label>
+      <label>{{ t.errors_filter_group }}
+        <select class="input" name="group_by">
+          <option value="">{{ t.errors_none }}</option>
+          {% for g, label in groups.items() %}<option value="{{ g }}"{% if g == filters.group_by %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="errors-check">
+        <input type="checkbox" name="tolerated" value="1"{% if filters.tolerated %} checked{% endif %}>
+        {{ t.errors_filter_tolerated }}
+      </label>
+      <button class="btn btn-primary" type="submit">{{ t.errors_apply }}</button>
+    </form>
+    {% if filters.tolerated %}<p class="sec-sub">{{ t.errors_tolerated_note }}</p>{% endif %}
+  </div>
+</section>
+
+<section class="sec">
+  <div class="sec-body">
+    {% if groups_page is defined %}
+      {% if groups_page.rows %}
+      <div class="table-wrap">
+        <table class="data">
+          <thead><tr>
+            <th>{{ t.errors_col_key }}</th>
+            <th>{{ t.errors_col_count }}</th>
+            <th>{{ t.errors_col_edits }}</th>
+            <th></th>
+          </tr></thead>
+          <tbody>
+            {% for row in groups_page.rows %}
+            <tr>
+              <td class="mono">{% for k, v in row.key.items() %}{% if k == 'reference' or k == 'hypothesis' %}<span class="err-text">{{ v }}</span>{% if k == 'reference' %} → {% endif %}{% else %}{{ v }} {% endif %}{% endfor %}</td>
+              <td class="mono">{{ row.occurrences }}</td>
+              <td class="mono">{{ row.edits }}</td>
+              <td><a href="{{ group_links[loop.index0] }}">{{ t.errors_see }}</a></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="empty">{{ t.errors_empty }}</p>
+      {% endif %}
+    {% elif page.rows %}
+    <div class="table-wrap">
+      <table class="data">
+        <thead><tr>
+          <th>{{ t.errors_filter_pipeline }}</th>
+          <th>{{ t.errors_col_page }}</th>
+          <th>{{ t.errors_col_line }}</th>
+          <th>{{ t.errors_filter_kind }}</th>
+          <th>{{ t.errors_col_reading }}</th>
+          {% if page.tolerated %}<th>{{ t.errors_col_rule }}</th>{% endif %}
+        </tr></thead>
+        <tbody>
+          {% for row in page.rows %}
+          <tr>
+            <td>{{ row.pipeline }} <span class="badge">{{ row.view }}</span></td>
+            <td class="mono">{{ row.document }}</td>
+            <td class="mono">{{ row.line if row.line is not none else '—' }}</td>
+            <td>{{ kinds.get(row.kind, row.kind) }}</td>
+            <td class="mono err-context">{{ row.before }}<del class="err-ref">{{ row.reference }}</del><ins class="err-hyp">{{ row.hypothesis }}</ins>{{ row.after }}</td>
+            {% if page.tolerated %}<td class="mono">{{ row.rule }}</td>{% endif %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty">{{ t.errors_empty }}</p>
+    {% endif %}
+    {% if range[2] %}
+    <div class="errors-pager">
+      {% if prev_href %}<a href="{{ prev_href }}">{{ t.errors_prev }}</a>{% endif %}
+      <span class="mono">{{ t.errors_range.format(first=range[0], last=range[1], total=range[2]) }}</span>
+      {% if next_href %}<a href="{{ next_href }}">{{ t.errors_next }}</a>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

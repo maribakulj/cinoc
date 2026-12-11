@@ -248,6 +248,8 @@ def build_error_index(
             "fingerprint": fingerprint,
             "views": json.dumps(sorted({u.view for u in units})),
             "pipelines": json.dumps(sorted({u.pipeline for u in units})),
+            "occurrences": str(len(found)),
+            "tolerated": str(len(folded)),
         },
         units,
         found,
@@ -260,6 +262,34 @@ def build_error_index(
         occurrences=len(found),
         tolerated=len(folded),
         fingerprint=fingerprint,
+    )
+
+
+class IndexDescription(BaseModel):
+    """Ce qu'un index contient : de quoi construire une recherche."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    run_id: str
+    metric: str
+    views: tuple[str, ...]
+    pipelines: tuple[str, ...]
+    occurrences: int
+    tolerated: int
+    fingerprint: str
+
+
+def describe_index(result_path: Path) -> IndexDescription:
+    """Les vues, pipelines et totaux de l'index de ``result_path``."""
+    _, meta = _opened(result_path, None, ())
+    return IndexDescription(
+        run_id=meta["run_id"],
+        metric=meta["metric"],
+        views=tuple(json.loads(meta["views"])),
+        pipelines=tuple(json.loads(meta["pipelines"])),
+        occurrences=int(meta["occurrences"]),
+        tolerated=int(meta["tolerated"]),
+        fingerprint=meta["fingerprint"],
     )
 
 
@@ -431,11 +461,13 @@ __all__ = [
     "ErrorIndexError",
     "GroupPage",
     "GroupRow",
+    "IndexDescription",
     "IndexSummary",
     "OccurrencePage",
     "OccurrenceQuery",
     "OccurrenceRow",
     "build_error_index",
+    "describe_index",
     "group_occurrences",
     "index_path_for",
     "search_occurrences",

@@ -1336,3 +1336,14 @@ table.data a { color: var(--fern-deep); font-weight: 500; }
     flex-direction: column;
   }
 }
+
+/* Page « Erreurs » d'un rapport (D-408) : la VT barrée, le texte lu souligné,
+   dans leur contexte ; un blanc reste visible (pre-wrap). */
+.errors-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.errors-filters label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.errors-filters .errors-check { flex-direction: row; align-items: center; }
+.errors-command { white-space: pre-wrap; padding: 8px; }
+.err-context, .err-text { white-space: pre-wrap; }
+.err-ref { color: var(--bad, #b42318); text-decoration: line-through; }
+.err-hyp { color: var(--good, #067647); text-decoration: underline; }
+.errors-pager { display: flex; gap: 16px; align-items: center; margin-top: 12px; }
