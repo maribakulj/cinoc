@@ -78,6 +78,8 @@ def test_feuilles__les_relations_voient_les_memes_feuilles() -> None:
         "region_ref_overlap": (0, 3),
         "region_merge_rate": (3, 3),
         "region_split_rate": (0, 3),
+        "region_merge_allowable_rate": (0, 3),
+        "region_split_allowable_rate": (0, 3),
     }
 
 

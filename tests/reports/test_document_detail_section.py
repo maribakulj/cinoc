@@ -263,3 +263,19 @@ def test_renders_english_labels() -> None:
     assert "CER per engine" in html and "CER par moteur" not in html
     assert "Worst lines" in html and "Pires lignes" not in html
     assert "← All documents" in html and "← Tous les documents" not in html
+
+
+def test_a_structure_view_first_does_not_hide_the_text() -> None:
+    """Un banc de mise en page déclare ``structure`` d'abord, sans CER : la fiche
+    lit le CER et les pires lignes dans la vue texte, et dit laquelle."""
+    base = _result(with_worst=True)
+    structure = RunDocumentResult(
+        document_id="folio_1", pipeline="tesseract", view="structure",
+        scores=(MetricScore(metric="region_detection", value=0.5, support=1),),
+    )  # fmt: skip
+    result = base.model_copy(update={"documents": (structure, *base.documents)})
+    html = DocumentDetailSection().render(result, SectionContext())
+    assert html is not None
+    assert "20,0 %" in html and "10,0 %" in html
+    assert "Pires lignes" in html and "ligne 3" in html
+    assert "CER par moteur · " in html
