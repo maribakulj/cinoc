@@ -6,7 +6,9 @@ plus tard (``cinoc compare``). Aucun calcul ici — juste le round-trip.
 
 from __future__ import annotations
 
+import hashlib
 import json
+from functools import lru_cache
 from pathlib import Path
 
 from cinoc.domain.errors import CinocError
@@ -40,6 +42,21 @@ def write_new_run_result(result: RunResult, path: str | Path) -> None:
         ) from exc
 
 
+@lru_cache(maxsize=256)
+def _digest(path: str, _mtime_ns: int, _size: int) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def result_digest(path: Path) -> str:
+    """L'empreinte SHA-256 du ``RunResult`` de ``path`` : ce à quoi se lie ce qu'on
+    range à côté de lui (index des erreurs, carnet), D-418."""
+    try:
+        stat = path.stat()
+        return _digest(str(path.resolve()), stat.st_mtime_ns, stat.st_size)
+    except OSError as exc:
+        raise RunResultError(f"RunResult illisible : {exc}.") from exc
+
+
 def load_run_result(path: str | Path) -> RunResult:
     """Charge un ``RunResult`` depuis un fichier JSON.
 
@@ -63,6 +80,7 @@ __all__ = [
     "RunResultError",
     "dump_run_result",
     "load_run_result",
+    "result_digest",
     "run_result_bytes",
     "write_new_run_result",
 ]

@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS notes (
     at TEXT NOT NULL, author_kind TEXT NOT NULL, author TEXT NOT NULL,
     document TEXT NOT NULL, view TEXT, pipeline TEXT,
     rank INTEGER, line INTEGER, status TEXT, text TEXT NOT NULL,
-    evidence TEXT NOT NULL, answers INTEGER, verdict TEXT
+    evidence TEXT NOT NULL, answers INTEGER, verdict TEXT, result TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS notes_document ON notes (document);
 """
@@ -53,6 +53,8 @@ class NoteRecord:
     evidence: str
     answers: int | None
     verdict: str | None
+    #: L'empreinte du ``RunResult`` sur lequel la note a été écrite.
+    result: str
 
 
 _COLUMNS = tuple(f.name for f in fields(NoteRecord))
@@ -92,6 +94,14 @@ class NotebookStore:
         try:
             connection = sqlite3.connect(self.path)
             connection.executescript(_SCHEMA)
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(notes)")}
+            if "result" not in columns:
+                # Carnet d'avant D-418 : ses notes restent lisibles, mais rien ne dit
+                # sur quel résultat elles portent.
+                connection.execute(
+                    "ALTER TABLE notes ADD COLUMN result TEXT NOT NULL DEFAULT ''"
+                )
+                connection.commit()
         except sqlite3.DatabaseError as exc:
             raise NotebookStoreError(
                 f"carnet illisible : {self.path.name} ({exc})"

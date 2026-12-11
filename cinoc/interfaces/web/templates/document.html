@@ -94,6 +94,7 @@
         <div class="trend-head">
           <span class="mono">#{{ n.id }} · {{ n.at }} · {% set kind = t.note_by_agent if n.author_kind == 'agent' else t.note_by_person %}{{ kind }}{% if n.author != kind %} · {{ n.author }}{% endif %}</span>
           {% if n.status %}<span class="badge">{{ statuses[n.status] }}</span>{% endif %}
+          {% if n.stale %}<span class="badge">{{ t.note_stale }}</span>{% endif %}
         </div>
         <div class="mono">{{ ":".join([n.view or "", n.pipeline or "", n.line|string if n.line else ""]|select) }}</div>
         {% if n.text %}<p class="err-context">{{ n.text }}</p>{% endif %}
@@ -105,7 +106,7 @@
         {% for v in item.verdicts %}
         <div class="sec-sub">{{ t.note_judged }} <span class="badge">{{ t.note_verdict_juste if v.verdict == 'juste' else t.note_verdict_faux }}</span> — {{ v.author }}, {{ v.at }}{% if v.text %} : {{ v.text }}{% endif %}</div>
         {% endfor %}
-        {% if n.author_kind == 'agent' and not public_mode %}
+        {% if n.author_kind == 'agent' and not n.stale and not public_mode %}
         <div class="note-verdict" hidden>
           <button class="btn btn-sm" type="button" data-note-verdict="juste" data-answers="{{ n.id }}">{{ t.note_verdict_juste }}</button>
           <button class="btn btn-sm" type="button" data-note-verdict="faux" data-answers="{{ n.id }}">{{ t.note_verdict_faux }}</button>

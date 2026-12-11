@@ -10,7 +10,11 @@ cherche « tous les ſ lus f » ou « les pages où ce moteur saute des lignes �
 (``scored_sink``), tels que la métrique les a comparés. Les occurrences de chaque
 unité sont tirées du chemin canonique de sa statistique ; leurs comptes doivent
 retomber **exactement** sur la statistique que publie le ``RunResult`` servi —
-sinon la construction est refusée, et l'index n'existe pas.
+sinon la construction est refusée, et l'index n'existe pas. La re-notation doit
+aussi retrouver l'**identité** de chaque observation (vérité terrain, sortie,
+protocole) : une VT corrigée depuis peut donner les mêmes comptes sur un autre
+texte. L'index porte l'empreinte du résultat qu'il décrit, et n'est plus lu si le
+fichier en est un autre (D-418).
 
 **Une métrique par vue** (D-416), nommée partout où l'index est lu : le CER quand
 la vue le publie ; sinon — une campagne de contrôle de segmentation ne note que la
@@ -52,7 +56,7 @@ from cinoc.app.error_types import OTHER, load_error_types
 from cinoc.app.ground_truth_lines import ground_truth_lines
 from cinoc.app.modules import ModuleRegistry
 from cinoc.app.orchestrator import run
-from cinoc.app.results import load_run_result
+from cinoc.app.results import load_run_result, result_digest
 from cinoc.app.resume import ResumeStore
 from cinoc.domain.errors import CinocError
 from cinoc.domain.run_spec import RunSpec
@@ -69,7 +73,7 @@ INDEXED_METRIC = "cer"
 #: comme erreurs la taille des blocs d'un moteur (D-338).
 REGION_METRICS = {"reference_group_cer": True, "reference_region_cer": False}
 #: Version du schéma de l'index ; un index d'une autre version est reconstruit.
-INDEX_SCHEMA = "4"
+INDEX_SCHEMA = "5"
 #: Lignes rendues au plus par page de recherche.
 MAX_LIMIT = 500
 
@@ -209,6 +213,7 @@ def build_error_index(
     occurrences de chaque unité notée à la métrique de sa vue, vérifie qu'elles
     retombent sur le ``RunResult`` de ``result_path``, et écrit l'index à côté de
     lui."""
+    digest = result_digest(result_path)
     published = load_run_result(result_path)
     metrics = indexed_metrics(spec)
     if not metrics:
@@ -229,7 +234,7 @@ def build_error_index(
             # Les paires seules sont gardées, pas les mises en page.
             regions[key] = layout_pairs(scored.context, grouped=REGION_METRICS[metric])
 
-    run(
+    rescored = run(
         spec,
         registry=registry,
         code_version=code_version,
@@ -238,6 +243,10 @@ def build_error_index(
         paths_root=paths_root,
         scored_sink=keep,
     )
+    again = {
+        key: (stat, observation_id)
+        for key, stat, observation_id in _published_counts(rescored, metrics)
+    }
     views = {view.name: view for view in spec.evaluation.views}
     types = load_error_types()
     geometry = {
@@ -247,6 +256,13 @@ def build_error_index(
     }
     indexed: list[IndexedUnit] = []
     for key, stat, observation_id in _published_counts(published, metrics):
+        if again.get(key) != (stat, observation_id):
+            raise ErrorIndexError(
+                f"{_named(key)} : la re-notation ne retrouve pas ce que le run a noté "
+                "(vérité terrain, sortie ou protocole changés depuis) — l'index "
+                "contredirait le banc. Re-notez le run, puis indexez le nouveau "
+                "résultat."
+            )
         page = geometry.get(key[2])
         try:
             if isinstance(stat, EditCounts) and key in texts:
@@ -294,6 +310,7 @@ def build_error_index(
         {
             "schema": INDEX_SCHEMA,
             "run_id": published.manifest.run_id,
+            "result": digest,
             "metrics": json.dumps(metrics),
             "fingerprint": fingerprint,
             "views": json.dumps(list(metrics)),
@@ -492,8 +509,9 @@ def _fingerprint(
 def open_index(
     result_path: Path, view: str | None, pipelines: tuple[str, ...]
 ) -> tuple[ErrorIndexStore, dict[str, str]]:
-    """L'index du run, vérifié : présent, de ce schéma, et les noms demandés
-    connus (refusés en les nommant, jamais servis comme une liste vide)."""
+    """L'index du run, vérifié : présent, de ce schéma, construit sur **ce**
+    résultat (D-418) avec ces types d'erreurs, et les noms demandés connus (refusés
+    en les nommant, jamais servis comme une liste vide)."""
     store = ErrorIndexStore(index_path_for(result_path))
     try:
         meta = store.meta()
@@ -504,6 +522,15 @@ def open_index(
         ) from exc
     if meta.get("schema") != INDEX_SCHEMA:
         raise ErrorIndexError("index d'un autre schéma : reconstruisez-le.")
+    if meta["result"] != result_digest(result_path):
+        raise ErrorIndexError(
+            f"l'index décrit un autre résultat (run {meta['run_id']!r}) que "
+            f"{result_path.name} : reconstruisez-le."
+        )
+    if meta["error_types"] != load_error_types().digest:
+        raise ErrorIndexError(
+            "les types d'erreurs ont changé depuis l'index : reconstruisez-le."
+        )
     views, known = json.loads(meta["views"]), json.loads(meta["pipelines"])
     if view is not None and view not in views:
         raise ErrorIndexError(f"vue {view!r} absente de l'index (connues : {views}).")

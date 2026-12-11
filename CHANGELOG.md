@@ -755,8 +755,12 @@ suivantes ne les répètent pas.
   Une campagne de contrôle de segmentation, qui ne note que la mise en page, a
   aussi son index : les éditions de son CER par région de la VT. Chaque vue a une
   métrique indexée, nommée dans chaque réponse (`metrics`) ; un run qui ne note
-  aucun texte est refusé, jamais rangé vide. L'index passe au schéma 4 : un index
-  plus ancien se reconstruit (D-416).
+  aucun texte est refusé, jamais rangé vide (D-416).
+  L'index est lié au résultat qu'il décrit : construit sur une VT, une sortie ou
+  un protocole changés depuis le run, il est refusé même si les comptes
+  retombent ; lu à côté d'un autre résultat, ou après un changement des types
+  d'erreurs, il se dit à reconstruire. Une ligne perdue est rangée à sa ligne,
+  non à la précédente. L'index passe au schéma 5 (D-418).
 - **Page « Erreurs » d'un rapport servi** (`/reports/<nom>/errors`) : l'index
   des erreurs lu côté serveur, sans script — filtres (vue, pipeline, type,
   texte, tolérées), regroupements (confusion, type, page, pipeline) dont chaque
@@ -777,7 +781,9 @@ suivantes ne les répètent pas.
   formulaire sur la page Document (`POST /api/reports/<nom>/notes`, refusé en
   mode public), outils MCP `notes_list` et `note_add`. Un agent propose ;
   « confirmé » et « VT fausse » sont réservés aux personnes. Le carnet ne
-  change aucun chiffre (D-410).
+  change aucun chiffre (D-410). Une note garde l'empreinte du résultat sur
+  lequel elle a été écrite ; s'il est remplacé, elle se dit « autre résultat » et
+  ne se juge plus (D-418).
 - **Un run, un seul chemin** (`app.run_case`) : la CLI, l'app web et l'agent
   lancent un run par la même fonction — mêmes contrôles, même budget.
   `cinoc run --check` compte les **appels facturés** et chiffre ce qui se borne

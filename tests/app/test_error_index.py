@@ -10,7 +10,8 @@ from pathlib import Path
 import pytest
 
 from cinoc.adapters.storage.error_index_store import ErrorIndexStore
-from cinoc.app import run
+from cinoc.app import error_index, run
+from cinoc.app._indexed_unit import _line_of
 from cinoc.app.demo import demo_run_spec, write_demo_corpus
 from cinoc.app.error_index import (
     ErrorIndexError,
@@ -20,10 +21,12 @@ from cinoc.app.error_index import (
     index_path_for,
     search_occurrences,
 )
+from cinoc.app.error_types import load_error_types
 from cinoc.app.modules import ModuleRegistry, register_default_modules
 from cinoc.app.results import dump_run_result, load_run_result
 from cinoc.app.resume import ResumeStore
 from cinoc.domain.run_spec import RunSpec
+from cinoc.evaluation.occurrences import line_starts, occurrences
 from cinoc.evaluation.statistics import EditCounts
 
 
@@ -199,3 +202,75 @@ def test_each_occurrence_has_its_line_when_the_profile_keeps_lines(
         known = (row.view, row.pipeline, row.document) in located
         assert (row.line is not None) == known
         assert row.line is None or row.line >= 1
+
+
+def test_an_index_of_another_result_is_not_read(demo: tuple[Path, RunSpec]) -> None:
+    """D-418 : le fichier du run remplacé, l'ancien index répondait encore, sous le
+    nom du nouveau."""
+    root, spec = demo
+    _build(root, spec)
+    path = root / "demo.json"
+    result = load_run_result(path)
+    other = result.manifest.model_copy(update={"run_id": "autre"})
+    dump_run_result(result.model_copy(update={"manifest": other}), path)
+    with pytest.raises(ErrorIndexError, match="décrit un autre résultat"):
+        search_occurrences(path, OccurrenceQuery())
+    dump_run_result(result, path)  # le même résultat, réécrit : l'index est le sien
+    assert search_occurrences(path, OccurrenceQuery()).total
+
+
+def test_an_index_of_other_error_types_is_not_read(
+    demo: tuple[Path, RunSpec], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, spec = demo
+    _build(root, spec)
+    changed = load_error_types().model_copy(update={"digest": "autre"})
+    monkeypatch.setattr(error_index, "load_error_types", lambda: changed)
+    with pytest.raises(ErrorIndexError, match="types d'erreurs ont changé"):
+        search_occurrences(root / "demo.json", OccurrenceQuery())
+
+
+def test_a_ground_truth_corrected_since_the_run_is_refused(
+    tmp_path: Path,
+) -> None:
+    """D-418 : « c » corrigé en « d » là où le moteur a lu « x » donne les mêmes
+    comptes ; l'index montrait une référence que le run n'a jamais notée."""
+    corpus = write_demo_corpus(tmp_path)
+    truth = tmp_path / "folio_001.gt.txt"
+    truth.write_text("abc\ndef", encoding="utf-8")
+    for engine in ("tesseract", "pero"):
+        (tmp_path / f"folio_001.{engine}.txt").write_text("abx\ndef", encoding="utf-8")
+    spec = demo_run_spec(corpus)
+    result = run(
+        spec,
+        registry=_registry(),
+        code_version="t",
+        paths_root=tmp_path,
+        resume_store=ResumeStore(tmp_path / "cache"),
+    )
+    dump_run_result(result, tmp_path / "demo.json")
+    _build(tmp_path, spec)
+    index_path_for(tmp_path / "demo.json").unlink()
+    truth.write_text("abd\ndef", encoding="utf-8")
+    with pytest.raises(ErrorIndexError, match="ne retrouve pas"):
+        _build(tmp_path, demo_run_spec(corpus))
+    assert not index_path_for(tmp_path / "demo.json").exists()
+
+
+@pytest.mark.parametrize(
+    ("reference", "hypothesis", "line"),
+    [
+        ("abc\ndef\nghi", "abc\nghi", 2),  # la ligne perdue, pas celle d'avant
+        ("abc\ndef\nghi", "abc\ndef", 3),
+        ("abc\ndef\nghi", "def\nghi", 1),
+        ("abc\ndef", "abc def", 1),  # le saut seul : la ligne qu'il ferme
+        ("abc\ndef", "abc\nxef", 2),
+    ],
+)
+def test_a_lost_line_is_at_its_own_line(
+    reference: str, hypothesis: str, line: int
+) -> None:
+    starts = line_starts(reference, str)
+    assert starts is not None
+    (found,) = occurrences(reference, hypothesis)
+    assert _line_of(starts, found) == line

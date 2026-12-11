@@ -17,6 +17,7 @@ refusée (``EvaluationError``).
 from __future__ import annotations
 
 from bisect import bisect_right
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import partial
 
@@ -80,11 +81,12 @@ def text_unit(
     on_image = starts is not None and page is not None and page.text == raw_reference
     folded: list[OccurrenceRecord] = []
     if raw_reference is not None and scored.raw_hypothesis is not None:
+        raw_starts = line_starts(raw_reference, str) or (0,)
         folded = [
             _record(
                 key,
                 o,
-                line=raw_reference.count("\n", 0, o.ref_start) + 1,
+                line=_line_of(raw_starts, o),
                 rule=_rule(view),
                 types=types,
             )
@@ -106,7 +108,7 @@ def text_unit(
             _record(
                 key,
                 o,
-                line=None if starts is None else bisect_right(starts, o.ref_start),
+                line=None if starts is None else _line_of(starts, o),
                 rule=None,
                 types=types,
             )
@@ -130,9 +132,7 @@ def region_unit(
     de la mise en page, sans profil : aucune différence n'y est tolérée.
 
     La ligne d'une occurrence est celle de la VT **reconnue** à sa boîte et à son
-    texte ; si une seule ligne de l'unité ne l'est pas, aucune ne l'est. Une ligne
-    perdue commence, dans l'alignement, par le saut qui la précède : elle est
-    rangée à elle, pas à la ligne d'avant."""
+    texte ; si une seule ligne de l'unité ne l'est pas, aucune ne l'est."""
     numbers = _line_numbers(page)
     located = page is not None and all(
         (pair.lines or not pair.reference)
@@ -148,10 +148,8 @@ def region_unit(
             starts.append(at)
             at += len(line.text) + 1
         for o in occurrences(pair.reference, pair.hypothesis):
-            jump = len(o.reference) - len(o.reference.lstrip("\n"))
-            at = o.ref_start + (jump if jump < len(o.reference) else 0)
             lines.append(
-                _number(pair.lines[bisect_right(starts, at) - 1], numbers)
+                _number(pair.lines[_line_of(starts, o) - 1], numbers)
                 if located and starts
                 else None
             )
@@ -190,6 +188,18 @@ def region_unit(
             for o, line in zip(blocks, lines, strict=True)
         ],
     )
+
+
+def _line_of(starts: Sequence[int], occurrence: Occurrence) -> int:
+    """La ligne (à partir de 1) où tombe ``occurrence``. Une ligne perdue commence,
+    dans l'alignement, par le séparateur qui la précède : elle est rangée à elle,
+    pas à la ligne d'avant (D-416, D-418)."""
+    at = occurrence.ref_start
+    for char in occurrence.reference[:-1]:
+        if not (char.isspace() and at + 1 in starts):
+            break
+        at += 1
+    return bisect_right(starts, at)
 
 
 def _line_numbers(page: GroundTruthLines | None) -> dict[tuple[Box, str], int]:

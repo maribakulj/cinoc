@@ -81,6 +81,7 @@ def run_notes(args: argparse.Namespace) -> int:
         said = " · ".join(
             x
             for x in (
+                n.stale and "[autre résultat]",
                 n.status,
                 n.verdict and f"{n.verdict} sur {n.answers}",
                 n.text,

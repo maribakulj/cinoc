@@ -4,6 +4,8 @@ propose et cite ses preuves (G7), aucun chiffre ne change (G5)."""
 from __future__ import annotations
 
 import ast
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -19,7 +21,7 @@ from cinoc.app.notebook import (
     list_notes,
     notebook_path_for,
 )
-from cinoc.app.results import dump_run_result
+from cinoc.app.results import dump_run_result, load_run_result
 
 CINOC = Path(__file__).resolve().parents[2] / "cinoc"
 
@@ -182,3 +184,46 @@ def test_no_measurement_reads_the_notebook() -> None:
             if isinstance(node, ast.ImportFrom) and node.module in forbidden:
                 readers.append(str(path.relative_to(CINOC)))
     assert readers == []
+
+
+def test_a_note_says_when_the_run_was_replaced(demo: Path) -> None:
+    """D-418 : le carnet est rangé sous le nom du run ; si le fichier en devient un
+    autre, ses notes ne passent pas pour des notes sur le nouveau."""
+    finding = add_note(
+        demo,
+        NoteInput(
+            author="agent",
+            document="folio_002",
+            text="ſ lu s",
+            evidence=(Evidence(document="folio_002"),),
+        ),
+        author_kind="agent",
+    )
+    assert not finding.stale
+    verdict = NoteInput(
+        author="relecteur", document="folio_001", answers=finding.id, verdict="juste"
+    )
+    with pytest.raises(NotebookError, match="porte sur 'folio_002'"):
+        add_note(demo, verdict, author_kind="person")
+    result = load_run_result(demo)
+    other = result.manifest.model_copy(update={"run_id": "autre"})
+    dump_run_result(result.model_copy(update={"manifest": other}), demo)
+    (old,) = list_notes(demo)
+    assert old.stale and old.text == "ſ lu s"
+    verdict = verdict.model_copy(update={"document": "folio_002"})
+    with pytest.raises(NotebookError, match="autre résultat"):
+        add_note(demo, verdict, author_kind="person")
+
+
+def test_a_notebook_written_before_results_were_recorded_still_reads(
+    demo: Path,
+) -> None:
+    """Un carnet d'avant D-418 ne sait pas sur quel résultat il porte : ses notes se
+    relisent, et se disent d'un autre résultat plutôt que de celui-ci."""
+    note = NoteInput(author="relecteur", document="folio_001", text="à revoir")
+    add_note(demo, note, author_kind="person")
+    with closing(sqlite3.connect(notebook_path_for(demo))) as connection:
+        connection.execute("ALTER TABLE notes DROP COLUMN result")
+        connection.commit()
+    add_note(demo, note, author_kind="person")
+    assert [n.stale for n in list_notes(demo)] == [True, False]
