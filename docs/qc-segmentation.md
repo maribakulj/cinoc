@@ -69,7 +69,9 @@ protections se cumulent :
 - **toujours** : les métriques de lignes ne jugent que l'intérieur des **blocs** de la
   vérité terrain. Une ligne de la sortie dont moins de la moitié de l'aire recouvre ces
   blocs (marge, titre courant, folio) n'est ni juste ni fausse ; elle est comptée dans
-  `line_outside_reference_rate`.
+  `line_outside_reference_rate`. De même pour un bloc que la vérité terrain **délimite
+  sans le transcrire** (un tableau de cours de Bourse, D-341) : le lire n'est pas
+  inventer du texte. Les illustrations et les séparateurs, eux, restent jugés.
 - **facultatif** : `<nom>.exclusions.json` déclare ce que le producteur de la vérité
   terrain a laissé de côté. Ce qui tombe dans une zone (pour moitié au moins de son
   aire) sort **des deux côtés** — lignes et régions de la vérité terrain comme de la
@@ -111,8 +113,8 @@ ramène à un vocabulaire commun :
 | `note` | `MarginTextZone`, `footnote`, `marginalia` |
 | `caption` | `caption` |
 | `signature` | `QuireMarksZone`, `Signatures`, `catch-word` |
-| `table` | `TableZone`, `table` |
-| `illustration` | `GraphicZone`, `figure`, `image` |
+| `table` | `TableZone`, `table`, PAGE `TableRegion` |
+| `illustration` | `GraphicZone`, `figure`, `image`, `picture`, PAGE `ImageRegion` |
 | `decoration` | `DecorationZone`, `drop-capital` |
 | `advertisement` | `advertisement` |
 | `other` | toute autre étiquette |
@@ -179,8 +181,14 @@ segmenteur, refait les blocs de la page. Les requêtes partent en parallèle ave
 CINOC_NETWORK_CONCURRENCY=16 cinoc run corpus.yaml --qc-segmentation \
     --qc-unit region --workers 16 \
     --brick reco=granite_docling --set reco.endpoint=http://127.0.0.1:8000/v1 \
-    --brick seg=granite_docling --set seg.endpoint=http://127.0.0.1:8000/v1
+    --brick seg=granite_docling --set seg.endpoint=http://127.0.0.1:8000/v1 \
+    --set seg.max_tokens=20480
 ```
+
+Une page de presse dense dépasse les 8 192 jetons par défaut : sans
+`seg.max_tokens`, la réponse du segmenteur est coupée, et l'unité déclarée
+`truncated` (non notée par défaut, D-340). Image et réponse doivent tenir ensemble
+dans le contexte du serveur (`--max-model-len`).
 
 Le coût de la segmentation Gallica se lit `CER(GG) − CER(VV)`, le gain de la
 resegmentation `CER(GG) − CER(NN)`. Le CER est ici `reference_region_cer` (vue
@@ -263,6 +271,83 @@ d'erreurs », reprend ces analyses sans rien recalculer :
   calque, la légende dit « tronqué ».
 
 Les coûts y sont en points de CER.
+
+### Voir chaque page : la mise en page dessinée
+
+En mode détaillé (`--analyses toutes`, ou `--analyses layout_views`), toute vue
+`structure` — une campagne de contrôle comme un run ordinaire qui compare des
+segmenteurs — dessine aussi ses pages (D-400). La fiche de chaque page montre, sur
+son image, des **vues** : la vérité terrain et chaque pipeline, chacune à zones
+remplies, au même titre. On en montre une ou deux (boutons au-dessus de l'image ;
+le zoom reste celui du fac-similé) : la première en trait plein, la seconde en
+pointillés et d'un ton plus sombre, pour comparer deux sources sur la même image —
+la vérité terrain et un pipeline, ou deux pipelines entre eux. Trois lectures :
+
+- **Erreurs** : chaque zone d'un pipeline est colorée par ce qu'elle est —
+  appariée, fusionne plusieurs zones, fragment d'une zone découpée, mal délimitée
+  (sans paire mais posée sur la vérité terrain), en trop — et, quand la vérité
+  terrain est montrée avec un pipeline, chacune de ses zones par ce que ce
+  pipeline en fait — appariée, fusionnée avec une voisine, découpée, mal
+  délimitée, manquée (moins de la moitié de son aire couverte). Une même couleur
+  par relation des deux côtés (vert appariée, bleu sans perte pour la lecture,
+  orange fusion qui mêle les textes, violet découpage qui tranche les lignes,
+  jaune mal délimitée, rouge manquée ou en trop). C'est la bijection et ce sont
+  les fusions et découpages **des métriques** (`region_detection`,
+  `region_merge_rate`, `region_split_rate` et leurs admissibles), jamais une
+  seconde définition.
+
+  **Admissible** (D-402) : une fusion de zones qui se suivent directement dans un
+  même groupe ordonné de l'ordre de lecture de la vérité terrain — deux
+  paragraphes d'un même article — et empilées dans la même colonne (étendues
+  horizontales communes sur la moitié au moins de la plus étroite) ; un découpage
+  en morceaux empilés, c'est-à-dire une coupe horizontale entre des lignes.
+  L'OCR les lit sans dommage : le texte sort dans le bon ordre. C'est la règle du
+  cadre d'évaluation de PRImA (Clausner, Pletschacher, Antonacopoulos, ICDAR
+  2011), celui qui a jugé les vérités terrain d'Europeana Newspapers. Ses poids
+  par usage (50 %, 10 %…) ne sont pas repris : les admissibles sont comptés à
+  part (`region_merge_allowable_rate`, `region_split_allowable_rate`), les autres
+  restent dans `region_merge_rate` et `region_split_rate`. Une vérité terrain
+  sans ordre de lecture n'ordonne rien : toutes ses fusions y restent des
+  erreurs. Une zone fusionnée à la fois admissiblement et non compte avec les
+  erreurs.
+- **Types de zones** : le type déclaré de chaque zone, ramené au vocabulaire du
+  § 4. Un pipeline qui ne déclare aucun type de zone de **texte** (titre, texte
+  principal, titre courant…) le dit : il ne fait pas d'OLR, même s'il sépare le
+  texte des illustrations (Tesseract, l'ALTO de Gallica). Un bloc de texte sans
+  type est dessiné d'un bleu plus clair que le texte principal : c'est du texte,
+  et la comparaison de deux vues ne fait ressortir que les vrais désaccords de
+  type (un titre d'un côté, du texte de l'autre).
+- **Ordre et articles** : la couleur de l'article de chaque zone (un groupe
+  ordonné de l'ordre de lecture, `OrderedGroup` d'un PAGE), son rang dans
+  l'article (`B3`) et le chemin de lecture de chaque vue montrée. Un ordre à plat
+  (ALTO, la plupart des segmenteurs) donne un seul chemin, numéroté 1, 2, 3… Une
+  zone que l'ordre ne nomme pas n'est ordonnée avec aucune autre (comme pour
+  `reading_order_tau`) : elle est rangée à part, « sans ordre déclaré ».
+
+Dans les trois lectures, une zone qui en contient une plus petite de la même vue
+(une « illustration » de la page entière, que Tesseract rend parfois, ou un bloc
+composé) n'est dessinée qu'en contour, sous les autres : remplie, elle voilerait
+tout ce qu'elle contient.
+
+Les séparateurs (filets) ne sont pas des zones (D-401) : ils ne sont ni dessinés
+ni comptés.
+
+Sous l'image, la **description logique** des vues montrées, côte à côte : leur
+ordre de lecture en listes emboîtées (articles, zones, types, début du texte de la
+vérité terrain ; pour une zone appariée de la sortie, celui de sa paire). La
+section **Segmentation** ajoute la **typologie des zones appariées** : par
+pipeline, la part des paires dont la sortie déclare le type de la vérité terrain,
+et les confusions les plus fréquentes. Le reste de la fiche — CER par moteur,
+texte comparé, pires lignes — vient de la première vue qui porte un CER (sa
+légende la nomme quand il y en a plusieurs) : déclarer `structure` avant `texte`
+ne les cache pas.
+
+Bornes : la première page de chaque document ; au plus 60 pages, les moins bien
+segmentées d'abord (accord moyen des pipelines, `2 × paires / (zones de la vérité
+terrain + zones de la sortie)`) ; au plus 1 000 zones par calque (la légende dit
+« tronquée »). Une sortie qui hérite de la vérité terrain (VV) n'est pas dessinée :
+elle n'est pas une segmentation. Sans fac-similé, le dessin se fait sur la
+vignette ; pour un gros corpus, préférer `--report-dir`.
 
 Avant de lancer, relire la campagne sans rien exécuter :
 
