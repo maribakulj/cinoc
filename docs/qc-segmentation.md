@@ -196,6 +196,12 @@ presse de 35 Mpx perd la moitié de sa définition dans chaque sens.
 définition, recousues ensuite (D-342). Les blocs que la coupe traverse retrouvent leur
 boîte entière ; l'ordre de lecture, lui, suit les bandes et non les colonnes.
 
+À réserver aux pages **denses** (au moins 10 000 caractères). Sur 20 pages de presse de
+ce genre, les bandes ont ramené le CER par groupe de 23,8 à 14,2 % ; sur 11 pages peu
+denses, elles l'ont porté de 3,8 à 37,9 % (Granite y rend parfois, pour chaque bloc, une
+boîte de la taille de la bande). Les blocs de Gallica relus par le même modèle restent
+devant sur les pages denses.
+
 Le coût de la segmentation Gallica se lit `CER(GG) − CER(VV)`, le gain de la
 resegmentation `CER(GG) − CER(NN)`. Le CER est ici `reference_region_cer` (vue
 `structure`) : chaque ligne de la sortie rejoint la région de la vérité terrain
