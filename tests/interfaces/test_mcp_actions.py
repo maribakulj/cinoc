@@ -259,6 +259,7 @@ def test_the_budget_holds_during_the_run_retries_included(
     )
     _wait(actions, _json(launched)["job_id"])
     assert len(partis) == 3  # cinq tentatives possibles, trois permises
+    assert actions.engaged == 3  # le budget, pas un prévu et trois perdus
     _, refuse = _session(actions, reports, [("run_launch", {"spec": "facturee.yaml"})])
     assert "déjà engagé" in _error(refuse)
 

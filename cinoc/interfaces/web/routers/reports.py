@@ -304,10 +304,11 @@ def build_reports_router(
         )
         if raw is None:
             raise HTTPException(status_code=404, detail="image indisponible")
+        # Pas ``immutable`` : l'index reconstruit peut ranger l'erreur ailleurs.
         return Response(
             content=raw,
             media_type="image/jpeg",
-            headers={"Cache-Control": "public, max-age=86400, immutable"},
+            headers={"Cache-Control": "public, max-age=300"},
         )
 
     @router.get("/reports/{name}/bundle.zip")

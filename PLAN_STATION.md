@@ -197,6 +197,11 @@ pas encore, ou pas partout.
 - **`cinoc serve` ne valide pas l'en-tête Host** (antérieur à la Station). Une page
   hostile pourrait atteindre une instance locale par rebond DNS ; non prouvé par une
   attaque.
+- **`cinoc run --repeat`** publie la dernière répétition ; `cinoc errors build` relit la
+  première. Avec un moteur non déterministe, l'index est refusé, en accusant à tort la
+  vérité terrain.
+- **La re-notation d'un agent** ne porte pas, dans le résultat, le job dont elle part :
+  seul le journal le dit.
 - **Le budget repart de zéro** quand le serveur MCP redémarre, et les runs simultanés
   de l'agent ne sont pas plafonnés en nombre.
 

@@ -93,9 +93,10 @@ class AgentActions:
 
     @property
     def engaged(self) -> int:
-        """Appels engagés : ceux que les runs lancés prévoyaient, plus ceux qui ont
-        échoué en ayant pu être facturés."""
-        return self.planned + self.calls.lost
+        """Appels engagés, au plus : ceux que les runs lancés prévoyaient, plus ceux
+        qui ont échoué en ayant pu être facturés — sans dépasser le budget, que les
+        appels partis ne dépassent jamais."""
+        return min(self.budget, self.planned + self.calls.lost)
 
     @classmethod
     def build(cls, reports_dir: Path, specs_dir: Path, budget: int) -> AgentActions:

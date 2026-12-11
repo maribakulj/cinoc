@@ -15,6 +15,7 @@ import pytest
 
 from cinoc.app import run
 from cinoc.app.archive import Archive
+from cinoc.app.archive_check import ArchiveError
 from cinoc.app.corpus_hashes import CorpusHashError, hashed_corpus
 from cinoc.app.resume import ResumeStore
 from cinoc.domain.artifacts import ArtifactType
@@ -22,6 +23,7 @@ from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.documents import DocumentRef, GroundTruthRef
 from cinoc.domain.identity import CorpusIdentity, ObservationId
 from cinoc.domain.run_spec import RunSpec
+from cinoc.evaluation.result import RunResult
 from tests.app.test_resumed_units import _DOCS, _registry, _spec
 
 _ZONES = {
@@ -137,3 +139,47 @@ def test_the_archive_carries_the_zones_and_replays_without_the_original(
     # ``reproduce`` exige l'égalité stricte des mesures et des identités.
     reproduced = archive.reproduce()
     assert reproduced.manifest.corpus_identity == result.manifest.corpus_identity
+
+
+@pytest.mark.parametrize("identified", [True, False])
+def test_a_run_older_than_the_zones_identity_is_still_sealed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, identified: bool
+) -> None:
+    """D-420 : avant D-404, ni l'identité ni le manifeste ne portaient l'empreinte
+    des zones. Le même run **qui la porte** reste refusé sans la bonne identité."""
+    folder = tmp_path / "corpus"
+    spec = _with_zones(_spec(folder, _DOCS), folder)
+    store = ResumeStore(tmp_path / "cache")
+    real = ObservationId.of.__func__  # type: ignore[attr-defined]
+    with monkeypatch.context() as before:
+        before.setattr(
+            ObservationId,
+            "of",
+            classmethod(
+                lambda cls, **kw: real(cls, **{**kw, "exclusions_sha256": None})
+            ),
+        )
+        result = run(
+            spec,
+            registry=_registry(),
+            code_version="t",
+            resume_store=store,
+            paths_root=folder,
+        )
+    if not identified:
+        raw = result.model_dump(mode="json")
+        for document in raw["manifest"]["corpus"]["documents"]:
+            for truth in document["ground_truths"]:
+                assert truth.pop("exclusions_sha256")
+        result = RunResult.model_validate(raw)
+
+    def seal() -> Archive:
+        return Archive.seal(
+            cache=store, spec=spec, result=result, destination=tmp_path / "archive"
+        )
+
+    if identified:
+        with pytest.raises(ArchiveError, match="ObservationId"):
+            seal()
+    else:
+        assert seal().run_result == result

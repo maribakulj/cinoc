@@ -761,6 +761,9 @@ suivantes ne les répètent pas.
   retombent ; lu à côté d'un autre résultat, ou après un changement des types
   d'erreurs, il se dit à reconstruire. Une ligne perdue est rangée à sa ligne,
   non à la précédente. L'index passe au schéma 5 (D-418).
+  Un run d'avant D-404 dont la VT déclare des zones exclues se scelle et s'indexe
+  encore. La page Erreurs n'épuise plus la limite de débit avec ses images de
+  ligne (D-420).
 - **Page « Erreurs » d'un rapport servi** (`/reports/<nom>/errors`) : l'index
   des erreurs lu côté serveur, sans script — filtres (vue, pipeline, type,
   texte, tolérées), regroupements (confusion, type, page, pipeline) dont chaque
