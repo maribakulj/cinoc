@@ -781,8 +781,9 @@ suivantes ne les répètent pas.
 - **L'agent agit, dans ce qu'une personne lui ouvre** : `cinoc mcp --specs-dir
   DIR --budget N` ajoute `run_plan`, `run_launch`, `run_status`, `run_cancel` et
   `run_rescore`. L'agent lance les specs déposées par une personne, sans en
-  écrire ; un run au-delà du budget (zéro par défaut) est refusé avant tout
-  appel ; aucun outil ne relève le budget ; jamais en mode public. **Journal des
+  écrire ; le budget (zéro par défaut) est commun à tous les runs qu'il lance, et
+  un run qui n'y tient plus est refusé avant tout appel, correcteur `saknussemm`
+  sur Mistral compris (D-415) ; aucun outil ne relève le budget ; jamais en mode public. **Journal des
   actions** (`journal.jsonl`, en ajout seul) : chaque lancement, refus,
   annulation, re-notation et fin de run, de l'agent comme du web (D-412).
 - **Moteur déterministe** : pipelines OCR / HTR / VLM / OCR→LLM, exécutés par
