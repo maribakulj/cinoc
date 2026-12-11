@@ -757,7 +757,7 @@ suivantes ne les répètent pas.
   métrique indexée, nommée dans chaque réponse (`metrics`) ; un run qui ne note
   aucun texte est refusé, jamais rangé vide (D-416).
   L'index est lié au résultat qu'il décrit : construit sur une VT, une sortie ou
-  un protocole changés depuis le run, il est refusé même si les comptes
+  des réglages de vue changés depuis le run, il est refusé même si les comptes
   retombent ; lu à côté d'un autre résultat, ou après un changement des types
   d'erreurs, il se dit à reconstruire. Une ligne perdue est rangée à sa ligne,
   non à la précédente. L'index passe au schéma 5 (D-418).

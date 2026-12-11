@@ -11,10 +11,10 @@ cherche « tous les ſ lus f » ou « les pages où ce moteur saute des lignes �
 unité sont tirées du chemin canonique de sa statistique ; leurs comptes doivent
 retomber **exactement** sur la statistique que publie le ``RunResult`` servi —
 sinon la construction est refusée, et l'index n'existe pas. La re-notation doit
-aussi retrouver l'**identité** de chaque observation (vérité terrain, sortie,
-protocole) : une VT corrigée depuis peut donner les mêmes comptes sur un autre
-texte. L'index porte l'empreinte du résultat qu'il décrit, et n'est plus lu si le
-fichier en est un autre (D-418).
+aussi porter sur les mêmes octets (vérité terrain, sortie) et les mêmes choix de
+protocole, quelle que soit la version de Cinoc qui a noté : une VT corrigée depuis
+peut donner les mêmes comptes sur un autre texte. L'index porte l'empreinte du
+résultat qu'il décrit, et n'est plus lu si le fichier en est un autre (D-418).
 
 **Une métrique par vue** (D-416), nommée partout où l'index est lu : le CER quand
 la vue le publie ; sinon — une campagne de contrôle de segmentation ne note que la
@@ -51,6 +51,7 @@ from cinoc.adapters.storage.error_index_store import (
     TextRecord,
     UnitRecord,
 )
+from cinoc.app._index_identity import IndexIdentityError, same_observations
 from cinoc.app._indexed_unit import IndexedUnit, UnitKey, region_unit, text_unit
 from cinoc.app.error_types import OTHER, load_error_types
 from cinoc.app.ground_truth_lines import ground_truth_lines
@@ -234,19 +235,20 @@ def build_error_index(
             # Les paires seules sont gardées, pas les mises en page.
             regions[key] = layout_pairs(scored.context, grouped=REGION_METRICS[metric])
 
-    rescored = run(
-        spec,
-        registry=registry,
-        code_version=code_version,
-        resume_store=ResumeStore(resume_dir),
-        mode="rescore",
-        paths_root=paths_root,
-        scored_sink=keep,
-    )
-    again = {
-        key: (stat, observation_id)
-        for key, stat, observation_id in _published_counts(rescored, metrics)
-    }
+    try:
+        rescored = run(
+            spec,
+            registry=registry,
+            code_version=code_version,
+            resume_store=ResumeStore(resume_dir),
+            mode="rescore",
+            paths_root=paths_root,
+            artifact_sink=same_observations(published, spec),
+            scored_sink=keep,
+        )
+    except IndexIdentityError as exc:
+        raise ErrorIndexError(str(exc)) from exc
+    again = {key: stat for key, stat, _ in _published_counts(rescored, metrics)}
     views = {view.name: view for view in spec.evaluation.views}
     types = load_error_types()
     geometry = {
@@ -256,12 +258,11 @@ def build_error_index(
     }
     indexed: list[IndexedUnit] = []
     for key, stat, observation_id in _published_counts(published, metrics):
-        if again.get(key) != (stat, observation_id):
+        if again.get(key) != stat:
             raise ErrorIndexError(
-                f"{_named(key)} : la re-notation ne retrouve pas ce que le run a noté "
-                "(vérité terrain, sortie ou protocole changés depuis) — l'index "
-                "contredirait le banc. Re-notez le run, puis indexez le nouveau "
-                "résultat."
+                f"{_named(key)} : la re-notation ne retrouve pas les comptes du run "
+                "(mesure changée depuis) — l'index contredirait le banc. Re-notez le "
+                "run, puis indexez le nouveau résultat."
             )
         page = geometry.get(key[2])
         try:

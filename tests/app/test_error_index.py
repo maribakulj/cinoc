@@ -26,6 +26,7 @@ from cinoc.app.modules import ModuleRegistry, register_default_modules
 from cinoc.app.results import dump_run_result, load_run_result
 from cinoc.app.resume import ResumeStore
 from cinoc.domain.run_spec import RunSpec
+from cinoc.evaluation import protocol
 from cinoc.evaluation.occurrences import line_starts, occurrences
 from cinoc.evaluation.statistics import EditCounts
 
@@ -274,3 +275,22 @@ def test_a_lost_line_is_at_its_own_line(
     assert starts is not None
     (found,) = occurrences(reference, hypothesis)
     assert _line_of(starts, found) == line
+
+
+def test_a_run_scored_by_an_earlier_version_is_still_indexed(
+    demo: tuple[Path, RunSpec], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """L'identité d'une observation couvre le code qui note : la comparer telle
+    quelle refusait tout run d'avant une mise à jour (vu sur un banc réel)."""
+    root, spec = demo
+    monkeypatch.setattr(protocol, "protocol_sources", lambda: {"autre.py": "version"})
+    assert _build(root, spec)
+
+
+def test_a_view_changed_since_the_run_is_refused(demo: tuple[Path, RunSpec]) -> None:
+    root, spec = demo
+    view = spec.evaluation.views[0]
+    views = (view.model_copy(update={"char_exclude": "§"}), *spec.evaluation.views[1:])
+    evaluation = spec.evaluation.model_copy(update={"views": views})
+    with pytest.raises(ErrorIndexError, match="protocole de la spec"):
+        _build(root, spec.model_copy(update={"evaluation": evaluation}))
