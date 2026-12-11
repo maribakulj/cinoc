@@ -758,6 +758,14 @@ suivantes ne les répètent pas.
   ligne ouvre ses occurrences, pagination ; tous les filtres sont dans l'URL.
   Un lien « Erreurs » apparaît dans la liste des rapports quand l'index existe ;
   sans index, la page donne la commande qui le construit (D-408).
+- **Page « Document »** (`/reports/<nom>/document/<id>`) : l'image de la page,
+  les deux textes comparés par moteur avec chaque occurrence marquée à sa place,
+  et, quand la VT est une ALTO/PAGE dont le texte est exactement celui que la
+  vue a noté, les lignes de VT dessinées sur l'image. L'image de la ligne d'une
+  occurrence est servie (`/reports/<nom>/line/<id>`), montrée dans la page
+  Erreurs, et rendue à un agent par l'outil MCP `line_image`. L'index des
+  erreurs passe au schéma 2 (textes comparés, géométrie vérifiée des lignes) :
+  un index du schéma 1 se reconstruit (D-409).
 - **Moteur déterministe** : pipelines OCR / HTR / VLM / OCR→LLM, exécutés par
   un orchestrateur unique (CLI **et** web), `RunManifest` reproductible,
   annulation et timeout coopératifs.

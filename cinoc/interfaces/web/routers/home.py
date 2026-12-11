@@ -47,6 +47,7 @@ from cinoc.interfaces.web.catalog import (
     resolve_report,
 )
 from cinoc.interfaces.web.i18n import normalize_lang, strings_for
+from cinoc.interfaces.web.routers._document_page import document_page_context
 from cinoc.interfaces.web.routers._errors_page import (
     ErrorFilters,
     errors_page_context,
@@ -363,6 +364,28 @@ def build_home_router(
         context.update(errors_page_context(name, origin, filters, lang))
         context["view_path"] = f"/reports/{quote(name, safe='')}/errors"
         return templates.TemplateResponse(request, "errors.html", context)
+
+    @router.get("/reports/{name}/document/{document_id}", response_class=HTMLResponse)
+    def report_document_page(
+        request: Request,
+        name: str,
+        document_id: str,
+        lang: str = "fr",
+        view: str | None = None,
+    ) -> HTMLResponse:
+        """Un document sous une vue : l'image, ses lignes, les textes comparés,
+        les occurrences à leur place (D-409)."""
+        lang = normalize_lang(lang)
+        try:
+            origin = _origin(name)
+        except PathSecurityError as exc:
+            raise HTTPException(status_code=404, detail="rapport introuvable") from exc
+        context = _base_context(lang, "reports", {})
+        context.update(document_page_context(name, origin, document_id, view, lang))
+        context["view_path"] = (
+            f"/reports/{quote(name, safe='')}/document/{quote(document_id, safe='')}"
+        )
+        return templates.TemplateResponse(request, "document.html", context)
 
     @router.get("/history", response_class=HTMLResponse)
     def history(request: Request, lang: str = "fr") -> HTMLResponse:

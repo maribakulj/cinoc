@@ -61,7 +61,7 @@ FILE_BUDGETS: dict[str, int] = {
     # Chaînes FR/EN de la coquille web : un dictionnaire de données, pas du
     # code. Une table par langue, tenue en un fichier pour que leur parité se
     # lise et se teste (``test_i18n_strict``). Station E3 (D-408) : la page
-    # Erreurs (566 → 648 LOC).
+    # Erreurs (566 → 648 LOC) ; la page Document, D-409 (668 LOC).
     "interfaces/web/i18n.py": 720,
     # Notation par document (couche 3) : la référence d'un document, lue une fois,
     # les trois axes de chaque observation, les étiquettes des projections

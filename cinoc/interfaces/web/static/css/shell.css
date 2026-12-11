@@ -1347,3 +1347,16 @@ table.data a { color: var(--fern-deep); font-weight: 500; }
 .err-ref { color: var(--bad, #b42318); text-decoration: line-through; }
 .err-hyp { color: var(--good, #067647); text-decoration: underline; }
 .errors-pager { display: flex; gap: 16px; align-items: center; margin-top: 12px; }
+
+/* Page « Document » (D-409) : l'image et ses lignes de VT, les textes. */
+.doc-views { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+.doc-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.doc-figure { position: relative; margin: 0; align-self: start; }
+.doc-figure img { display: block; width: 100%; height: auto; }
+.doc-line { position: absolute; border: 1px solid rgba(58, 110, 165, 0.35); }
+.doc-line.flagged { border: 2px solid var(--bad, #b42318); background: rgba(180, 35, 24, 0.08); }
+.doc-line:target { outline: 3px solid var(--bad, #b42318); }
+.doc-texts { display: flex; flex-direction: column; gap: 12px; }
+.doc-unit tr:target { background: rgba(180, 35, 24, 0.12); }
+.err-line { max-height: 48px; max-width: 360px; display: block; }
+@media (max-width: 900px) { .doc-layout { grid-template-columns: 1fr; } }

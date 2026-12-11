@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}{{ document }} · {{ report_name }}{% endblock %}
+{% block main %}
+<section class="view-hero">
+  <div class="view-hero-title">
+    <div class="view-hero-eyebrow"><a href="{{ report_href }}">{{ t.doc_eyebrow }} · {{ report_name }}</a></div>
+    <div class="view-hero-name">{{ document }}</div>
+    <div class="view-hero-desc">{{ t.doc_desc }} <a href="{{ errors_href }}">{{ t.doc_all_errors }}</a></div>
+  </div>
+</section>
+
+{% if missing %}
+<section class="sec">
+  <div class="sec-body">
+    <p class="empty">{{ t.errors_missing }}</p>
+    <pre class="mono errors-command">{{ build_command }}</pre>
+  </div>
+</section>
+{% elif problem %}
+<section class="sec">
+  <div class="sec-body"><p class="empty">{{ problem }}</p></div>
+</section>
+{% else %}
+<section class="sec">
+  <div class="sec-body">
+    <div class="doc-views">
+      <span>{{ t.errors_filter_view }}</span>
+      {% for v, href in view_links.items() %}
+      {% if v == seen.view %}<span class="badge">{{ v }}</span>{% else %}<a href="{{ href }}">{{ v }}</a>{% endif %}
+      {% endfor %}
+    </div>
+    <div class="doc-layout">
+      <figure class="doc-figure">
+        <img src="{{ facsimile }}" alt="{{ document }}">
+        {% for box in boxes %}
+        <a class="doc-line{% if box.flagged %} flagged{% endif %}" id="l{{ box.line }}"
+           href="#l{{ box.line }}" title="{{ t.errors_col_line }} {{ box.line }}" style="{{ box.style }}"></a>
+        {% endfor %}
+        {% if not boxes %}<figcaption class="sec-sub">{{ t.doc_no_lines }}</figcaption>{% endif %}
+      </figure>
+      <div class="doc-texts">
+        {% for u in units %}
+        <div class="panel doc-unit">
+          <div class="trend-head">
+            <span class="t-pipe">{{ u.unit.pipeline }}</span>
+            <span class="mono">{{ u.counts }}</span>
+          </div>
+          <div class="sec-sub">{{ t.doc_reference }}</div>
+          <p class="mono err-context">{% for text, at in u.reference %}{% if at %}<a class="err-ref" href="#{{ at }}">{{ text or '‸' }}</a>{% else %}{{ text }}{% endif %}{% endfor %}</p>
+          <div class="sec-sub">{{ t.doc_hypothesis }}</div>
+          <p class="mono err-context">{% for text, at in u.hypothesis %}{% if at %}<a class="err-hyp" href="#{{ at }}">{{ text or '‸' }}</a>{% else %}{{ text }}{% endif %}{% endfor %}</p>
+          {% if u.unit.truncated %}<p class="sec-sub">{{ t.doc_truncated }}</p>{% endif %}
+          {% if u.rows %}
+          <div class="table-wrap">
+            <table class="data">
+              <thead><tr>
+                <th>{{ t.errors_col_line }}</th>
+                <th>{{ t.errors_filter_kind }}</th>
+                <th>{{ t.errors_col_reading }}</th>
+                <th>{{ t.errors_col_rule }}</th>
+              </tr></thead>
+              <tbody>
+                {% for row, at in u.rows %}
+                <tr id="{{ at }}">
+                  <td class="mono">{% if row.line is not none and u.unit.lines_on_image %}<a href="#l{{ row.line }}">{{ row.line }}</a>{% else %}{{ row.line if row.line is not none else '—' }}{% endif %}</td>
+                  <td>{{ kinds.get(row.kind, row.kind) }}</td>
+                  <td class="mono err-context">{{ row.before }}<del class="err-ref">{{ row.reference }}</del><ins class="err-hyp">{{ row.hypothesis }}</ins>{{ row.after }}</td>
+                  <td class="mono">{{ row.rule or '' }}</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

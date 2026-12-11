@@ -114,6 +114,8 @@
           <th>{{ t.errors_filter_kind }}</th>
           <th>{{ t.errors_col_reading }}</th>
           {% if page.tolerated %}<th>{{ t.errors_col_rule }}</th>{% endif %}
+          <th>{{ t.errors_col_image }}</th>
+          <th></th>
         </tr></thead>
         <tbody>
           {% for row in page.rows %}
@@ -124,6 +126,8 @@
             <td>{{ kinds.get(row.kind, row.kind) }}</td>
             <td class="mono err-context">{{ row.before }}<del class="err-ref">{{ row.reference }}</del><ins class="err-hyp">{{ row.hypothesis }}</ins>{{ row.after }}</td>
             {% if page.tolerated %}<td class="mono">{{ row.rule }}</td>{% endif %}
+            <td>{% if line_images[loop.index0] %}<img class="err-line" loading="lazy" src="{{ line_images[loop.index0] }}" alt="{{ row.document }} · {{ t.errors_col_line }} {{ row.line }}">{% endif %}</td>
+            <td><a href="{{ row_links[loop.index0] }}">{{ t.errors_see }}</a></td>
           </tr>
           {% endfor %}
         </tbody>

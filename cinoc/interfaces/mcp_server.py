@@ -22,8 +22,9 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from cinoc.adapters.images import thumbnail_bytes
+from cinoc.adapters.images import crop_bytes, thumbnail_bytes
 from cinoc.adapters.storage.error_index_store import GroupBy
+from cinoc.app.document_errors import line_box
 from cinoc.app.error_index import MAX_LIMIT as ERRORS_MAX
 from cinoc.app.error_index import (
     OccurrenceQuery,
@@ -65,6 +66,7 @@ TOOLS: tuple[str, ...] = (
     "compare",
     "errors_search",
     "errors_group",
+    "line_image",
 )
 
 _INSTRUCTIONS = (
@@ -90,7 +92,8 @@ _DIAGNOSE = """Diagnostiquer le run {run}.
 4. Si le run a son index des erreurs : errors_group (by="confusion") par
    pipeline, pour les confusions les plus fréquentes, puis errors_search sur
    chacune pour en voir les occurrences en contexte et les pages où elles
-   tombent. Sans index, l'outil le dit : ne concluez rien sur les erreurs.
+   tombent ; line_image pour regarder la ligne d'une occurrence. Sans index,
+   l'outil le dit : ne concluez rien sur les erreurs.
 5. Rendez des constats, chacun avec sa preuve : run, vue, métrique, pipeline,
    document, valeur ou occurrence, et ce que montre l'image. Un constat sans
    preuve n'en est pas un ; un nombre qui n'est pas rendu par un outil ne
@@ -261,6 +264,27 @@ def build_server(reports_dir: Path) -> FastMCP:
             ),
             by,
         ).model_dump(mode="json")
+
+    @server.tool()
+    def line_image(
+        run: str, view: str, pipeline: str, document: str, line: int
+    ) -> Any:  # un `Image` du SDK
+        """L'image de la ligne de VT où tombe une occurrence (son ``line`` dans
+        errors_search), découpée dans la page. Refusée quand l'index n'a pas
+        vérifié que les lignes de cette unité sont celles de l'ALTO : alors
+        regardez la page entière (page_image)."""
+        box = line_box(indexed(run), view, pipeline, document, line)
+        ref = image_ref_for(load(run), document, image_root=root)
+        raw = (
+            None
+            if ref is None
+            else crop_bytes(
+                ref, (box.left, box.top, box.width, box.height), max_px=PAGE_PX
+            )
+        )
+        if raw is None:
+            raise RunQueryError(f"pas d'image lisible pour {document!r}.")
+        return Image(data=raw, format="jpeg")
 
     @server.prompt(name="diagnostiquer")
     def diagnose(run: str) -> str:

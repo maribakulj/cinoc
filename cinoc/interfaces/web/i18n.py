@@ -327,6 +327,16 @@ _STRINGS: dict[str, dict[str, str]] = {
         "errors_by_kind": "type",
         "errors_by_document": "page",
         "errors_by_pipeline": "pipeline",
+        "doc_eyebrow": "Rapport · document",
+        "doc_desc": "L'image, les lignes de la VT où tombent des occurrences, et "
+        "les deux textes que la vue compare, moteur par moteur.",
+        "doc_all_errors": "Toutes ses erreurs →",
+        "doc_reference": "VT comparée (après le profil de la vue)",
+        "doc_hypothesis": "Texte lu comparé",
+        "doc_no_lines": "Pas de lignes sur l'image : la VT n'est pas une mise en "
+        "page dont le texte est celui que la vue a noté.",
+        "doc_truncated": "Occurrences tronquées : la recherche les donne toutes.",
+        "errors_col_image": "Image de la ligne",
     },
     "en": {
         "nav_library": "Library",
@@ -631,6 +641,16 @@ _STRINGS: dict[str, dict[str, str]] = {
         "errors_by_kind": "kind",
         "errors_by_document": "page",
         "errors_by_pipeline": "pipeline",
+        "doc_eyebrow": "Report · document",
+        "doc_desc": "The image, the ground-truth lines where occurrences fall, and "
+        "the two texts the view compares, engine by engine.",
+        "doc_all_errors": "All its errors →",
+        "doc_reference": "Compared ground truth (after the view's profile)",
+        "doc_hypothesis": "Compared text read",
+        "doc_no_lines": "No lines on the image: the ground truth is not a layout "
+        "whose text is the one the view scored.",
+        "doc_truncated": "Occurrences truncated: the search gives them all.",
+        "errors_col_image": "Line image",
     },
 }
 

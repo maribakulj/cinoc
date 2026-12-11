@@ -25,9 +25,10 @@ from urllib.parse import quote
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import HTMLResponse, Response
 
-from cinoc.adapters.images import thumbnail_bytes
+from cinoc.adapters.images import crop_bytes, thumbnail_bytes
 from cinoc.adapters.storage.error_index_store import GroupBy
 from cinoc.app.alto_store import AltoStore
+from cinoc.app.document_errors import line_box
 from cinoc.app.error_index import (
     ErrorIndexError,
     OccurrenceQuery,
@@ -243,6 +244,39 @@ def build_reports_router(
     def get_document_facsimile(name: str, document_id: str) -> Response:
         """Fac-similé de détail (plus grand) — le drill-in d'un document."""
         return _document_image(name, document_id, _FACSIMILE_PX)
+
+    @router.get("/reports/{name}/line/{document_id}")
+    def get_line_image(
+        name: str,
+        document_id: str,
+        view: str,
+        pipeline: str,
+        line: Annotated[int, Query(ge=1)],
+    ) -> Response:
+        """L'image d'une ligne de VT, découpée dans la page : seulement si
+        l'index a vérifié que les lignes de cette unité sont celles de l'ALTO
+        (D-409) — sinon ``404``, jamais une boîte devinée."""
+        try:
+            result, root = _load(name)
+            origin = report_origin(
+                resolve_report(reports_dir, name),
+                deposit_dir=deposit_dir,
+                uploads_dir=image_root,
+            )
+            box = line_box(origin, view, pipeline, document_id, line)
+        except (PathSecurityError, RunResultError, ErrorIndexError) as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        ref = image_ref_for(result, document_id, image_root=root)
+        raw = None if ref is None else crop_bytes(
+            ref, (box.left, box.top, box.width, box.height), max_px=_FACSIMILE_PX
+        )
+        if raw is None:
+            raise HTTPException(status_code=404, detail="image indisponible")
+        return Response(
+            content=raw,
+            media_type="image/jpeg",
+            headers={"Cache-Control": "public, max-age=86400, immutable"},
+        )
 
     @router.get("/reports/{name}/bundle.zip")
     def get_report_bundle(name: str, lang: str = "fr") -> Response:

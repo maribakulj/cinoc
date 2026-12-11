@@ -15,9 +15,11 @@ from pathlib import Path
 from urllib.parse import quote, urlencode
 
 from cinoc.adapters.storage.error_index_store import GroupBy
+from cinoc.app.document_errors import units_on_image
 from cinoc.app.error_index import (
     ErrorIndexError,
     OccurrenceQuery,
+    OccurrenceRow,
     describe_index,
     group_occurrences,
     index_path_for,
@@ -111,6 +113,21 @@ def errors_page_context(
             page = search_occurrences(origin, query)
             context["page"] = page
             total, shown, following = page.total, len(page.rows), page.next_offset
+            drawn = units_on_image(origin)
+            context["row_links"] = [
+                document_href(base, row.document, row.view, lang, anchor(row))
+                for row in page.rows
+            ]
+            context["line_images"] = [
+                f"{base}/line/{quote(row.document, safe='')}?"
+                + urlencode(
+                    {"view": row.view, "pipeline": row.pipeline, "line": row.line}
+                )
+                if row.line is not None
+                and (row.view, row.pipeline, row.document) in drawn
+                else None
+                for row in page.rows
+            ]
     except ErrorIndexError as exc:
         context["problem"] = str(exc)
         return context
@@ -127,9 +144,32 @@ def errors_page_context(
     return context
 
 
+def document_href(base: str, document: str, view: str, lang: str, at: str) -> str:
+    """Le lien vers la page d'un document sous une vue, à l'ancre ``at``."""
+    query = urlencode({"view": view, "lang": lang})
+    return f"{base}/document/{quote(document, safe='')}?{query}#{at}"
+
+
+def anchor(row: OccurrenceRow) -> str:
+    """L'ancre d'une occurrence dans la page de son document."""
+    kind = "t" if row.rule is not None else "o"
+    return f"{kind}-{_slug(row.pipeline)}-{row.rank}"
+
+
+def _slug(text: str) -> str:
+    """Un identifiant HTML sûr et injectif pour un nom de pipeline."""
+    return text.encode("utf-8").hex()
+
+
 def _drill(filters: ErrorFilters, lang: str, key: dict[str, str]) -> dict[str, str]:
     """Les filtres qui ouvrent les occurrences d'un groupe."""
     return filters.params(lang, group_by=None, offset=0, **key)
 
 
-__all__ = ["PAGE_SIZE", "ErrorFilters", "errors_page_context"]
+__all__ = [
+    "PAGE_SIZE",
+    "ErrorFilters",
+    "anchor",
+    "document_href",
+    "errors_page_context",
+]

@@ -50,12 +50,9 @@ from cinoc.interfaces._cli_parser import SUBCOMMANDS
 #: datée, plutôt que tolérée en silence — comme l'a été pendant des mois
 #: l'absence de surface web de la post-correction.
 DETTES: dict[str, str] = {
-    # `revue-station` (D-405) : la route d'interrogation d'un run sert la CLI et
-    # MCP dès E1 ; la page qui l'appelle est la page d'une page de corpus d'E3
-    # (`PLAN_STATION.md`), qui la ferme. La page Erreurs (D-408) a fermé la
-    # part `.../errors`.
-    "revue-station": "E3 du plan station : la page d'une page de corpus "
-    "appelle GET /api/reports/{name}/query.",
+    # `revue-station` (D-405) est fermée par les pages Erreurs (D-408) et
+    # Document (D-409) : une personne lit l'index sur des pages, et les routes
+    # JSON sont déclarées pour ce qu'elles sont, des surfaces d'agents.
     # Fermées par D-299 (S27) : `spec-web` (la porte « spec complète » reçoit
     # une zone de dépôt sur la page d'une instance privée, et se ferme en mode
     # public) et `annulation-web` (le bouton « Arrêter » du suivi de run) sont
@@ -150,6 +147,10 @@ PARITE: dict[str, str] = {
     "GET /api/reports/{name}/errors": "cli:errors",
     # La page Erreurs (D-408) lit le même index, par la même fonction.
     "GET /reports/{name}/errors": "cli:errors",
+    # Un document sous une vue (D-409) : `cinoc errors search --document`.
+    "GET /reports/{name}/document/{document_id}": "cli:errors",
+    # L'image d'une ligne découpée dans la page, comme le fac-similé.
+    "GET /reports/{name}/line/{document_id}": "transport",
 }
 
 
@@ -291,6 +292,7 @@ MCP: dict[str, str] = {
     "document_detail": "cli:query",
     # La page d'un document : le fac-similé que sert le rapport.
     "page_image": "web:GET /reports/{name}/facsimile/{document_id}",
+    "line_image": "web:GET /reports/{name}/line/{document_id}",
     "compare": "cli:compare",
     "errors_search": "cli:errors",
     "errors_group": "cli:errors",
@@ -440,10 +442,14 @@ FRONT: dict[str, str] = {
     "GET /api/segmentation/{seg_id}/image": "page:routers/segmentation.py",
     "GET /reports/{name}/image/{document_id}": "page:routers/reports.py",
     "GET /reports/{name}/facsimile/{document_id}": "page:routers/reports.py",
+    "GET /reports/{name}/line/{document_id}": "page:routers/_errors_page.py",
+    "GET /reports/{name}/document/{document_id}": "vue",
     "GET /reports/{name}/alto.zip": "page:routers/home.py",
     "GET /reports/{name}/bundle.zip": "page:routers/home.py",
     # --- Dettes datées. ------------------------------------------------------
-    "GET /api/reports/{name}/query": "dette:revue-station",
+    "GET /api/reports/{name}/query": "front-absent: interroger un run est une "
+    "surface d'agents et de scripts (MCP, cinoc query) ; une personne lit les "
+    "mêmes observations dans le rapport servi et sur la page Document",
     "GET /api/reports/{name}/errors": "front-absent: la page Erreurs "
     "(GET /reports/{name}/errors) lit la même fonction côté serveur, sans "
     "script ; la route JSON sert les agents et les scripts",

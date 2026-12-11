@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-from cinoc.domain.layout import CanonicalLayout, LayoutPage, OrderGroup, Region
+from cinoc.domain.layout import CanonicalLayout, LayoutPage, Line, OrderGroup, Region
 from cinoc.formats._geometry import geometry_box
 
 
@@ -163,17 +163,23 @@ def ordered_pairs(
     return relation(page.reading_order, True)
 
 
-def layout_text(layout: CanonicalLayout) -> str:
-    """Le texte de ``layout`` : une ligne par ligne non vide, dans l'ordre de
-    lecture, séparées par ``\\n``."""
-    lines = [
-        line.text
+def text_lines(layout: CanonicalLayout) -> tuple[Line, ...]:
+    """Les lignes non vides de ``layout``, dans l'ordre de lecture : celles que
+    :func:`layout_text` met bout à bout, dans le même ordre — la ligne ``k`` du
+    texte est ``text_lines(layout)[k - 1]``, avec sa géométrie."""
+    return tuple(
+        line
         for page in layout.pages
         for region in reading_sequence(page)[0]
         for line in region.lines
         if line.text
-    ]
-    return "\n".join(lines)
+    )
+
+
+def layout_text(layout: CanonicalLayout) -> str:
+    """Le texte de ``layout`` : une ligne par ligne non vide, dans l'ordre de
+    lecture, séparées par ``\\n``."""
+    return "\n".join(line.text for line in text_lines(layout))
 
 
 def layout_order_by_id(layout: CanonicalLayout) -> bool:
@@ -188,4 +194,5 @@ __all__ = [
     "ordered_pairs",
     "reading_sequence",
     "region_units",
+    "text_lines",
 ]
