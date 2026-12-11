@@ -78,5 +78,75 @@
     </div>
   </div>
 </section>
+
+<section class="sec">
+  <div class="sec-head">
+    <div class="sec-copy">
+      <div class="sec-title">{{ t.notes_title }}</div>
+      <div class="sec-sub">{{ t.notes_desc }}</div>
+    </div>
+  </div>
+  <div class="sec-body">
+    {% if notes %}
+    <ol class="notes">
+      {% for item in notes %}{% set n = item.note %}
+      <li class="panel note" id="n{{ n.id }}">
+        <div class="trend-head">
+          <span class="mono">#{{ n.id }} · {{ n.at }} · {% set kind = t.note_by_agent if n.author_kind == 'agent' else t.note_by_person %}{{ kind }}{% if n.author != kind %} · {{ n.author }}{% endif %}</span>
+          {% if n.status %}<span class="badge">{{ statuses[n.status] }}</span>{% endif %}
+        </div>
+        <div class="mono">{{ ":".join([n.view or "", n.pipeline or "", n.line|string if n.line else ""]|select) }}</div>
+        {% if n.text %}<p class="err-context">{{ n.text }}</p>{% endif %}
+        {% if item.links %}
+        <div class="sec-sub">{{ t.note_evidence }}
+          {% for label, href in item.links %}<a class="mono" href="{{ href }}">{{ label }}</a>{% if not loop.last %} · {% endif %}{% endfor %}
+        </div>
+        {% endif %}
+        {% for v in item.verdicts %}
+        <div class="sec-sub">{{ t.note_judged }} <span class="badge">{{ t.note_verdict_juste if v.verdict == 'juste' else t.note_verdict_faux }}</span> — {{ v.author }}, {{ v.at }}{% if v.text %} : {{ v.text }}{% endif %}</div>
+        {% endfor %}
+        {% if n.author_kind == 'agent' and not public_mode %}
+        <div class="note-verdict" hidden>
+          <button class="btn btn-sm" type="button" data-note-verdict="juste" data-answers="{{ n.id }}">{{ t.note_verdict_juste }}</button>
+          <button class="btn btn-sm" type="button" data-note-verdict="faux" data-answers="{{ n.id }}">{{ t.note_verdict_faux }}</button>
+        </div>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+    {% else %}
+    <p class="empty">{{ t.notes_empty }}</p>
+    {% endif %}
+    {% if not public_mode %}
+    <form class="note-form errors-filters" data-endpoint="{{ notes_endpoint }}"
+          data-document="{{ document }}" data-view="{{ seen.view }}" hidden>
+      <label>{{ t.errors_filter_pipeline }}
+        <select class="input" name="pipeline">
+          <option value="">—</option>
+          {% for u in units %}<option value="{{ u.unit.pipeline }}">{{ u.unit.pipeline }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>{{ t.errors_col_line }}
+        <input class="input" type="number" name="line" min="1">
+      </label>
+      <label>{{ t.note_status }}
+        <select class="input" name="status">
+          <option value="">—</option>
+          {% for k, label in statuses.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>{{ t.note_text }}
+        <input class="input" type="text" name="text" maxlength="4000">
+      </label>
+      <label>{{ t.note_author }}
+        <input class="input" type="text" name="author" maxlength="80" value="{{ t.note_by_person }}">
+      </label>
+      <button class="btn btn-primary" type="submit">{{ t.note_add }}</button>
+      <p class="note-error sec-sub" role="alert"></p>
+    </form>
+    {% endif %}
+  </div>
+</section>
 {% endif %}
 {% endblock %}
+{% block body_end %}<script src="/static/js/notebook.js"></script>{% endblock %}

@@ -31,6 +31,7 @@ from cinoc.app.error_index import (
     group_occurrences,
     search_occurrences,
 )
+from cinoc.app.notebook import Evidence, NoteInput, add_note, list_notes
 from cinoc.app.portable_paths import confine_image_refs
 from cinoc.app.report_images import image_ref_for
 from cinoc.app.results import load_run_result
@@ -67,7 +68,13 @@ TOOLS: tuple[str, ...] = (
     "errors_search",
     "errors_group",
     "line_image",
+    "notes_list",
+    "note_add",
 )
+
+#: Les statuts qu'un agent peut poser : le schéma de ``note_add`` n'offre pas
+#: les autres (G7) — un agent propose, une personne tranche.
+AgentStatus = Literal["a_voir", "tolerable", "vt_suspecte", "a_resegmenter"]
 
 _INSTRUCTIONS = (
     "Cinoc, banc d'essai de transcription (OCR, HTR, VLM) sur des corpus "
@@ -97,7 +104,8 @@ _DIAGNOSE = """Diagnostiquer le run {run}.
 5. Rendez des constats, chacun avec sa preuve : run, vue, métrique, pipeline,
    document, valeur ou occurrence, et ce que montre l'image. Un constat sans
    preuve n'en est pas un ; un nombre qui n'est pas rendu par un outil ne
-   s'écrit pas.
+   s'écrit pas. Écrivez chaque constat au carnet (note_add, ses preuves
+   citées) : une personne le relira sur la page du document et le jugera.
 """
 
 
@@ -286,6 +294,47 @@ def build_server(reports_dir: Path) -> FastMCP:
             raise RunQueryError(f"pas d'image lisible pour {document!r}.")
         return Image(data=raw, format="jpeg")
 
+    @server.tool()
+    def notes_list(run: str, document: str | None = None) -> list[dict[str, Any]]:
+        """Le carnet de revue du run (ou d'un document) : statuts, notes,
+        constats d'agent et verdicts des personnes, dans l'ordre écrit."""
+        return [n.model_dump(mode="json") for n in list_notes(indexed(run), document)]
+
+    @server.tool()
+    def note_add(
+        run: str,
+        document: str,
+        text: str,
+        evidence: list[Evidence],
+        status: AgentStatus | None = None,
+        view: str | None = None,
+        pipeline: str | None = None,
+        line: int | None = None,
+        rank: int | None = None,
+        agent: str = "agent",
+    ) -> dict[str, Any]:
+        """Écrit un **constat** au carnet : ce que vous avez vu, et ses preuves
+        (au moins une : document, et vue, pipeline, ligne ``line`` ou rang
+        d'occurrence ``rank`` tels que les rendent errors_search). Vous
+        proposez un statut ; « confirmé » et « VT fausse » appartiennent aux
+        personnes, qui jugent votre constat juste ou faux. Le carnet ne change
+        aucun chiffre."""
+        return add_note(
+            indexed(run),
+            NoteInput(
+                author=agent,
+                document=document,
+                view=view,
+                pipeline=pipeline,
+                line=line,
+                rank=rank,
+                status=status,
+                text=text,
+                evidence=tuple(evidence),
+            ),
+            author_kind="agent",
+        ).model_dump(mode="json")
+
     @server.prompt(name="diagnostiquer")
     def diagnose(run: str) -> str:
         """Procédure de diagnostic d'un run, preuves à l'appui."""
@@ -314,4 +363,4 @@ def _occurrence_query(
     )
 
 
-__all__ = ["PAGE_PX", "TOOLS", "build_server"]
+__all__ = ["PAGE_PX", "TOOLS", "AgentStatus", "build_server"]

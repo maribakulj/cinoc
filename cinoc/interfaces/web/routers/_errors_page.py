@@ -152,13 +152,13 @@ def document_href(base: str, document: str, view: str, lang: str, at: str) -> st
 
 def anchor(row: OccurrenceRow) -> str:
     """L'ancre d'une occurrence dans la page de son document."""
-    kind = "t" if row.rule is not None else "o"
-    return f"{kind}-{_slug(row.pipeline)}-{row.rank}"
+    return occurrence_anchor(row.pipeline, row.rank, tolerated=row.rule is not None)
 
 
-def _slug(text: str) -> str:
-    """Un identifiant HTML sûr et injectif pour un nom de pipeline."""
-    return text.encode("utf-8").hex()
+def occurrence_anchor(pipeline: str, rank: int, *, tolerated: bool = False) -> str:
+    """L'ancre d'une occurrence : son pipeline (encodé : un identifiant HTML
+    sûr et injectif) et son rang, comptée (``o``) ou tolérée (``t``)."""
+    return f"{'t' if tolerated else 'o'}-{pipeline.encode('utf-8').hex()}-{rank}"
 
 
 def _drill(filters: ErrorFilters, lang: str, key: dict[str, str]) -> dict[str, str]:
@@ -170,6 +170,7 @@ __all__ = [
     "PAGE_SIZE",
     "ErrorFilters",
     "anchor",
+    "occurrence_anchor",
     "document_href",
     "errors_page_context",
 ]

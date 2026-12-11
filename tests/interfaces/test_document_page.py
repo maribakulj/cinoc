@@ -31,6 +31,7 @@ from cinoc.domain.artifacts import ArtifactType
 from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.documents import DocumentRef, GroundTruthRef
 from cinoc.domain.run_spec import RunSpec
+from cinoc.interfaces.cli import main
 from cinoc.interfaces.mcp_server import build_server
 from cinoc.interfaces.web.app import create_app
 
@@ -196,3 +197,86 @@ def test_an_agent_looks_at_the_line_of_an_occurrence(tmp_path: Path) -> None:
     assert isinstance(block, ImageContent)
     with Image.open(io.BytesIO(base64.b64decode(block.data))) as crop:
         assert crop.size[0] / crop.size[1] > 8
+
+
+def test_the_notebook_through_its_three_transports(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Un agent écrit un constat avec ses preuves (MCP), une personne le juge
+    (web) et note un statut (CLI) ; la page Document montre tout, preuves
+    liées à leur place (D-410)."""
+    path = _indexed(tmp_path, TRUTH)
+
+    async def go() -> list[object]:
+        async with create_connected_server_and_client_session(
+            build_server(tmp_path)._mcp_server  # noqa: SLF001
+        ) as client:
+            proof = {"document": "p1", "view": "texte", "pipeline": "tesseract"}
+            return [
+                await client.call_tool(
+                    "note_add",
+                    {
+                        "run": "run",
+                        "document": "p1",
+                        "text": "u lu v à la ligne 2",
+                        "status": "vt_suspecte",
+                        "evidence": [{**proof, "line": 2, "rank": 0}],
+                    },
+                ),
+                await client.call_tool(
+                    "note_add",
+                    {
+                        "run": "run",
+                        "document": "p1",
+                        "text": "x",
+                        "status": "vt_fausse",
+                        "evidence": [proof],
+                    },
+                ),
+            ]
+
+    finding, refused = asyncio.run(go())
+    assert not finding.isError  # type: ignore[attr-defined]
+    assert refused.isError  # type: ignore[attr-defined] — G7, refusé au schéma
+    client = TestClient(create_app(reports_dir=tmp_path))
+    verdict = {
+        "author": "relecteur",
+        "document": "p1",
+        "answers": 1,
+        "verdict": "juste",
+    }
+    assert client.post("/api/reports/run/notes", json=verdict).status_code == 403
+    headers = {"X-Cinoc-CSRF": "1"}
+    answered = client.post("/api/reports/run/notes", json=verdict, headers=headers)
+    assert answered.status_code == 201, answered.text
+    unknown = client.post(
+        "/api/reports/run/notes",
+        json={"author": "r", "document": "p9", "status": "a_voir"},
+        headers=headers,
+    )
+    assert unknown.status_code == 422 and "p9" in unknown.text
+    assert (
+        main(["notes", "add", str(path), "--document", "p1", "--status", "vt_fausse"])
+        == 0
+    )
+    assert main(["notes", "list", str(path)]) == 0
+    assert "3 note(s)" in capsys.readouterr().out
+    page = client.get("/reports/run/document/p1", params={"view": "texte"}).text
+    assert "u lu v à la ligne 2" in page
+    assert f"#o-{b'tesseract'.hex()}-0" in page  # la preuve, liée
+    assert 'class="note-form' in page and "/static/js/notebook.js" in page
+
+
+def test_a_public_instance_does_not_write_the_notebook(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _indexed(tmp_path, TRUTH)
+    monkeypatch.setenv("CINOC_PUBLIC_MODE", "1")
+    client = TestClient(create_app(reports_dir=tmp_path))
+    reply = client.post(
+        "/api/reports/run/notes",
+        json={"author": "r", "document": "p1", "status": "a_voir"},
+        headers={"X-Cinoc-CSRF": "1"},
+    )
+    assert reply.status_code == 403
+    assert 'class="note-form' not in client.get("/reports/run/document/p1").text

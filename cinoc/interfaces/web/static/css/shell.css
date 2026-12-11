@@ -1360,3 +1360,8 @@ table.data a { color: var(--fern-deep); font-weight: 500; }
 .doc-unit tr:target { background: rgba(180, 35, 24, 0.12); }
 .err-line { max-height: 48px; max-width: 360px; display: block; }
 @media (max-width: 900px) { .doc-layout { grid-template-columns: 1fr; } }
+
+/* Carnet de revue (D-410). */
+.notes { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.note-verdict { display: flex; gap: 8px; margin-top: 6px; }
+.note-error { color: var(--bad, #b42318); }

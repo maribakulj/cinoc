@@ -766,6 +766,13 @@ suivantes ne les répètent pas.
   Erreurs, et rendue à un agent par l'outil MCP `line_image`. L'index des
   erreurs passe au schéma 2 (textes comparés, géométrie vérifiée des lignes) :
   un index du schéma 1 se reconstruit (D-409).
+- **Carnet de revue** (`<run>.carnet.sqlite`, en ajout seul) : statuts (à voir,
+  confirmé, tolérable, VT suspecte, VT fausse, à resegmenter), notes, constats
+  d'agent avec leurs preuves et verdicts des personnes. `cinoc notes add|list`,
+  formulaire sur la page Document (`POST /api/reports/<nom>/notes`, refusé en
+  mode public), outils MCP `notes_list` et `note_add`. Un agent propose ;
+  « confirmé » et « VT fausse » sont réservés aux personnes. Le carnet ne
+  change aucun chiffre (D-410).
 - **Moteur déterministe** : pipelines OCR / HTR / VLM / OCR→LLM, exécutés par
   un orchestrateur unique (CLI **et** web), `RunManifest` reproductible,
   annulation et timeout coopératifs.
