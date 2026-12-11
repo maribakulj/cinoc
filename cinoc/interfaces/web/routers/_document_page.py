@@ -16,7 +16,7 @@ from urllib.parse import quote, urlencode
 
 from cinoc.app.document_errors import DocumentErrors, UnitErrors, document_errors
 from cinoc.app.error_index import ErrorIndexError, OccurrenceRow, index_path_for
-from cinoc.app.notebook import STATUSES, Note, list_notes
+from cinoc.app.notebook import RUN_STATUSES, Note, list_notes
 from cinoc.interfaces.web.i18n import strings_for
 from cinoc.interfaces.web.routers._errors_page import anchor, occurrence_anchor
 
@@ -54,7 +54,7 @@ def document_page_context(
         return context
     page = f"{base}/document/{quoted}"
     context["notes"] = _notes(origin, document, page, lang)
-    context["statuses"] = {k: t[f"note_status_{k}"] for k in STATUSES}
+    context["statuses"] = {k: t[f"note_status_{k}"] for k in RUN_STATUSES}
     context["notes_endpoint"] = f"/api/reports/{quote(name, safe='')}/notes"
     context["seen"] = seen
     context["view_links"] = {

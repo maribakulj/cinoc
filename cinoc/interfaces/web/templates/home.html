@@ -48,4 +48,25 @@
     {% endif %}
   </div>
 </section>
+{% if inspections %}
+<section class="sec">
+  <div class="sec-head">
+    <div class="sec-copy">
+      <div class="sec-title">{{ t.inspections_title }}</div>
+    </div>
+  </div>
+  <div class="sec-body">
+    <div class="report-list">
+      {% for r in inspections %}
+      <div class="panel report-row">
+        <a class="r-main" href="{{ r.href }}">
+          <span class="r-name">{{ r.name }}</span>
+          <span class="r-open">{{ t.open_report }} →</span>
+        </a>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
 {% endblock %}

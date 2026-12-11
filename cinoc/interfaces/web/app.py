@@ -62,6 +62,10 @@ from cinoc.interfaces.web.metrics import MetricsMiddleware, RequestMetrics
 from cinoc.interfaces.web.routers.corpus import build_corpus_router
 from cinoc.interfaces.web.routers.engines import build_engines_router
 from cinoc.interfaces.web.routers.home import build_home_router
+from cinoc.interfaces.web.routers.inspections import (
+    INSPECTIONS,
+    build_inspections_router,
+)
 from cinoc.interfaces.web.routers.reports import build_reports_router
 from cinoc.interfaces.web.routers.runs import build_runs_router
 from cinoc.interfaces.web.routers.segmentation import build_segmentation_router
@@ -331,6 +335,7 @@ def create_app(
             alto_store=alto_store,
             deposit_dir=catalog_dir,
             uploads_dir=uploads_root,
+            inspections_dir=catalog_dir / INSPECTIONS,
         )
     )
     app.include_router(
@@ -342,6 +347,11 @@ def create_app(
             deposit_dir=catalog_dir,
             public_mode=is_public,
         )
+    )
+    # Les inspections (D-422) : lues en place sous le dossier des rapports, où
+    # leur carnet s'écrit à côté d'elles, comme celui d'un rapport déposé.
+    app.include_router(
+        build_inspections_router(catalog_dir / INSPECTIONS, public_mode=is_public)
     )
     app.include_router(
         build_segmentation_router(

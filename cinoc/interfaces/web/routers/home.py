@@ -196,11 +196,13 @@ def build_home_router(
     alto_store: AltoStore | None = None,
     deposit_dir: Path | None = None,
     uploads_dir: Path | None = None,
+    inspections_dir: Path | None = None,
 ) -> APIRouter:
     """Construit le routeur des vues de la coquille (monté par ``create_app``).
 
     ``deposit_dir`` et ``uploads_dir`` : ceux du routeur des rapports — de
-    quoi retrouver l'original d'un rapport déposé (``report_origin``)."""
+    quoi retrouver l'original d'un rapport déposé (``report_origin``) ;
+    ``inspections_dir`` : les inspections à juger, listées sous les rapports."""
     router = APIRouter()
     app_version = resolve_code_version()
     zip_cap_mb = upload_zip_limit(public_mode=public_mode) // 2**20
@@ -268,6 +270,10 @@ def build_home_router(
             for name in names
         ]
         context["n_reports"] = len(names)
+        context["inspections"] = [
+            {"name": name, "href": f"/inspections/{quote(name, safe='')}?lang={lang}"}
+            for name in (available_reports(inspections_dir) if inspections_dir else [])
+        ]
         return templates.TemplateResponse(request, "home.html", context)
 
     @router.get("/benchmark", response_class=HTMLResponse)

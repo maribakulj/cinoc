@@ -111,7 +111,7 @@ Each of these is run end to end on the **installed wheel** by CI
 | `cinoc run` | run a spec or a queue of recipes; `--check` reads the plan without running it, `--resume-dir` keeps every step in a cache, `--offline` re‑scores the cache without calling any engine, `--budget N` refuses a run that would make more than N billed calls |
 | `cinoc correct` | structured post‑correction of existing ALTO, line by line |
 | `cinoc hybrid` | segment, then OCR each block, then one ALTO per page |
-| `cinoc inspect` | draw layouts over their page images, without ground truth |
+| `cinoc inspect` | draw layouts over their page images, without ground truth; `--json` to judge them in `cinoc serve` |
 | `cinoc compare` | compare two `RunResult` (deltas) |
 | `cinoc history` | one pipeline over time, or which pipelines regressed |
 | `cinoc query` | ask a `RunResult`: its aggregates with their support, the observations filtered and sorted (`--metric cer --order desc`), everything about one `--document`; `--json` for an agent |

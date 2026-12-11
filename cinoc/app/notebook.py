@@ -4,6 +4,11 @@ Une personne relit un run page par page ; un agent aussi. Le carnet garde ce
 que chacun en dit, **à côté** du run (``<run>.carnet.sqlite``), en ajout seul —
 et ne change aucun chiffre (G5).
 
+Le même carnet note une **inspection** (``app.inspection``, D-422) : des découpages
+regardés sans vérité terrain. Ses vues sont les découpages, et ses statuts disent si
+un découpage peut servir de base à une VT : « découpage bon », réservé aux personnes,
+« à resegmenter », « à voir ».
+
 Les règles, une seule fois ici, pour tous les transports (CLI, web, MCP) :
 
 - **La VT ne change pas en silence** (G7) : un agent **propose** (« à voir »,
@@ -14,8 +19,9 @@ Les règles, une seule fois ici, pour tous les transports (CLI, web, MCP) :
   refusée.
 - **Une personne tranche un constat** : un verdict (« juste », « faux »)
   répond à une note d'agent existante ; un agent ne juge pas.
-- Les noms cités (document, vue, pipeline) sont ceux du run : un nom inconnu
-  est refusé en le nommant, jamais rangé comme une page fantôme.
+- Les noms cités (document, vue, pipeline) sont ceux du run ou de l'inspection : un
+  nom inconnu est refusé en le nommant, jamais rangé comme une page fantôme ; un
+  statut d'une autre sorte de carnet aussi.
 - **Une note porte sur un résultat** (D-418) : elle en garde l'empreinte. Si le
   fichier du run en est un autre depuis, elle reste lisible mais se dit d'un autre
   résultat (``stale``), et un constat ainsi dépassé ne se juge plus.
@@ -24,21 +30,29 @@ Les règles, une seule fois ici, pour tous les transports (CLI, web, MCP) :
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from cinoc.adapters.storage.notebook_store import NotebookStore, NoteRecord
+from cinoc.app.inspection import load_inspection
 from cinoc.app.results import load_run_result, result_digest
 from cinoc.domain.errors import CinocError
 from cinoc.domain.run import utcnow
 
 Status = Literal[
-    "a_voir", "confirme", "tolerable", "vt_suspecte", "vt_fausse", "a_resegmenter"
+    "a_voir",
+    "confirme",
+    "tolerable",
+    "vt_suspecte",
+    "vt_fausse",
+    "a_resegmenter",
+    "decoupage_bon",
 ]
-#: Les statuts dans leur ordre d'affichage.
-STATUSES: tuple[Status, ...] = (
+#: Les statuts du carnet d'un run, dans leur ordre d'affichage.
+RUN_STATUSES: tuple[Status, ...] = (
     "a_voir",
     "confirme",
     "tolerable",
@@ -46,8 +60,13 @@ STATUSES: tuple[Status, ...] = (
     "vt_fausse",
     "a_resegmenter",
 )
+#: Ceux du carnet d'une inspection : un découpage est bon pour une VT, ou à refaire.
+INSPECTION_STATUSES: tuple[Status, ...] = ("a_voir", "decoupage_bon", "a_resegmenter")
+#: Tous les statuts.
+STATUSES: tuple[Status, ...] = (*RUN_STATUSES, "decoupage_bon")
 #: Ce qu'un agent ne pose jamais : ils tranchent sur la VT ou sur l'erreur (G7).
-PERSON_ONLY: frozenset[str] = frozenset({"confirme", "vt_fausse"})
+#: Valider un découpage, c'est en faire la base d'une VT : une personne le fait.
+PERSON_ONLY: frozenset[str] = frozenset({"confirme", "vt_fausse", "decoupage_bon"})
 Verdict = Literal["juste", "faux"]
 AuthorKind = Literal["person", "agent"]
 
@@ -94,15 +113,47 @@ class Note(NoteInput):
     id: int
     at: str
     author_kind: AuthorKind
-    #: L'empreinte du ``RunResult`` sur lequel elle a été écrite.
+    #: L'empreinte du ``RunResult`` (ou de l'inspection) sur lequel elle a été écrite.
     result: str
-    #: Le fichier du run en est un autre depuis.
+    #: Le fichier noté en est un autre depuis.
     stale: bool
 
 
 def notebook_path_for(result_path: Path) -> Path:
-    """Le carnet d'un run : à côté de son ``RunResult``."""
+    """Le carnet d'un run : à côté de son ``RunResult`` (d'une inspection : à côté
+    de son fichier)."""
     return result_path.with_name(f"{result_path.stem}.carnet.sqlite")
+
+
+@dataclass(frozen=True)
+class _Subject:
+    """Ce que le carnet note : les noms qu'une note peut citer, ses statuts."""
+
+    documents: frozenset[str]
+    views: frozenset[str]
+    pipelines: frozenset[str]
+    statuses: tuple[Status, ...]
+    kind: str
+
+
+def _subject(path: Path) -> _Subject:
+    inspection = load_inspection(path)
+    if inspection is not None:
+        return _Subject(
+            frozenset(p.document_id for p in inspection.pages),
+            frozenset(inspection.views),
+            frozenset(),
+            INSPECTION_STATUSES,
+            "de l'inspection",
+        )
+    result = load_run_result(path)
+    return _Subject(
+        frozenset(d.document_id for d in result.documents),
+        frozenset(d.view for d in result.documents),
+        frozenset(d.pipeline for d in result.documents),
+        RUN_STATUSES,
+        "du run",
+    )
 
 
 def add_note(result_path: Path, note: NoteInput, *, author_kind: AuthorKind) -> Note:
@@ -176,18 +227,21 @@ def _check(result_path: Path, note: NoteInput, author_kind: AuthorKind) -> None:
                 f"la note {note.answers} porte sur un autre résultat : le run a été "
                 "remplacé depuis."
             )
-    result = load_run_result(result_path)
-    documents = {d.document_id for d in result.documents}
-    views = {d.view for d in result.documents}
-    pipelines = {d.pipeline for d in result.documents}
+    subject = _subject(result_path)
+    if note.status is not None and note.status not in subject.statuses:
+        raise NotebookError(
+            f"le statut {note.status!r} n'est pas un statut {subject.kind} : "
+            + ", ".join(subject.statuses)
+            + "."
+        )
     cited_places: list[NoteInput | Evidence] = [note, *note.evidence]
     for cited in cited_places:
-        if cited.document not in documents:
-            raise NotebookError(f"document {cited.document!r} absent du run.")
-        if cited.view is not None and cited.view not in views:
-            raise NotebookError(f"vue {cited.view!r} absente du run.")
-        if cited.pipeline is not None and cited.pipeline not in pipelines:
-            raise NotebookError(f"pipeline {cited.pipeline!r} absent du run.")
+        if cited.document not in subject.documents:
+            raise NotebookError(f"document {cited.document!r} absent {subject.kind}.")
+        if cited.view is not None and cited.view not in subject.views:
+            raise NotebookError(f"vue {cited.view!r} absente {subject.kind}.")
+        if cited.pipeline is not None and cited.pipeline not in subject.pipelines:
+            raise NotebookError(f"pipeline {cited.pipeline!r} absent {subject.kind}.")
 
 
 def _note(number: int, record: NoteRecord, current: str) -> Note:
@@ -196,7 +250,9 @@ def _note(number: int, record: NoteRecord, current: str) -> Note:
 
 
 __all__ = [
+    "INSPECTION_STATUSES",
     "PERSON_ONLY",
+    "RUN_STATUSES",
     "STATUSES",
     "AuthorKind",
     "Evidence",
