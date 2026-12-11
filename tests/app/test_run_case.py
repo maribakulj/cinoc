@@ -8,11 +8,16 @@ tout appel de l'orchestrateur.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
 import yaml
 
+from cinoc.adapters.layout.saknussemm_correct import (
+    BILLED_PRODUCERS,
+    MODEL_PRODUCERS,
+)
 from cinoc.app import run_case
 from cinoc.app.modules import ModuleRegistry, register_default_modules
 from cinoc.app.run_case import (
@@ -28,6 +33,7 @@ from cinoc.domain.documents import DocumentRef
 from cinoc.domain.evaluation import EvaluationSpec, EvaluationView
 from cinoc.domain.pipeline import PipelineSpec, PipelineStep
 from cinoc.domain.run_spec import RunSpec
+from cinoc.evaluation.economics import load_pricing
 from cinoc.interfaces.cli import main
 
 _VUE = EvaluationView(
@@ -126,6 +132,75 @@ def test_a_per_region_step_cannot_run_under_a_budget() -> None:
     check_budget(estimate, None)
     with pytest.raises(BudgetError, match="par région"):
         check_budget(estimate, 1000)
+
+
+def _corrige(producer: str) -> RunSpec:
+    """Trois pages d'ALTO corrigées par ``saknussemm`` avec ``producer``."""
+    layout = ArtifactType.LAYOUT
+    nom = "saknussemm:m"
+    etapes = (
+        PipelineStep(
+            id="source",
+            kind="layout",
+            adapter_name="alto_source",
+            input_types=(ArtifactType.IMAGE,),
+            output_types=(layout,),
+        ),
+        PipelineStep(
+            id="correction",
+            kind="correction",
+            adapter_name=nom,
+            input_types=(layout,),
+            output_types=(layout,),
+        ),
+    )
+    spec = _spec(nom, {"label": "m", "producer": producer, "model": "x"})
+    return spec.model_copy(
+        update={
+            "pipelines": (spec.pipelines[0].model_copy(update={"steps": etapes}),)
+        }
+    )
+
+
+@pytest.mark.parametrize("producer", ["mistral", "mistral_vision"])
+def test_a_corrector_is_billed_to_the_provider_it_calls(producer: str) -> None:
+    """D-415 : ``saknussemm`` appelle Mistral sous son propre nom. Il se comptait
+    à zéro appel et passait sous un budget nul."""
+    estimate = estimate_cost(_corrige(producer))
+    (etape,) = estimate.steps
+    assert (etape.step, etape.kind, etape.calls) == ("correction", "mistral", 3)
+    assert not estimate.calls_bounded and estimate.eur_bounded is None
+    for budget in (0, 1000):
+        with pytest.raises(BudgetError, match="lot de lignes"):
+            check_budget(estimate, budget)
+
+
+@pytest.mark.parametrize("producer", ["rules", "ollama"])
+def test_a_local_corrector_stays_free(producer: str) -> None:
+    check_budget(estimate_cost(_corrige(producer)), 0)
+
+
+def test_every_brick_that_reads_a_key_is_counted() -> None:
+    """Une brique qui lit une clé d'API appelle un service facturé : ajoutée sans
+    être connue de l'estimation, elle passerait sous un budget nul."""
+    adapters = Path(run_case.__file__).parents[1] / "adapters"
+    lectrices = {
+        p.stem
+        for p in adapters.rglob("*.py")
+        if re.search(r"[A-Z]_(API_)?KEY\"", p.read_text(encoding="utf-8"))
+    }
+    pricing = load_pricing()
+    facturees = {*pricing["token_kinds"], *pricing["cloud_page_kinds"]}
+    assert lectrices - facturees == {"saknussemm_correct"}
+    assert set(BILLED_PRODUCERS) == set(MODEL_PRODUCERS) - {"ollama"}
+    assert set(BILLED_PRODUCERS.values()) <= facturees
+
+
+def test_the_calls_already_engaged_count_against_the_budget() -> None:
+    estimate = estimate_cost(_spec("openai:g", _GPT))
+    check_budget(estimate, 6, engaged=3)
+    with pytest.raises(BudgetError, match="dont 4 déjà engagé"):
+        check_budget(estimate, 6, engaged=4)
 
 
 def test_a_run_over_budget_is_refused_before_any_call(

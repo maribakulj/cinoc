@@ -10,15 +10,19 @@ et un contrôle ajouté ici vaut pour tous.
 compte les appels **facturés** que le run ferait — une étape d'un fournisseur
 que la table de tarifs (``pricing.json``) facture au jeton ou à la page — et
 chiffre ce qui se borne avant l'appel : le prix d'une page, et le **plafond de
-sortie** d'un modèle au jeton (``max_tokens`` × tarif de sortie). L'entrée d'un
+sortie** d'un modèle au jeton (``max_tokens`` × tarif de sortie). Une brique qui
+appelle un fournisseur sous un autre nom que le sien (``saknussemm`` et son
+producteur Mistral) est comptée à ce fournisseur (D-415). L'entrée d'un
 modèle au jeton n'est pas bornée avant l'appel (elle dépend de l'image) : le
 montant le dit, il ne l'invente pas.
 
 **Le budget est un nombre d'appels facturés** (:func:`check_budget`) : la
 seule quantité que l'on sait borner **avant** le run, sans hypothèse sur les
-jetons d'une image. Un dépassement est **refusé, pas averti** ; une étape
-répétée par région (``fanout``) fait un nombre d'appels inconnu avant la
-segmentation : sous un budget, elle est refusée. ``None`` : pas de plafond —
+jetons d'une image. Un dépassement est **refusé, pas averti** ; une étape dont
+le nombre d'appels n'est pas connu avant le run — répétée par région
+(``fanout``), ou un correcteur qui appelle le modèle par lots de lignes — est
+refusée sous un budget. ``engaged`` : les appels déjà engagés sur ce budget par
+les runs précédents (un agent en lance plusieurs, D-415). ``None`` : pas de plafond —
 c'est le choix d'une personne qui lance elle-même son run (``cinoc run`` sans
 ``--budget``) ; un agent reçoit le budget que la personne a posé, zéro par
 défaut (``cinoc mcp --budget``), et n'a aucun moyen de le relever.
@@ -26,12 +30,13 @@ défaut (``cinoc mcp --budget``), et n'a aucun moyen de le relever.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from cinoc.adapters.layout.saknussemm_correct import BILLED_PRODUCERS
 from cinoc.adapters.llm._base import DEFAULT_MAX_TOKENS
 from cinoc.app import spec_coherence as coherence
 from cinoc.app.models import check_spec_models
@@ -64,11 +69,11 @@ class BilledStep(BaseModel):
     model: str | None
     billing: Literal["tokens", "pages"]
     #: Appels au moins (une fois par document et par répétition) ; exactement,
-    #: sauf ``per_region``.
+    #: si ``unbounded`` est vide.
     calls: int
-    #: Une fois par région : le nombre d'appels n'est connu qu'après la
-    #: segmentation.
-    per_region: bool
+    #: Pourquoi le nombre d'appels n'est pas connu avant le run ; ``""`` : il
+    #: l'est.
+    unbounded: str
     #: Ce qui se chiffre avant l'appel : le prix des pages, ou le plafond de
     #: sortie d'un modèle au jeton ; ``None`` si le tarif manque.
     eur_bounded: float | None
@@ -83,7 +88,7 @@ class CostEstimate(BaseModel):
     currency: str
     pricing_date: str
     billed_calls: int
-    #: Faux si une étape facturée se répète par région.
+    #: Faux si le nombre d'appels d'une étape facturée n'est pas connu.
     calls_bounded: bool
     steps: tuple[BilledStep, ...]
     #: Somme de ce qui se chiffre ; ``None`` si un tarif manque.
@@ -117,6 +122,19 @@ def check_run(
     return notes
 
 
+def _provider(kind: str, settings: Mapping[str, object]) -> tuple[str, str]:
+    """``(fournisseur, pourquoi le nombre d'appels par page est inconnu)`` d'une
+    brique. Le nom de la brique est celui du fournisseur, sauf pour
+    ``saknussemm``, dont le **producteur** appelle le modèle, en autant d'appels
+    que la page a de lots de lignes."""
+    if kind != "saknussemm":
+        return kind, ""
+    provider = BILLED_PRODUCERS.get(str(settings.get("producer", "")))
+    if provider is None:
+        return kind, ""
+    return provider, "le correcteur appelle le modèle lot de lignes par lot de lignes"
+
+
 def estimate_cost(spec: RunSpec, *, repeat: int = 1) -> CostEstimate:
     """Les appels facturés de ``spec`` et ce qui s'en chiffre avant le run."""
     pricing = load_pricing()
@@ -127,8 +145,10 @@ def estimate_cost(spec: RunSpec, *, repeat: int = 1) -> CostEstimate:
     steps: list[BilledStep] = []
     for pipeline in spec.pipelines:
         for step in pipeline.steps:
-            kind = step.adapter_name.split(":", 1)[0]
             settings = spec.adapter_kwargs.get(step.adapter_name, {})
+            kind, unbounded = _provider(step.adapter_name.split(":", 1)[0], settings)
+            if step.fanout:
+                unbounded = "l'étape se répète par région"
             model = settings.get("model")
             model_name = str(model) if model is not None else None
             if kind in page_kinds:
@@ -160,9 +180,10 @@ def estimate_cost(spec: RunSpec, *, repeat: int = 1) -> CostEstimate:
                     model=model_name,
                     billing=billing,
                     calls=calls,
-                    per_region=step.fanout,
-                    eur_bounded=None if eur is None else round(eur, 4),
-                    basis=basis,
+                    unbounded=unbounded,
+                    # Un plafond d'euros sur un nombre d'appels inconnu mentirait.
+                    eur_bounded=None if eur is None or unbounded else round(eur, 4),
+                    basis=unbounded or basis,
                 )
             )
     amounts = [s.eur_bounded for s in steps]
@@ -170,7 +191,7 @@ def estimate_cost(spec: RunSpec, *, repeat: int = 1) -> CostEstimate:
         currency=str(pricing["meta"].get("currency", "EUR")),
         pricing_date=str(pricing["meta"].get("last_updated", "")),
         billed_calls=sum(s.calls for s in steps),
-        calls_bounded=not any(s.per_region for s in steps),
+        calls_bounded=not any(s.unbounded for s in steps),
         steps=tuple(steps),
         eur_bounded=(
             None
@@ -180,22 +201,26 @@ def estimate_cost(spec: RunSpec, *, repeat: int = 1) -> CostEstimate:
     )
 
 
-def check_budget(estimate: CostEstimate, budget: int | None) -> None:
-    """Refuse un run qui dépasserait ``budget`` appels facturés (G8).
-    ``None`` : pas de plafond."""
+def check_budget(
+    estimate: CostEstimate, budget: int | None, *, engaged: int = 0
+) -> None:
+    """Refuse un run qui, ajouté aux ``engaged`` appels déjà engagés, dépasserait
+    ``budget`` appels facturés (G8). ``None`` : pas de plafond."""
     if budget is None or estimate.billed_calls == 0:
         return
     if not estimate.calls_bounded:
+        step = next(s for s in estimate.steps if s.unbounded)
         raise BudgetError(
-            "une étape facturée se répète par région : son nombre d'appels n'est "
-            f"connu qu'après la segmentation, il ne se borne pas sous un budget de "
-            f"{budget} appel(s)."
+            f"étape facturée {step.step!r} ({step.kind}) : {step.unbounded}, son "
+            "nombre d'appels n'est pas connu avant le run et ne se borne pas sous un "
+            f"budget de {budget} appel(s)."
         )
-    if estimate.billed_calls > budget:
+    if estimate.billed_calls + engaged > budget:
+        already = f", dont {engaged} déjà engagé(s)" if engaged else ""
         raise BudgetError(
             f"{estimate.billed_calls} appel(s) facturé(s) pour un budget de "
-            f"{budget} : run refusé, rien n'a été exécuté. Seule une personne "
-            "relève un budget."
+            f"{budget}{already} : run refusé, rien n'a été exécuté. Seule une "
+            "personne relève un budget."
         )
 
 

@@ -66,6 +66,11 @@ MODEL_PRODUCERS: dict[str, str] = {
     VISION_PRODUCER: "API Mistral, découpe chaque ligne dans le scan",
 }
 
+#: Les producteurs **facturés** : nom → le fournisseur qui facture (une clé de
+#: ``pricing.json``). Lu avant un run pour compter ce qu'il engagerait (D-415) :
+#: le nom de la brique, ``saknussemm``, ne dit pas qui elle appelle.
+BILLED_PRODUCERS: dict[str, str] = {"mistral": "mistral", VISION_PRODUCER: "mistral"}
+
 #: Producteurs câblés. ``rules`` (déterministe, hors ligne) n'interroge aucun modèle.
 PRODUCERS = ("rules", *sorted(MODEL_PRODUCERS))
 
@@ -569,6 +574,7 @@ class SaknussemmCorrector:
 
 
 __all__ = [
+    "BILLED_PRODUCERS",
     "MODEL_PRODUCERS",
     "QE_SCORERS",
     "PRODUCERS",

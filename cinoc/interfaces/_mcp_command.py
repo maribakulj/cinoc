@@ -40,8 +40,9 @@ def add_mcp_parser(subparsers: _SousCommandes) -> None:
         "--budget",
         type=int,
         default=0,
-        help="Appels facturés qu'un run lancé par l'agent peut faire (défaut 0 : "
-        "aucun moteur facturé). L'agent ne peut pas le relever.",
+        help="Appels facturés que l'agent peut engager, tous ses runs confondus, "
+        "jusqu'à l'arrêt du serveur (défaut 0 : aucun moteur facturé). L'agent ne "
+        "peut pas le relever.",
     )
     cmd.set_defaults(handler=run_mcp)
 

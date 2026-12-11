@@ -23,7 +23,9 @@ pytest.importorskip("mcp")
 from mcp.shared.memory import create_connected_server_and_client_session  # noqa: E402
 from mcp.types import TextContent  # noqa: E402
 
+from cinoc.app import run_case  # noqa: E402
 from cinoc.app.action_journal import JOURNAL_NAME, read_journal  # noqa: E402
+from cinoc.domain.errors import CinocError  # noqa: E402
 from cinoc.interfaces._cli_parser import build_parser  # noqa: E402
 from cinoc.interfaces._mcp_actions import ACTION_TOOLS, AgentActions  # noqa: E402
 from cinoc.interfaces._mcp_command import run_mcp  # noqa: E402
@@ -186,6 +188,41 @@ def test_a_billed_run_over_budget_is_refused_and_journaled(
         "refused",
     )
     assert ligne.target == "facturee.yaml" and "budget de 0" in ligne.detail
+
+
+def test_the_budget_is_shared_by_every_run_the_agent_launches(
+    dirs: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """D-415 : avec un budget d'un appel, un agent lançait autant de runs d'un
+    appel qu'il voulait. Un run accepté engage ses appels, même s'il échoue."""
+
+    def _echoue(*_a: object, **_k: object) -> None:
+        raise CinocError("moteur remplacé")
+
+    monkeypatch.setattr(run_case, "run_orchestrator", _echoue)
+    reports, specs = dirs
+    actions = AgentActions.build(reports, specs, 1)
+    _, premier, second, plan, gratuit = _session(
+        actions,
+        reports,
+        [
+            ("run_launch", {"spec": "facturee.yaml"}),
+            ("run_launch", {"spec": "facturee.yaml"}),
+            ("run_plan", {"spec": "facturee.yaml"}),
+            ("run_launch", {"spec": "config.yaml"}),
+        ],
+    )
+    for accepte in (premier, gratuit):
+        _wait(actions, _json(accepte)["job_id"])
+    assert "dont 1 déjà engagé" in _error(second)
+    plan = _json(plan)
+    assert (plan["budget"], plan["engaged"], plan["within_budget"]) == (1, 1, False)
+    lancements = [
+        r.outcome
+        for r in read_journal(reports / JOURNAL_NAME)
+        if r.action == "run_launch"
+    ]
+    assert lancements == ["accepted", "refused", "accepted"]
 
 
 def test_an_agent_cannot_reach_outside_the_specs_or_archives(

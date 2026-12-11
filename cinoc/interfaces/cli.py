@@ -237,7 +237,7 @@ def _print_plan(spec: RunSpec, registry: ModuleRegistry, repeat: int = 1) -> int
     cost = plan.estimate
     print(f"Facturé    : {cost.billed_calls} appel(s) (tarifs du {cost.pricing_date})")
     for b in cost.steps:
-        par = " par région, au moins" if b.per_region else ""
+        par = " au moins" if b.unbounded else ""
         montant = "?" if b.eur_bounded is None else f"{b.eur_bounded} {cost.currency}"
         print(f"  {b.pipeline}/{b.step} :{par} {b.calls} — {montant} ({b.basis})")
     for note in plan.notes:

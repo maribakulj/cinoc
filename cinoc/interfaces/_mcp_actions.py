@@ -8,8 +8,11 @@ qu'une personne a relus.
 
 **Ce qu'il peut dépenser** : le budget que la personne a posé
 (``cinoc mcp --budget``, zéro par défaut), en appels facturés
-(``app.run_case``). Aucun outil ne le lit en argument ni ne le relève : un run
-qui le dépasserait est refusé avant tout appel.
+(``app.run_case``). Il vaut pour **tous** les runs lancés depuis le démarrage du
+serveur, pas pour chacun (D-415) : les appels d'un run accepté sont engagés à son
+lancement et ne sont pas rendus s'il échoue ou est annulé — une partie a pu être
+payée. Aucun outil ne le lit en argument ni ne le relève : un run qui le
+dépasserait est refusé avant tout appel.
 
 **Ce qu'il laisse** : une ligne au journal (``app.action_journal``) pour
 chaque lancement, refus, annulation, re-notation et fin de run.
@@ -36,7 +39,7 @@ from cinoc.app.modules import (
 )
 from cinoc.app.results import dump_run_result
 from cinoc.app.resume import ResumeStore
-from cinoc.app.run_case import check_budget, execute_run, plan_run
+from cinoc.app.run_case import CostEstimate, check_budget, execute_run, plan_run
 from cinoc.domain.errors import CinocError
 from cinoc.domain.run_spec import RunSpec
 
@@ -71,6 +74,8 @@ class AgentActions:
     registry: ModuleRegistry
     runner: JobRunner
     journal: ActionJournal
+    #: Appels facturés des runs déjà lancés : le budget est commun à tous.
+    engaged: int = 0
 
     @classmethod
     def build(cls, reports_dir: Path, specs_dir: Path, budget: int) -> AgentActions:
@@ -98,6 +103,14 @@ class AgentActions:
             )
         return load_run_spec(self.specs_dir / name)
 
+    def engage(self, estimate: CostEstimate) -> int:
+        """Engage les appels du run sur le budget commun et rend ce dont il
+        dispose ; refusé (``BudgetError``), rien n'est engagé."""
+        check_budget(estimate, self.budget, engaged=self.engaged)
+        left = self.budget - self.engaged
+        self.engaged += estimate.billed_calls
+        return left
+
     def refuse(self, action: str, target: str, exc: CinocError) -> None:
         self.journal.record(
             actor="agent",
@@ -115,16 +128,18 @@ def register_actions(server: FastMCP, actions: AgentActions) -> None:
     @server.tool()
     def run_plan(spec: str, repeat: int = 1) -> dict[str, Any]:
         """Ce que la spec ferait, sans rien exécuter : pipelines, vues, notes,
-        appels facturés et ce qui s'en chiffre ; et si le budget les couvre."""
+        appels facturés et ce qui s'en chiffre ; et si ce qui reste du budget
+        (``budget`` moins ``engaged``) les couvre."""
         plan = plan_run(actions.spec(spec), actions.registry, repeat=repeat)
         try:
-            check_budget(plan.estimate, actions.budget)
+            check_budget(plan.estimate, actions.budget, engaged=actions.engaged)
             within, why = True, ""
         except CinocError as exc:
             within, why = False, str(exc)
         return {
             **plan.model_dump(mode="json"),
             "budget": actions.budget,
+            "engaged": actions.engaged,
             "within_budget": within,
             "refusal": why,
         }
@@ -132,16 +147,17 @@ def register_actions(server: FastMCP, actions: AgentActions) -> None:
     @server.tool()
     def run_launch(spec: str) -> dict[str, str]:
         """Lance la spec en tâche de fond ; rend l'identifiant du job. Refusé,
-        avant tout appel, si le run dépasse le budget posé par la personne."""
+        avant tout appel, si le run dépasse ce qui reste du budget posé par la
+        personne, commun à tous les runs lancés ici."""
         try:
             loaded = actions.spec(spec)
-            check_budget(plan_run(loaded, actions.registry).estimate, actions.budget)
+            left = actions.engage(plan_run(loaded, actions.registry).estimate)
         except CinocError as exc:
             actions.refuse("run_launch", spec, exc)
             raise
         job_id = actions.runner.launch(
             lambda _ws: loaded,
-            budget=actions.budget,
+            budget=left,
             actor="agent",
             transport="mcp",
             target=spec,
