@@ -27,6 +27,7 @@ from cinoc.evaluation.inference_payloads import (
     RankAnalysesPayload,
 )
 from cinoc.evaluation.qc_payloads import (
+    LayoutViewsPayload,
     RegionAttributionPayload,
     RegionTypesPayload,
     SegmentationOverlaysPayload,
@@ -1175,6 +1176,7 @@ AnalysisPayload = Annotated[
     | RegionAttributionPayload
     | SegmentationTriagePayload
     | SegmentationOverlaysPayload
+    | LayoutViewsPayload
     | ConformityPayload
     | CorrectionPayload
     | StructuredDataPayload

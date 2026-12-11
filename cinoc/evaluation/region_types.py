@@ -51,7 +51,8 @@ CATEGORIES: tuple[str, ...] = (
 )
 
 #: Étiquette déclarée (minuscules, lettres et chiffres, sans suffixe ``zone`` ni
-#: sous-type) → catégorie. SegmOnto, PAGE 2019, ALTO, et les variantes vues dans
+#: sous-type) → catégorie. SegmOnto, PAGE 2019 (dont le nom d'élément d'une région
+#: non textuelle sans ``@type``, ``ImageRegion``…), ALTO, et les variantes vues dans
 #: les VT d'ArGiMi.
 _LABELS: Mapping[str, str] = {
     **dict.fromkeys(("main", "paragraph", "column", "body"), "main_text"),
@@ -67,11 +68,11 @@ _LABELS: Mapping[str, str] = {
         ("signatures", "signature", "signaturemark", "quiremarks", "catchword"),
         "signature",
     ),
-    "table": "table",
+    **dict.fromkeys(("table", "tableregion"), "table"),
     **dict.fromkeys(
         (
             "illustration", "graphic", "graphical", "image", "figure", "picture",
-            "linedrawing", "chart",
+            "imageregion", "graphicregion", "chartregion", "linedrawing", "chart",
         ),
         "illustration",
     ),  # fmt: skip

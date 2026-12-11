@@ -47,6 +47,7 @@ from cinoc.evaluation.region_types import (
         ("GraphicZone", "illustration"),
         ("ImageRegion", "illustration"),
         ("picture", "illustration"),
+        ("TableRegion", "table"),
         ("SeparatorRegion", "separator"),
         ("TextRegion", "text"),
         ("table", "table"),
