@@ -54,6 +54,7 @@ CATEGORIES: dict[str, MetricCategory] = {
     "unanchored_trigrams": X, "numseq_strict": X, "numseq_value": X,
     "line_identity_coverage": X, "reading_order_coverage": X,
     "region_ref_overlap": X, "region_merge_rate": X, "region_split_rate": X,
+    "region_merge_allowable_rate": X, "region_split_allowable_rate": X,
     "line_detection": A, "line_split_rate": X, "line_merge_rate": X,
     "line_missed_char_rate": X, "line_spurious_rate": X,
     "line_cross_region_rate": X, "line_outside_reference_rate": X,
@@ -234,7 +235,13 @@ SAMPLES: list[tuple[str, object, object, dict[MetricUnit, int]]] = [
     # Trois régions disjointes : aucune ne recouvre une autre, toutes comptent.
     *(
         (name, _LAYOUT, _LAYOUT, {**_LAYOUT_COUNTS, MetricUnit.CHARACTER: 15})
-        for name in ("region_ref_overlap", "region_merge_rate", "region_split_rate")
+        for name in (
+            "region_ref_overlap",
+            "region_merge_rate",
+            "region_split_rate",
+            "region_merge_allowable_rate",
+            "region_split_allowable_rate",
+        )
     ),
     # Quatre lignes localisées, 3 + 5 + 2 + 4 caractères.
     *(

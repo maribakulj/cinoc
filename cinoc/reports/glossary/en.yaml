@@ -422,7 +422,9 @@ region_detection:
     exact, in integers), then the largest Σ IoU — when the IoU of their
     bounding boxes, in page-relative coordinates, reaches 0.5; precision =
     matched / detected regions, recall = matched / reference regions. A
-    region with no geometry, or of zero area, is never matched.
+    region with no geometry, or of zero area, is never matched. A separator
+    (a rule: a PAGE SeparatorRegion, an ALTO GraphicalElement) is a region on
+    neither side.
   measures: >-
     The accuracy of segmentation (did we find the right blocks, in the right
     place) independently of text.
@@ -442,52 +444,108 @@ region_ref_overlap:
   title: "Overlapping reference regions"
   definition: >-
     Share of the ground-truth (leaf) regions that overlap another one of the
-    same page (intersection area > 0, in integers). Denominator: the
-    ground-truth regions.
+    same page by at least half of the smaller of the two
+    (2·|a ∩ b| ≥ min(|a|, |b|), in integers). Denominator: the ground-truth
+    regions, separators excluded.
   measures: >-
     Where the ground truth itself is ambiguous (PAGE allows nesting): these
     regions leave the merges and splits, which cannot be judged on them.
   limits: >-
     A plain count over the ground truth, insensitive to the output by
-    construction. A region with no geometry or of zero area counts in neither
-    numerator nor denominator. Not applicable under filiation.
+    construction. Two neighbouring regions that touch by a few pixels do not
+    count: below this threshold, a segmentation identical to the ground truth
+    can pass for neither a merge nor a split. A region with no geometry or of
+    zero area, or a separator (rule), counts in neither numerator nor
+    denominator. Not applicable under filiation.
   oracle: >-
     Reference: none — a Cinoc construction. Checked against: an enumeration
     in Fraction in the tests.
 
 region_merge_rate:
-  title: "Region merges"
+  title: "Region merges that disrupt reading"
   definition: >-
     Share of the ground-truth regions (non-overlapping) covered at least
-    half (IoGT ≥ 1/2) by an output region that covers at least two of them:
-    the output merged them. Denominator: the non-overlapping ground-truth
+    half (IoGT ≥ 1/2) by an output region that covers at least two of them,
+    when the merge is not allowable: the joined regions do not directly
+    follow one another in one ordered group of the reading order, or are not
+    stacked in the same column. Denominator: the non-overlapping ground-truth
     regions.
   measures: >-
-    The blocks the output joined (two columns into one), which the detection
-    F1 counts as two misses and one extra without saying so.
+    The blocks the output joined by mixing their text (two columns, two
+    articles into one), which the detection F1 counts as two misses and one
+    extra without saying so. Allowable merges are counted apart
+    (region_merge_allowable_rate).
   limits: >-
     Outside the bijection: it changes none of tp, fp, fn of the detection.
     Not applicable under filiation. Threshold θ = 1/2, inclusive, Cinoc's own.
+    A ground truth with no reading order orders nothing: all its merges count
+    here.
   oracle: >-
-    Reference: none — the justification by Kirillov et al.'s merges is
-    withdrawn. Checked against: an enumeration in Fraction in the tests.
+    Reference: the allowable / non-allowable merge distinction of PRImA's
+    evaluation framework (Clausner, Pletschacher and Antonacopoulos, ICDAR
+    2011), which judged the Europeana Newspapers ground truth; its per-use
+    weights are not taken over. Checked against: an enumeration in Fraction
+    in the tests.
 
 region_split_rate:
-  title: "Region splits"
+  title: "Region splits that cut lines"
   definition: >-
     Share of the ground-truth regions (non-overlapping) for which at least
     two output regions each cover at least half of their own area
-    (IoDT ≥ 1/2): the output split them. Denominator: the non-overlapping
-    ground-truth regions.
+    (IoDT ≥ 1/2), when those pieces are not all stacked: the output cut the
+    regions across their lines. Denominator: the non-overlapping ground-truth
+    regions.
   measures: >-
-    The blocks the output cut up (one column into two), invisible in a CER,
-    which sees only the text.
+    The blocks the output cut side by side (one column into two
+    half-columns), invisible in a CER, which sees only the text. Horizontal
+    cuts, which cut no line, are counted apart (region_split_allowable_rate).
   limits: >-
     Outside the bijection: it changes none of tp, fp, fn of the detection.
     Not applicable under filiation. Threshold θ = 1/2, inclusive, Cinoc's own.
+    The output's reading order is not read: most segmenters give none.
   oracle: >-
-    Reference: none — a Cinoc construction. Checked against: an enumeration
-    in Fraction in the tests.
+    Reference: the allowable / non-allowable split distinction of PRImA's
+    evaluation framework (Clausner et al., ICDAR 2011). Checked against: an
+    enumeration in Fraction in the tests.
+
+region_merge_allowable_rate:
+  title: "Allowable merges (a difference of grain)"
+  definition: >-
+    Share of the ground-truth regions (non-overlapping) that an output region
+    joins (IoGT ≥ 1/2) with others that directly follow them in one ordered
+    group of the reading order, all stacked in the same column (horizontal
+    extents shared over at least half of the narrower one). Denominator: the
+    non-overlapping ground-truth regions.
+  measures: >-
+    A coarser grain than the ground truth's — two paragraphs of an article in
+    one block —, with no loss for reading: the text comes out in the right
+    order. Worth a look if paragraphs are wanted, not as an error.
+  limits: >-
+    A region also joined by a merge that is not allowable counts in
+    region_merge_rate, not here. A nested group (another article) breaks the
+    sequence; an unordered group or a region the order does not name forms
+    none. Not applicable under filiation.
+  oracle: >-
+    Reference: the "allowable" merges of PRImA's evaluation framework
+    (Clausner et al., ICDAR 2011). Checked against: an enumeration in Fraction
+    in the tests.
+
+region_split_allowable_rate:
+  title: "Allowable splits (a difference of grain)"
+  definition: >-
+    Share of the ground-truth regions (non-overlapping) cut into at least two
+    output regions (IoDT ≥ 1/2) that are all stacked pairwise: a horizontal
+    cut, between lines. Denominator: the non-overlapping ground-truth
+    regions.
+  measures: >-
+    A finer grain than the ground truth's — a paragraph in two slices —, with
+    no loss for reading if the slices are read one after the other.
+  limits: >-
+    The output's reading order is not read. Not applicable under filiation.
+  oracle: >-
+    Reference: the "allowable" splits of PRImA's evaluation framework
+    (Clausner et al., ICDAR 2011). Checked against: an enumeration in Fraction
+    in the tests.
 line_detection:
   title: "Line detection"
   definition: >-
@@ -622,8 +680,8 @@ line_outside_reference_rate:
   title: "Lines outside the ground truth"
   definition: >-
     Share of output lines with less than half their area over the ground-truth
-    blocks: the ground truth does not transcribe them, the other line metrics do
-    not judge them. Denominator: the localized output lines.
+    blocks, or lying in a block it outlines without transcribing (a table): the
+    other line metrics do not judge them. Denominator: the localized output lines.
   measures: >-
     What the ground truth does not cover (margins, running head, folio,
     ornaments): a high share says the other measures cover only part of the
