@@ -19,7 +19,8 @@ suffisante** (K1). Ce sont des **diagnostics** de segmentation : la décision
 - ``line_cross_region_rate`` : part des lignes d'hypothèse candidates de lignes de
   **plusieurs régions** de la VT — des colonnes ou des blocs traversés.
 - ``line_outside_reference_rate`` : part des lignes d'hypothèse **hors de tout bloc**
-  de la VT, que les autres métriques ne jugent pas (Q3, D-320) — ce que la VT ne
+  **transcrit** de la VT (un tableau délimité sans son texte n'en est pas un,
+  D-341), que les autres métriques ne jugent pas (Q3, D-320) — ce que la VT ne
   couvre pas, montré au lieu d'être compté en trop ou passé sous silence.
 - ``baseline_deviation_rate`` : part des lignes appariées dont la ligne de base
   s'écarte de celle de la VT de plus d'un quart de la hauteur de ligne (D-325).

@@ -99,6 +99,8 @@ def test_layout_needs_an_output_and_a_ground_truth() -> None:
         "region_ref_overlap",
         "region_merge_rate",
         "region_split_rate",
+        "region_merge_allowable_rate",
+        "region_split_allowable_rate",
         "line_detection",
         "line_split_rate",
         "line_merge_rate",

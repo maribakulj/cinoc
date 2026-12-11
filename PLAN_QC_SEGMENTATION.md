@@ -309,6 +309,17 @@ région VT et document, profil de métriques `segmentation`.
   `points` ou des enfants `<Point x= y=>`. Un point malformé fait ignorer tout le
   polygone, avec un avertissement.
 
+### Q16 — Réponse coupée du segmenteur Granite (couche 5)
+> **Livrée (D-340).** Trouvée par la campagne presse du mainteneur : les pages
+> denses s'arrêtaient à 8 192 jetons.
+- `granite_docling` lit `finish_reason` : `length` → `StepOutput.truncation`, la
+  mise en page gardée. Le guide donne `seg.max_tokens` pour la presse.
+
+### Q17 — Blocs délimités sans transcription (couche 3)
+> **Livrée (D-341).** Trouvée par la même campagne : 67 tableaux délimités, non
+> transcrits, sur cinq pages.
+- Ce que la sortie lit dans un tel bloc se compte à part, comme hors des blocs (Q3).
+
 ## 4. Critère « prêt pour la campagne »
 
 Toutes les phases livrées et :
@@ -364,7 +375,9 @@ au-delà de ceux nommés en Q6.
 | Q12 Documentation | livrée sauf v9 (D-334) ; v9 : § 8.9 | #212 | — |
 | Q13 VT à régions seules | livrée (D-335) | #215 | — |
 | Q14 Brique Granite Docling | livrée (D-336 → D-338) | #216 | — |
-| Q15 Coordonnées PAGE d'avant 2013 | livrée (D-339) | — | — |
+| Q15 Coordonnées PAGE d'avant 2013 | livrée (D-339) | #220 | — |
+| Q16 Réponse coupée de Granite | livrée (D-340) | #221 | — |
+| Q17 Blocs délimités sans transcription | livrée (D-341) | — | — |
 
 Dépendances : Q1 → Q3, Q4 ; Q2 → Q3, Q7 ; Q3 + Q4 → Q5 ; Q6 → Q7 ; Q5 + Q7 → Q8 ;
 Q8 → Q9 ; Q2…Q9 → Q10 ; Q5…Q8 → Q11 ; tout → Q12.
