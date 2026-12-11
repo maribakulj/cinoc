@@ -8,8 +8,9 @@ visualisation des régions est un **panneau du lanceur** alimenté par ces endpo
 
 - ``POST /api/segmentation/run`` (JSON, **CSRF**) lance un run via le **même**
   ``JobRunner`` que les runs OCR (le sink persiste le ``CanonicalLayout``) ; renvoie
-  ``{job_id, run_id}``. Gate : segmenteur indisponible → ``409``. **Pas** de masquage
-  mode public (local/délégué, ni clé ni SSRF).
+  ``{job_id, run_id}``. Gate : segmenteur indisponible → ``409``. Mêmes gardes que
+  ``/api/runs`` sur la brique et sur sa cible (D-421) : en mode public, le socle
+  local seulement, sans adresse ; sinon un serveur de la liste de l'opérateur.
 - ``GET /api/segmentation/{id}/image`` restitue l'image de page persistée.
 - ``GET /api/segmentation/{id}/view`` rend le **SVG des régions** (fragment serveur).
 """
@@ -24,8 +25,9 @@ from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from cinoc.app.corpus_upload import CorpusStore
-from cinoc.app.engines import StatusProvider
+from cinoc.app.engines import PUBLIC_BRICK_KINDS, StatusProvider
 from cinoc.app.jobs import JobRunner
+from cinoc.app.security import HostNotAllowedError, check_endpoint_settings
 from cinoc.app.segmentation import SegmentationStore
 from cinoc.app.structure_planning import (
     SEGMENTER_KIND,
@@ -61,6 +63,7 @@ def build_segmentation_router(
     runner: JobRunner,
     corpus_store: CorpusStore,
     segmenters: StatusProvider,
+    public_mode: bool = False,
 ) -> APIRouter:
     """Construit le routeur segmentation (monté par ``create_app``)."""
     router = APIRouter()
@@ -75,6 +78,21 @@ def build_segmentation_router(
             raise HTTPException(
                 status_code=422, detail=f"segmenteur inconnu : {req.segmenter}"
             )
+        if public_mode and req.segmenter not in PUBLIC_BRICK_KINDS:
+            raise HTTPException(
+                status_code=403,
+                detail=f"brique indisponible en mode public : {req.segmenter!r} "
+                "(seul le socle local et gratuit est exécuté).",
+            )
+        if req.endpoint is not None:
+            try:
+                check_endpoint_settings(
+                    {"endpoint": req.endpoint},
+                    kind=req.segmenter,
+                    public_mode=public_mode,
+                )
+            except HostNotAllowedError as exc:
+                raise HTTPException(status_code=403, detail=str(exc)) from exc
         status = next(
             (s for s in segmenters() if s.kind == req.segmenter), None
         )

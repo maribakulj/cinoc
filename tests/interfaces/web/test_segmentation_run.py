@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -76,6 +77,7 @@ def _client(
     tmp_path: Path,
     *,
     segmenters: tuple[EngineStatus, ...] = _AVAILABLE,
+    public_mode: bool = False,
 ) -> tuple[TestClient, JobRunner, SegmentationStore, CorpusStore]:
     seg_store = SegmentationStore(tmp_path / "seg")
     corpus_store = CorpusStore(tmp_path / "corpus")
@@ -93,6 +95,7 @@ def _client(
             runner=runner,
             corpus_store=corpus_store,
             segmenters=lambda: segmenters,
+            public_mode=public_mode,
         )
     )
     return TestClient(app), runner, seg_store, corpus_store
@@ -251,3 +254,60 @@ def test_image_endpoint_traversal_is_404(tmp_path: Path) -> None:
     assert (
         client.get("/api/segmentation/..%2F..%2Fsecret/image").status_code == 404
     )
+
+
+_GRANITE = (
+    EngineStatus(kind="granite_docling", label="G", available=True, detail="ok"),
+    EngineStatus(kind="remote_segmenter", label="R", available=True, detail="ok"),
+    *_AVAILABLE,
+)
+
+
+@pytest.mark.parametrize(
+    ("segmenter", "endpoint"),
+    [
+        ("granite_docling", "http://127.0.0.1:8000/v1"),
+        ("remote_segmenter", "https://exemple.test/x"),
+        ("pp_doclayout", "http://127.0.0.1:8000/v1"),
+    ],
+)
+def test_a_public_instance_calls_no_address_a_visitor_gives(
+    tmp_path: Path, segmenter: str, endpoint: str
+) -> None:
+    """D-421 : en mode public, un visiteur faisait poster le serveur vers l'adresse
+    de son choix, boucle locale comprise."""
+    client, runner, _, store = _client(
+        tmp_path, segmenters=_GRANITE, public_mode=True
+    )
+    body = {
+        "corpus_id": _add_corpus(store),
+        "segmenter": segmenter,
+        "endpoint": endpoint,
+    }
+    refused = client.post("/api/segmentation/run", json=body, headers=_CSRF)
+    assert refused.status_code == 403
+    assert "mode public" in refused.json()["detail"]
+
+
+def test_a_public_instance_still_segments_locally(tmp_path: Path) -> None:
+    client, runner, _, store = _client(tmp_path, public_mode=True)
+    launched = client.post(
+        "/api/segmentation/run", json={"corpus_id": _add_corpus(store)}, headers=_CSRF
+    )
+    assert launched.status_code == 201
+    assert runner.join(launched.json()["job_id"], timeout=30)
+
+
+def test_a_model_server_must_be_on_the_operator_list(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("CINOC_MODEL_HOSTS", raising=False)
+    client, _, _, store = _client(tmp_path, segmenters=_GRANITE)
+    body = {
+        "corpus_id": _add_corpus(store),
+        "segmenter": "granite_docling",
+        "endpoint": "http://169.254.169.254/v1",
+    }
+    refused = client.post("/api/segmentation/run", json=body, headers=_CSRF)
+    assert refused.status_code == 403
+    assert "CINOC_MODEL_HOSTS" in refused.json()["detail"]

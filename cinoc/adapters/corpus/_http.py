@@ -136,11 +136,13 @@ def _is_public(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     Une adresse qui **encapsule** une IPv4 est jugée sur cette IPv4 : le filtre
     ne se laisse donc pas contourner par l'enveloppe (``64:ff9b::7f00:1`` est
     du loopback, et refusé) ni ne refuse à tort une cible publique traduite.
+    ``is_global`` ferme aussi la plage partagée des opérateurs (``100.64.0.0/10``),
+    ni privée ni réservée pour Python, où des nuages logent leurs métadonnées.
     """
     embedded = _embedded_ipv4(ip)
     if embedded is not None:
         ip = embedded
-    return not (
+    return ip.is_global and not (
         ip.is_private
         or ip.is_loopback
         or ip.is_link_local

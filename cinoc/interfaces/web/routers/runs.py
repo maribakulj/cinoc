@@ -255,12 +255,15 @@ def build_runs_router(
             coherence_check(spec)
         except SpecCoherenceError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        # ``adapter_kwargs`` est libre : un ``host`` (ollama) ou un ``base_url``
-        # (instance OpenAI-compatible) y ferait poster le serveur vers l'adresse
-        # du choix du client, comme par la route de correction.
-        for reglages in spec.adapter_kwargs.values():
+        # ``adapter_kwargs`` est libre : un ``host`` (ollama), un ``base_url``
+        # (instance OpenAI-compatible) ou un ``endpoint`` (Granite Docling) y ferait
+        # poster le serveur vers l'adresse du choix du client, comme par la route de
+        # correction.
+        for nom, reglages in spec.adapter_kwargs.items():
             try:
-                check_endpoint_settings(reglages, public_mode=public_mode)
+                check_endpoint_settings(
+                    reglages, kind=nom.split(":", 1)[0], public_mode=public_mode
+                )
             except HostNotAllowedError as exc:
                 raise HTTPException(status_code=403, detail=str(exc)) from exc
         sts = statuses()

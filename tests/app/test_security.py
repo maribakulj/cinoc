@@ -15,6 +15,7 @@ import pytest
 from cinoc.app.security import (
     HostNotAllowedError,
     PathSecurityError,
+    check_endpoint_settings,
     check_model_host,
     validated_path,
 )
@@ -123,3 +124,30 @@ def test_an_openai_compatible_endpoint_is_checked_like_an_ollama_host() -> None:
     check_model_host("http://127.0.0.1:8000/v1", get_env=_env(None))
     with pytest.raises(HostNotAllowedError, match="CINOC_MODEL_HOSTS"):
         check_model_host("http://169.254.169.254/v1", get_env=_env(None))
+
+
+@pytest.mark.parametrize("cle", ["host", "base_url", "endpoint"])
+def test_every_target_setting_is_checked(cle: str) -> None:
+    """D-421 : ``endpoint`` (Granite Docling) échappait à la liste blanche."""
+    reglages = {cle: "http://10.0.0.5:8000/v1"}
+    with pytest.raises(HostNotAllowedError, match="10.0.0.5"):
+        check_endpoint_settings(
+            reglages, kind="granite_docling", public_mode=False, get_env=_env(None)
+        )
+    liste = _env("10.0.0.5")
+    check_endpoint_settings(
+        reglages, kind="granite_docling", public_mode=False, get_env=liste
+    )
+    with pytest.raises(HostNotAllowedError, match="mode public"):
+        check_endpoint_settings(
+            reglages, kind="granite_docling", public_mode=True, get_env=liste
+        )
+
+
+def test_a_brick_that_only_calls_public_addresses_keeps_its_target() -> None:
+    tiers = {"endpoint": "https://api.exemple.test/detect"}
+    check_endpoint_settings(
+        tiers, kind="remote_segmenter", public_mode=False, get_env=_env(None)
+    )
+    with pytest.raises(HostNotAllowedError, match="mode public"):
+        check_endpoint_settings(tiers, kind="remote_segmenter", public_mode=True)
