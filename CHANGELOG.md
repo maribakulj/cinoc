@@ -785,6 +785,14 @@ suivantes ne les répètent pas.
   appel ; aucun outil ne relève le budget ; jamais en mode public. **Journal des
   actions** (`journal.jsonl`, en ajout seul) : chaque lancement, refus,
   annulation, re-notation et fin de run, de l'agent comme du web (D-412).
+- **Types d'erreurs** (`cinoc/app/error_types.yaml`) : chaque occurrence de
+  l'index reçoit le type de la première règle qui la reconnaît — ligature,
+  s long, u/v, i/j, apostrophe, trait d'union de fin de ligne, diacritique — ou
+  `other`. Une règle porte des exemples positifs et négatifs, rejoués au
+  chargement : sans eux, ou si l'un échoue, elle ne se charge pas. Filtre et
+  regroupement par type (page Erreurs, `cinoc errors --type`, `--group-by
+  type`, MCP) ; la part non classée est toujours dite. L'index passe au
+  schéma 3 : un index antérieur se reconstruit (D-413).
 - **Moteur déterministe** : pipelines OCR / HTR / VLM / OCR→LLM, exécutés par
   un orchestrateur unique (CLI **et** web), `RunManifest` reproductible,
   annulation et timeout coopératifs.

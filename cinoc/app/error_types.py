@@ -1,0 +1,201 @@
+"""Les types d'erreurs (couche 6, E5) : des règles en données, chacune prouvée
+par ses exemples.
+
+Une occurrence de l'index (un bloc d'éditions contigu du CER,
+``evaluation.occurrences``) reçoit le type de la **première** règle qui la
+reconnaît, dans l'ordre du fichier ``error_types.yaml`` ; aucune règle :
+``other``. Une règle est une donnée, comme un profil de normalisation : un
+identifiant, ses libellés FR/EN, et une ou plusieurs **formes** — des motifs
+(expressions régulières) sur ce que la référence attend, ce que la sortie lit,
+et au besoin le contexte qui précède ou qui suit.
+
+**Une règle sans exemple ne se charge pas.** Chacune porte des exemples
+positifs (une paire de textes dont au moins une occurrence reçoit ce type) et
+négatifs (une paire dont aucune occurrence ne le reçoit). Ils sont rejoués au
+chargement, sur la classification **complète** — un exemple masqué par une règle
+placée avant échoue aussi — et par la suite de tests : un fichier dont un
+exemple échoue n'est jamais utilisé.
+
+Le type n'entre dans aucun chiffre du banc : il range les occurrences de
+l'index, il ne change ni leur nombre ni le CER. La part de ``other`` est
+montrée partout où les types le sont.
+
+Distinct de la taxonomie du rapport (``evaluation.taxonomy``), qui classe des
+**mots** en huit classes fermées pour l'analyse d'un run : ces types-ci
+rangent les occurrences au caractère que la page Erreurs, ``cinoc errors`` et
+l'agent consultent.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from functools import cache
+from importlib import resources
+from typing import Any
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from cinoc.domain.errors import CinocError
+from cinoc.evaluation.occurrences import Occurrence, occurrences
+
+#: Le type d'une occurrence qu'aucune règle ne reconnaît.
+OTHER = "other"
+OTHER_LABELS = {"fr": "autre (non classée)", "en": "other (unclassified)"}
+
+_ID = re.compile(r"[a-z][a-z0-9_]*")
+
+
+class ErrorTypeError(CinocError):
+    """Une règle invalide, sans exemple, ou dont un exemple échoue."""
+
+
+class Shape(BaseModel):
+    """Une forme reconnue : chaque motif présent doit tenir. ``reference`` et
+    ``hypothesis`` s'appliquent au texte **entier** de chaque côté de
+    l'occurrence ; ``before`` doit finir le contexte qui précède, ``after``
+    commencer celui qui suit."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    reference: str | None = None
+    hypothesis: str | None = None
+    before: str | None = None
+    after: str | None = None
+
+    @model_validator(mode="after")
+    def _compiles(self) -> Shape:
+        if self.reference is None and self.hypothesis is None:
+            raise ValueError("une forme dit au moins reference ou hypothesis")
+        for pattern in (self.reference, self.hypothesis, self.before, self.after):
+            if pattern is not None:
+                re.compile(pattern)
+        return self
+
+    def matches(self, occurrence: Occurrence) -> bool:
+        return (
+            _full(self.reference, occurrence.reference)
+            and _full(self.hypothesis, occurrence.hypothesis)
+            and (
+                self.before is None
+                or re.search(f"(?:{self.before})\\Z", occurrence.before) is not None
+            )
+            and (
+                self.after is None or re.match(self.after, occurrence.after) is not None
+            )
+        )
+
+
+class Examples(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    #: Paires (référence, sortie) : au moins une occurrence reçoit ce type.
+    positive: tuple[tuple[str, str], ...] = Field(min_length=1)
+    #: Paires (référence, sortie) : aucune occurrence ne reçoit ce type.
+    negative: tuple[tuple[str, str], ...] = Field(min_length=1)
+
+
+class ErrorType(BaseModel):
+    """Une règle : son identifiant, ses libellés, ses formes, ses exemples."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    id: str
+    labels: dict[str, str]
+    shapes: tuple[Shape, ...] = Field(min_length=1)
+    examples: Examples
+
+    @field_validator("id")
+    @classmethod
+    def _id(cls, value: str) -> str:
+        if not _ID.fullmatch(value) or value == OTHER:
+            raise ValueError(f"identifiant invalide ou réservé : {value!r}")
+        return value
+
+    @field_validator("labels")
+    @classmethod
+    def _labels(cls, value: dict[str, str]) -> dict[str, str]:
+        if set(value) != {"fr", "en"} or not all(v.strip() for v in value.values()):
+            raise ValueError("libellés attendus : fr et en, non vides")
+        return value
+
+    def matches(self, occurrence: Occurrence) -> bool:
+        return any(shape.matches(occurrence) for shape in self.shapes)
+
+
+class ErrorTypes(BaseModel):
+    """Le jeu de règles, dans son ordre de priorité, et son empreinte."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    rules: tuple[ErrorType, ...]
+    #: SHA-256 du fichier : l'index la garde, un autre jeu le fait reconstruire.
+    digest: str
+
+    def classify(self, occurrence: Occurrence) -> str:
+        """Le type de ``occurrence`` : la première règle qui la reconnaît."""
+        for rule in self.rules:
+            if rule.matches(occurrence):
+                return rule.id
+        return OTHER
+
+    def labels(self, lang: str) -> dict[str, str]:
+        """Identifiant → libellé, ``other`` compris."""
+        found = {rule.id: rule.labels[lang] for rule in self.rules}
+        return {**found, OTHER: OTHER_LABELS[lang]}
+
+
+def parse_error_types(text: str) -> ErrorTypes:
+    """Valide un jeu de règles et **rejoue** chaque exemple ; refuse en
+    nommant la règle et l'exemple en défaut."""
+    raw: Any = yaml.safe_load(text)
+    if not isinstance(raw, list):
+        raise ErrorTypeError("error_types : une liste de règles est attendue.")
+    try:
+        rules = tuple(ErrorType.model_validate(item) for item in raw)
+    except ValueError as exc:
+        raise ErrorTypeError(f"error_types : règle invalide : {exc}") from exc
+    ids = [rule.id for rule in rules]
+    if len(set(ids)) != len(ids):
+        raise ErrorTypeError(f"error_types : identifiant en double dans {ids}.")
+    loaded = ErrorTypes(rules=rules, digest=hashlib.sha256(text.encode()).hexdigest())
+    for rule in rules:
+        for reference, hypothesis in rule.examples.positive:
+            if rule.id not in _types(loaded, reference, hypothesis):
+                raise ErrorTypeError(
+                    f"règle {rule.id!r} : l'exemple positif "
+                    f"{reference!r} → {hypothesis!r} n'en reçoit pas le type."
+                )
+        for reference, hypothesis in rule.examples.negative:
+            if rule.id in _types(loaded, reference, hypothesis):
+                raise ErrorTypeError(
+                    f"règle {rule.id!r} : l'exemple négatif "
+                    f"{reference!r} → {hypothesis!r} en reçoit le type."
+                )
+    return loaded
+
+
+@cache
+def load_error_types() -> ErrorTypes:
+    """Les règles livrées (``error_types.yaml``), vérifiées une fois."""
+    text = resources.files("cinoc.app").joinpath("error_types.yaml").read_text("utf-8")
+    return parse_error_types(text)
+
+
+def _types(rules: ErrorTypes, reference: str, hypothesis: str) -> set[str]:
+    return {rules.classify(o) for o in occurrences(reference, hypothesis)}
+
+
+def _full(pattern: str | None, text: str) -> bool:
+    return pattern is None or re.fullmatch(pattern, text) is not None
+
+
+__all__ = [
+    "OTHER",
+    "ErrorType",
+    "ErrorTypeError",
+    "ErrorTypes",
+    "load_error_types",
+    "parse_error_types",
+]

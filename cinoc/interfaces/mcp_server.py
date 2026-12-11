@@ -107,8 +107,10 @@ _DIAGNOSE = """Diagnostiquer le run {run}.
 3. Pour trois à cinq de ces pages : document_detail (toutes ses observations et
    l'issue de chaque étape), puis page_image pour regarder la page avant d'en
    dire quoi que ce soit.
-4. Si le run a son index des erreurs : errors_group (by="confusion") par
-   pipeline, pour les confusions les plus fréquentes, puis errors_search sur
+4. Si le run a son index des erreurs : errors_group (by="type") par
+   pipeline, pour les types d'erreurs et la part non classée (share : dites-la,
+   un type ne couvre jamais tout) ; errors_group (by="confusion") pour les
+   confusions les plus fréquentes, puis errors_search sur
    chacune pour en voir les occurrences en contexte et les pages où elles
    tombent ; line_image pour regarder la ligne d'une occurrence. Sans index,
    l'outil le dit : ne concluez rien sur les erreurs.
@@ -222,6 +224,7 @@ def build_server(reports_dir: Path, actions: AgentActions | None = None) -> Fast
         pipelines: list[str] | None = None,
         documents: list[str] | None = None,
         kinds: list[OccurrenceKind] | None = None,
+        error_types: list[str] | None = None,
         reference: str | None = None,
         hypothesis: str | None = None,
         contains: str | None = None,
@@ -235,7 +238,9 @@ def build_server(reports_dir: Path, actions: AgentActions | None = None) -> Fast
         ``hypothesis`` filtrent un texte exact ; ``contains`` cherche dans l'un
         ou l'autre ; ``order="edits"`` met les plus longues d'abord ;
         ``tolerated`` rend les différences que le profil de la vue replie —
-        jamais comptées. Exige l'index du run (``cinoc errors build``)."""
+        jamais comptées. ``error_types`` : les types d'erreurs (``other`` = non
+        classée) ; ``share`` dit toujours la part non classée de la sélection.
+        Exige l'index du run (``cinoc errors build``)."""
         return search_occurrences(
             indexed(run),
             _occurrence_query(
@@ -243,6 +248,7 @@ def build_server(reports_dir: Path, actions: AgentActions | None = None) -> Fast
                 pipelines=pipelines,
                 documents=documents,
                 kinds=kinds,
+                error_types=error_types,
                 reference=reference,
                 hypothesis=hypothesis,
                 contains=contains,
@@ -261,14 +267,16 @@ def build_server(reports_dir: Path, actions: AgentActions | None = None) -> Fast
         pipelines: list[str] | None = None,
         documents: list[str] | None = None,
         kinds: list[OccurrenceKind] | None = None,
+        error_types: list[str] | None = None,
         contains: str | None = None,
         tolerated: bool = False,
         limit: int = 50,
         offset: int = 0,
     ) -> dict[str, Any]:
         """Les occurrences groupées — ``confusion`` (VT → lu), ``kind``,
-        ``document`` ou ``pipeline`` —, les plus fréquentes d'abord, avec leur
-        nombre et leurs éditions."""
+        ``type`` (d'erreur, ``other`` = non classée), ``document`` ou
+        ``pipeline`` —, les plus fréquentes d'abord, avec leur nombre et leurs
+        éditions, et la part non classée (``share``)."""
         return group_occurrences(
             indexed(run),
             _occurrence_query(
@@ -276,6 +284,7 @@ def build_server(reports_dir: Path, actions: AgentActions | None = None) -> Fast
                 pipelines=pipelines,
                 documents=documents,
                 kinds=kinds,
+                error_types=error_types,
                 contains=contains,
                 tolerated=tolerated,
                 limit=limit,
@@ -361,6 +370,7 @@ def _occurrence_query(
     pipelines: list[str] | None,
     documents: list[str] | None,
     kinds: list[OccurrenceKind] | None,
+    error_types: list[str] | None,
     limit: int,
     offset: int,
     **fields: Any,
@@ -370,6 +380,7 @@ def _occurrence_query(
         pipelines=tuple(pipelines or ()),
         documents=tuple(documents or ()),
         kinds=tuple(kinds or ()),
+        error_types=tuple(error_types or ()),
         limit=min(max(limit, 1), ERRORS_MAX),
         offset=max(offset, 0),
         **fields,

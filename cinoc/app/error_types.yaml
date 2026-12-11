@@ -1,0 +1,149 @@
+# Types d'erreurs de l'index (D-413) : la première règle qui reconnaît une
+# occurrence lui donne son type ; aucune : « other ». Chaque règle porte des
+# exemples positifs et négatifs, rejoués au chargement et par les tests : une
+# règle sans exemple, ou dont un exemple échoue, ne se charge pas.
+# Une forme : des expressions régulières sur le texte entier de chaque côté de
+# l'occurrence (reference = ce que la VT attend, hypothesis = ce qui est lu),
+# et au besoin sur la fin du contexte qui précède (before) ou le début de celui
+# qui suit (after).
+
+- id: ligature
+  labels:
+    fr: ligature (ﬁ, ﬃ, ﬅ, œ…) lue décomposée, ou l'inverse
+    en: ligature (ﬁ, ﬃ, ﬅ, œ…) read decomposed, or the reverse
+  shapes:
+    - {reference: "ﬀ", hypothesis: "ff"}
+    - {reference: "ff", hypothesis: "ﬀ"}
+    - {reference: "ﬁ", hypothesis: "fi"}
+    - {reference: "fi", hypothesis: "ﬁ"}
+    - {reference: "ﬂ", hypothesis: "fl"}
+    - {reference: "fl", hypothesis: "ﬂ"}
+    - {reference: "ﬃ", hypothesis: "ffi"}
+    - {reference: "ffi", hypothesis: "ﬃ"}
+    - {reference: "ﬄ", hypothesis: "ffl"}
+    - {reference: "ffl", hypothesis: "ﬄ"}
+    - {reference: "ﬅ", hypothesis: "ſt"}
+    - {reference: "ſt", hypothesis: "ﬅ"}
+    - {reference: "ﬆ", hypothesis: "st"}
+    - {reference: "st", hypothesis: "ﬆ"}
+    - {reference: "œ", hypothesis: "oe"}
+    - {reference: "oe", hypothesis: "œ"}
+    - {reference: "Œ", hypothesis: "OE"}
+    - {reference: "OE", hypothesis: "Œ"}
+    - {reference: "æ", hypothesis: "ae"}
+    - {reference: "ae", hypothesis: "æ"}
+    - {reference: "Æ", hypothesis: "AE"}
+    - {reference: "AE", hypothesis: "Æ"}
+  examples:
+    positive:
+      - ["oﬃce", "office"]
+      - ["ſtyle", "ﬅyle"]
+      - ["œuvre", "oeuvre"]
+    negative:
+      - ["fin", "fun"]
+      - ["oﬃce", "oﬄce"]
+
+- id: long_s
+  labels:
+    fr: s long (ſ) lu f ou s, ou l'inverse
+    en: long s (ſ) read as f or s, or the reverse
+  shapes:
+    - {reference: "ſ+", hypothesis: "[fs]+"}
+    - {reference: "[fs]+", hypothesis: "ſ+"}
+  examples:
+    positive:
+      - ["ainſi", "ainfi"]
+      - ["ainſi", "ainsi"]
+      - ["Froiſſart", "Froissart"]
+      - ["Froissart", "Froiſſart"]
+    negative:
+      - ["ainsi", "ainfi"]
+
+- id: u_v
+  labels:
+    fr: u et v confondus
+    en: u and v confused
+  shapes:
+    - {reference: "[uv]", hypothesis: "[uv]"}
+    - {reference: "[UV]", hypothesis: "[UV]"}
+  examples:
+    positive:
+      - ["uiure", "vivre"]
+      - ["Vne", "Une"]
+    negative:
+      - ["uiure", "uiute"]
+      - ["une", "Une"]
+
+- id: i_j
+  labels:
+    fr: i et j confondus
+    en: i and j confused
+  shapes:
+    - {reference: "[ij]", hypothesis: "[ij]"}
+    - {reference: "[IJ]", hypothesis: "[IJ]"}
+  examples:
+    positive:
+      - ["iour", "jour"]
+      - ["Jean", "Iean"]
+    negative:
+      - ["iour", "lour"]
+
+- id: apostrophe
+  labels:
+    fr: apostrophe d'une autre forme (' ’ ʼ ‘)
+    en: apostrophe of another form (' ’ ʼ ‘)
+  shapes:
+    - {reference: "['’ʼ‘`´]", hypothesis: "['’ʼ‘`´]"}
+  examples:
+    positive:
+      - ["l'homme", "l’homme"]
+    negative:
+      - ["l'homme", "l homme"]
+
+- id: line_end_hyphen
+  labels:
+    fr: trait d'union de fin de ligne perdu ou ajouté
+    en: line-end hyphen lost or added
+  shapes:
+    - {reference: "[-¬⸗]\n", hypothesis: ""}
+    - {reference: "", hypothesis: "[-¬⸗]\n"}
+    - {reference: "\n", hypothesis: "", before: "[-¬⸗]"}
+    - {reference: "[-¬⸗]", hypothesis: "", after: "\n"}
+  examples:
+    positive:
+      - ["exem-\nple", "exemple"]
+      - ["exemple", "exem-\nple"]
+      - ["exem-\nple", "exem-ple"]
+      - ["exem¬\nple", "exem\nple"]
+    negative:
+      - ["ab\ncd", "abcd"]
+      - ["porte-plume", "porteplume"]
+
+- id: diacritic
+  labels:
+    fr: accent ou cédille perdu, ajouté ou changé (é → e, ç → c)
+    en: accent or cedilla lost, added or changed (é → e, ç → c)
+  shapes:
+    - {reference: "[aàáâäã]", hypothesis: "[aàáâäã]"}
+    - {reference: "[eéèêë]", hypothesis: "[eéèêë]"}
+    - {reference: "[iíìîï]", hypothesis: "[iíìîï]"}
+    - {reference: "[oóòôö]", hypothesis: "[oóòôö]"}
+    - {reference: "[uúùûü]", hypothesis: "[uúùûü]"}
+    - {reference: "[cç]", hypothesis: "[cç]"}
+    - {reference: "[yÿ]", hypothesis: "[yÿ]"}
+    - {reference: "[nñ]", hypothesis: "[nñ]"}
+    - {reference: "[AÀÁÂÄÃ]", hypothesis: "[AÀÁÂÄÃ]"}
+    - {reference: "[EÉÈÊË]", hypothesis: "[EÉÈÊË]"}
+    - {reference: "[IÍÌÎÏ]", hypothesis: "[IÍÌÎÏ]"}
+    - {reference: "[OÓÒÔÖ]", hypothesis: "[OÓÒÔÖ]"}
+    - {reference: "[UÚÙÛÜ]", hypothesis: "[UÚÙÛÜ]"}
+    - {reference: "[CÇ]", hypothesis: "[CÇ]"}
+  examples:
+    positive:
+      - ["Imprimé à Paris", "Imprime a Paris"]
+      - ["leçon", "lecon"]
+      - ["deja", "déjà"]
+      - ["ÉTAT", "ETAT"]
+    negative:
+      - ["maison", "rnaison"]
+      - ["été", "Été"]

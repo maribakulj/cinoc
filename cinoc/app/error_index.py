@@ -25,7 +25,7 @@ import hashlib
 import json
 from bisect import bisect_right
 from collections.abc import Iterator
-from dataclasses import astuple
+from dataclasses import astuple, replace
 from functools import partial
 from pathlib import Path
 from typing import Literal
@@ -40,9 +40,11 @@ from cinoc.adapters.storage.error_index_store import (
     OccurrenceFilter,
     OccurrenceRecord,
     PageRecord,
+    Table,
     TextRecord,
     UnitRecord,
 )
+from cinoc.app.error_types import OTHER, ErrorTypes, load_error_types
 from cinoc.app.ground_truth_lines import ground_truth_lines
 from cinoc.app.modules import ModuleRegistry
 from cinoc.app.orchestrator import run
@@ -67,7 +69,7 @@ from cinoc.evaluation.statistics import EditCounts
 #: La métrique dont l'index localise les éditions : le CER, au caractère.
 INDEXED_METRIC = "cer"
 #: Version du schéma de l'index ; un index d'une autre version est reconstruit.
-INDEX_SCHEMA = "2"
+INDEX_SCHEMA = "3"
 #: Lignes rendues au plus par page de recherche.
 MAX_LIMIT = 500
 
@@ -100,6 +102,8 @@ class OccurrenceQuery(BaseModel):
     pipelines: tuple[str, ...] = ()
     documents: tuple[str, ...] = ()
     kinds: tuple[Literal["substitution", "deletion", "insertion", "mixed"], ...] = ()
+    #: Types d'erreurs (``app.error_types``, ``other`` compris).
+    error_types: tuple[str, ...] = ()
     reference: str | None = None
     hypothesis: str | None = None
     contains: str | None = None
@@ -137,6 +141,18 @@ class OccurrenceRow(BaseModel):
     line: int | None
     #: ``None`` : occurrence **comptée** ; sinon la règle qui la replie (G4).
     rule: str | None
+    #: Le type d'erreur ; ``other`` : aucune règle ne la reconnaît.
+    error_type: str
+
+
+class TypeShare(BaseModel):
+    """La part non classée (``other``) d'une sélection, quel que soit le type
+    demandé : montrée partout où les types le sont (E5)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    unclassified: int
+    occurrences: int
 
 
 class OccurrencePage(BaseModel):
@@ -145,6 +161,7 @@ class OccurrencePage(BaseModel):
     run_id: str
     #: ``True`` : ces lignes sont des différences tolérées, hors de tout compte.
     tolerated: bool
+    share: TypeShare
     total: int
     rows: tuple[OccurrenceRow, ...]
     next_offset: int | None
@@ -168,6 +185,7 @@ class GroupPage(BaseModel):
     metric: str
     tolerated: bool
     by: str
+    share: TypeShare
     total_groups: int
     rows: tuple[GroupRow, ...]
     next_offset: int | None
@@ -206,6 +224,7 @@ def build_error_index(
         text_sink=keep,
     )
     views = {view.name: view for view in spec.evaluation.views}
+    types = load_error_types()
     geometry = {
         document.id: lines
         for document in spec.corpus.documents
@@ -248,13 +267,18 @@ def build_error_index(
                 o,
                 None if starts is None else bisect_right(starts, o.ref_start),
                 None,
+                types,
             )
             for o in unit
         ]
         if raw_reference is not None and scored.raw_hypothesis is not None:
             folded += [
                 _record(
-                    key, o, raw_reference.count("\n", 0, o.ref_start) + 1, _rule(view)
+                    key,
+                    o,
+                    raw_reference.count("\n", 0, o.ref_start) + 1,
+                    _rule(view),
+                    types,
                 )
                 for o in tolerated(raw_reference, scored.raw_hypothesis, fold)
             ]
@@ -279,6 +303,7 @@ def build_error_index(
             "pipelines": json.dumps(sorted({u.pipeline for u in units})),
             "occurrences": str(len(found)),
             "tolerated": str(len(folded)),
+            "error_types": types.digest,
         },
         units,
         found,
@@ -339,6 +364,7 @@ def search_occurrences(result_path: Path, query: OccurrenceQuery) -> OccurrenceP
     return OccurrencePage(
         run_id=meta["run_id"],
         tolerated=query.tolerated,
+        share=_share(store, query),
         total=total,
         rows=tuple(
             OccurrenceRow(metric=meta["metric"], **record.__dict__)
@@ -361,7 +387,9 @@ def group_occurrences(
         offset=query.offset,
         table="tolerated" if query.tolerated else "occurrences",
     )
-    names = {"confusion": ("reference", "hypothesis")}.get(by, (by,))
+    names = {"confusion": ("reference", "hypothesis"), "type": ("error_type",)}.get(
+        by, (by,)
+    )
     following = query.offset + len(groups)
     return GroupPage(
         run_id=meta["run_id"],
@@ -369,6 +397,7 @@ def group_occurrences(
         metric=meta["metric"],
         tolerated=query.tolerated,
         by=by,
+        share=_share(store, query),
         total_groups=total,
         rows=tuple(
             GroupRow(
@@ -439,7 +468,11 @@ def _fingerprint(
 
 
 def _record(
-    key: _Key, occurrence: Occurrence, line: int | None, rule: str | None
+    key: _Key,
+    occurrence: Occurrence,
+    line: int | None,
+    rule: str | None,
+    types: ErrorTypes,
 ) -> OccurrenceRecord:
     return OccurrenceRecord(
         *key,
@@ -447,6 +480,7 @@ def _record(
         rank=occurrence.rank,
         line=line,
         rule=rule,
+        error_type=types.classify(occurrence),
     )
 
 
@@ -485,12 +519,24 @@ def open_index(
     return store, meta
 
 
+def _share(store: ErrorIndexStore, query: OccurrenceQuery) -> TypeShare:
+    """Combien d'occurrences de la sélection, hors filtre de type, sont
+    ``other`` — et sur combien."""
+    selection = replace(_selection(query), error_types=())
+    table: Table = "tolerated" if query.tolerated else "occurrences"
+    return TypeShare(
+        unclassified=store.count(replace(selection, error_types=(OTHER,)), table=table),
+        occurrences=store.count(selection, table=table),
+    )
+
+
 def _selection(query: OccurrenceQuery) -> OccurrenceFilter:
     return OccurrenceFilter(
         view=query.view,
         pipelines=query.pipelines,
         documents=query.documents,
         kinds=query.kinds,
+        error_types=query.error_types,
         reference=query.reference,
         hypothesis=query.hypothesis,
         contains=query.contains,
@@ -508,6 +554,7 @@ __all__ = [
     "OccurrencePage",
     "OccurrenceQuery",
     "OccurrenceRow",
+    "TypeShare",
     "build_error_index",
     "describe_index",
     "group_occurrences",
