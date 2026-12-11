@@ -35,6 +35,7 @@ from tempfile import TemporaryDirectory
 from cinoc.adapters.storage.history_store import HistoryStore
 from cinoc.adapters.storage.job_store import JobState, JobStore
 from cinoc.adapters.storage.publisher import NoopPublisher, ResultPublisher
+from cinoc.app.action_journal import Action, ActionJournal, Actor, Outcome, Transport
 from cinoc.app.alto_store import AltoStore
 from cinoc.app.history import record_run
 from cinoc.app.modules.registry import ModuleRegistry
@@ -75,6 +76,7 @@ class JobRunner:
         alto_store: AltoStore | None = None,
         archive_dir: Path | None = None,
         paths_root: Path | None = None,
+        journal: ActionJournal | None = None,
     ) -> None:
         self._store = store
         self._registry = registry
@@ -98,6 +100,10 @@ class JobRunner:
         #: Racine des corpus déposés : le ``RunResult`` publié y rapporte ses
         #: chemins au lieu de citer ceux du serveur (``app.portable_paths``).
         self._paths_root = paths_root
+        #: Journal des actions (G6) : lancement, annulation et fin de chaque job.
+        #: ``None`` → pas de journal (tests, usages hors station).
+        self._journal = journal
+        self._who: dict[str, tuple[Actor, Transport]] = {}
         self._controls: dict[str, RunControl] = {}
         self._threads: dict[str, threading.Thread] = {}
         self._lock = threading.Lock()
@@ -107,11 +113,20 @@ class JobRunner:
         """Le ``JobStore`` lu par le web pour restituer l'état des jobs."""
         return self._store
 
-    def launch(self, build_spec: SpecBuilder, *, budget: int | None = None) -> str:
+    def launch(
+        self,
+        build_spec: SpecBuilder,
+        *,
+        budget: int | None = None,
+        actor: Actor = "person",
+        transport: Transport = "web",
+        target: str = "",
+    ) -> str:
         """Crée un job, démarre son thread, renvoie son identifiant.
 
         ``budget`` : plafond d'appels facturés (``app.run_case``) ; dépassé, le
-        job échoue avant tout appel. ``None`` : pas de plafond."""
+        job échoue avant tout appel. ``None`` : pas de plafond. ``actor``,
+        ``transport`` et ``target`` (ce qui est lancé) vont au journal."""
         job = self._store.create()
         control = RunControl()
         thread = threading.Thread(
@@ -123,6 +138,8 @@ class JobRunner:
         with self._lock:
             self._controls[job.id] = control
             self._threads[job.id] = thread
+            self._who[job.id] = (actor, transport)
+        self._log(job.id, "run_launch", "accepted", f"{target} · budget {budget}")
         thread.start()
         return job.id
 
@@ -134,7 +151,24 @@ class JobRunner:
         if control is None or job is None or job.state.is_terminal:
             return False
         control.trigger_cancel()
+        self._log(job_id, "run_cancel", "accepted")
         return True
+
+    def _log(
+        self, job_id: str, action: Action, outcome: Outcome, detail: str = ""
+    ) -> None:
+        if self._journal is None:
+            return
+        with self._lock:
+            actor, transport = self._who.get(job_id, ("person", "web"))
+        self._journal.record(
+            actor=actor,
+            transport=transport,
+            action=action,
+            target=job_id,
+            outcome=outcome,
+            detail=detail,
+        )
 
     def cancel_all(self, timeout: float = 30.0) -> None:
         """Annule **tous** les jobs en cours et attend leur fin (``timeout`` par
@@ -207,15 +241,18 @@ class JobRunner:
                 self._record_safe(result)
         except RunCancelledError:
             self._store.update(job_id, state=JobState.CANCELLED)
+            self._log(job_id, "run_end", "cancelled")
         except CinocError as exc:
             logger.warning("[jobs] run %s échoué : %s", job_id, exc)
             self._store.update(job_id, state=JobState.FAILED, error=str(exc))
+            self._log(job_id, "run_end", "failed", str(exc))
         except Exception as exc:
             # Catch-all **intentionnel** (vérifié Lot G) : un thread worker ne doit
             # jamais mourir en silence — toute erreur inattendue du run est tracée
             # et le job passe FAILED (jamais bloqué en RUNNING).
             logger.warning("[jobs] run %s erreur inattendue : %s", job_id, exc)
             self._store.update(job_id, state=JobState.FAILED, error=str(exc))
+            self._log(job_id, "run_end", "failed", str(exc))
         else:
             self._store.update(
                 job_id,
@@ -223,6 +260,7 @@ class JobRunner:
                 report_name=run_id,
                 published_url=published_url,
             )
+            self._log(job_id, "run_end", "done", run_id)
 
     def _persist_artifacts(
         self, outputs: PipelineOutputs, manifest: RunManifest

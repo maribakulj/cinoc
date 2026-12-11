@@ -303,6 +303,13 @@ MCP: dict[str, str] = {
     "compare": "cli:compare",
     "errors_search": "cli:errors",
     "errors_group": "cli:errors",
+    # Les actions (D-412), ouvertes par `cinoc mcp --specs-dir` : le même cas
+    # d'usage que `cinoc run` (`--check`, `--offline`) et que le suivi web.
+    "run_plan": "cli:run",
+    "run_launch": "cli:run",
+    "run_rescore": "cli:run",
+    "run_status": "web:GET /api/runs/{job_id}",
+    "run_cancel": "web:POST /api/runs/{job_id}/cancel",
 }
 
 

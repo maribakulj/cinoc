@@ -29,7 +29,11 @@ from cinoc.app.results import dump_run_result  # noqa: E402
 from cinoc.app.resume import ResumeStore  # noqa: E402
 from cinoc.app.run_query import ObservationQuery, query_observations  # noqa: E402
 from cinoc.evaluation.result import RunResult  # noqa: E402
-from cinoc.interfaces.mcp_server import PAGE_PX, TOOLS, build_server  # noqa: E402
+from cinoc.interfaces.mcp_server import (  # noqa: E402
+    PAGE_PX,
+    READ_TOOLS,
+    build_server,
+)
 
 
 @pytest.fixture(scope="module")
@@ -90,7 +94,8 @@ def _json(reply: Any) -> Any:
 def test_the_server_offers_the_declared_tools(runs: tuple[Path, RunResult]) -> None:
     root, _ = runs
     (names,) = _session(root, [])
-    assert names == sorted(TOOLS)
+    # Sans dossier de specs, aucun outil d'action (D-412).
+    assert names == sorted(READ_TOOLS)
 
 
 def test_an_agent_reads_what_the_cli_reads(runs: tuple[Path, RunResult]) -> None:

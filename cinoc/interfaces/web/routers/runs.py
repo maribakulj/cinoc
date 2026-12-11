@@ -199,7 +199,7 @@ def build_runs_router(
                     detail="démonstration : ne s'exécute pas sur un corpus "
                     "(ajoute au moins une recette à la file).",
                 )
-            return {"job_id": runner.launch(demo_spec_builder(run_id))}
+            return {"job_id": runner.launch(demo_spec_builder(run_id), target="demo")}
         if req.corpus_id is None:
             raise HTTPException(
                 status_code=422,
@@ -214,7 +214,7 @@ def build_runs_router(
         except RecipeError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         _garder(spec)
-        return {"job_id": runner.launch(lambda _ws: spec)}
+        return {"job_id": runner.launch(lambda _ws: spec, target=spec.corpus.name)}
 
     def _refuser_cli(kinds: set[str]) -> None:
         """Refuse toute brique de ``CLI_ONLY_KINDS``, **quel que soit le mode**.
@@ -362,7 +362,7 @@ def build_runs_router(
         except RecipeError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         _garder(spec)
-        return {"job_id": runner.launch(lambda _ws: spec)}
+        return {"job_id": runner.launch(lambda _ws: spec, target=spec.corpus.name)}
 
     @router.post(
         "/api/runs/config", dependencies=[Depends(csrf_protect)]

@@ -33,6 +33,7 @@ from cinoc.adapters.storage import JobStore
 from cinoc.adapters.storage.history_store import HistoryStore
 from cinoc.adapters.storage.publisher import resolve_publisher
 from cinoc.app import resolve_code_version
+from cinoc.app.action_journal import JOURNAL_NAME, ActionJournal
 from cinoc.app.alto_store import AltoStore
 from cinoc.app.corpus_import import (
     HF_AUTHOR_ENV,
@@ -292,6 +293,8 @@ def create_app(
         # dossier de données inscriptible : elle survit au workspace du job.
         archive_dir=runtime_dir / "archives",
         paths_root=uploads_root,
+        # Journal des actions (G6) : chaque lancement, annulation et fin.
+        journal=ActionJournal(runtime_dir / JOURNAL_NAME),
     )
     corpus_store = CorpusStore(uploads_root)
     # L'arrêt du serveur (Ctrl-C : uvicorn le reçoit) annule les jobs en vol

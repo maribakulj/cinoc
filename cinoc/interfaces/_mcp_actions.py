@@ -1,0 +1,199 @@
+"""Les outils d'action du serveur MCP (couche 8) : un agent lance, suit,
+annule et re-note un run — par le même cas d'usage que la CLI et le web.
+
+**Ce qu'un agent peut lancer** : les specs qu'une personne a déposées dans un
+dossier (``cinoc mcp --specs-dir``). L'agent choisit laquelle, il n'en écrit
+aucune : les moteurs, les modèles, les réglages et le corpus restent ceux
+qu'une personne a relus.
+
+**Ce qu'il peut dépenser** : le budget que la personne a posé
+(``cinoc mcp --budget``, zéro par défaut), en appels facturés
+(``app.run_case``). Aucun outil ne le lit en argument ni ne le relève : un run
+qui le dépasserait est refusé avant tout appel.
+
+**Ce qu'il laisse** : une ligne au journal (``app.action_journal``) pour
+chaque lancement, refus, annulation, re-notation et fin de run.
+
+Sans ``--specs-dir`` — et toujours en mode public — ces outils n'existent pas :
+le serveur reste en lecture seule.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from cinoc.adapters.storage.job_store import JobStore
+from cinoc.app import load_run_spec, resolve_code_version
+from cinoc.app.action_journal import JOURNAL_NAME, ActionJournal
+from cinoc.app.jobs import JobRunner
+from cinoc.app.modules import (
+    ModuleRegistry,
+    discover_plugins,
+    register_default_modules,
+)
+from cinoc.app.results import dump_run_result
+from cinoc.app.resume import ResumeStore
+from cinoc.app.run_case import check_budget, execute_run, plan_run
+from cinoc.domain.errors import CinocError
+from cinoc.domain.run_spec import RunSpec
+
+if TYPE_CHECKING:  # pragma: no cover
+    from mcp.server.fastmcp import FastMCP
+
+#: Les outils d'action, déclarés au garde-fou de parité avec ceux de lecture.
+ACTION_TOOLS: tuple[str, ...] = (
+    "run_plan",
+    "run_launch",
+    "run_status",
+    "run_cancel",
+    "run_rescore",
+)
+
+_SPEC_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.ya?ml")
+_JOB_ID = re.compile(r"[0-9a-f]{8,64}")
+
+
+class ActionRefusedError(CinocError):
+    """Une action d'agent refusée : spec inconnue, job inconnu, budget."""
+
+
+@dataclass
+class AgentActions:
+    """Ce dont les outils d'action ont besoin, posé par la personne qui lance
+    le serveur : le dossier de specs, le budget, le lanceur et son journal."""
+
+    reports_dir: Path
+    specs_dir: Path
+    budget: int
+    registry: ModuleRegistry
+    runner: JobRunner
+    journal: ActionJournal
+
+    @classmethod
+    def build(cls, reports_dir: Path, specs_dir: Path, budget: int) -> AgentActions:
+        registry = ModuleRegistry()
+        register_default_modules(registry)
+        discover_plugins(registry, enabled=True)  # comme la CLI : code local
+        journal = ActionJournal(reports_dir / JOURNAL_NAME)
+        runner = JobRunner(
+            store=JobStore(),
+            registry=registry,
+            reports_dir=reports_dir,
+            code_version=resolve_code_version(),
+            archive_dir=reports_dir / "archives",
+            paths_root=specs_dir,
+            journal=journal,
+        )
+        return cls(reports_dir, specs_dir, budget, registry, runner, journal)
+
+    def spec(self, name: str) -> RunSpec:
+        """La spec ``name`` du dossier de specs, et rien d'autre."""
+        known = sorted(p.name for p in self.specs_dir.glob("*.y*ml"))
+        if not _SPEC_NAME.fullmatch(name) or name not in known:
+            raise ActionRefusedError(
+                f"spec inconnue : {name!r}. Specs déposées : {', '.join(known) or '—'}."
+            )
+        return load_run_spec(self.specs_dir / name)
+
+    def refuse(self, action: str, target: str, exc: CinocError) -> None:
+        self.journal.record(
+            actor="agent",
+            transport="mcp",
+            action="run_rescore" if action == "run_rescore" else "run_launch",
+            target=target,
+            outcome="refused",
+            detail=str(exc),
+        )
+
+
+def register_actions(server: FastMCP, actions: AgentActions) -> None:
+    """Pose les outils d'action sur ``server``."""
+
+    @server.tool()
+    def run_plan(spec: str, repeat: int = 1) -> dict[str, Any]:
+        """Ce que la spec ferait, sans rien exécuter : pipelines, vues, notes,
+        appels facturés et ce qui s'en chiffre ; et si le budget les couvre."""
+        plan = plan_run(actions.spec(spec), actions.registry, repeat=repeat)
+        try:
+            check_budget(plan.estimate, actions.budget)
+            within, why = True, ""
+        except CinocError as exc:
+            within, why = False, str(exc)
+        return {
+            **plan.model_dump(mode="json"),
+            "budget": actions.budget,
+            "within_budget": within,
+            "refusal": why,
+        }
+
+    @server.tool()
+    def run_launch(spec: str) -> dict[str, str]:
+        """Lance la spec en tâche de fond ; rend l'identifiant du job. Refusé,
+        avant tout appel, si le run dépasse le budget posé par la personne."""
+        try:
+            loaded = actions.spec(spec)
+            check_budget(plan_run(loaded, actions.registry).estimate, actions.budget)
+        except CinocError as exc:
+            actions.refuse("run_launch", spec, exc)
+            raise
+        job_id = actions.runner.launch(
+            lambda _ws: loaded,
+            budget=actions.budget,
+            actor="agent",
+            transport="mcp",
+            target=spec,
+        )
+        return {"job_id": job_id}
+
+    @server.tool()
+    def run_status(job_id: str) -> dict[str, Any]:
+        """L'état d'un job lancé ici : avancement, rapport produit, erreur."""
+        job = actions.runner.store.get(job_id)
+        if job is None:
+            raise ActionRefusedError(f"job inconnu : {job_id!r}.")
+        return job.model_dump(mode="json")
+
+    @server.tool()
+    def run_cancel(job_id: str) -> dict[str, bool]:
+        """Demande l'annulation d'un job en cours ; ce qu'il a payé reste dans
+        son archive."""
+        return {"cancelled": actions.runner.cancel(job_id)}
+
+    @server.tool()
+    def run_rescore(spec: str, job_id: str) -> dict[str, str]:
+        """Re-note, sans appeler aucun moteur, l'archive d'un job lancé ici,
+        sous les vues de ``spec`` ; rend le nom du nouveau rapport."""
+        target = f"{spec} ← {job_id}"
+        try:
+            archive = actions.reports_dir / "archives" / job_id
+            if not _JOB_ID.fullmatch(job_id) or not archive.is_dir():
+                raise ActionRefusedError(f"aucune archive pour le job {job_id!r}.")
+            loaded = actions.spec(spec)
+            (result,), _ = execute_run(
+                loaded,
+                registry=actions.registry,
+                code_version=resolve_code_version(),
+                mode="rescore",
+                resume_store=ResumeStore(archive),
+                paths_root=actions.specs_dir,
+            )
+        except CinocError as exc:
+            actions.refuse("run_rescore", target, exc)
+            raise
+        run_id = result.manifest.run_id
+        dump_run_result(result, actions.reports_dir / f"{run_id}.json")
+        actions.journal.record(
+            actor="agent",
+            transport="mcp",
+            action="run_rescore",
+            target=target,
+            outcome="done",
+            detail=run_id,
+        )
+        return {"run": run_id}
+
+
+__all__ = ["ACTION_TOOLS", "ActionRefusedError", "AgentActions", "register_actions"]
