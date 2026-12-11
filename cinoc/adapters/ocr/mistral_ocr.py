@@ -127,7 +127,12 @@ def _invoke_mistral_ocr(
             )
 
         response = call_resilient(
-            "mistral", process, deadline=deadline, control=ctrl, meter=meter
+            "mistral",
+            process,
+            deadline=deadline,
+            control=ctrl,
+            meter=meter,
+            billable=True,
         )
     except CinocError:
         raise  # délai, annulation : déjà typés

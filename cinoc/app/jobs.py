@@ -40,7 +40,7 @@ from cinoc.app.alto_store import AltoStore
 from cinoc.app.history import record_run
 from cinoc.app.modules.registry import ModuleRegistry
 from cinoc.app.orchestrator import PipelineOutputs, UnitProgress
-from cinoc.app.results import dump_run_result
+from cinoc.app.results import write_new_run_result
 from cinoc.app.resume import ResumeStore
 from cinoc.app.run_case import execute_run
 from cinoc.app.segmentation import SegmentationStore
@@ -51,7 +51,7 @@ from cinoc.domain.pipeline import INITIAL_STEP_ID
 from cinoc.domain.run import RunManifest
 from cinoc.domain.run_spec import RunSpec
 from cinoc.evaluation.result import RunResult
-from cinoc.pipeline.run_control import RunControl
+from cinoc.pipeline.run_control import CallBudget, RunControl
 
 logger = logging.getLogger(__name__)
 
@@ -118,6 +118,7 @@ class JobRunner:
         build_spec: SpecBuilder,
         *,
         budget: int | None = None,
+        calls: CallBudget | None = None,
         actor: Actor = "person",
         transport: Transport = "web",
         target: str = "",
@@ -125,10 +126,11 @@ class JobRunner:
         """Crée un job, démarre son thread, renvoie son identifiant.
 
         ``budget`` : plafond d'appels facturés (``app.run_case``) ; dépassé, le
-        job échoue avant tout appel. ``None`` : pas de plafond. ``actor``,
+        job échoue avant tout appel. ``None`` : pas de plafond. ``calls`` : le
+        plafond tenu à l'exécution, quand plusieurs jobs le partagent. ``actor``,
         ``transport`` et ``target`` (ce qui est lancé) vont au journal."""
         job = self._store.create()
-        control = RunControl()
+        control = RunControl(calls=calls)
         thread = threading.Thread(
             target=self._execute,
             args=(job.id, build_spec, control, budget),
@@ -236,7 +238,7 @@ class JobRunner:
                 self._reports_dir.mkdir(parents=True, exist_ok=True)
                 run_id = result.manifest.run_id
                 result_path = self._reports_dir / f"{run_id}.json"
-                dump_run_result(result, result_path)
+                write_new_run_result(result, result_path)
                 published_url = self._publish_safe(run_id, result_path)
                 self._record_safe(result)
         except RunCancelledError:

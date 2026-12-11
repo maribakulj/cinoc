@@ -28,6 +28,18 @@ def dump_run_result(result: RunResult, path: str | Path) -> None:
     Path(path).write_bytes(run_result_bytes(result))
 
 
+def write_new_run_result(result: RunResult, path: str | Path) -> None:
+    """``dump_run_result`` vers un fichier **neuf** : un résultat déjà là n'est jamais
+    remplacé (D-417) — son index et son carnet de revue porteraient sur un autre."""
+    try:
+        with Path(path).open("xb") as handle:
+            handle.write(run_result_bytes(result))
+    except FileExistsError as exc:
+        raise RunResultError(
+            f"{Path(path).name} existe déjà : un résultat n'est pas remplacé."
+        ) from exc
+
+
 def load_run_result(path: str | Path) -> RunResult:
     """Charge un ``RunResult`` depuis un fichier JSON.
 
@@ -47,4 +59,10 @@ def load_run_result(path: str | Path) -> RunResult:
         raise RunResultError(f"RunResult illisible : {exc}.") from exc
 
 
-__all__ = ["RunResultError", "dump_run_result", "load_run_result", "run_result_bytes"]
+__all__ = [
+    "RunResultError",
+    "dump_run_result",
+    "load_run_result",
+    "run_result_bytes",
+    "write_new_run_result",
+]

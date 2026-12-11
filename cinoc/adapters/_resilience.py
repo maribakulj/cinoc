@@ -57,7 +57,12 @@ from typing import Any, TypeVar
 from urllib.parse import urlsplit
 
 from cinoc.domain.deadline import Deadline
-from cinoc.domain.errors import AdapterStepError, DeadlineExceeded, RunCancelledError
+from cinoc.domain.errors import (
+    AdapterStepError,
+    CallBudgetExceeded,
+    DeadlineExceeded,
+    RunCancelledError,
+)
 from cinoc.domain.usage import ResourceUsage
 from cinoc.pipeline.run_control import RunControl
 
@@ -376,6 +381,7 @@ def call_resilient(
     endpoint: str | None = None,
     control: RunControl | None = None,
     meter: BillingMeter | None = None,
+    billable: bool = False,
     is_retryable: Callable[[BaseException], bool] = is_transient,
     retry_after: Callable[[BaseException], float | None] = http_retry_after,
     attempts: int = _DEFAULT_ATTEMPTS,
@@ -400,6 +406,11 @@ def call_resilient(
       **sauf** si elle dépasse le temps restant (``DeadlineExceeded``, qui nomme
       la dernière erreur) ; l'attente est interrompue par l'annulation ;
     - sinon l'exception remonte (l'appelant la traduit en ``AdapterStepError``).
+
+    ``billable`` : l'appel est facturé, il se réserve sur le plafond du run
+    (``control.calls``) avant **chaque** tentative ; plus rien de réservable →
+    ``CallBudgetExceeded``, rien n'est parti. Une tentative échouée ne rend sa place
+    que si elle n'a pas pu être facturée (:func:`attempt_billed`).
 
     ``meter`` compte les tentatives facturables. ``sleep``/``jitter``
     injectables (tests déterministes). **Ne change que le *timing*, jamais la
@@ -426,12 +437,23 @@ def call_resilient(
             # ne part après l'arrêt (D-299).
             slot.release()
             raise RunCancelledError(f"{provider} : run annulé avant l'appel.")
+        calls = ctrl.calls if billable else None
+        if calls is not None and not calls.reserve():
+            slot.release()
+            raise CallBudgetExceeded(
+                f"{provider} : budget de {calls.limit} appel(s) facturé(s) atteint, "
+                f"tentative {attempt + 1} non envoyée.",
+                billed=meter.usage() if meter is not None else None,
+            )
         delay = 0.0
         try:
             result = fn()
         except Exception as exc:
-            if meter is not None and attempt_billed(exc):
+            billed = attempt_billed(exc)
+            if meter is not None and billed:
                 meter.pages += 1
+            if calls is not None:
+                calls.failed(billed=billed)
             if ctrl.is_cancelled():
                 raise RunCancelledError(
                     f"{provider} : run annulé pendant l'appel."

@@ -196,6 +196,20 @@ def test_every_brick_that_reads_a_key_is_counted() -> None:
     assert set(BILLED_PRODUCERS.values()) <= facturees
 
 
+def test_every_billed_call_is_reserved_on_the_budget() -> None:
+    """Chaque brique facturée déclare son appel ``billable`` : sans quoi le plafond
+    ne le verrait pas partir (D-417)."""
+    adapters = Path(run_case.__file__).parents[1] / "adapters"
+    pricing = load_pricing()
+    facturees = {*pricing["token_kinds"], *pricing["cloud_page_kinds"]}
+    reservent = {
+        p.stem
+        for p in adapters.rglob("*.py")
+        if "billable=True" in p.read_text(encoding="utf-8")
+    }
+    assert reservent == facturees
+
+
 def test_the_calls_already_engaged_count_against_the_budget() -> None:
     estimate = estimate_cost(_spec("openai:g", _GPT))
     check_budget(estimate, 6, engaged=3)

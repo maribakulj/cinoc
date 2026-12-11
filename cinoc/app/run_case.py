@@ -51,7 +51,7 @@ from cinoc.domain.errors import CinocError
 from cinoc.domain.run_spec import RunSpec
 from cinoc.evaluation.economics import load_pricing
 from cinoc.evaluation.result import RunResult
-from cinoc.pipeline.run_control import RunControl
+from cinoc.pipeline.run_control import CallBudget, RunControl
 
 
 class BudgetError(CinocError):
@@ -68,8 +68,8 @@ class BilledStep(BaseModel):
     kind: str
     model: str | None
     billing: Literal["tokens", "pages"]
-    #: Appels au moins (une fois par document et par répétition) ; exactement,
-    #: si ``unbounded`` est vide.
+    #: Appels prévus : un par document et par répétition, au moins ; exactement, si
+    #: ``unbounded`` est vide et qu'aucun appel coupé n'est recommencé.
     calls: int
     #: Pourquoi le nombre d'appels n'est pas connu avant le run ; ``""`` : il
     #: l'est.
@@ -268,10 +268,18 @@ def execute_run(
 ) -> tuple[tuple[RunResult, ...], VarianceSummary]:
     """Contrôle, vérifie le budget (sauf une re-notation, qui n'appelle aucun
     moteur), puis exécute ``repeat`` fois. Rend ``(résultats, fourchette)``
-    comme :func:`run_repeatedly`."""
+    comme :func:`run_repeatedly`.
+
+    Le budget borne aussi l'**exécution** (D-417) : chaque tentative facturable se
+    réserve sur ``control.calls`` (posé ici s'il ne l'est pas déjà), celles qui
+    recommencent un appel coupé comprises."""
     check_run(spec, registry)
     if mode != "rescore":
         check_budget(estimate_cost(spec, repeat=repeat), budget)
+        if budget is not None:
+            control = control if control is not None else RunControl()
+            if control.calls is None:
+                control.calls = CallBudget(budget)
 
     def once(index: int) -> RunResult:
         if on_repetition is not None:

@@ -30,6 +30,7 @@ from cinoc.interfaces._cli_parser import build_parser  # noqa: E402
 from cinoc.interfaces._mcp_actions import ACTION_TOOLS, AgentActions  # noqa: E402
 from cinoc.interfaces._mcp_command import run_mcp  # noqa: E402
 from cinoc.interfaces.mcp_server import TOOLS, build_server  # noqa: E402
+from cinoc.pipeline.run_control import RunControl  # noqa: E402
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
 
@@ -64,12 +65,11 @@ _FACTUREE = {
 
 @pytest.fixture
 def dirs(tmp_path: Path) -> tuple[Path, Path]:
-    specs = tmp_path / "specs"
+    reports = tmp_path / "reports"
+    specs = reports / "specs"
     shutil.copytree(EXAMPLES, specs)
     (specs / "d.png").write_bytes(b"\x89PNG\r\n\x1a\n")
     (specs / "facturee.yaml").write_text(yaml.safe_dump(_FACTUREE), encoding="utf-8")
-    reports = tmp_path / "reports"
-    reports.mkdir()
     return reports, specs
 
 
@@ -223,6 +223,108 @@ def test_the_budget_is_shared_by_every_run_the_agent_launches(
         if r.action == "run_launch"
     ]
     assert lancements == ["accepted", "refused", "accepted"]
+
+
+def test_the_budget_holds_during_the_run_retries_included(
+    dirs: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """D-417 : un appel coupé après envoi a pu être facturé. Recommencé, il en
+    consommait deux pour un de prévu ; le budget n'était vérifié qu'avant."""
+    import httpx
+
+    from cinoc.adapters._resilience import call_resilient
+    from cinoc.domain.deadline import Deadline
+
+    partis: list[int] = []
+
+    def _moteur(*_a: object, control: RunControl, **_k: object) -> None:
+        def coupe() -> None:
+            partis.append(1)
+            raise httpx.ReadTimeout("coupé")
+
+        call_resilient(
+            "openai",
+            coupe,
+            deadline=Deadline.in_seconds(60),
+            control=control,
+            billable=True,
+            sleep=lambda _s: None,
+        )
+
+    monkeypatch.setattr(run_case, "run_orchestrator", _moteur)
+    reports, specs = dirs
+    actions = AgentActions.build(reports, specs, 3)
+    _, launched = _session(
+        actions, reports, [("run_launch", {"spec": "facturee.yaml"})]
+    )
+    _wait(actions, _json(launched)["job_id"])
+    assert len(partis) == 3  # cinq tentatives possibles, trois permises
+    _, refuse = _session(actions, reports, [("run_launch", {"spec": "facturee.yaml"})])
+    assert "déjà engagé" in _error(refuse)
+
+
+def test_an_agent_never_replaces_a_result(dirs: tuple[Path, Path]) -> None:
+    """D-417 : deux lancements de la même spec, puis une re-notation, remplaçaient
+    le résultat qui portait le même nom de run — celui d'une personne compris."""
+    reports, specs = dirs
+    spec = yaml.safe_load((specs / "config.yaml").read_text(encoding="utf-8"))
+    (reports / f"{spec['run_id']}.json").write_text("celui d'une personne", "utf-8")
+    actions = AgentActions.build(reports, specs, 0)
+    _, *launched = _session(
+        actions, reports, [("run_launch", {"spec": "config.yaml"})] * 2
+    )
+    jobs = [_json(reply)["job_id"] for reply in launched]
+    for job in jobs:
+        _wait(actions, job)
+    _, rescored = _session(
+        actions,
+        reports,
+        [("run_rescore", {"spec": "config.yaml", "job_id": jobs[0]})],
+    )
+    names = {
+        *(actions.runner.store.get(job).report_name for job in jobs),  # type: ignore[union-attr]
+        _json(rescored)["run"],
+    }
+    assert len(names) == 3 and all((reports / f"{n}.json").is_file() for n in names)
+    assert (reports / f"{spec['run_id']}.json").read_text("utf-8") == (
+        "celui d'une personne"
+    )
+
+
+def test_the_images_of_a_launched_run_can_be_read(dirs: tuple[Path, Path]) -> None:
+    """G9 : ``page_image`` rend la page d'un run lancé ici, dont le corpus est sous
+    le dossier des specs ; ses références étaient relatives à ce dossier-là."""
+    from PIL import Image
+
+    reports, specs = dirs
+    document = yaml.safe_load((specs / "config.yaml").read_text("utf-8"))["corpus"][
+        "documents"
+    ][0]
+    Image.new("L", (80, 60), 255).save(specs / document["image_uri"])
+    actions = AgentActions.build(reports, specs, 0)
+    _, launched = _session(actions, reports, [("run_launch", {"spec": "config.yaml"})])
+    job_id = _json(launched)["job_id"]
+    _wait(actions, job_id)
+    job = actions.runner.store.get(job_id)
+    assert job is not None and job.report_name is not None, job
+    _, page = _session(
+        actions,
+        reports,
+        [("page_image", {"run": job.report_name, "document": document["id"]})],
+    )
+    assert not page.isError, page.content
+
+
+def test_specs_outside_the_reports_folder_are_refused(
+    dirs: tuple[Path, Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    reports, specs = dirs
+    ailleurs = shutil.copytree(specs, tmp_path / "ailleurs")
+    args = build_parser().parse_args(
+        ["mcp", "--reports-dir", str(reports), "--specs-dir", str(ailleurs)]
+    )
+    assert run_mcp(args) == 1
+    assert "ne pourraient pas y être relues" in capsys.readouterr().err
 
 
 def test_an_agent_cannot_reach_outside_the_specs_or_archives(

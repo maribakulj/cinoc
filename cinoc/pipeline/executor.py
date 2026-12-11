@@ -42,6 +42,7 @@ from cinoc.domain.errors import (
     UNDECLARED,
     AdapterStepError,
     ArtifactIntegrityError,
+    CallBudgetExceeded,
     CinocError,
     DeadlineExceeded,
     RunCancelledError,
@@ -92,7 +93,8 @@ def failure_reason(exc: CinocError) -> FailureReason:
     """Motif codé d'un échec d'étape, lu sur la **classe** de l'erreur.
 
     ``DeadlineExceeded`` avant ``AdapterStepError`` (elle en hérite) : une étape
-    arrêtée à expiration n'est pas un moteur en panne (pilote D-281, D3).
+    arrêtée à expiration n'est pas un moteur en panne (pilote D-281, D3) ; de même
+    ``CallBudgetExceeded`` (D-417).
     ``UndeclaredOutputError`` avant ``PipelineStepError`` : un type rendu sans être
     déclaré. ``PipelineStepError`` : l'exécuteur n'a pas pu câbler l'étape (entrée
     introuvable, sortie déclarée non produite, brique inadaptée).
@@ -100,7 +102,7 @@ def failure_reason(exc: CinocError) -> FailureReason:
     """
     if isinstance(exc, RunCancelledError):
         return "step_cancelled"
-    if isinstance(exc, DeadlineExceeded):
+    if isinstance(exc, DeadlineExceeded | CallBudgetExceeded):
         return "cancelled"
     if isinstance(exc, UndeclaredOutputError):
         return "undeclared_output_type"

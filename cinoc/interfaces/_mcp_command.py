@@ -34,13 +34,15 @@ def add_mcp_parser(subparsers: _SousCommandes) -> None:
         "--specs-dir",
         default=None,
         help="Dossier des specs YAML que l'agent pourra lancer (il n'en écrit "
-        "aucune). Sans lui, aucun outil d'action ; refusé en mode public.",
+        "aucune), dans le dossier des rapports ou lui-même. Sans lui, aucun outil "
+        "d'action ; refusé en mode public.",
     )
     cmd.add_argument(
         "--budget",
         type=int,
         default=0,
-        help="Appels facturés que l'agent peut engager, tous ses runs confondus, "
+        help="Appels facturés que l'agent peut engager, tous ses runs et toutes leurs "
+        "tentatives confondus, "
         "jusqu'à l'arrêt du serveur (défaut 0 : aucun moteur facturé). L'agent ne "
         "peut pas le relever.",
     )
@@ -56,7 +58,7 @@ def run_mcp(args: argparse.Namespace) -> int:
     actions = None
     if args.specs_dir is not None:
         specs_dir = Path(args.specs_dir)
-        refus = _refus_actions(specs_dir, args.budget)
+        refus = _refus_actions(reports_dir, specs_dir, args.budget)
         if refus:
             print(f"Erreur : {refus}", file=sys.stderr)
             return 1
@@ -83,7 +85,7 @@ def run_mcp(args: argparse.Namespace) -> int:
     return 0
 
 
-def _refus_actions(specs_dir: Path, budget: int) -> str:
+def _refus_actions(reports_dir: Path, specs_dir: Path, budget: int) -> str:
     """Pourquoi les outils d'action ne peuvent pas être ouverts ; ``""`` sinon."""
     from cinoc.interfaces.web.app import resolve_public_mode
 
@@ -91,6 +93,12 @@ def _refus_actions(specs_dir: Path, budget: int) -> str:
         return "mode public : aucun outil d'action (--specs-dir refusé)."
     if not specs_dir.is_dir():
         return f"dossier de specs introuvable : {specs_dir}"
+    if not specs_dir.resolve().is_relative_to(reports_dir.resolve()):
+        return (
+            f"{specs_dir} est hors de {reports_dir} : les images de ses corpus ne "
+            "pourraient pas y être relues. Mettez les specs et leurs corpus dans le "
+            "dossier des rapports."
+        )
     if budget < 0:
         return "--budget est un nombre d'appels, positif ou nul."
     return ""
