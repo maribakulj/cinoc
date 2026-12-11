@@ -320,6 +320,10 @@ région VT et document, profil de métriques `segmentation`.
 > transcrits, sur cinq pages.
 - Ce que la sortie lit dans un tel bloc se compte à part, comme hors des blocs (Q3).
 
+### Q18 — Page lue par bandes (couche 5)
+> **Livrée (D-342).** Granite seul perd sur les pages denses, qu'il reçoit réduites.
+- `granite_docling` : `band_pixels` coupe la page en bandes, `_bands.stitch` les recoud.
+
 ## 4. Critère « prêt pour la campagne »
 
 Toutes les phases livrées et :
@@ -377,7 +381,8 @@ au-delà de ceux nommés en Q6.
 | Q14 Brique Granite Docling | livrée (D-336 → D-338) | #216 | — |
 | Q15 Coordonnées PAGE d'avant 2013 | livrée (D-339) | #220 | — |
 | Q16 Réponse coupée de Granite | livrée (D-340) | #221 | — |
-| Q17 Blocs délimités sans transcription | livrée (D-341) | — | — |
+| Q17 Blocs délimités sans transcription | livrée (D-341) | #222 | — |
+| Q18 Page lue par bandes | livrée (D-342) | — | — |
 
 Dépendances : Q1 → Q3, Q4 ; Q2 → Q3, Q7 ; Q3 + Q4 → Q5 ; Q6 → Q7 ; Q5 + Q7 → Q8 ;
 Q8 → Q9 ; Q2…Q9 → Q10 ; Q5…Q8 → Q11 ; tout → Q12.
