@@ -39,6 +39,7 @@ from cinoc.evaluation.metrics.text import _edit_distance
 from cinoc.evaluation.qc_payloads import RegionAttribution, RegionAttributionPayload
 from cinoc.evaluation.region_types import region_category
 from cinoc.evaluation.regions import _JOIN
+from cinoc.evaluation.structure_events import line_events
 
 
 @dataclass(frozen=True)
@@ -141,22 +142,15 @@ def region_costs(page: LinePageMatch, *, grouped: bool = False) -> list[RegionCo
 def _segmentation_errors(page: LinePageMatch) -> dict[str, list[int]]:
     """Par région de la VT : ``[lignes, manquées, coupées, fusionnées,
     traversantes]``."""
-    merged = {
-        i for j in range(len(page.hyp_lines)) if len(refs := page.refs_of(j)) >= 2
-        for i in refs
-    }  # fmt: skip
+    events = line_events(page)  # une seule définition (D-414)
     out: dict[str, list[int]] = {}
     for i, region in enumerate(page.ref_regions):
-        candidates = page.hyps_of(i)
-        crossing = any(
-            page.ref_regions[k] != region for j in candidates for k in page.refs_of(j)
-        )
         row = out.setdefault(region, [0] * 5)
         row[0] += 1
-        row[1] += not candidates
-        row[2] += len(candidates) >= 2
-        row[3] += i in merged
-        row[4] += crossing
+        row[1] += i in events.missed
+        row[2] += i in events.split
+        row[3] += i in events.merged
+        row[4] += i in events.crossed
     return out
 
 

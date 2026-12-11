@@ -793,6 +793,11 @@ suivantes ne les répètent pas.
   regroupement par type (page Erreurs, `cinoc errors --type`, `--group-by
   type`, MCP) ; la part non classée est toujours dite. L'index passe au
   schéma 3 : un index antérieur se reconstruit (D-413).
+- **Événements de structure, une seule définition**
+  (`evaluation/structure_events`) : ligne manquée, coupée, fusionnée,
+  traversante, parasite, et lignes déplacées. Les métriques de lignes et le coût
+  par région de la VT les lisent au lieu de les compter chacun ; aucun chiffre
+  ne change (D-414).
 - **Moteur déterministe** : pipelines OCR / HTR / VLM / OCR→LLM, exécutés par
   un orchestrateur unique (CLI **et** web), `RunManifest` reproductible,
   annulation et timeout coopératifs.

@@ -36,7 +36,6 @@ aucune ligne localisée dans la VT.
 
 from __future__ import annotations
 
-from bisect import bisect_left
 from collections.abc import Callable
 
 from cinoc.domain.artifacts import ArtifactType
@@ -49,6 +48,7 @@ from cinoc.evaluation.line_matching import LinePageMatch, match_lines
 from cinoc.evaluation.metric import DocumentMetric, document_metric
 from cinoc.evaluation.region_attribution import region_costs
 from cinoc.evaluation.statistics import ErrorCounts, MatchCounts, Proportion
+from cinoc.evaluation.structure_events import line_events
 
 _LAYOUTS = (ArtifactType.LAYOUT, ArtifactType.LAYOUT)
 _TAGS = frozenset({"structure", "layout", "geometry", "segmentation", "lines"})
@@ -100,32 +100,26 @@ def line_detection(ctx: DocContext) -> MatchCounts | None:
     )
 
 
+# Chaque comptage lit les événements de la page (``structure_events`` : une
+# seule définition, partagée avec le coût par région de la VT, D-414).
+
+
 def _split(page: LinePageMatch) -> tuple[int, int]:
-    return sum(len(page.hyps_of(i)) >= 2 for i in range(len(page.ref_lines))), len(
-        page.ref_lines
-    )
+    return len(line_events(page).split), len(page.ref_lines)
 
 
 def _merge(page: LinePageMatch) -> tuple[int, int]:
-    merged = {
-        i
-        for j in range(len(page.hyp_lines))
-        if len(refs := page.refs_of(j)) >= 2
-        for i in refs
-    }
-    return len(merged), len(page.ref_lines)
+    return len(line_events(page).merged), len(page.ref_lines)
 
 
 def _missed(page: LinePageMatch) -> tuple[int, int]:
-    touched = {i for i, _ in page.admissible}
+    missed = line_events(page).missed
     lengths = [len(line.text) for line in page.ref_lines]
-    missed = sum(n for i, n in enumerate(lengths) if i not in touched)
-    return missed, sum(lengths)
+    return sum(n for i, n in enumerate(lengths) if i in missed), sum(lengths)
 
 
 def _spurious(page: LinePageMatch) -> tuple[int, int]:
-    touched = {j for _, j in page.admissible}
-    return len(page.hyp_lines) - len(touched), len(page.hyp_lines)
+    return len(line_events(page).spurious), len(page.hyp_lines)
 
 
 def _outside(page: LinePageMatch) -> tuple[int, int]:
@@ -133,11 +127,8 @@ def _outside(page: LinePageMatch) -> tuple[int, int]:
 
 
 def _cross(page: LinePageMatch) -> tuple[int, int]:
-    regions = [
-        {page.ref_regions[i] for i in page.refs_of(j)}
-        for j in range(len(page.hyp_lines))
-    ]
-    return sum(len(r) >= 2 for r in regions), sum(bool(r) for r in regions)
+    events = line_events(page)
+    return len(events.crossing), len(events.touching)
 
 
 #: ``nom → (dénominateur fixé par la VT ?, comptage par page, unité, fiche)``. Un
@@ -253,27 +244,10 @@ def _baseline_off(page: LinePageMatch) -> tuple[int, int]:
     return off, total
 
 
-def _longest_increasing(values: list[int]) -> int:
-    """Longueur de la plus longue sous-suite strictement croissante (patience)."""
-    tails: list[int] = []
-    for value in values:
-        k = bisect_left(tails, value)
-        tails[k : k + 1] = [value]
-    return len(tails)
-
-
 def _misordered(page: LinePageMatch) -> tuple[int, int]:
-    """Lignes appariées, et celles à déplacer pour que la sortie (ordre de son
-    fichier) suive l'ordre de chaque région de la VT : ``n`` moins la plus longue
-    sous-suite déjà dans l'ordre."""
-    by_region: dict[str, list[tuple[int, int]]] = {}
-    for i, j in page.pairs:
-        by_region.setdefault(page.ref_regions[i], []).append((i, j))
-    moved = 0
-    for pairs in by_region.values():
-        order = [j for _, j in sorted(pairs)]
-        moved += len(order) - _longest_increasing(order)
-    return moved, len(page.pairs)
+    """Lignes appariées, et celles à déplacer pour rétablir l'ordre de chaque
+    région de la VT (``structure_events``)."""
+    return line_events(page).misplaced, len(page.pairs)
 
 
 @document_metric(
