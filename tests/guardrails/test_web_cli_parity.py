@@ -153,6 +153,11 @@ PARITE: dict[str, str] = {
     "GET /reports/{name}/document/{document_id}": "cli:errors",
     # L'image d'une ligne découpée dans la page, comme le fac-similé.
     "GET /reports/{name}/line/{document_id}": "transport",
+    # Juger des découpages (D-422) : l'inspection que `cinoc inspect --json` a
+    # enregistrée, servie ; un avis, la capacité de `cinoc notes add`.
+    "GET /inspections/{name}": "cli:inspect",
+    "GET /inspections/{name}/image/{document_id}": "transport",
+    "POST /api/inspections/{name}/notes": "cli:notes",
 }
 
 
@@ -275,8 +280,7 @@ PARITE_CLI: dict[str, str] = {
     "par son empreinte racine, jamais une page ni une route.",
     # `inspect` (D-419) lit **en place** des dossiers d'images et de découpages que
     # l'utilisateur a sur son disque, et écrit un HTML autonome : aucune route.
-    "inspect": "cli-only: des dossiers locaux lus en place, un HTML autonome écrit "
-    "à côté.",
+    "inspect": "web:GET /inspections/{name}",
     "correct": "web:POST /api/runs",
     "query": "web:GET /api/reports/{name}/query",
     "errors": "web:GET /api/reports/{name}/errors",
@@ -337,13 +341,14 @@ def test_every_mcp_tool_has_a_cli_or_web_counterpart() -> None:
 def test_an_agent_cannot_offer_what_only_a_person_decides() -> None:
     """G7 : les statuts qui tranchent sont « humain seulement ». Le schéma de
     l'outil MCP ``note_add`` ne les offre pas, et ``app`` les refuse à un agent
-    (``tests/app/test_notebook.py``)."""
+    (``tests/app/test_notebook.py``). Valider un découpage en fait la base d'une
+    VT : « découpage bon » tranche aussi (D-422)."""
     from typing import get_args
 
     from cinoc.app.notebook import PERSON_ONLY, STATUSES
     from cinoc.interfaces.mcp_server import AgentStatus
 
-    assert PERSON_ONLY == {"confirme", "vt_fausse"}
+    assert PERSON_ONLY == {"confirme", "vt_fausse", "decoupage_bon"}
     assert set(get_args(AgentStatus)) == set(STATUSES) - PERSON_ONLY
 
 
@@ -476,6 +481,9 @@ FRONT: dict[str, str] = {
     "GET /reports/{name}/facsimile/{document_id}": "page:routers/reports.py",
     "GET /reports/{name}/line/{document_id}": "page:routers/_errors_page.py",
     "GET /reports/{name}/document/{document_id}": "vue",
+    "GET /inspections/{name}": "vue",
+    "GET /inspections/{name}/image/{document_id}": "page:routers/inspections.py",
+    "POST /api/inspections/{name}/notes": "page:static/js/notebook.js",
     "GET /reports/{name}/alto.zip": "page:routers/home.py",
     "GET /reports/{name}/bundle.zip": "page:routers/home.py",
     # --- Dettes datées. ------------------------------------------------------

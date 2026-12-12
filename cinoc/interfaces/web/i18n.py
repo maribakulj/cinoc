@@ -288,6 +288,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "lang_label": "Langue",
         # Erreurs d'un run (index des erreurs, D-406 ; page D-408)
         "open_errors": "Erreurs",
+        "inspections_title": "Découpages à juger",
         "errors_eyebrow": "Rapport · erreurs",
         "errors_desc": "Chaque édition du texte, à sa place : la VT, le texte lu, "
         "leur contexte. Rien n'est recalculé : ce sont les éditions des "
@@ -627,6 +628,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "lang_label": "Language",
         # Errors of a run (error index, D-406; page D-408)
         "open_errors": "Errors",
+        "inspections_title": "Layouts to review",
         "errors_eyebrow": "Report · errors",
         "errors_desc": "Every text edit, at its place: the ground truth, the text "
         "read, their context. Nothing is recomputed: these are the edits of "

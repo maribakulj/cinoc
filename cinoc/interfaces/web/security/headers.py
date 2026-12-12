@@ -83,7 +83,8 @@ CONTENT_SECURITY_POLICY = f"{_CSP_BASE}; frame-ancestors 'none'"
 def get_csp_policy(path: str | None = None) -> str:
     """CSP à appliquer : base + ``frame-ancestors`` selon l'environnement.
 
-    Pour les réponses **``/reports/``** seulement, ``script-src`` autorise en plus
+    Pour les réponses **``/reports/``** et **``/inspections/``** seulement (le rendu
+    du rapport autonome, servi ; D-422), ``script-src`` autorise en plus
     les **empreintes sha256** des scripts statiques inlinés du rapport autonome
     (comparaison, navigation clavier, palette) — l'``'unsafe-inline'`` reste
     **exclu** partout (la CSP reste un contrat ; seuls ces scripts connus, épinglés
@@ -91,7 +92,7 @@ def get_csp_policy(path: str | None = None) -> str:
     rapport est **un** fichier, ses polices y sont embarquées en ``data:`` ;
     ``'self'`` seul les bloquait (D-299). La coquille garde ``'self'`` seul."""
     base = _CSP_BASE
-    if path is not None and path.startswith("/reports/"):
+    if path is not None and path.startswith(("/reports/", "/inspections/")):
         from cinoc.reports.embedded import script_csp_hashes
 
         base = base.replace(

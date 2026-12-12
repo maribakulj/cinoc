@@ -11,13 +11,21 @@ Un découpage absent, illisible ou aux proportions d'une autre image est **dit**
 par page (:class:`InspectionNote`), comme les zones qu'il donne sans position, donc
 impossibles à dessiner : ce qui manque à l'écran ne doit pas passer pour ce que le
 segmenteur n'a pas trouvé.
+
+Une inspection **s'enregistre** (``cinoc inspect --json``, D-422) comme un run
+s'enregistre en ``RunResult`` : ce qui est dessiné, sans les octets des images. Le
+serveur la sert sous ``<rapports>/inspections/`` et une personne y juge chaque
+découpage dans le carnet de revue (``app.notebook``), lié à ce fichier par son
+empreinte : un découpage refait, l'avis se dit d'une autre inspection.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from cinoc.adapters.images import image_size
 from cinoc.app.transcription import corpus_from_images
@@ -42,26 +50,39 @@ class InspectionError(CinocError):
     introuvable."""
 
 
-@dataclass(frozen=True)
-class InspectionNote:
+class InspectionNote(BaseModel):
     """Ce qu'un découpage ne montre pas sur une page, et pourquoi."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     document: str
     view: str
     detail: str
 
 
-@dataclass(frozen=True)
-class Inspection:
-    """Les pages à dessiner, leurs images, et ce qu'elles ne montrent pas."""
+class Inspection(BaseModel):
+    """Les pages à dessiner, leurs images (chemins), et ce qu'elles ne montrent pas.
 
+    ``kind`` distingue le fichier d'un ``RunResult`` : le carnet de revue en note
+    l'un ou l'autre."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: Literal["inspection"] = "inspection"
+    title: str = Field(min_length=1, max_length=256)
     pages: tuple[LayoutPageView, ...]
-    images: dict[str, Path]
-    notes: tuple[InspectionNote, ...]
+    images: dict[str, str]
+    notes: tuple[InspectionNote, ...] = ()
+
+    @property
+    def views(self) -> tuple[str, ...]:
+        """Les découpages montrés, dans l'ordre demandé."""
+        names = (layer.name for page in self.pages for layer in page.layers)
+        return tuple(dict.fromkeys(names))
 
 
 def inspect_layouts(
-    images: str | Path, views: Sequence[tuple[str, str | Path]]
+    images: str | Path, views: Sequence[tuple[str, str | Path]], *, title: str
 ) -> Inspection:
     """Réunit les images de ``images`` et les découpages ``(nom, dossier)``."""
     if not views:
@@ -75,30 +96,59 @@ def inspect_layouts(
         if not Path(folder).is_dir():
             raise InspectionError(f"{name} : dossier introuvable ({folder}).")
     pages: list[LayoutPageView] = []
-    found: dict[str, Path] = {}
+    found: dict[str, str] = {}
     notes: list[InspectionNote] = []
     for document in corpus_from_images(images).documents:
         image = Path(document.image_uri or "")
-        found[document.id] = image
+        found[document.id] = str(image)
         layers: list[tuple[str, LayoutPage]] = []
         for name, folder in views:
             read = _read(Path(folder), (document.id, image.stem), image)
             if isinstance(read, str):
                 notes.append(
-                    InspectionNote(document.id, name, f"découpage absent — {read}")
+                    InspectionNote(
+                        document=document.id,
+                        view=name,
+                        detail=f"découpage absent — {read}",
+                    )
                 )
                 continue
             layers.append((name, read))
             if unplaced := _unplaced(read):
                 notes.append(
                     InspectionNote(
-                        document.id,
-                        name,
-                        f"{unplaced} zone(s) sans position, non dessinée(s)",
+                        document=document.id,
+                        view=name,
+                        detail=f"{unplaced} zone(s) sans position, non dessinée(s)",
                     )
                 )
         pages.append(unscored_page(document.id, layers))
-    return Inspection(tuple(pages), found, tuple(notes))
+    return Inspection(title=title, pages=tuple(pages), images=found, notes=tuple(notes))
+
+
+_MARK = b'"kind": "inspection"'
+
+
+def save_inspection(inspection: Inspection, path: Path) -> None:
+    """Écrit ``inspection`` en JSON. Mêmes découpages, mêmes octets."""
+    path.write_text(inspection.model_dump_json(indent=1), encoding="utf-8")
+
+
+def load_inspection(path: Path) -> Inspection | None:
+    """L'inspection de ``path`` ; ``None`` si le fichier n'en est pas une (un
+    ``RunResult``) ; :class:`InspectionError` s'il s'en dit une et ne se lit pas."""
+    try:
+        raw = path.read_bytes()
+    except OSError as exc:
+        raise InspectionError(f"inspection illisible : {exc}.") from exc
+    # ``kind`` est le premier champ écrit par :func:`save_inspection` : le reconnaître
+    # au début du fichier évite de décoder deux fois un ``RunResult`` de plusieurs Mo.
+    if _MARK not in raw[:64]:
+        return None
+    try:
+        return Inspection.model_validate_json(raw)
+    except ValidationError as exc:
+        raise InspectionError(f"{path.name} : inspection invalide — {exc}") from exc
 
 
 def _unplaced(page: LayoutPage) -> int:
@@ -144,4 +194,6 @@ __all__ = [
     "InspectionError",
     "InspectionNote",
     "inspect_layouts",
+    "load_inspection",
+    "save_inspection",
 ]

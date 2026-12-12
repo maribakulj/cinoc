@@ -787,6 +787,13 @@ suivantes ne les répètent pas.
   change aucun chiffre (D-410). Une note garde l'empreinte du résultat sur
   lequel elle a été écrite ; s'il est remplacé, elle se dit « autre résultat » et
   ne se juge plus (D-418).
+- **Juger des découpages dans `cinoc serve`** : `cinoc inspect --json` enregistre
+  l'inspection ; posée sous `<rapports>/inspections/`, elle est servie
+  (`/inspections/<nom>`) avec le même dessin que le fichier autonome et, sous chaque
+  page, un avis par découpage : « découpage bon », réservé aux personnes, ou « à
+  resegmenter ». L'avis va au carnet de revue, à côté de l'inspection, et se relit
+  avec `cinoc notes list` ; un découpage refait le fait dire « autre résultat »
+  (D-422).
 - **Un run, un seul chemin** (`app.run_case`) : la CLI, l'app web et l'agent
   lancent un run par la même fonction — mêmes contrôles, même budget.
   `cinoc run --check` compte les **appels facturés** et chiffre ce qui se borne
