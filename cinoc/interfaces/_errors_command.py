@@ -1,0 +1,146 @@
+"""Commande ``cinoc errors`` : construire et chercher l'index des erreurs d'un run
+(couche 8).
+
+Transport mince de ``cinoc.app.error_index`` — la même capacité que les outils
+MCP ``errors_search`` et ``errors_group`` (D-406). Deux verbes :
+
+* ``build`` re-note le run depuis son cache (aucun moteur), vérifie que chaque
+  occurrence retombe sur la statistique publiée, et écrit
+  ``<run>.errors.sqlite`` à côté du ``RunResult`` ;
+* ``search`` lit cet index : occurrences filtrées, ou groupées
+  (``--group-by confusion`` : les paires référence → sortie les plus
+  fréquentes).
+"""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from cinoc.app.error_index import (
+    MAX_LIMIT,
+    OccurrenceQuery,
+    build_error_index,
+    group_occurrences,
+    search_occurrences,
+)
+from cinoc.app.loader import load_run_spec
+from cinoc.app.modules import (
+    ModuleRegistry,
+    discover_plugins,
+    register_default_modules,
+)
+from cinoc.app.versioning import resolve_code_version
+
+if TYPE_CHECKING:  # pragma: no cover
+    _SousCommandes = argparse._SubParsersAction[argparse.ArgumentParser]  # noqa: SLF001
+
+_KINDS = ("substitution", "deletion", "insertion", "mixed")
+
+
+def add_errors_parser(subparsers: _SousCommandes) -> None:
+    """``cinoc errors build|search`` : leur surface."""
+    cmd = subparsers.add_parser(
+        "errors",
+        help="Index des erreurs d'un run : chaque édition du CER, à sa place, "
+        "cherchable et groupable.",
+    )
+    verbs = cmd.add_subparsers(dest="errors_command", required=True)
+    build = verbs.add_parser(
+        "build", help="Re-note le run depuis son cache et écrit son index."
+    )
+    build.add_argument("result", help="RunResult (JSON) du run.")
+    build.add_argument("--spec", required=True, help="Spec YAML du run.")
+    build.add_argument(
+        "--resume-dir", required=True, help="Cache du run (cinoc run --resume-dir)."
+    )
+    search = verbs.add_parser("search", help="Cherche ou groupe les occurrences.")
+    search.add_argument("result", help="RunResult (JSON) dont l'index est voisin.")
+    search.add_argument("--view", default=None)
+    search.add_argument("--pipeline", action="append", default=[])
+    search.add_argument("--document", action="append", default=[])
+    search.add_argument("--kind", action="append", choices=_KINDS, default=[])
+    search.add_argument("--reference", default=None, help="Texte exact de la VT.")
+    search.add_argument("--hypothesis", default=None, help="Texte exact lu.")
+    search.add_argument("--contains", default=None, help="Dans l'un ou l'autre.")
+    search.add_argument(
+        "--tolerated",
+        action="store_true",
+        help="Les différences que le profil de la vue replie (jamais comptées).",
+    )
+    search.add_argument(
+        "--group-by", choices=("confusion", "kind", "document", "pipeline")
+    )
+    search.add_argument("--order", choices=("text", "edits"), default="text")
+    search.add_argument("--limit", type=int, default=50, help=f"1 à {MAX_LIMIT}.")
+    search.add_argument("--offset", type=int, default=0)
+    search.add_argument("--json", action="store_true")
+    cmd.set_defaults(handler=run_errors)
+
+
+def run_errors(args: argparse.Namespace) -> int:
+    """Exécute ``cinoc errors`` ; une ``CinocError`` est rapportée par ``main``."""
+    result_path = Path(args.result)
+    if args.errors_command == "build":
+        registry = ModuleRegistry()
+        register_default_modules(registry)
+        discover_plugins(registry, enabled=True)  # CLI local : code de confiance
+        summary = build_error_index(
+            result_path,
+            load_run_spec(args.spec),
+            resume_dir=Path(args.resume_dir),
+            registry=registry,
+            code_version=resolve_code_version(),
+            paths_root=Path(args.spec).parent,
+        )
+        print(
+            f"Index écrit : {summary.path} — {summary.units} unité(s), "
+            f"{summary.occurrences} occurrence(s), empreinte {summary.fingerprint}"
+        )
+        return 0
+    query = OccurrenceQuery(
+        view=args.view,
+        pipelines=tuple(args.pipeline),
+        documents=tuple(args.document),
+        kinds=tuple(args.kind),
+        reference=args.reference,
+        hypothesis=args.hypothesis,
+        contains=args.contains,
+        tolerated=args.tolerated,
+        order=args.order,
+        limit=min(max(args.limit, 1), MAX_LIMIT),
+        offset=max(args.offset, 0),
+    )
+    if args.group_by is not None:
+        groups = group_occurrences(result_path, query, args.group_by)
+        if args.json:
+            print(groups.model_dump_json(indent=2))
+            return 0
+        print(f"Run {groups.run_id} — {groups.metric}, groupes par {groups.by}")
+        for g in groups.rows:
+            key = " → ".join(repr(v) for v in g.key.values())
+            print(f"{g.occurrences:6d} × {key} ({g.edits} édition(s))")
+        print(f"{len(groups.rows)} sur {groups.total_groups} groupe(s)")
+        return 0
+    page = search_occurrences(result_path, query)
+    if args.json:
+        print(page.model_dump_json(indent=2))
+        return 0
+    quoi = "différences tolérées (hors compte)" if page.tolerated else "occurrences"
+    print(f"Run {page.run_id} — {quoi} : vue | pipeline | document:ligne | type")
+    for r in page.rows:
+        ligne = "?" if r.line is None else r.line
+        regle = "" if r.rule is None else f" ({r.rule})"
+        print(
+            f"{r.view} | {r.pipeline} | {r.document}:{ligne} | {r.kind} : "
+            f"…{r.before[-12:]}[{r.reference}→{r.hypothesis}]{r.after[:12]}…{regle}"
+        )
+    suite = (
+        "" if page.next_offset is None else f" — suite : --offset {page.next_offset}"
+    )
+    print(f"{len(page.rows)} sur {page.total}{suite}")
+    return 0
+
+
+__all__ = ["add_errors_parser", "run_errors"]

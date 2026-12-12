@@ -23,8 +23,10 @@ from mcp.types import ImageContent, TextContent  # noqa: E402
 
 from cinoc.app import run  # noqa: E402
 from cinoc.app.demo import demo_run_spec, write_demo_corpus  # noqa: E402
+from cinoc.app.error_index import build_error_index  # noqa: E402
 from cinoc.app.modules import ModuleRegistry, register_default_modules  # noqa: E402
 from cinoc.app.results import dump_run_result  # noqa: E402
+from cinoc.app.resume import ResumeStore  # noqa: E402
 from cinoc.app.run_query import ObservationQuery, query_observations  # noqa: E402
 from cinoc.evaluation.result import RunResult  # noqa: E402
 from cinoc.interfaces.mcp_server import PAGE_PX, TOOLS, build_server  # noqa: E402
@@ -37,13 +39,23 @@ def runs(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, RunResult]:
     root = tmp_path_factory.mktemp("runs")
     registry = ModuleRegistry()
     register_default_modules(registry)
+    spec = demo_run_spec(write_demo_corpus(root))
     result = run(
-        demo_run_spec(write_demo_corpus(root)),
+        spec,
+        registry=registry,
+        code_version="t",
+        paths_root=root,
+        resume_store=ResumeStore(root / "cache"),
+    )
+    dump_run_result(result, root / "demo.json")
+    build_error_index(
+        root / "demo.json",
+        spec,
+        resume_dir=root / "cache",
         registry=registry,
         code_version="t",
         paths_root=root,
     )
-    dump_run_result(result, root / "demo.json")
     for document in result.documents:  # le corpus de démo ne porte pas d'images
         if document.image_ref and not (root / document.image_ref).exists():
             PIL.new("RGB", (1600, 1200), "white").save(root / document.image_ref)
@@ -183,12 +195,43 @@ def test_every_number_comes_with_its_provenance(runs: tuple[Path, RunResult]) ->
             ("query", {"run": "demo", "metric": "cer", "order": "asc"}),
             ("document_detail", {"run": "demo", "document": document}),
             ("compare", {"run_a": "demo", "run_b": "demo"}),
+            ("errors_search", {"run": "demo", "order": "edits"}),
+            ("errors_group", {"run": "demo", "view": "texte"}),
         ],
     )[1:]
-    overview, page, detail, compared = (_json(r) for r in replies)
+    overview, page, detail, compared, errors, groups = (_json(r) for r in replies)
+    for answer in (errors, groups):
+        assert answer["run_id"] == result.manifest.run_id
+    assert errors["rows"] and all(
+        {"view", "metric", "pipeline", "document"} <= set(row) for row in errors["rows"]
+    )
+    assert (groups["view"], groups["metric"], groups["by"]) == (
+        "texte",
+        "cer",
+        "confusion",
+    )
     for answer in (overview, page, detail):
         assert answer["run_id"] == result.manifest.run_id
     assert {compared["run_a"], compared["run_b"]} == {result.manifest.run_id}
     for answer in (overview, page, detail, compared):
         assert _numbers_without_provenance(answer) == []
     assert all(row["support"] is not None for row in overview["aggregates"])
+
+
+def test_an_agent_finds_errors_where_the_index_puts_them(
+    runs: tuple[Path, RunResult],
+) -> None:
+    root, _ = runs
+    _, grouped, found, missing = _session(
+        root,
+        [
+            ("errors_group", {"run": "demo", "view": "texte", "by": "confusion"}),
+            ("errors_search", {"run": "demo", "view": "texte", "contains": "ſ"}),
+            ("errors_search", {"run": "demo", "view": "textes"}),
+        ],
+    )
+    top = _json(grouped)["rows"][0]
+    assert set(top["key"]) == {"reference", "hypothesis"} and top["occurrences"] >= 1
+    rows = _json(found)["rows"]
+    assert rows and all("ſ" in r["reference"] + r["hypothesis"] for r in rows)
+    assert missing.isError and "textes" in missing.content[0].text

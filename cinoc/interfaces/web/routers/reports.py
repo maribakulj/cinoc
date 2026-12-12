@@ -26,7 +26,15 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import HTMLResponse, Response
 
 from cinoc.adapters.images import thumbnail_bytes
+from cinoc.adapters.storage.error_index_store import GroupBy
 from cinoc.app.alto_store import AltoStore
+from cinoc.app.error_index import (
+    ErrorIndexError,
+    OccurrenceQuery,
+    group_occurrences,
+    index_path_for,
+    search_occurrences,
+)
 from cinoc.app.portable_paths import confine_image_refs
 from cinoc.app.report_images import (
     build_report_zip,
@@ -36,6 +44,7 @@ from cinoc.app.report_images import (
 from cinoc.app.results import RunResultError, load_run_result
 from cinoc.app.run_query import MAX_LIMIT, ObservationQuery, RunQueryError, answer
 from cinoc.app.security import PathSecurityError
+from cinoc.evaluation.occurrences import OccurrenceKind
 from cinoc.evaluation.result import RunResult
 from cinoc.interfaces.web.catalog import report_image_root, resolve_report
 from cinoc.reports import default_report_renderer
@@ -139,6 +148,61 @@ def build_reports_router(
         try:
             reply = answer(result, question, document=document)
         except RunQueryError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return reply.model_dump(mode="json")
+
+    @router.get("/api/reports/{name}/errors")
+    def report_errors(
+        name: str,
+        view: str | None = None,
+        pipeline: Annotated[list[str] | None, Query()] = None,
+        document: Annotated[list[str] | None, Query()] = None,
+        kind: Annotated[list[OccurrenceKind] | None, Query()] = None,
+        reference: str | None = None,
+        hypothesis: str | None = None,
+        contains: str | None = None,
+        tolerated: bool = False,
+        group_by: GroupBy | None = None,
+        order: Literal["text", "edits"] = "text",
+        limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = 50,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ) -> dict[str, object]:
+        """L'index des erreurs d'un run servi : la capacité de ``cinoc errors
+        search`` et des outils MCP ``errors_*`` (D-406). L'index se construit
+        en ligne de commande (``cinoc errors build``) : absent, ``404``."""
+        try:
+            path = resolve_report(reports_dir, name)
+        except PathSecurityError as exc:
+            raise HTTPException(status_code=404, detail="rapport introuvable") from exc
+        if deposit_dir is not None and image_root is not None:
+            # Un rapport déposé est servi depuis sa copie ; son index est resté
+            # à côté de l'original (même règle que ses images, D-305).
+            origin = report_image_root(
+                path, deposit_dir=deposit_dir, uploads_dir=image_root
+            )
+            path = origin / path.name if origin == deposit_dir else path
+        question = OccurrenceQuery(
+            view=view,
+            pipelines=tuple(pipeline or ()),
+            documents=tuple(document or ()),
+            kinds=tuple(kind or ()),
+            reference=reference,
+            hypothesis=hypothesis,
+            contains=contains,
+            tolerated=tolerated,
+            order=order,
+            limit=limit,
+            offset=offset,
+        )
+        if not index_path_for(path).is_file():
+            raise HTTPException(status_code=404, detail="index des erreurs absent")
+        try:
+            reply = (
+                search_occurrences(path, question)
+                if group_by is None
+                else group_occurrences(path, question, group_by)
+            )
+        except ErrorIndexError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return reply.model_dump(mode="json")
 

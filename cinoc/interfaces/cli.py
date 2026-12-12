@@ -59,9 +59,7 @@ from cinoc.interfaces._list_command import (
     run_list_prompts,
     run_list_recipes,
 )
-from cinoc.interfaces._mcp_command import run_mcp
 from cinoc.interfaces._qc_corpus_command import run_corpus_qc
-from cinoc.interfaces._query_command import run_query
 from cinoc.interfaces._recipe_spec import scoring_options, spec_loader
 from cinoc.interfaces._run_summary import (
     console_safe,
@@ -580,9 +578,11 @@ def main(argv: list[str] | None = None) -> int:
             return sujets[args.topic](args)
         if args.command == "compare":
             return _compare_command(args.run_a, args.run_b, args.output, args.lang)
-        verbes = {"archive": run_archive, "query": run_query, "mcp": run_mcp}
-        if args.command in verbes:
-            return verbes[args.command](args)
+        if args.command == "archive":
+            return run_archive(args)
+        # `query`, `errors`, `mcp` : chaque parseur porte sa fonction (`handler`).
+        if hasattr(args, "handler"):
+            return int(args.handler(args))
         if args.command == "serve":
             return serve_command(args.host, args.port, args.reports_dir)
     except (CinocError, OSError) as exc:

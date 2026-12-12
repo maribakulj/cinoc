@@ -734,6 +734,24 @@ suivantes ne les répètent pas.
   comparaison de deux runs, et une consigne `diagnostiquer` qui demande de
   citer, pour chaque constat, le run, la vue, la métrique et la page. Rien n'y
   est calculé : chaque nombre est un nombre du `RunResult`.
+- **L'index des erreurs d'un run (D-406).** `cinoc errors build run.json
+  --spec config.yaml --resume-dir cache/` re-note le run depuis son cache, sans
+  appeler de moteur, et écrit `run.errors.sqlite` : chaque bloc d'éditions du
+  CER, sur chaque page, sous chaque pipeline et chaque vue, avec le texte de la
+  VT, le texte lu et leur contexte. L'index ne contredit jamais le run : les
+  substitutions, suppressions et insertions des occurrences d'une page doivent
+  retomber exactement sur la statistique CER publiée, sinon il est refusé et
+  n'est pas écrit. Deux constructions des mêmes entrées ont la même empreinte.
+  `cinoc errors search` le filtre (`--contains ſ`, `--kind deletion`) ou le
+  groupe (`--group-by confusion` : les paires *VT → lu* les plus fréquentes),
+  sans plafond ; les mêmes réponses par `GET /api/reports/{name}/errors` et
+  les outils MCP `errors_search`, `errors_group`.
+  Chaque occurrence porte sa ligne dans la VT quand le profil de la vue garde
+  les lignes (sinon la ligne n'est pas devinée). Les différences que le
+  profil **replie** (un « ſ » lu « s » sous un profil qui plie le s long) sont
+  rangées à part, avec la règle qui les replie, et n'entrent dans aucun
+  compte : `--tolerated`, `tolerated=true` sur la route et les outils MCP
+  (D-407).
 - **Moteur déterministe** : pipelines OCR / HTR / VLM / OCR→LLM, exécutés par
   un orchestrateur unique (CLI **et** web), `RunManifest` reproductible,
   annulation et timeout coopératifs.

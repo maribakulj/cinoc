@@ -53,8 +53,8 @@ DETTES: dict[str, str] = {
     # `revue-station` (D-405) : la route d'interrogation d'un run sert la CLI et
     # MCP dès E1 ; la page qui l'appelle est le carnet de revue d'E3
     # (`PLAN_STATION.md`), qui la ferme.
-    "revue-station": "E3 du plan station : le carnet de revue de la page "
-    "rapport appelle GET /api/reports/{name}/query.",
+    "revue-station": "E3 du plan station : le carnet de revue et la page "
+    "Erreurs appellent GET /api/reports/{name}/query et .../errors.",
     # Fermées par D-299 (S27) : `spec-web` (la porte « spec complète » reçoit
     # une zone de dépôt sur la page d'une instance privée, et se ferme en mode
     # public) et `annulation-web` (le bouton « Arrêter » du suivi de run) sont
@@ -144,6 +144,9 @@ PARITE: dict[str, str] = {
     # Interroger un run servi (D-405) : `cinoc query` appelle la même fonction,
     # `cinoc.app.run_query.answer`, sur un fichier.
     "GET /api/reports/{name}/query": "cli:query",
+    # L'index des erreurs d'un run servi (D-406) : `cinoc errors search`. Le
+    # construire reste en CLI (`cinoc errors build`), qui a la spec et le cache.
+    "GET /api/reports/{name}/errors": "cli:errors",
 }
 
 
@@ -266,6 +269,7 @@ PARITE_CLI: dict[str, str] = {
     "par son empreinte racine, jamais une page ni une route.",
     "correct": "web:POST /api/runs",
     "query": "web:GET /api/reports/{name}/query",
+    "errors": "web:GET /api/reports/{name}/errors",
     # `mcp` **est** le transport MCP, comme `serve` est le web : il démarre le
     # serveur ; ses outils ont chacun leur ligne dans la table `MCP`.
     "mcp": "cli-only: c'est la commande qui démarre le serveur MCP.",
@@ -285,6 +289,8 @@ MCP: dict[str, str] = {
     # La page d'un document : le fac-similé que sert le rapport.
     "page_image": "web:GET /reports/{name}/facsimile/{document_id}",
     "compare": "cli:compare",
+    "errors_search": "cli:errors",
+    "errors_group": "cli:errors",
 }
 
 
@@ -435,6 +441,7 @@ FRONT: dict[str, str] = {
     "GET /reports/{name}/bundle.zip": "page:routers/home.py",
     # --- Dettes datées. ------------------------------------------------------
     "GET /api/reports/{name}/query": "dette:revue-station",
+    "GET /api/reports/{name}/errors": "dette:revue-station",
 }
 
 #: Racine du front, pour vérifier qu'un fichier déclaré existe.

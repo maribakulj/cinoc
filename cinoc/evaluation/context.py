@@ -6,6 +6,7 @@ Extensibles **par ajout de champ**, chacun avec son consommateur — jamais spé
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from cinoc.domain.layout import ResolvedTextLevel
@@ -34,6 +35,29 @@ class DocContext:
     #: ``absent``, elle n'a pas de texte (un segmenteur). Un fait déclaré, jamais lu
     #: dans le contenu ; sans déclaration (appel direct), le niveau texte existe.
     layout_text_level: ResolvedTextLevel = "present"
+    #: Les deux textes **avant** le profil de la vue (zones exclues retirées) :
+    #: ce que l'index des erreurs aligne pour montrer, à part, les différences
+    #: que le profil replie (G4, D-407). Aucune métrique ne les lit.
+    raw_reference: str | None = None
+    raw_hypothesis: str | None = None
 
 
-__all__ = ["DocContext"]
+@dataclass(frozen=True)
+class ScoredTexts:
+    """Les textes d'une unité notée en texte : ceux que comparent les métriques
+    texte de la vue (normalisés), et les mêmes **avant** son profil."""
+
+    view: str
+    pipeline: str
+    document: str
+    reference: str
+    hypothesis: str
+    raw_reference: str | None
+    raw_hypothesis: str | None
+
+
+#: Reçoit les textes de chaque unité notée en texte (D-406).
+TextSink = Callable[[ScoredTexts], None]
+
+
+__all__ = ["DocContext", "ScoredTexts", "TextSink"]

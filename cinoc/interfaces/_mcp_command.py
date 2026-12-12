@@ -30,6 +30,7 @@ def add_mcp_parser(subparsers: _SousCommandes) -> None:
         required=True,
         help="Dossier des RunResult (JSON) que l'agent pourra lire.",
     )
+    cmd.set_defaults(handler=run_mcp)
 
 
 def run_mcp(args: argparse.Namespace) -> int:
