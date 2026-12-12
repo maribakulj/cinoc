@@ -138,16 +138,23 @@ def check_model_host(
 
 
 #: Réglages d'``adapter_kwargs`` qui désignent une **cible réseau** ou sa clé.
-ENDPOINT_KWARGS = ("api_key_env", "base_url", "host")
+ENDPOINT_KWARGS = ("api_key_env", "base_url", "endpoint", "host")
+
+#: Briques dont l'appel passe par le filtre d'adresses **publiques** des imports
+#: (``adapters/corpus/_http.post_json``) : leur cible est un service tiers, pas un
+#: serveur que l'opérateur a listé, et le réseau interne leur est déjà fermé.
+_PUBLIC_ADDRESS_ONLY = frozenset({"remote_segmenter"})
 
 
 def check_endpoint_settings(
     settings: Mapping[str, object],
     *,
+    kind: str,
     public_mode: bool,
     get_env: Callable[[str], str | None] = os.environ.get,
 ) -> None:
-    """Les gardes d'un transport HTTP sur les réglages de cible d'un module.
+    """Les gardes d'un transport HTTP sur les réglages de cible d'une brique
+    ``kind``.
 
     - **mode public** (Space) : *fail-closed* — aucune cible réglable, même
       l'hôte par défaut de la liste ; aucun serveur de modèles n'y est joignable ;
@@ -155,7 +162,9 @@ def check_endpoint_settings(
       à l'hôte de la spec — une autre clé, un jeton —, et le message d'erreur
       d'une API (401) en rend un fragment au client. C'est un réglage
       d'opérateur, que la ligne de commande garde ;
-    - ``host`` et ``base_url`` : confrontés à la liste blanche (``check_model_host``).
+    - ``host``, ``base_url`` et ``endpoint`` : confrontés à la liste blanche
+      (``check_model_host``), sauf l'``endpoint`` d'une brique qui ne sait appeler
+      que des adresses publiques (``_PUBLIC_ADDRESS_ONLY``).
     """
     targets = [k for k in ENDPOINT_KWARGS if k in settings]
     if public_mode and targets:
@@ -169,8 +178,10 @@ def check_endpoint_settings(
             "variable du serveur à l'hôte de la spec) — réglage d'opérateur, par "
             "la ligne de commande."
         )
-    for key in ("host", "base_url"):
+    for key in ("host", "base_url", "endpoint"):
         value = settings.get(key)
+        if key == "endpoint" and kind in _PUBLIC_ADDRESS_ONLY:
+            continue
         if isinstance(value, str):
             check_model_host(value, get_env=get_env)
 

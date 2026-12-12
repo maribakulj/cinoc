@@ -359,6 +359,7 @@ def create_app(
             runner=runner,
             corpus_store=corpus_store,
             segmenters=segmenter_status_provider,
+            public_mode=is_public,
         )
     )
     # Le lanceur exécute toute file de recettes — OCR, chaînes LLM/VLM,

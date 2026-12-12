@@ -25,6 +25,8 @@ from cinoc.adapters.corpus._http import SsrfError, assert_public_url, fetch_json
         "http://10.0.0.5/x",  # privé
         "http://192.168.1.1/x",  # privé
         "http://169.254.169.254/latest",  # link-local (métadonnées cloud)
+        "http://100.100.100.200/latest",  # plage partagée (métadonnées cloud)
+        "http://[::ffff:100.64.0.1]/x",  # la même, enveloppée
         "https://0.0.0.0/x",  # non spécifié
     ],
 )

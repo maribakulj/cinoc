@@ -1189,6 +1189,10 @@ suivantes ne les répètent pas.
   d'import n'écrit qu'une image.
 - Un serveur compatible OpenAI ne reçoit la clé d'OpenAI que si on la nomme ;
   une URL d'endpoint portant identifiants, requête ou fragment est refusée.
+- Une instance publique n'appelle plus aucune adresse donnée par un visiteur, par
+  l'aperçu de segmentation non plus ; depuis le web, le serveur de Granite Docling
+  doit être dans `CINOC_MODEL_HOSTS` ; le filtre d'adresses publiques refuse aussi
+  `100.64.0.0/10` (D-421).
 
 ### Retiré
 
