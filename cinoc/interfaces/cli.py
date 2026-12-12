@@ -24,11 +24,7 @@ from cinoc.app import run as run_orchestrator
 from cinoc.app.analyses_demandees import appliquer_analyses
 from cinoc.app.demo import demo_run_spec, write_demo_corpus
 from cinoc.app.interrupt import cancel_on_interrupt
-from cinoc.app.modules import (
-    ModuleRegistry,
-    discover_plugins,
-    register_default_modules,
-)
+from cinoc.app.modules import ModuleRegistry, discover_plugins, register_default_modules
 from cinoc.app.orchestrator import PipelineOutputs
 from cinoc.app.report_images import (
     build_facsimiles,
@@ -63,7 +59,9 @@ from cinoc.interfaces._list_command import (
     run_list_prompts,
     run_list_recipes,
 )
+from cinoc.interfaces._mcp_command import run_mcp
 from cinoc.interfaces._qc_corpus_command import run_corpus_qc
+from cinoc.interfaces._query_command import run_query
 from cinoc.interfaces._recipe_spec import scoring_options, spec_loader
 from cinoc.interfaces._run_summary import (
     console_safe,
@@ -582,8 +580,9 @@ def main(argv: list[str] | None = None) -> int:
             return sujets[args.topic](args)
         if args.command == "compare":
             return _compare_command(args.run_a, args.run_b, args.output, args.lang)
-        if args.command == "archive":
-            return run_archive(args)
+        verbes = {"archive": run_archive, "query": run_query, "mcp": run_mcp}
+        if args.command in verbes:
+            return verbes[args.command](args)
         if args.command == "serve":
             return serve_command(args.host, args.port, args.reports_dir)
     except (CinocError, OSError) as exc:

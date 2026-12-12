@@ -71,7 +71,7 @@ dependencies = [
 dev = [
     "ruff", "mypy", "pytest", "pytest-cov", "pytest-xdist", "lxml-stubs",
     "types-PyYAML", "jiwer", "fastapi", "jinja2",
-    "python-multipart", "Pillow", "hypothesis",
+    "python-multipart", "Pillow", "hypothesis", "mcp>=1,<2",
 ]
 kraken = ["kraken"]
 pero = ["pero-ocr"]  # OCR/HTR local (imprimé ancien + manuscrit) — non déployé au Space
@@ -105,6 +105,9 @@ yolo = ["doclayout-yolo", "huggingface_hub"]
 qe = ["torch", "transformers<5"]
 ner = ["spacy"]  # extraction d'entités nommées — modèle téléchargé à part (`spacy download`)
 serve = ["fastapi", "uvicorn", "jinja2", "python-multipart"]
+# Serveur MCP en lecture seule (`cinoc mcp`) : un agent lit les runs d'un dossier.
+# Épinglé par majeure, comme les SDK des moteurs.
+mcp = ["mcp>=1,<2"]
 images = ["Pillow"]  # vignettes réelles du rapport (redimensionnement) — dégradé gracieux sans
 # Oracle de conformité HIPE (golden test, jamais en runtime — SPEC_HIPE §5).
 # Extra DÉDIÉ (pas dans dev) : le scorer exige Python >= 3.12, l'inclure dans

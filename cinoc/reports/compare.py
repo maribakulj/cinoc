@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from cinoc.evaluation.result import PipelineResult, RunResult
+from cinoc.evaluation.result import MetricScore, PipelineResult, RunResult
 from cinoc.reports._numbers import fmt
 from cinoc.reports.composition_diff import PairedDifference, paired_differences
 from cinoc.reports.html import escape, localized, render_document
@@ -29,6 +29,13 @@ class MetricDelta:
     value_a: float | None
     value_b: float | None
     delta: float | None
+    #: Effectifs de chaque côté (*n notés / n attendus* de l'agrégat principal) :
+    #: un écart se lit avec ce qui le fonde (``None`` quand le côté n'a pas la
+    #: métrique).
+    support_a: int | None = None
+    support_b: int | None = None
+    expected_a: int | None = None
+    expected_b: int | None = None
 
 
 def compare_runs(run_a: RunResult, run_b: RunResult) -> tuple[MetricDelta, ...]:
@@ -37,8 +44,10 @@ def compare_runs(run_a: RunResult, run_b: RunResult) -> tuple[MetricDelta, ...]:
     index_b = _index(run_b)
     deltas: list[MetricDelta] = []
     for key in sorted(set(index_a) | set(index_b)):
-        value_a = index_a.get(key)
-        value_b = index_b.get(key)
+        score_a = index_a.get(key)
+        score_b = index_b.get(key)
+        value_a = None if score_a is None else score_a.value
+        value_b = None if score_b is None else score_b.value
         delta = (
             value_b - value_a
             if value_a is not None and value_b is not None
@@ -52,14 +61,18 @@ def compare_runs(run_a: RunResult, run_b: RunResult) -> tuple[MetricDelta, ...]:
                 value_a=value_a,
                 value_b=value_b,
                 delta=delta,
+                support_a=None if score_a is None else score_a.support,
+                support_b=None if score_b is None else score_b.support,
+                expected_a=None if score_a is None else score_a.expected,
+                expected_b=None if score_b is None else score_b.expected,
             )
         )
     return tuple(deltas)
 
 
-def _index(result: RunResult) -> dict[_Key, float | None]:
+def _index(result: RunResult) -> dict[_Key, MetricScore]:
     return {
-        (pipeline.pipeline, pipeline.view, score.metric): score.value
+        (pipeline.pipeline, pipeline.view, score.metric): score
         for pipeline in result.pipelines
         for score in result.principal_aggregate(pipeline)
     }

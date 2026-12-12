@@ -82,7 +82,14 @@ EVAL_ALLOWED_EXT = ALLOWED_EXT | {"scipy", "rapidfuzz", "numpy"}
 #: (starlette) + le serveur uvicorn. Ajoutés à la tranche T4 (`serve`).
 #: ``jinja2`` (déjà dans l'extra ``serve``, moteur des gabarits de starlette) :
 #: importé pour rendre sous ``StrictUndefined`` (D-301).
-INTERFACES_ALLOWED_EXT = ALLOWED_EXT | {"fastapi", "jinja2", "starlette", "uvicorn"}
+#: ``mcp`` (extra ``mcp``) : le SDK du serveur MCP, troisième transport (D-405).
+INTERFACES_ALLOWED_EXT = ALLOWED_EXT | {
+    "fastapi",
+    "jinja2",
+    "mcp",
+    "starlette",
+    "uvicorn",
+}
 
 
 class Layer(NamedTuple):
