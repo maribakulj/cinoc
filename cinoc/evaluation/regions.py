@@ -192,6 +192,14 @@ def _units(page: LayoutPage | None, factors: tuple[int, int] | None) -> list[_Un
     return units
 
 
+def localized_regions(page: LayoutPage) -> tuple[Region, ...]:
+    """Les unités **localisées** d'une page seule, dans l'ordre déclaré : celles que
+    :func:`match_pages` apparierait (feuilles, sans séparateur ni aire nulle). Vide
+    pour une page sans dimensions."""
+    factors = (1, 1) if _size(page) is not None else None
+    return tuple(u.region for u in _units(page, factors) if u.box is not None)
+
+
 def _inherited_pairs(
     refs: Sequence[_Unit], hyps: Sequence[_Unit]
 ) -> list[tuple[int, int]]:
@@ -528,6 +536,7 @@ __all__ = [
     "frames_agree",
     "is_separator",
     "localization",
+    "localized_regions",
     "localization_qualifiers",
     "match_pages",
     "page_relations",

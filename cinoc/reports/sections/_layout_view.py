@@ -16,6 +16,10 @@ en trait plein, la seconde en pointillés et d'un ton plus sombre. Trois lecture
 - **ordre et articles** : la couleur de l'article (groupe ordonné) de chaque zone,
   son rang de lecture dans l'article, et le chemin de lecture.
 
+Une page **sans vérité terrain** (``cinoc inspect``, D-419) se dessine de même, sans
+la lecture des erreurs : un seul découpage montré d'abord, coloré par type, et le
+début du texte de chaque zone.
+
 Sous l'image, la **description logique** des vues montrées, côte à côte (articles,
 zones, types, début du texte de la VT). Aucune prose générée : des libellés fixes
 et les données du payload.
@@ -25,7 +29,6 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-from cinoc.evaluation.layout_views import TEXT_TYPES
 from cinoc.evaluation.matching import intersection
 from cinoc.evaluation.qc_payloads import (
     LayoutLayerView,
@@ -34,7 +37,6 @@ from cinoc.evaluation.qc_payloads import (
     OutlineGroup,
 )
 from cinoc.evaluation.result import RunResult
-from cinoc.reports._numbers import fmt_pct
 from cinoc.reports.html import escape, localized
 
 #: Libellés des catégories (``evaluation.region_types.CATEGORIES``).
@@ -99,7 +101,13 @@ def layout_views(result: RunResult) -> LayoutViewsPayload | None:
     )
 
 
-def _label(table: dict[str, tuple[str, str]], key: str, lang: str) -> str:
+def _truth_of(page: LayoutPageView) -> LayoutLayerView | None:
+    """Le calque de la vérité terrain : le premier, quand la page en a une."""
+    first = page.layers[0] if page.layers else None
+    return first if first is not None and first.name == _TRUTH else None
+
+
+def type_label(table: dict[str, tuple[str, str]], key: str, lang: str) -> str:
     return localized(lang, *table.get(key, (key, key)))
 
 
@@ -226,17 +234,14 @@ def _order_layer(
     return f'<g class="seg-ord {pos}"{svg_attrs}>{"".join(parts)}</g>'
 
 
-def _svg(
-    page: LayoutPageView, image: str | None, shown: tuple[str, ...], lang: str
-) -> str:
-    truth, outputs = page.layers[0], page.layers[1:]
-    height = truth.height
-    background = (
-        f'<image href="{escape(image)}" width="1000" height="{height}" '
-        'preserveAspectRatio="none"/>'
-        if image
-        else ""
-    )
+def _truth_layer(
+    truth: LayoutLayerView,
+    outputs: tuple[LayoutLayerView, ...],
+    shown: tuple[str, ...],
+    lang: str,
+) -> tuple[list[str], str]:
+    """Les zones de la vérité terrain, puis leur statut vu par chaque pipeline ; et
+    son ordre de lecture."""
     t_structure = _Structure(truth.outline)
     t_drawn = _drawn(truth.boxes)
     truth_rects = "".join(
@@ -247,7 +252,7 @@ def _svg(
                 x
                 for x in (
                     localized(lang, "Vérité terrain", "Ground truth"),
-                    _label(CATEGORY_LABELS, truth.categories[i], lang),
+                    type_label(CATEGORY_LABELS, truth.categories[i], lang),
                     t_structure.label.get(i, ""),
                     f"« {truth.excerpts[i]} »"
                     if truth.excerpts and truth.excerpts[i]
@@ -260,7 +265,6 @@ def _svg(
     )
     t_pos, t_svg, _ = _view(truth.name, shown)
     parts = [f'<g class="seg-layer {t_pos}"{t_svg}>{truth_rects}</g>']
-    orders = [_order_layer(truth, t_structure, shown)]
     for layer in outputs:
         judged = truth.name in shown and layer.name in shown
         statuses = "".join(
@@ -274,17 +278,51 @@ def _svg(
             + ("" if judged else ' display="none"')
             + f">{statuses}</g>"
         )
+    return parts, _order_layer(truth, t_structure, shown)
+
+
+def _output_rect(
+    layer: LayoutLayerView, structure: _Structure, j: int, hull: str, lang: str
+) -> str:
+    """Une zone d'un pipeline : sa classe et son infobulle. Sans statut (page sans
+    vérité terrain), elle ne porte que son type, son rang et son texte."""
+    status = layer.status[j] if layer.status else ""
+    title = [layer.name, type_label(CATEGORY_LABELS, layer.categories[j], lang)]
+    if status:
+        title.append(type_label(_OUTPUT_STATUS, status, lang))
+    if structure.label.get(j):
+        title.append(structure.label[j])
+    if layer.excerpts and layer.excerpts[j]:
+        title.append(f"« {layer.excerpts[j]} »")
+    return _rect(
+        layer.boxes[j],
+        (f"s-{status} " if status else "")
+        + f"c-{layer.categories[j]}{_gclass(structure, j)}{hull}",
+        " · ".join(title),
+    )
+
+
+def _svg(
+    page: LayoutPageView, image: str | None, shown: tuple[str, ...], lang: str
+) -> str:
+    truth = _truth_of(page)
+    outputs = page.layers if truth is None else page.layers[1:]
+    height = page.layers[0].height
+    background = (
+        f'<image href="{escape(image)}" width="1000" height="{height}" '
+        'preserveAspectRatio="none"/>'
+        if image
+        else ""
+    )
+    parts: list[str] = []
+    orders: list[str] = []
+    if truth is not None:
+        parts, order = _truth_layer(truth, outputs, shown, lang)
+        orders.append(order)
+    for layer in outputs:
         structure = _Structure(layer.outline)
         rects = "".join(
-            _rect(
-                layer.boxes[j],
-                f"s-{layer.status[j]} c-{layer.categories[j]}"
-                f"{_gclass(structure, j)}{hull}",
-                f"{layer.name} · "
-                f"{_label(CATEGORY_LABELS, layer.categories[j], lang)} · "
-                f"{_label(_OUTPUT_STATUS, layer.status[j], lang)}"
-                + (f" · {structure.label[j]}" if structure.label.get(j) else ""),
-            )
+            _output_rect(layer, structure, j, hull, lang)
             for j, hull in _drawn(layer.boxes)
         )
         pos, svg_attrs, _ = _view(layer.name, shown)
@@ -300,7 +338,7 @@ def _svg(
 def _chip(category: str, lang: str) -> str:
     return (
         f'<span class="seg-chip c-{category}">'
-        f"{_label(CATEGORY_LABELS, category, lang)}</span>"
+        f"{type_label(CATEGORY_LABELS, category, lang)}</span>"
     )
 
 
@@ -323,8 +361,9 @@ def _legends(page: LayoutPageView, shown: tuple[str, ...], lang: str) -> str:
         {c for layer in page.layers for c in layer.categories},
         key=lambda c: list(CATEGORY_LABELS).index(c) if c in CATEGORY_LABELS else 99,
     )
+    truth = _truth_of(page)
     notes = []
-    for layer in page.layers[1:]:
+    for layer in page.layers if truth is None else page.layers[1:]:
         _, _, html_attrs = _view(layer.name, shown)
         if not layer.typed:
             notes.append(
@@ -350,8 +389,7 @@ def _legends(page: LayoutPageView, shown: tuple[str, ...], lang: str) -> str:
                 )
                 + "</p>"
             )
-    return (
-        '<div class="seg-legend">'
+    judged = (
         f'<div class="only-errors">{errors}<br><span class="muted">'
         + localized(
             lang,
@@ -361,7 +399,11 @@ def _legends(page: LayoutPageView, shown: tuple[str, ...], lang: str) -> str:
             "pipeline shown with it does with it (alone, it stays neutral).",
         )
         + "</span></div>"
-        f'<div class="only-types">{"".join(_chip(c, lang) for c in present)}</div>'
+    )
+    return (
+        '<div class="seg-legend">'
+        + (judged if truth is not None else "")
+        + f'<div class="only-types">{"".join(_chip(c, lang) for c in present)}</div>'
         '<div class="only-order">'
         + localized(
             lang,
@@ -376,7 +418,7 @@ def _legends(page: LayoutPageView, shown: tuple[str, ...], lang: str) -> str:
 
 def _outline_items(
     layer: LayoutLayerView,
-    truth: LayoutLayerView,
+    truth: LayoutLayerView | None,
     items: tuple[int | OutlineGroup, ...],
     structure: _Structure,
     lang: str,
@@ -402,15 +444,20 @@ def _outline_items(
         if item >= len(layer.categories):
             continue
         text = ""
-        if layer is truth and truth.excerpts:
-            text = truth.excerpts[item]
-        elif layer.pairs and layer.pairs[item] >= 0 and truth.excerpts:
+        if layer.excerpts:
+            text = layer.excerpts[item]
+        elif (
+            truth is not None
+            and layer.pairs
+            and layer.pairs[item] >= 0
+            and truth.excerpts
+        ):
             if layer.pairs[item] < len(truth.excerpts):
                 paired = truth.excerpts[layer.pairs[item]]
                 text = "≈ " + paired if paired else ""
         status = (
             ' <span class="muted">'
-            f"{_label(_OUTPUT_STATUS, layer.status[item], lang)}</span>"
+            f"{type_label(_OUTPUT_STATUS, layer.status[item], lang)}</span>"
             if layer.status
             else ""
         )
@@ -443,7 +490,7 @@ def _top(outline: tuple[int | OutlineGroup, ...]) -> tuple[int | OutlineGroup, .
 
 
 def _outline(page: LayoutPageView, shown: tuple[str, ...], lang: str) -> str:
-    truth = page.layers[0]
+    truth = _truth_of(page)
     columns = []
     for layer in page.layers:
         pos, _, html_attrs = _view(layer.name, shown)
@@ -476,7 +523,10 @@ def layout_block(page: LayoutPageView, image: str | None, full: str, lang: str) 
     lien vers l'image entière, déjà rendu (ou vide)."""
     if not page.layers:
         return ""
-    shown = tuple(layer.name for layer in page.layers[:2])
+    truth = _truth_of(page)
+    # Sans vérité terrain, un découpage à la fois : c'est l'image qu'on regarde.
+    shown = tuple(layer.name for layer in page.layers[: 1 if truth is None else 2])
+    mode_on = "types" if truth is None else "errors"
     views = []
     for layer in page.layers:
         pos, _, _ = _view(layer.name, shown)
@@ -494,12 +544,13 @@ def layout_block(page: LayoutPageView, image: str | None, full: str, lang: str) 
     on = ' class="on"'
     modes = "".join(
         f'<button type="button" data-seg-mode="{mode}"'
-        f"{on if mode == 'errors' else ''}>{localized(lang, fr, en)}</button>"
+        f"{on if mode == mode_on else ''}>{localized(lang, fr, en)}</button>"
         for mode, fr, en in (
             ("errors", "Erreurs", "Errors"),
             ("types", "Types de zones", "Region types"),
             ("order", "Ordre et articles", "Order and articles"),
         )
+        if truth is not None or mode != "errors"
     )
     truncated = any(layer.truncated for layer in page.layers)
     caption = localized(lang, "Mise en page", "Layout")
@@ -515,7 +566,7 @@ def layout_block(page: LayoutPageView, image: str | None, full: str, lang: str) 
         "darker tone.",
     )
     return (
-        f'<div class="dd-fac-top seg-view{judged}" data-mode="errors">'
+        f'<div class="dd-fac-top seg-view{judged}" data-mode="{mode_on}">'
         f'<div class="drill-caption">{caption}{full}'
         + (localized(lang, " — tronquée", " — truncated") if truncated else "")
         + "</div>"
@@ -532,53 +583,4 @@ def layout_block(page: LayoutPageView, image: str | None, full: str, lang: str) 
     )
 
 
-def type_agreement(payload: LayoutViewsPayload, lang: str) -> str:
-    """Le tableau de la typologie des paires : par pipeline, les paires, la part
-    dont le type de la sortie est celui de la VT, et les confusions les plus
-    fréquentes. Un pipeline qui ne déclare aucun type le dit."""
-    by_pipeline: dict[str, list[tuple[str, str, int]]] = {}
-    for row in payload.types:
-        by_pipeline.setdefault(row.pipeline, []).append(
-            (row.truth, row.output, row.count)
-        )
-    if not by_pipeline:
-        return ""
-    head = (
-        localized(lang, "Pipeline", "Pipeline"),
-        localized(lang, "Paires", "Pairs"),
-        localized(lang, "Même type", "Same type"),
-        localized(lang, "Confusions les plus fréquentes", "Most frequent confusions"),
-    )
-    rows = []
-    for pipeline, cells in sorted(by_pipeline.items()):
-        total = sum(n for _, _, n in cells)
-        untyped = not any(o in TEXT_TYPES for _, o, _ in cells)
-        same = sum(n for t, o, n in cells if t == o)
-        confusions = sorted(
-            ((n, t, o) for t, o, n in cells if t != o),
-            key=lambda x: (-x[0], x[1], x[2]),
-        )[:4]
-        if untyped:
-            share = localized(
-                lang, "aucun type de zone de texte", "no text region type"
-            )
-            detail = ""
-        else:
-            share = f"{same} ({fmt_pct(same / total, lang)})"
-            detail = " ; ".join(
-                f"{_label(CATEGORY_LABELS, t, lang)} → "
-                f"{_label(CATEGORY_LABELS, o, lang)} ({n})"
-                for n, t, o in confusions
-            )
-        rows.append(
-            f"<tr><td><code>{escape(pipeline)}</code></td><td>{total}</td>"
-            f"<td>{share}</td><td>{detail}</td></tr>"
-        )
-    return (
-        '<table class="data"><thead><tr>'
-        + "".join(f"<th>{escape(h)}</th>" for h in head)
-        + f"</tr></thead><tbody>{''.join(rows)}</tbody></table>\n"
-    )
-
-
-__all__ = ["CATEGORY_LABELS", "layout_block", "layout_views", "type_agreement"]
+__all__ = ["CATEGORY_LABELS", "layout_block", "layout_views", "type_label"]

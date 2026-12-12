@@ -89,6 +89,10 @@ FILE_BUDGETS: dict[str, int] = {
     # comparée au web par ``test_web_cli_parity``). Atteint 600 lignes avec
     # ``--qc-unit`` (D-335) ; grandit d'une option à la fois. 600 + ~15 %.
     "interfaces/_cli_parser.py": 690,
+    # L'aiguillage de la CLI : un appel par sous-commande, la logique de chacune
+    # vit déjà dans son module ``_*_command``. Atteint 601 lignes avec ``inspect``
+    # (D-419) ; grandit de trois lignes par commande. 601 + ~15 %.
+    "interfaces/cli.py": 690,
 }
 
 

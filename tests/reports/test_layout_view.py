@@ -14,7 +14,8 @@ from cinoc.evaluation.qc_payloads import (
     TypeAgreement,
 )
 from cinoc.reports.section import SectionContext
-from cinoc.reports.sections._layout_view import layout_block, type_agreement
+from cinoc.reports.sections._layout_types import type_agreement
+from cinoc.reports.sections._layout_view import layout_block
 from cinoc.reports.sections.document_detail import DocumentDetailSection
 from cinoc.reports.sections.segmentation import SegmentationSection
 from tests.reports.test_qc_tables import _result
