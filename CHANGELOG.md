@@ -773,6 +773,23 @@ suivantes ne les répètent pas.
   mode public), outils MCP `notes_list` et `note_add`. Un agent propose ;
   « confirmé » et « VT fausse » sont réservés aux personnes. Le carnet ne
   change aucun chiffre (D-410).
+- **Un run, un seul chemin** (`app.run_case`) : la CLI, l'app web et l'agent
+  lancent un run par la même fonction — mêmes contrôles, même budget.
+  `cinoc run --check` compte les **appels facturés** et chiffre ce qui se borne
+  avant l'appel (les pages, le plafond de sortie d'un modèle au jeton) ;
+  `--budget N` refuse, avant tout appel, un run qui en ferait plus (D-411).
+- **L'agent agit, dans ce qu'une personne lui ouvre** : `cinoc mcp --specs-dir
+  DIR --budget N` ajoute `run_plan`, `run_launch`, `run_status`, `run_cancel` et
+  `run_rescore`. L'agent lance les specs déposées par une personne, sans en
+  écrire ; le budget (zéro par défaut) est commun à tous les runs qu'il lance, et
+  un run qui n'y tient plus est refusé avant tout appel, correcteur `saknussemm`
+  sur Mistral compris (D-415) ; il est tenu aussi pendant le run, tentatives
+  recommencées comprises (`cinoc run --budget` de même) ; un run ou une
+  re-notation de l'agent ne remplace jamais un résultat existant ; le dossier des
+  specs est dans celui des rapports, pour que leurs images s'y relisent (D-417) ;
+  aucun outil ne relève le budget ; jamais en mode public. **Journal des
+  actions** (`journal.jsonl`, en ajout seul) : chaque lancement, refus,
+  annulation, re-notation et fin de run, de l'agent comme du web (D-412).
 - **Moteur déterministe** : pipelines OCR / HTR / VLM / OCR→LLM, exécutés par
   un orchestrateur unique (CLI **et** web), `RunManifest` reproductible,
   annulation et timeout coopératifs.

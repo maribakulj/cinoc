@@ -35,7 +35,7 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from cinoc.app import load_run_spec
+from cinoc.app import load_run_spec, run_case
 from cinoc.app.results import RunResultError, load_run_result
 from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.errors import CinocError
@@ -174,7 +174,8 @@ def test_n1__le_run_de_la_cli_refuse_avant_toute_execution(
         exécutions.append("orchestrateur")
         raise AssertionError("l'orchestrateur a été appelé sur une spec refusée")
 
-    monkeypatch.setattr(cli, "run_orchestrator", _interdit)
+    # Le run de la CLI passe par le cas d'usage unique (D-411).
+    monkeypatch.setattr(run_case, "run_orchestrator", _interdit)
     chemin = _config(tmp_path, False)
     rapport = tmp_path / "rapport.html"
     code = cli.main(["run", str(chemin), "-o", str(rapport)])

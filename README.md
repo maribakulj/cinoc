@@ -108,7 +108,7 @@ Each of these is run end to end on the **installed wheel** by CI
 | Command | What it does |
 |---|---|
 | `cinoc demo` | a demo report, no engine required |
-| `cinoc run` | run a spec or a queue of recipes; `--check` reads the plan without running it, `--resume-dir` keeps every step in a cache, `--offline` re‑scores the cache without calling any engine |
+| `cinoc run` | run a spec or a queue of recipes; `--check` reads the plan without running it, `--resume-dir` keeps every step in a cache, `--offline` re‑scores the cache without calling any engine, `--budget N` refuses a run that would make more than N billed calls |
 | `cinoc correct` | structured post‑correction of existing ALTO, line by line |
 | `cinoc hybrid` | segment, then OCR each block, then one ALTO per page |
 | `cinoc compare` | compare two `RunResult` (deltas) |
@@ -120,7 +120,7 @@ Each of these is run end to end on the **installed wheel** by CI
 | `cinoc serve` | the local web app (extra `[serve]`) |
 | `cinoc errors` | `build` a run's error index (every CER edit at its place, checked against the published counts), then `search` or group it (`--group-by confusion`) |
 | `cinoc notes` | `add` a review note to a run's notebook (a status, a text, a verdict on an agent's finding), `list` them; the notebook changes no number |
-| `cinoc mcp` | a read‑only MCP server over a folder of runs, for an agent (extra `[mcp]`) |
+| `cinoc mcp` | an MCP server over a folder of runs, for an agent (extra `[mcp]`): read‑only, unless `--specs-dir` lets it launch the specs a person put there, within `--budget` billed calls (0 by default) |
 
 ## Documentation
 

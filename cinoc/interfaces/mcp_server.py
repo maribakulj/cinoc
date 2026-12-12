@@ -5,8 +5,11 @@ outil appelle une fonction que ``cinoc query``, ``cinoc compare`` ou une route
 de ``cinoc serve`` appellent déjà (D-405). Le serveur ne calcule rien : il
 cherche un ``RunResult`` dans ``reports_dir`` et le passe à la couche ``app``.
 
-**Lecture seule.** Aucun outil n'écrit, ne lance un moteur ni ne joint le
-réseau : un agent branché ici peut tout lire d'un run et ne peut rien changer.
+**Lecture seule, sauf ce qu'une personne ouvre.** Les outils de lecture
+n'écrivent rien, ne lancent aucun moteur et ne joignent pas le réseau ; seul
+``note_add`` écrit, au carnet. Les outils d'action (lancer, suivre, annuler,
+re-noter un run : ``_mcp_actions``) n'existent que si la personne qui lance le
+serveur donne un dossier de specs et un budget (D-412).
 Les images sont des **vignettes JPEG** produites à la demande, bornées en
 taille, jamais les octets d'origine — même voie que le web
 (``thumbnail_bytes``), mêmes références confinées au dossier
@@ -46,6 +49,7 @@ from cinoc.app.run_query import (
 from cinoc.app.security import PathSecurityError
 from cinoc.evaluation.occurrences import OccurrenceKind
 from cinoc.evaluation.result import RunResult
+from cinoc.interfaces._mcp_actions import ACTION_TOOLS, AgentActions, register_actions
 from cinoc.interfaces.web.catalog import available_reports, resolve_report
 from cinoc.reports.compare import compare_runs
 
@@ -58,7 +62,7 @@ PAGE_PX = 1100
 #: Outils exposés → la capacité qu'ils transportent. Lu par le garde-fou de
 #: parité (``tests/guardrails/test_web_cli_parity.py``, table ``MCP``) : un
 #: outil sans pendant CLI ou web serait une capacité propre à l'agent.
-TOOLS: tuple[str, ...] = (
+READ_TOOLS: tuple[str, ...] = (
     "runs_list",
     "run_overview",
     "query",
@@ -72,14 +76,21 @@ TOOLS: tuple[str, ...] = (
     "note_add",
 )
 
+#: Tous les outils : ceux d'action n'existent que si une personne a donné un
+#: dossier de specs (``cinoc mcp --specs-dir``), jamais en mode public.
+TOOLS: tuple[str, ...] = READ_TOOLS + ACTION_TOOLS
+
 #: Les statuts qu'un agent peut poser : le schéma de ``note_add`` n'offre pas
 #: les autres (G7) — un agent propose, une personne tranche.
 AgentStatus = Literal["a_voir", "tolerable", "vt_suspecte", "a_resegmenter"]
 
 _INSTRUCTIONS = (
     "Cinoc, banc d'essai de transcription (OCR, HTR, VLM) sur des corpus "
-    "patrimoniaux à vérité terrain. Ce serveur lit, sans rien modifier, les runs "
-    "d'un dossier. Commencez par runs_list puis run_overview. Chaque valeur a "
+    "patrimoniaux à vérité terrain. Ce serveur lit les runs d'un dossier. "
+    "Commencez par runs_list puis run_overview. Si les outils run_* sont offerts, "
+    "vous pouvez lancer une des specs déposées par une personne : run_plan "
+    "d'abord (appels facturés, budget), puis run_launch et run_status ; le "
+    "budget est celui que la personne a posé, il ne se relève pas. Chaque valeur a "
     "une provenance : run, vue, métrique, pipeline, effectifs (support = "
     "observations notées, expected = attendues). Citez-la avec le nombre ; une "
     "valeur absente a un motif (absent), ce n'est jamais un zéro."
@@ -109,7 +120,7 @@ _DIAGNOSE = """Diagnostiquer le run {run}.
 """
 
 
-def build_server(reports_dir: Path) -> FastMCP:
+def build_server(reports_dir: Path, actions: AgentActions | None = None) -> FastMCP:
     """Le serveur, ses outils et sa consigne, sur les runs de ``reports_dir``.
 
     ``mcp`` est un extra (``pip install 'cinoc[mcp]'``) : importé ici, pas au
@@ -340,6 +351,8 @@ def build_server(reports_dir: Path) -> FastMCP:
         """Procédure de diagnostic d'un run, preuves à l'appui."""
         return _DIAGNOSE.format(run=run)
 
+    if actions is not None:
+        register_actions(server, actions)
     return server
 
 

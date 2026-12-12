@@ -97,7 +97,7 @@ def build_segmentation_router(
             )
         except RunPlanningError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        return {"job_id": runner.launch(plan)}
+        return {"job_id": runner.launch(plan, target="segmentation")}
 
     @router.get("/api/segmentation/{seg_id}/image")
     def segmentation_image(seg_id: str) -> FileResponse:

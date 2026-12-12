@@ -10,6 +10,7 @@ from __future__ import annotations
 import threading
 import time
 
+import httpx
 import pytest
 
 from cinoc.adapters._resilience import (
@@ -22,8 +23,13 @@ from cinoc.adapters._resilience import (
     step_deadline,
 )
 from cinoc.domain.deadline import Deadline
-from cinoc.domain.errors import DeadlineExceeded, RunCancelledError
-from cinoc.pipeline.run_control import RunControl
+from cinoc.domain.errors import (
+    CallBudgetExceeded,
+    DeadlineExceeded,
+    RunCancelledError,
+)
+from cinoc.pipeline.executor import failure_reason
+from cinoc.pipeline.run_control import CallBudget, RunControl
 
 _INF = Deadline.infinite()
 
@@ -363,3 +369,32 @@ def test_step_deadline_is_the_nearest() -> None:
     assert remaining is not None and 29.0 < remaining <= 30.0
     run = Deadline.in_seconds(5)
     assert step_deadline(run, 30.0) is run
+
+
+def test_a_call_budget_stops_the_attempts_it_cannot_cover() -> None:
+    """D-417 : un refus HTTP rend sa place, une coupure après envoi la garde ; le
+    plafond atteint, rien ne part."""
+    budget = CallBudget(2)
+    issues: list[Exception] = [
+        _FakeHTTPError(503),
+        httpx.ReadTimeout("a"),
+        httpx.ReadTimeout("b"),
+    ]
+    partis = 0
+
+    def appel() -> str:
+        nonlocal partis
+        partis += 1
+        raise issues.pop(0)
+
+    with pytest.raises(CallBudgetExceeded, match="2 appel"):
+        call_resilient(
+            "x",
+            appel,
+            deadline=Deadline.in_seconds(60),
+            control=RunControl(calls=budget),
+            billable=True,
+            sleep=lambda _s: None,
+        )
+    assert (partis, budget.lost, budget.reserve()) == (3, 2, False)
+    assert failure_reason(CallBudgetExceeded("x")) == "cancelled"
