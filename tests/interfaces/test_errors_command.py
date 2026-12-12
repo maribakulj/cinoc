@@ -4,6 +4,7 @@ transports minces de ``cinoc.app.error_index`` (D-406)."""
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -93,3 +94,52 @@ def test_the_web_serves_the_same_index(demo: Path) -> None:
     assert grouped.status_code == 200 and grouped.json()["by"] == "kind"
     refused = client.get("/api/reports/demo/errors", params={"view": "textes"})
     assert refused.status_code == 400
+
+
+@pytest.mark.parametrize("lang", ["fr", "en"])
+def test_the_errors_page_says_how_to_build_a_missing_index(
+    demo: Path, lang: str
+) -> None:
+    client = TestClient(create_app(reports_dir=demo))
+    assert "/reports/demo/errors" not in client.get("/", params={"lang": lang}).text
+    page = client.get("/reports/demo/errors", params={"lang": lang})
+    assert page.status_code == 200
+    assert "cinoc errors build demo.json" in page.text
+
+
+@pytest.mark.parametrize("lang", ["fr", "en"])
+def test_the_errors_page_reads_the_same_index(demo: Path, lang: str) -> None:
+    """La page (D-408) lit ce que lisent la CLI et la route : mêmes lignes,
+    mêmes groupes, les tolérées à part avec leur règle."""
+    assert _build(demo) == 0
+    client = TestClient(create_app(reports_dir=demo))
+    assert "/reports/demo/errors" in client.get("/", params={"lang": lang}).text
+    expected = search_occurrences(demo / "demo.json", OccurrenceQuery(view="texte"))
+    page = client.get("/reports/demo/errors", params={"lang": lang, "view": "texte"})
+    assert page.status_code == 200
+    assert page.text.count('<del class="err-ref">') == len(expected.rows) > 0
+    tolerated = search_occurrences(
+        demo / "demo.json", OccurrenceQuery(tolerated=True)
+    )
+    folded = client.get(
+        "/reports/demo/errors", params={"lang": lang, "tolerated": "1"}
+    ).text
+    assert folded.count('<del class="err-ref">') == len(tolerated.rows) > 0
+    assert all(row.rule and row.rule in folded for row in tolerated.rows)
+    grouped = client.get(
+        "/reports/demo/errors",
+        params={"lang": lang, "view": "texte", "group_by": "confusion"},
+    ).text
+    links = re.findall(r'href="(/reports/demo/errors\?[^"]+)"', grouped)
+    drill = [link for link in links if "reference=" in link]
+    assert drill, "chaque groupe ouvre ses occurrences"
+    opened = client.get(drill[0].replace("&amp;", "&"))
+    assert opened.status_code == 200 and '<del class="err-ref">' in opened.text
+    refused = client.get("/reports/demo/errors", params={"view": "textes"})
+    assert refused.status_code == 200
+    assert 'class="errors-filters"' not in refused.text and "textes" in refused.text
+
+
+def test_the_errors_page_refuses_a_name_outside_the_reports(demo: Path) -> None:
+    client = TestClient(create_app(reports_dir=demo))
+    assert client.get("/reports/..%2Fdemo/errors").status_code == 404

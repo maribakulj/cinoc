@@ -14,7 +14,7 @@ import sqlite3
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
@@ -35,12 +35,23 @@ from cinoc.app import resolve_code_version
 from cinoc.app.alto_store import AltoStore
 from cinoc.app.corpus_upload import CorpusStore, upload_zip_limit
 from cinoc.app.engines import StatusProvider
+from cinoc.app.error_index import index_path_for
 from cinoc.app.evaluation_views import metric_profile_catalog
 from cinoc.app.history import series_insight
+from cinoc.app.security import PathSecurityError
 from cinoc.formats.text import NORMALIZATION_PROFILES
 from cinoc.interfaces.web._cache import TTLCache
-from cinoc.interfaces.web.catalog import available_reports
+from cinoc.interfaces.web.catalog import (
+    available_reports,
+    report_origin,
+    resolve_report,
+)
 from cinoc.interfaces.web.i18n import normalize_lang, strings_for
+from cinoc.interfaces.web.routers._document_page import document_page_context
+from cinoc.interfaces.web.routers._errors_page import (
+    ErrorFilters,
+    errors_page_context,
+)
 from cinoc.interfaces.web.sparkline import sparkline_svg
 
 logger = logging.getLogger(__name__)
@@ -183,8 +194,13 @@ def build_home_router(
     curated_author: str | None = None,
     public_mode: bool = False,
     alto_store: AltoStore | None = None,
+    deposit_dir: Path | None = None,
+    uploads_dir: Path | None = None,
 ) -> APIRouter:
-    """Construit le routeur des vues de la coquille (monté par ``create_app``)."""
+    """Construit le routeur des vues de la coquille (monté par ``create_app``).
+
+    ``deposit_dir`` et ``uploads_dir`` : ceux du routeur des rapports — de
+    quoi retrouver l'original d'un rapport déposé (``report_origin``)."""
     router = APIRouter()
     app_version = resolve_code_version()
     zip_cap_mb = upload_zip_limit(public_mode=public_mode) // 2**20
@@ -240,6 +256,12 @@ def build_home_router(
                 "alto_href": (
                     f"/reports/{quote(name, safe='')}/alto.zip"
                     if alto_store is not None and alto_store.has(name)
+                    else None
+                ),
+                # Lien « Erreurs » seulement si l'index existe (D-408).
+                "errors_href": (
+                    f"/reports/{quote(name, safe='')}/errors?lang={lang}"
+                    if index_path_for(_origin(name)).is_file()
                     else None
                 ),
             }
@@ -304,6 +326,66 @@ def build_home_router(
         context["zip_meta"] = t["library_zip_meta"].format(max_mb=zip_cap_mb)
         context["zip_too_large"] = t["library_zip_too_large"].format(max_mb=zip_cap_mb)
         return templates.TemplateResponse(request, "library.html", context)
+
+    def _origin(name: str) -> Path:
+        return report_origin(
+            resolve_report(reports_dir, name),
+            deposit_dir=deposit_dir,
+            uploads_dir=uploads_dir,
+        )
+
+    @router.get("/reports/{name}/errors", response_class=HTMLResponse)
+    def report_errors_page(
+        request: Request,
+        name: str,
+        lang: str = "fr",
+        view: str | None = None,
+        pipeline: str | None = None,
+        document: str | None = None,
+        kind: str | None = None,
+        reference: str | None = None,
+        hypothesis: str | None = None,
+        contains: str | None = None,
+        tolerated: bool = False,
+        group_by: str | None = None,
+        offset: int = 0,
+    ) -> HTMLResponse:
+        """L'index des erreurs d'un rapport, filtré côté serveur (D-408)."""
+        lang = normalize_lang(lang)
+        try:
+            origin = _origin(name)
+        except PathSecurityError as exc:
+            raise HTTPException(status_code=404, detail="rapport introuvable") from exc
+        filters = ErrorFilters(
+            view, pipeline, document, kind, reference, hypothesis, contains,
+            tolerated, group_by, offset,
+        )
+        context = _base_context(lang, "reports", {})
+        context.update(errors_page_context(name, origin, filters, lang))
+        context["view_path"] = f"/reports/{quote(name, safe='')}/errors"
+        return templates.TemplateResponse(request, "errors.html", context)
+
+    @router.get("/reports/{name}/document/{document_id}", response_class=HTMLResponse)
+    def report_document_page(
+        request: Request,
+        name: str,
+        document_id: str,
+        lang: str = "fr",
+        view: str | None = None,
+    ) -> HTMLResponse:
+        """Un document sous une vue : l'image, ses lignes, les textes comparés,
+        les occurrences à leur place (D-409)."""
+        lang = normalize_lang(lang)
+        try:
+            origin = _origin(name)
+        except PathSecurityError as exc:
+            raise HTTPException(status_code=404, detail="rapport introuvable") from exc
+        context = _base_context(lang, "reports", {})
+        context.update(document_page_context(name, origin, document_id, view, lang))
+        context["view_path"] = (
+            f"/reports/{quote(name, safe='')}/document/{quote(document_id, safe='')}"
+        )
+        return templates.TemplateResponse(request, "document.html", context)
 
     @router.get("/history", response_class=HTMLResponse)
     def history(request: Request, lang: str = "fr") -> HTMLResponse:

@@ -53,6 +53,48 @@ def thumbnail_bytes(source: str | Path, *, max_px: int = 280) -> bytes | None:
     return buffer.getvalue()
 
 
+def crop_bytes(
+    source: str | Path,
+    box: tuple[float, float, float, float],
+    *,
+    max_px: int,
+    margin: float = 0.005,
+) -> bytes | None:
+    """Octets JPEG d'une **partie** d'une image locale : ``box`` = ``(gauche,
+    haut, largeur, hauteur)`` en fractions de l'image (0 → 1), élargie de
+    ``margin`` et bornée à l'image ; le plus grand côté ramené à ``max_px``.
+    ``None`` (avec ``logger.warning``) aux mêmes cas que :func:`thumbnail_bytes`
+    — l'image de ligne d'une occurrence (D-409)."""
+    path = Path(source)
+    if not path.is_file():
+        return None
+    try:
+        from PIL import Image, UnidentifiedImageError
+    except ImportError as exc:
+        _warn_no_pillow(str(exc))
+        return None
+    left, top, width, height = box
+    try:
+        with Image.open(path) as opened:
+            w, h = opened.size
+            area = (
+                max(0, round((left - margin) * w)),
+                max(0, round((top - margin) * h)),
+                min(w, round((left + width + margin) * w)),
+                min(h, round((top + height + margin) * h)),
+            )
+            if area[2] <= area[0] or area[3] <= area[1]:
+                return None
+            part = opened.crop(area).convert("RGB")
+            part.thumbnail((max_px, max_px))
+            buffer = io.BytesIO()
+            part.save(buffer, format="JPEG", quality=85, optimize=True)
+    except (UnidentifiedImageError, OSError) as exc:
+        logger.warning("[images] image illisible %s : %s — ligne omise.", path, exc)
+        return None
+    return buffer.getvalue()
+
+
 @cache
 def _warn_no_pillow(reason: str) -> None:
     """Une fois par processus et par motif : l'absence de Pillow tient à
@@ -158,6 +200,7 @@ def iiif_derivative(
 
 __all__ = [
     "iiif_derivative",
+    "crop_bytes",
     "image_size",
     "thumbnail_bytes",
     "thumbnail_data_uri",

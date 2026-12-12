@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block title %}{{ document }} · {{ report_name }}{% endblock %}
+{% block main %}
+<section class="view-hero">
+  <div class="view-hero-title">
+    <div class="view-hero-eyebrow"><a href="{{ report_href }}">{{ t.doc_eyebrow }} · {{ report_name }}</a></div>
+    <div class="view-hero-name">{{ document }}</div>
+    <div class="view-hero-desc">{{ t.doc_desc }} <a href="{{ errors_href }}">{{ t.doc_all_errors }}</a></div>
+  </div>
+</section>
+
+{% if missing %}
+<section class="sec">
+  <div class="sec-body">
+    <p class="empty">{{ t.errors_missing }}</p>
+    <pre class="mono errors-command">{{ build_command }}</pre>
+  </div>
+</section>
+{% elif problem %}
+<section class="sec">
+  <div class="sec-body"><p class="empty">{{ problem }}</p></div>
+</section>
+{% else %}
+<section class="sec">
+  <div class="sec-body">
+    <div class="doc-views">
+      <span>{{ t.errors_filter_view }}</span>
+      {% for v, href in view_links.items() %}
+      {% if v == seen.view %}<span class="badge">{{ v }}</span>{% else %}<a href="{{ href }}">{{ v }}</a>{% endif %}
+      {% endfor %}
+    </div>
+    <div class="doc-layout">
+      <figure class="doc-figure">
+        <img src="{{ facsimile }}" alt="{{ document }}">
+        {% for box in boxes %}
+        <a class="doc-line{% if box.flagged %} flagged{% endif %}" id="l{{ box.line }}"
+           href="#l{{ box.line }}" title="{{ t.errors_col_line }} {{ box.line }}" style="{{ box.style }}"></a>
+        {% endfor %}
+        {% if not boxes %}<figcaption class="sec-sub">{{ t.doc_no_lines }}</figcaption>{% endif %}
+      </figure>
+      <div class="doc-texts">
+        {% for u in units %}
+        <div class="panel doc-unit">
+          <div class="trend-head">
+            <span class="t-pipe">{{ u.unit.pipeline }}</span>
+            <span class="mono">{{ u.counts }}</span>
+          </div>
+          <div class="sec-sub">{{ t.doc_reference }}</div>
+          <p class="mono err-context">{% for text, at in u.reference %}{% if at %}<a class="err-ref" href="#{{ at }}">{{ text or '‸' }}</a>{% else %}{{ text }}{% endif %}{% endfor %}</p>
+          <div class="sec-sub">{{ t.doc_hypothesis }}</div>
+          <p class="mono err-context">{% for text, at in u.hypothesis %}{% if at %}<a class="err-hyp" href="#{{ at }}">{{ text or '‸' }}</a>{% else %}{{ text }}{% endif %}{% endfor %}</p>
+          {% if u.unit.truncated %}<p class="sec-sub">{{ t.doc_truncated }}</p>{% endif %}
+          {% if u.rows %}
+          <div class="table-wrap">
+            <table class="data">
+              <thead><tr>
+                <th>{{ t.errors_col_line }}</th>
+                <th>{{ t.errors_filter_kind }}</th>
+                <th>{{ t.errors_col_reading }}</th>
+                <th>{{ t.errors_col_rule }}</th>
+              </tr></thead>
+              <tbody>
+                {% for row, at in u.rows %}
+                <tr id="{{ at }}">
+                  <td class="mono">{% if row.line is not none and u.unit.lines_on_image %}<a href="#l{{ row.line }}">{{ row.line }}</a>{% else %}{{ row.line if row.line is not none else '—' }}{% endif %}</td>
+                  <td>{{ kinds.get(row.kind, row.kind) }}</td>
+                  <td class="mono err-context">{{ row.before }}<del class="err-ref">{{ row.reference }}</del><ins class="err-hyp">{{ row.hypothesis }}</ins>{{ row.after }}</td>
+                  <td class="mono">{{ row.rule or '' }}</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec">
+  <div class="sec-head">
+    <div class="sec-copy">
+      <div class="sec-title">{{ t.notes_title }}</div>
+      <div class="sec-sub">{{ t.notes_desc }}</div>
+    </div>
+  </div>
+  <div class="sec-body">
+    {% if notes %}
+    <ol class="notes">
+      {% for item in notes %}{% set n = item.note %}
+      <li class="panel note" id="n{{ n.id }}">
+        <div class="trend-head">
+          <span class="mono">#{{ n.id }} · {{ n.at }} · {% set kind = t.note_by_agent if n.author_kind == 'agent' else t.note_by_person %}{{ kind }}{% if n.author != kind %} · {{ n.author }}{% endif %}</span>
+          {% if n.status %}<span class="badge">{{ statuses[n.status] }}</span>{% endif %}
+        </div>
+        <div class="mono">{{ ":".join([n.view or "", n.pipeline or "", n.line|string if n.line else ""]|select) }}</div>
+        {% if n.text %}<p class="err-context">{{ n.text }}</p>{% endif %}
+        {% if item.links %}
+        <div class="sec-sub">{{ t.note_evidence }}
+          {% for label, href in item.links %}<a class="mono" href="{{ href }}">{{ label }}</a>{% if not loop.last %} · {% endif %}{% endfor %}
+        </div>
+        {% endif %}
+        {% for v in item.verdicts %}
+        <div class="sec-sub">{{ t.note_judged }} <span class="badge">{{ t.note_verdict_juste if v.verdict == 'juste' else t.note_verdict_faux }}</span> — {{ v.author }}, {{ v.at }}{% if v.text %} : {{ v.text }}{% endif %}</div>
+        {% endfor %}
+        {% if n.author_kind == 'agent' and not public_mode %}
+        <div class="note-verdict" hidden>
+          <button class="btn btn-sm" type="button" data-note-verdict="juste" data-answers="{{ n.id }}">{{ t.note_verdict_juste }}</button>
+          <button class="btn btn-sm" type="button" data-note-verdict="faux" data-answers="{{ n.id }}">{{ t.note_verdict_faux }}</button>
+        </div>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+    {% else %}
+    <p class="empty">{{ t.notes_empty }}</p>
+    {% endif %}
+    {% if not public_mode %}
+    <form class="note-form errors-filters" data-endpoint="{{ notes_endpoint }}"
+          data-document="{{ document }}" data-view="{{ seen.view }}" hidden>
+      <label>{{ t.errors_filter_pipeline }}
+        <select class="input" name="pipeline">
+          <option value="">—</option>
+          {% for u in units %}<option value="{{ u.unit.pipeline }}">{{ u.unit.pipeline }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>{{ t.errors_col_line }}
+        <input class="input" type="number" name="line" min="1">
+      </label>
+      <label>{{ t.note_status }}
+        <select class="input" name="status">
+          <option value="">—</option>
+          {% for k, label in statuses.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>{{ t.note_text }}
+        <input class="input" type="text" name="text" maxlength="4000">
+      </label>
+      <label>{{ t.note_author }}
+        <input class="input" type="text" name="author" maxlength="80" value="{{ t.note_by_person }}">
+      </label>
+      <button class="btn btn-primary" type="submit">{{ t.note_add }}</button>
+      <p class="note-error sec-sub" role="alert"></p>
+    </form>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}
+{% block body_end %}<script src="/static/js/notebook.js"></script>{% endblock %}

@@ -119,6 +119,7 @@ Each of these is run end to end on the **installed wheel** by CI
 | `cinoc archive` | `seal` a campaign into a BagIt archive, `verify` it (with its published root fingerprint), `rescore` it without any engine, `reproduce` it |
 | `cinoc serve` | the local web app (extra `[serve]`) |
 | `cinoc errors` | `build` a run's error index (every CER edit at its place, checked against the published counts), then `search` or group it (`--group-by confusion`) |
+| `cinoc notes` | `add` a review note to a run's notebook (a status, a text, a verdict on an agent's finding), `list` them; the notebook changes no number |
 | `cinoc mcp` | a read‑only MCP server over a folder of runs, for an agent (extra `[mcp]`) |
 
 ## Documentation

@@ -580,7 +580,7 @@ def main(argv: list[str] | None = None) -> int:
             return _compare_command(args.run_a, args.run_b, args.output, args.lang)
         if args.command == "archive":
             return run_archive(args)
-        # `query`, `errors`, `mcp` : chaque parseur porte sa fonction (`handler`).
+        # `query`, `errors`, `notes`, `mcp` : chaque parseur porte sa fonction.
         if hasattr(args, "handler"):
             return int(args.handler(args))
         if args.command == "serve":

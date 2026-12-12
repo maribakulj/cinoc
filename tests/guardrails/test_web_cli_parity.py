@@ -50,11 +50,9 @@ from cinoc.interfaces._cli_parser import SUBCOMMANDS
 #: datée, plutôt que tolérée en silence — comme l'a été pendant des mois
 #: l'absence de surface web de la post-correction.
 DETTES: dict[str, str] = {
-    # `revue-station` (D-405) : la route d'interrogation d'un run sert la CLI et
-    # MCP dès E1 ; la page qui l'appelle est le carnet de revue d'E3
-    # (`PLAN_STATION.md`), qui la ferme.
-    "revue-station": "E3 du plan station : le carnet de revue et la page "
-    "Erreurs appellent GET /api/reports/{name}/query et .../errors.",
+    # `revue-station` (D-405) est fermée par les pages Erreurs (D-408) et
+    # Document (D-409) : une personne lit l'index sur des pages, et les routes
+    # JSON sont déclarées pour ce qu'elles sont, des surfaces d'agents.
     # Fermées par D-299 (S27) : `spec-web` (la porte « spec complète » reçoit
     # une zone de dépôt sur la page d'une instance privée, et se ferme en mode
     # public) et `annulation-web` (le bouton « Arrêter » du suivi de run) sont
@@ -147,6 +145,14 @@ PARITE: dict[str, str] = {
     # L'index des erreurs d'un run servi (D-406) : `cinoc errors search`. Le
     # construire reste en CLI (`cinoc errors build`), qui a la spec et le cache.
     "GET /api/reports/{name}/errors": "cli:errors",
+    # Une note de personne au carnet (D-410) : `cinoc notes add`.
+    "POST /api/reports/{name}/notes": "cli:notes",
+    # La page Erreurs (D-408) lit le même index, par la même fonction.
+    "GET /reports/{name}/errors": "cli:errors",
+    # Un document sous une vue (D-409) : `cinoc errors search --document`.
+    "GET /reports/{name}/document/{document_id}": "cli:errors",
+    # L'image d'une ligne découpée dans la page, comme le fac-similé.
+    "GET /reports/{name}/line/{document_id}": "transport",
 }
 
 
@@ -270,6 +276,7 @@ PARITE_CLI: dict[str, str] = {
     "correct": "web:POST /api/runs",
     "query": "web:GET /api/reports/{name}/query",
     "errors": "web:GET /api/reports/{name}/errors",
+    "notes": "web:POST /api/reports/{name}/notes",
     # `mcp` **est** le transport MCP, comme `serve` est le web : il démarre le
     # serveur ; ses outils ont chacun leur ligne dans la table `MCP`.
     "mcp": "cli-only: c'est la commande qui démarre le serveur MCP.",
@@ -288,6 +295,11 @@ MCP: dict[str, str] = {
     "document_detail": "cli:query",
     # La page d'un document : le fac-similé que sert le rapport.
     "page_image": "web:GET /reports/{name}/facsimile/{document_id}",
+    "line_image": "web:GET /reports/{name}/line/{document_id}",
+    # Le carnet (D-410) : `cinoc notes` écrit une note de personne, l'outil un
+    # constat d'agent — mêmes règles, en `app/notebook`.
+    "notes_list": "cli:notes",
+    "note_add": "cli:notes",
     "compare": "cli:compare",
     "errors_search": "cli:errors",
     "errors_group": "cli:errors",
@@ -309,6 +321,19 @@ def test_every_mcp_tool_has_a_cli_or_web_counterpart() -> None:
         assert forme in ("cli", "web"), f"{outil} : statut hors grammaire {statut!r}"
         existe = cible in SUBCOMMANDS if forme == "cli" else cible in routes
         assert existe, f"{outil} : pendant {statut!r} introuvable."
+
+
+def test_an_agent_cannot_offer_what_only_a_person_decides() -> None:
+    """G7 : les statuts qui tranchent sont « humain seulement ». Le schéma de
+    l'outil MCP ``note_add`` ne les offre pas, et ``app`` les refuse à un agent
+    (``tests/app/test_notebook.py``)."""
+    from typing import get_args
+
+    from cinoc.app.notebook import PERSON_ONLY, STATUSES
+    from cinoc.interfaces.mcp_server import AgentStatus
+
+    assert PERSON_ONLY == {"confirme", "vt_fausse"}
+    assert set(get_args(AgentStatus)) == set(STATUSES) - PERSON_ONLY
 
 
 def _cli_status_targets() -> set[str]:
@@ -405,6 +430,7 @@ FRONT: dict[str, str] = {
     # `corpus.js` concatène la source : `"/api/corpus/import/" + source`, les
     # sources venant des `data-import-source` de `library.html`.
     "POST /api/corpus": "page:static/js/corpus.js",
+    "POST /api/reports/{name}/notes": "page:static/js/notebook.js",
     "POST /api/corpus/import/iiif": "page:static/js/corpus.js",
     "POST /api/corpus/import/escriptorium": "page:static/js/corpus.js",
     "POST /api/corpus/import/gallica": "page:static/js/corpus.js",
@@ -437,11 +463,18 @@ FRONT: dict[str, str] = {
     "GET /api/segmentation/{seg_id}/image": "page:routers/segmentation.py",
     "GET /reports/{name}/image/{document_id}": "page:routers/reports.py",
     "GET /reports/{name}/facsimile/{document_id}": "page:routers/reports.py",
+    "GET /reports/{name}/line/{document_id}": "page:routers/_errors_page.py",
+    "GET /reports/{name}/document/{document_id}": "vue",
     "GET /reports/{name}/alto.zip": "page:routers/home.py",
     "GET /reports/{name}/bundle.zip": "page:routers/home.py",
     # --- Dettes datées. ------------------------------------------------------
-    "GET /api/reports/{name}/query": "dette:revue-station",
-    "GET /api/reports/{name}/errors": "dette:revue-station",
+    "GET /api/reports/{name}/query": "front-absent: interroger un run est une "
+    "surface d'agents et de scripts (MCP, cinoc query) ; une personne lit les "
+    "mêmes observations dans le rapport servi et sur la page Document",
+    "GET /api/reports/{name}/errors": "front-absent: la page Erreurs "
+    "(GET /reports/{name}/errors) lit la même fonction côté serveur, sans "
+    "script ; la route JSON sert les agents et les scripts",
+    "GET /reports/{name}/errors": "vue",
 }
 
 #: Racine du front, pour vérifier qu'un fichier déclaré existe.

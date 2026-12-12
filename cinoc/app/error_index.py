@@ -25,6 +25,7 @@ import hashlib
 import json
 from bisect import bisect_right
 from collections.abc import Iterator
+from dataclasses import astuple
 from functools import partial
 from pathlib import Path
 from typing import Literal
@@ -35,10 +36,14 @@ from cinoc.adapters.storage.error_index_store import (
     ErrorIndexStore,
     ErrorIndexStoreError,
     GroupBy,
+    LineRecord,
     OccurrenceFilter,
     OccurrenceRecord,
+    PageRecord,
+    TextRecord,
     UnitRecord,
 )
+from cinoc.app.ground_truth_lines import ground_truth_lines
 from cinoc.app.modules import ModuleRegistry
 from cinoc.app.orchestrator import run
 from cinoc.app.results import load_run_result
@@ -62,7 +67,7 @@ from cinoc.evaluation.statistics import EditCounts
 #: La métrique dont l'index localise les éditions : le CER, au caractère.
 INDEXED_METRIC = "cer"
 #: Version du schéma de l'index ; un index d'une autre version est reconstruit.
-INDEX_SCHEMA = "1"
+INDEX_SCHEMA = "2"
 #: Lignes rendues au plus par page de recherche.
 MAX_LIMIT = 500
 
@@ -201,6 +206,12 @@ def build_error_index(
         text_sink=keep,
     )
     views = {view.name: view for view in spec.evaluation.views}
+    geometry = {
+        document.id: lines
+        for document in spec.corpus.documents
+        if (lines := ground_truth_lines(document)) is not None
+    }
+    compared: list[TextRecord] = []
     units: list[UnitRecord] = []
     found: list[OccurrenceRecord] = []
     folded: list[OccurrenceRecord] = []
@@ -219,9 +230,18 @@ def build_error_index(
         fold = partial(prepare_text, view=view)
         raw_reference = scored.raw_reference
         starts = None if raw_reference is None else line_starts(raw_reference, fold)
-        units.append(
-            UnitRecord(*key, observation_id, *_counts(stat), starts is not None)
+        page = geometry.get(key[2])
+        # La ligne k du texte noté est la ligne k de l'ALTO seulement si la vue
+        # a noté **ce** texte, avant son profil (zones exclues comprises).
+        on_image = (
+            starts is not None and page is not None and page.text == raw_reference
         )
+        units.append(
+            UnitRecord(
+                *key, observation_id, *_counts(stat), starts is not None, on_image
+            )
+        )
+        compared.append(TextRecord(*key, str(scored.reference), str(scored.hypothesis)))
         found += [
             _record(
                 key,
@@ -238,7 +258,16 @@ def build_error_index(
                 )
                 for o in tolerated(raw_reference, scored.raw_hypothesis, fold)
             ]
-    fingerprint = _fingerprint(units, found, folded)
+    drawn = {u.document for u in units if u.lines_on_image}
+    pages = [
+        PageRecord(d, geometry[d].width, geometry[d].height) for d in sorted(drawn)
+    ]
+    boxes = [
+        LineRecord(d, k, *box)
+        for d in sorted(drawn)
+        for k, box in enumerate(geometry[d].boxes, start=1)
+    ]
+    fingerprint = _fingerprint(units, found, folded, (compared, pages, boxes))
     path = index_path_for(result_path)
     ErrorIndexStore(path).write(
         {
@@ -248,10 +277,15 @@ def build_error_index(
             "fingerprint": fingerprint,
             "views": json.dumps(sorted({u.view for u in units})),
             "pipelines": json.dumps(sorted({u.pipeline for u in units})),
+            "occurrences": str(len(found)),
+            "tolerated": str(len(folded)),
         },
         units,
         found,
         folded,
+        texts=compared,
+        pages=pages,
+        lines=boxes,
     )
     return IndexSummary(
         run_id=published.manifest.run_id,
@@ -263,9 +297,37 @@ def build_error_index(
     )
 
 
+class IndexDescription(BaseModel):
+    """Ce qu'un index contient : de quoi construire une recherche."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    run_id: str
+    metric: str
+    views: tuple[str, ...]
+    pipelines: tuple[str, ...]
+    occurrences: int
+    tolerated: int
+    fingerprint: str
+
+
+def describe_index(result_path: Path) -> IndexDescription:
+    """Les vues, pipelines et totaux de l'index de ``result_path``."""
+    _, meta = open_index(result_path, None, ())
+    return IndexDescription(
+        run_id=meta["run_id"],
+        metric=meta["metric"],
+        views=tuple(json.loads(meta["views"])),
+        pipelines=tuple(json.loads(meta["pipelines"])),
+        occurrences=int(meta["occurrences"]),
+        tolerated=int(meta["tolerated"]),
+        fingerprint=meta["fingerprint"],
+    )
+
+
 def search_occurrences(result_path: Path, query: OccurrenceQuery) -> OccurrencePage:
     """Les occurrences de l'index de ``result_path`` qui répondent à ``query``."""
-    store, meta = _opened(result_path, query.view, query.pipelines)
+    store, meta = open_index(result_path, query.view, query.pipelines)
     total, records = store.search(
         _selection(query),
         order=query.order,
@@ -291,7 +353,7 @@ def group_occurrences(
 ) -> GroupPage:
     """Les occurrences sélectionnées, groupées par ``by`` (confusion
     référence → sortie, type, page ou pipeline), les plus fréquentes d'abord."""
-    store, meta = _opened(result_path, query.view, query.pipelines)
+    store, meta = open_index(result_path, query.view, query.pipelines)
     total, groups = store.group(
         _selection(query),
         by,
@@ -351,10 +413,20 @@ def _fingerprint(
     units: list[UnitRecord],
     found: list[OccurrenceRecord],
     folded: list[OccurrenceRecord],
+    rest: tuple[list[TextRecord], list[PageRecord], list[LineRecord]],
 ) -> str:
     """SHA-256 du contenu rangé, dans un ordre total : deux constructions des
     mêmes entrées ont la même empreinte (G3)."""
     digest = hashlib.sha256()
+    texts, pages, lines = rest
+    for name, rows in (
+        ("texts", [astuple(r) for r in texts]),
+        ("pages", [astuple(r) for r in pages]),
+        ("lines", [astuple(r) for r in lines]),
+    ):
+        digest.update(name.encode())
+        for row in sorted(rows):
+            digest.update(json.dumps(row).encode())
     for record in sorted(units, key=lambda u: (u.view, u.pipeline, u.document)):
         digest.update(json.dumps(record.__dict__, sort_keys=True).encode())
     for table, records in (("occurrences", found), ("tolerated", folded)):
@@ -389,7 +461,7 @@ def _rule(view: EvaluationView) -> str:
     return " + ".join(parts) or "aucune"
 
 
-def _opened(
+def open_index(
     result_path: Path, view: str | None, pipelines: tuple[str, ...]
 ) -> tuple[ErrorIndexStore, dict[str, str]]:
     """L'index du run, vérifié : présent, de ce schéma, et les noms demandés
@@ -431,12 +503,15 @@ __all__ = [
     "ErrorIndexError",
     "GroupPage",
     "GroupRow",
+    "IndexDescription",
     "IndexSummary",
     "OccurrencePage",
     "OccurrenceQuery",
     "OccurrenceRow",
     "build_error_index",
+    "describe_index",
     "group_occurrences",
     "index_path_for",
+    "open_index",
     "search_occurrences",
 ]

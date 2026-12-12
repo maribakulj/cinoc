@@ -752,6 +752,27 @@ suivantes ne les répètent pas.
   rangées à part, avec la règle qui les replie, et n'entrent dans aucun
   compte : `--tolerated`, `tolerated=true` sur la route et les outils MCP
   (D-407).
+- **Page « Erreurs » d'un rapport servi** (`/reports/<nom>/errors`) : l'index
+  des erreurs lu côté serveur, sans script — filtres (vue, pipeline, type,
+  texte, tolérées), regroupements (confusion, type, page, pipeline) dont chaque
+  ligne ouvre ses occurrences, pagination ; tous les filtres sont dans l'URL.
+  Un lien « Erreurs » apparaît dans la liste des rapports quand l'index existe ;
+  sans index, la page donne la commande qui le construit (D-408).
+- **Page « Document »** (`/reports/<nom>/document/<id>`) : l'image de la page,
+  les deux textes comparés par moteur avec chaque occurrence marquée à sa place,
+  et, quand la VT est une ALTO/PAGE dont le texte est exactement celui que la
+  vue a noté, les lignes de VT dessinées sur l'image. L'image de la ligne d'une
+  occurrence est servie (`/reports/<nom>/line/<id>`), montrée dans la page
+  Erreurs, et rendue à un agent par l'outil MCP `line_image`. L'index des
+  erreurs passe au schéma 2 (textes comparés, géométrie vérifiée des lignes) :
+  un index du schéma 1 se reconstruit (D-409).
+- **Carnet de revue** (`<run>.carnet.sqlite`, en ajout seul) : statuts (à voir,
+  confirmé, tolérable, VT suspecte, VT fausse, à resegmenter), notes, constats
+  d'agent avec leurs preuves et verdicts des personnes. `cinoc notes add|list`,
+  formulaire sur la page Document (`POST /api/reports/<nom>/notes`, refusé en
+  mode public), outils MCP `notes_list` et `note_add`. Un agent propose ;
+  « confirmé » et « VT fausse » sont réservés aux personnes. Le carnet ne
+  change aucun chiffre (D-410).
 - **Moteur déterministe** : pipelines OCR / HTR / VLM / OCR→LLM, exécutés par
   un orchestrateur unique (CLI **et** web), `RunManifest` reproductible,
   annulation et timeout coopératifs.

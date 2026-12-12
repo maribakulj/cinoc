@@ -113,8 +113,22 @@ def report_image_root(
     return uploads_dir
 
 
+def report_origin(
+    served: Path, *, deposit_dir: Path | None, uploads_dir: Path | None
+) -> Path:
+    """Le ``RunResult`` d'origine d'un rapport servi : l'original déposé quand
+    ``served`` en est la copie (même règle que :func:`report_image_root`),
+    sinon ``served`` lui-même. C'est à côté de l'original que vivent les
+    fichiers que la CLI a écrits pour lui (son index des erreurs, D-406)."""
+    if deposit_dir is None or uploads_dir is None:
+        return served
+    root = report_image_root(served, deposit_dir=deposit_dir, uploads_dir=uploads_dir)
+    return root / served.name if root == deposit_dir else served
+
+
 __all__ = [
     "available_reports",
+    "report_origin",
     "report_image_root",
     "resolve_report",
     "seed_reports",

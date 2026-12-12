@@ -22,14 +22,16 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from cinoc.adapters.images import thumbnail_bytes
+from cinoc.adapters.images import crop_bytes, thumbnail_bytes
 from cinoc.adapters.storage.error_index_store import GroupBy
+from cinoc.app.document_errors import line_box
 from cinoc.app.error_index import MAX_LIMIT as ERRORS_MAX
 from cinoc.app.error_index import (
     OccurrenceQuery,
     group_occurrences,
     search_occurrences,
 )
+from cinoc.app.notebook import Evidence, NoteInput, add_note, list_notes
 from cinoc.app.portable_paths import confine_image_refs
 from cinoc.app.report_images import image_ref_for
 from cinoc.app.results import load_run_result
@@ -65,7 +67,14 @@ TOOLS: tuple[str, ...] = (
     "compare",
     "errors_search",
     "errors_group",
+    "line_image",
+    "notes_list",
+    "note_add",
 )
+
+#: Les statuts qu'un agent peut poser : le schéma de ``note_add`` n'offre pas
+#: les autres (G7) — un agent propose, une personne tranche.
+AgentStatus = Literal["a_voir", "tolerable", "vt_suspecte", "a_resegmenter"]
 
 _INSTRUCTIONS = (
     "Cinoc, banc d'essai de transcription (OCR, HTR, VLM) sur des corpus "
@@ -90,11 +99,13 @@ _DIAGNOSE = """Diagnostiquer le run {run}.
 4. Si le run a son index des erreurs : errors_group (by="confusion") par
    pipeline, pour les confusions les plus fréquentes, puis errors_search sur
    chacune pour en voir les occurrences en contexte et les pages où elles
-   tombent. Sans index, l'outil le dit : ne concluez rien sur les erreurs.
+   tombent ; line_image pour regarder la ligne d'une occurrence. Sans index,
+   l'outil le dit : ne concluez rien sur les erreurs.
 5. Rendez des constats, chacun avec sa preuve : run, vue, métrique, pipeline,
    document, valeur ou occurrence, et ce que montre l'image. Un constat sans
    preuve n'en est pas un ; un nombre qui n'est pas rendu par un outil ne
-   s'écrit pas.
+   s'écrit pas. Écrivez chaque constat au carnet (note_add, ses preuves
+   citées) : une personne le relira sur la page du document et le jugera.
 """
 
 
@@ -262,6 +273,68 @@ def build_server(reports_dir: Path) -> FastMCP:
             by,
         ).model_dump(mode="json")
 
+    @server.tool()
+    def line_image(
+        run: str, view: str, pipeline: str, document: str, line: int
+    ) -> Any:  # un `Image` du SDK
+        """L'image de la ligne de VT où tombe une occurrence (son ``line`` dans
+        errors_search), découpée dans la page. Refusée quand l'index n'a pas
+        vérifié que les lignes de cette unité sont celles de l'ALTO : alors
+        regardez la page entière (page_image)."""
+        box = line_box(indexed(run), view, pipeline, document, line)
+        ref = image_ref_for(load(run), document, image_root=root)
+        raw = (
+            None
+            if ref is None
+            else crop_bytes(
+                ref, (box.left, box.top, box.width, box.height), max_px=PAGE_PX
+            )
+        )
+        if raw is None:
+            raise RunQueryError(f"pas d'image lisible pour {document!r}.")
+        return Image(data=raw, format="jpeg")
+
+    @server.tool()
+    def notes_list(run: str, document: str | None = None) -> list[dict[str, Any]]:
+        """Le carnet de revue du run (ou d'un document) : statuts, notes,
+        constats d'agent et verdicts des personnes, dans l'ordre écrit."""
+        return [n.model_dump(mode="json") for n in list_notes(indexed(run), document)]
+
+    @server.tool()
+    def note_add(
+        run: str,
+        document: str,
+        text: str,
+        evidence: list[Evidence],
+        status: AgentStatus | None = None,
+        view: str | None = None,
+        pipeline: str | None = None,
+        line: int | None = None,
+        rank: int | None = None,
+        agent: str = "agent",
+    ) -> dict[str, Any]:
+        """Écrit un **constat** au carnet : ce que vous avez vu, et ses preuves
+        (au moins une : document, et vue, pipeline, ligne ``line`` ou rang
+        d'occurrence ``rank`` tels que les rendent errors_search). Vous
+        proposez un statut ; « confirmé » et « VT fausse » appartiennent aux
+        personnes, qui jugent votre constat juste ou faux. Le carnet ne change
+        aucun chiffre."""
+        return add_note(
+            indexed(run),
+            NoteInput(
+                author=agent,
+                document=document,
+                view=view,
+                pipeline=pipeline,
+                line=line,
+                rank=rank,
+                status=status,
+                text=text,
+                evidence=tuple(evidence),
+            ),
+            author_kind="agent",
+        ).model_dump(mode="json")
+
     @server.prompt(name="diagnostiquer")
     def diagnose(run: str) -> str:
         """Procédure de diagnostic d'un run, preuves à l'appui."""
@@ -290,4 +363,4 @@ def _occurrence_query(
     )
 
 
-__all__ = ["PAGE_PX", "TOOLS", "build_server"]
+__all__ = ["PAGE_PX", "TOOLS", "AgentStatus", "build_server"]

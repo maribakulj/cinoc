@@ -36,7 +36,22 @@ CREATE TABLE units (
     observation_id TEXT, substitutions INTEGER NOT NULL,
     deletions INTEGER NOT NULL, insertions INTEGER NOT NULL,
     reference_length INTEGER NOT NULL, lines_located INTEGER NOT NULL,
+    lines_on_image INTEGER NOT NULL,
     PRIMARY KEY (view, pipeline, document)
+);
+CREATE TABLE texts (
+    view TEXT NOT NULL, pipeline TEXT NOT NULL, document TEXT NOT NULL,
+    reference TEXT NOT NULL, hypothesis TEXT NOT NULL,
+    PRIMARY KEY (view, pipeline, document)
+);
+CREATE TABLE pages (
+    document TEXT PRIMARY KEY, width INTEGER NOT NULL, height INTEGER NOT NULL
+);
+CREATE TABLE lines (
+    document TEXT NOT NULL, line INTEGER NOT NULL,
+    x0 INTEGER NOT NULL, y0 INTEGER NOT NULL,
+    x1 INTEGER NOT NULL, y1 INTEGER NOT NULL,
+    PRIMARY KEY (document, line)
 );
 CREATE TABLE occurrences ({occurrence});
 CREATE INDEX occurrences_pair ON occurrences (view, reference, hypothesis);
@@ -88,6 +103,42 @@ class UnitRecord:
     reference_length: int
     #: La ligne de chaque occurrence est-elle connue (``line_starts``) ?
     lines_located: bool
+    #: Ces lignes sont-elles celles de la VT en mise en page, donc dessinables
+    #: sur l'image (table ``lines``) ?
+    lines_on_image: bool = False
+
+
+@dataclass(frozen=True)
+class TextRecord:
+    """Les deux textes que la vue compare pour une unité (après son profil) :
+    ceux dont les positions des occurrences sont les rangs."""
+
+    view: str
+    pipeline: str
+    document: str
+    reference: str
+    hypothesis: str
+
+
+@dataclass(frozen=True)
+class PageRecord:
+    """Les dimensions de la page de VT d'un document (unités de sa géométrie)."""
+
+    document: str
+    width: int
+    height: int
+
+
+@dataclass(frozen=True)
+class LineRecord:
+    """La boîte d'une ligne de VT (à partir de 1, dans l'ordre du texte)."""
+
+    document: str
+    line: int
+    x0: int
+    y0: int
+    x1: int
+    y1: int
 
 
 @dataclass(frozen=True)
@@ -162,6 +213,10 @@ class ErrorIndexStore:
         units: Iterable[UnitRecord],
         occurrences: Iterable[OccurrenceRecord],
         tolerated: Iterable[OccurrenceRecord] = (),
+        *,
+        texts: Iterable[TextRecord] = (),
+        pages: Iterable[PageRecord] = (),
+        lines: Iterable[LineRecord] = (),
     ) -> None:
         """Écrit l'index entier dans un fichier voisin, puis le met en place."""
         partial = self.path.with_name(self.path.name + ".partiel")
@@ -183,6 +238,15 @@ class ErrorIndexStore:
                     f"INSERT INTO {table} VALUES ({_marks(_OCCURRENCE_COLUMNS)})",
                     (astuple(o) for o in records),
                 )
+            for name, rows, width in (
+                ("texts", texts, 5),
+                ("pages", pages, 3),
+                ("lines", lines, 6),
+            ):
+                connection.executemany(
+                    f"INSERT INTO {name} VALUES ({', '.join('?' * width)})",
+                    (astuple(r) for r in rows),
+                )
             connection.commit()
         os.replace(partial, self.path)
 
@@ -198,8 +262,35 @@ class ErrorIndexStore:
                 "ORDER BY view, pipeline, document"
             ).fetchall()
         return tuple(
-            replace(UnitRecord(*row), lines_located=bool(row[-1])) for row in rows
+            replace(
+                UnitRecord(*row),
+                lines_located=bool(row[-2]),
+                lines_on_image=bool(row[-1]),
+            )
+            for row in rows
         )
+
+    def text(self, view: str, pipeline: str, document: str) -> TextRecord | None:
+        """Les textes comparés d'une unité, ``None`` si elle n'est pas indexée."""
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                "SELECT * FROM texts WHERE view = ? AND pipeline = ? AND document = ?",
+                (view, pipeline, document),
+            ).fetchone()
+        return None if row is None else TextRecord(*row)
+
+    def page(self, document: str) -> tuple[PageRecord, tuple[LineRecord, ...]] | None:
+        """La page de VT d'un document et ses lignes, ``None`` sans géométrie."""
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                "SELECT * FROM pages WHERE document = ?", (document,)
+            ).fetchone()
+            lines = connection.execute(
+                "SELECT * FROM lines WHERE document = ? ORDER BY line", (document,)
+            ).fetchall()
+        if row is None:
+            return None
+        return PageRecord(*row), tuple(LineRecord(*line) for line in lines)
 
     def search(
         self,
@@ -321,9 +412,12 @@ __all__ = [
     "ErrorIndexStoreError",
     "GroupBy",
     "GroupRecord",
+    "LineRecord",
     "OccurrenceFilter",
     "OccurrenceOrder",
     "OccurrenceRecord",
+    "PageRecord",
     "Table",
+    "TextRecord",
     "UnitRecord",
 ]

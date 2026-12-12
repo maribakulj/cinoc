@@ -326,6 +326,8 @@ def create_app(
             curated_author=resolve_curated_author(),
             public_mode=is_public,
             alto_store=alto_store,
+            deposit_dir=catalog_dir,
+            uploads_dir=uploads_root,
         )
     )
     app.include_router(
@@ -335,6 +337,7 @@ def create_app(
             image_root=uploads_root,
             # Un rapport déposé relit ses images contre son dossier (D-305).
             deposit_dir=catalog_dir,
+            public_mode=is_public,
         )
     )
     app.include_router(

@@ -22,12 +22,13 @@ from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import HTMLResponse, Response
 
-from cinoc.adapters.images import thumbnail_bytes
+from cinoc.adapters.images import crop_bytes, thumbnail_bytes
 from cinoc.adapters.storage.error_index_store import GroupBy
 from cinoc.app.alto_store import AltoStore
+from cinoc.app.document_errors import line_box
 from cinoc.app.error_index import (
     ErrorIndexError,
     OccurrenceQuery,
@@ -35,6 +36,7 @@ from cinoc.app.error_index import (
     index_path_for,
     search_occurrences,
 )
+from cinoc.app.notebook import NotebookError, NoteInput, add_note
 from cinoc.app.portable_paths import confine_image_refs
 from cinoc.app.report_images import (
     build_report_zip,
@@ -46,7 +48,12 @@ from cinoc.app.run_query import MAX_LIMIT, ObservationQuery, RunQueryError, answ
 from cinoc.app.security import PathSecurityError
 from cinoc.evaluation.occurrences import OccurrenceKind
 from cinoc.evaluation.result import RunResult
-from cinoc.interfaces.web.catalog import report_image_root, resolve_report
+from cinoc.interfaces.web.catalog import (
+    report_image_root,
+    report_origin,
+    resolve_report,
+)
+from cinoc.interfaces.web.security.csrf import csrf_protect
 from cinoc.reports import default_report_renderer
 
 #: Tailles servies : la vignette de galerie et le fac-similé de détail. Mêmes
@@ -62,6 +69,7 @@ def build_reports_router(
     alto_store: AltoStore | None = None,
     image_root: Path | None = None,
     deposit_dir: Path | None = None,
+    public_mode: bool = False,
 ) -> APIRouter:
     """Construit le routeur des rapports (monté par ``create_app``).
 
@@ -174,13 +182,9 @@ def build_reports_router(
             path = resolve_report(reports_dir, name)
         except PathSecurityError as exc:
             raise HTTPException(status_code=404, detail="rapport introuvable") from exc
-        if deposit_dir is not None and image_root is not None:
-            # Un rapport déposé est servi depuis sa copie ; son index est resté
-            # à côté de l'original (même règle que ses images, D-305).
-            origin = report_image_root(
-                path, deposit_dir=deposit_dir, uploads_dir=image_root
-            )
-            path = origin / path.name if origin == deposit_dir else path
+        # Un rapport déposé est servi depuis sa copie ; son index est resté
+        # à côté de l'original (même règle que ses images, D-305).
+        path = report_origin(path, deposit_dir=deposit_dir, uploads_dir=image_root)
         question = OccurrenceQuery(
             view=view,
             pipelines=tuple(pipeline or ()),
@@ -243,6 +247,66 @@ def build_reports_router(
     def get_document_facsimile(name: str, document_id: str) -> Response:
         """Fac-similé de détail (plus grand) — le drill-in d'un document."""
         return _document_image(name, document_id, _FACSIMILE_PX)
+
+    @router.post(
+        "/api/reports/{name}/notes",
+        status_code=201,
+        dependencies=[Depends(csrf_protect)],
+    )
+    def add_report_note(name: str, note: NoteInput) -> dict[str, object]:
+        """Une note de personne au carnet d'un run servi : la capacité de
+        ``cinoc notes add`` (D-410). Refusée en mode public : un visiteur
+        n'écrit pas dans le carnet d'un autre."""
+        if public_mode:
+            raise HTTPException(
+                status_code=403, detail="carnet en lecture (mode public)."
+            )
+        try:
+            origin = report_origin(
+                resolve_report(reports_dir, name),
+                deposit_dir=deposit_dir,
+                uploads_dir=image_root,
+            )
+        except PathSecurityError as exc:
+            raise HTTPException(status_code=404, detail="rapport introuvable") from exc
+        try:
+            written = add_note(origin, note, author_kind="person")
+        except NotebookError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return written.model_dump(mode="json")
+
+    @router.get("/reports/{name}/line/{document_id}")
+    def get_line_image(
+        name: str,
+        document_id: str,
+        view: str,
+        pipeline: str,
+        line: Annotated[int, Query(ge=1)],
+    ) -> Response:
+        """L'image d'une ligne de VT, découpée dans la page : seulement si
+        l'index a vérifié que les lignes de cette unité sont celles de l'ALTO
+        (D-409) — sinon ``404``, jamais une boîte devinée."""
+        try:
+            result, root = _load(name)
+            origin = report_origin(
+                resolve_report(reports_dir, name),
+                deposit_dir=deposit_dir,
+                uploads_dir=image_root,
+            )
+            box = line_box(origin, view, pipeline, document_id, line)
+        except (PathSecurityError, RunResultError, ErrorIndexError) as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        ref = image_ref_for(result, document_id, image_root=root)
+        raw = None if ref is None else crop_bytes(
+            ref, (box.left, box.top, box.width, box.height), max_px=_FACSIMILE_PX
+        )
+        if raw is None:
+            raise HTTPException(status_code=404, detail="image indisponible")
+        return Response(
+            content=raw,
+            media_type="image/jpeg",
+            headers={"Cache-Control": "public, max-age=86400, immutable"},
+        )
 
     @router.get("/reports/{name}/bundle.zip")
     def get_report_bundle(name: str, lang: str = "fr") -> Response:
