@@ -25,6 +25,7 @@ from cinoc.app.recipes import (
     roles,
 )
 from cinoc.domain.artifacts import ArtifactType
+from cinoc.domain.pipeline import INITIAL_STEP_ID
 
 
 def _ecrire(tmp_path: Path, contenu: dict) -> Path:
@@ -115,6 +116,17 @@ def test_a_region_recognizer_gets_fanout_without_saying_so() -> None:
     reco = next(s for s in spec.steps if s.kind == "region_recognizer")
     assert reco.fanout and reco.crop
     assert ArtifactType.IMAGE in reco.input_types
+
+
+def test_the_steps_after_a_preprocessing_read_the_prepared_page() -> None:
+    """Le segmenteur et le lecteur de blocs lisent la page redressée, nommée
+    par son étape : sous ``__initial__``, ils recevraient l'original (D-404)."""
+    spec, _ = plan_from_recipe(recipe_by_name("presse_ancienne"))
+    prep = next(s for s in spec.steps if s.kind == "preprocess")
+    assert prep.inputs_from[ArtifactType.IMAGE] == INITIAL_STEP_ID
+    for step in spec.steps:
+        if step is not prep and ArtifactType.IMAGE in step.input_types:
+            assert step.inputs_from[ArtifactType.IMAGE] == prep.id, step.id
 
 
 def test_a_chain_wires_each_step_to_the_previous_one() -> None:

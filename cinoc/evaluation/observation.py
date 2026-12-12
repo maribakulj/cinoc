@@ -60,9 +60,11 @@ class ObservationIdentifier:
         for name, score in zip(view.metric_names, scores, strict=True):
             reference_type = metric_of(self._registry, name).input_types[0]
             truth = ground_truth_of(document, view, reference_type)
-            truth_sha = None
+            truth_sha = zones_sha = None
             if truth is not None:
                 truth_sha = self._sha(truth.uri) or truth.content_sha256
+                if truth.exclusions is not None:
+                    zones_sha = self._sha(truth.exclusions) or truth.exclusions_sha256
             if output is None and truth_sha is None:
                 identified.append(score)
                 continue
@@ -70,6 +72,7 @@ class ObservationIdentifier:
                 output_sha256=output,
                 truth_sha256=truth_sha,
                 truth_type=None if truth is None else truth.type,
+                exclusions_sha256=zones_sha,
                 protocol=self._protocol,
                 view=view.name,
                 metric=name,

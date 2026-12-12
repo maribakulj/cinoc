@@ -52,6 +52,12 @@ FILE_BUDGETS: dict[str, int] = {
     # lignes et états d'étape portés par l'unité (605 LOC). Tranche 2 : un
     # ledger par unité, les records d'étape et leur relecture par mode (643 LOC).
     "app/orchestrator.py": 700,
+    # Archive BagIt (couche 6) : sceller, relire, reproduire, réévaluer et rejouer
+    # un run forment un seul contrat, dont chaque verbe relit ce que le scellement
+    # a écrit. Station E0 (D-404) : l'archive se ferme sur ses entrées — image
+    # distante prise au cache, zones exclues scellées avec leur VT, secrets
+    # déclarés lus au manifeste (590 → 646 LOC).
+    "app/archive.py": 740,
     # Notation par document (couche 3) : la référence d'un document, lue une fois,
     # les trois axes de chaque observation, les étiquettes des projections
     # (``order_by_id``) et la filiation d'une mise en page y forment un seul flux

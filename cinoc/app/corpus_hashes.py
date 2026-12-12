@@ -86,7 +86,17 @@ def _hashed_truth(document: DocumentRef, truth: GroundTruthRef) -> GroundTruthRe
         truth.content_sha256,
         file_sha256(truth.uri),
     )
-    return truth.model_copy(update={"content_sha256": sha})
+    # Les zones exclues changent la mesure : hachées comme la VT, toujours relues
+    # (D-404, F4).
+    zones = truth.exclusions_sha256
+    if truth.exclusions is not None:
+        zones = _checked(
+            f"document {document.id!r} : zones exclues de la vérité terrain "
+            f"{truth.type.value!r}",
+            zones,
+            file_sha256(truth.exclusions),
+        )
+    return truth.model_copy(update={"content_sha256": sha, "exclusions_sha256": zones})
 
 
 __all__ = ["CorpusHashError", "file_sha256", "hashed_corpus"]

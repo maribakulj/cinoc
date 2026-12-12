@@ -575,3 +575,102 @@ def test_a_complete_run_stays_ok() -> None:
         document_id="doc1",
     )
     assert (execution.outcome, execution.message) == ("ok", None)
+
+
+class _PrepModule:
+    """Module de test : IMAGE → IMAGE (une page « préparée »)."""
+
+    name = "fake:prep"
+    version = "0.1"
+    input_types = frozenset({ArtifactType.IMAGE})
+    output_types = frozenset({ArtifactType.IMAGE})
+
+    def execute(self, inputs, params, context, control):  # noqa: ANN001, ANN201
+        return StepOutput(
+            artifacts={
+                ArtifactType.IMAGE: Artifact(
+                    id=f"{context.document_id}:prep:image",
+                    document_id=context.document_id,
+                    type=ArtifactType.IMAGE,
+                    uri="img://prepared.png",
+                )
+            }
+        )
+
+
+class _SeenImage:
+    """IMAGE → RAW_TEXT, et garde l'URI de l'image reçue."""
+
+    name = "fake:seen"
+    version = "0.1"
+    input_types = frozenset({ArtifactType.IMAGE})
+    output_types = frozenset({ArtifactType.RAW_TEXT})
+
+    def __init__(self) -> None:
+        self.seen: str | None = None
+
+    def execute(self, inputs, params, context, control):  # noqa: ANN001, ANN201
+        self.seen = inputs[ArtifactType.IMAGE].uri
+        return _EchoModule().execute(inputs, params, context, control)
+
+
+def _prep_then_read(source: str | None) -> str | None:
+    prep = PipelineStep(
+        id="prep",
+        kind="preprocess",
+        adapter_name="fake:prep",
+        input_types=(ArtifactType.IMAGE,),
+        output_types=(ArtifactType.IMAGE,),
+    )
+    read = PipelineStep(
+        id="ocr",
+        kind="ocr",
+        adapter_name="fake:seen",
+        input_types=(ArtifactType.IMAGE,),
+        output_types=(ArtifactType.RAW_TEXT,),
+        inputs_from={} if source is None else {ArtifactType.IMAGE: source},
+    )
+    spec = PipelineSpec(
+        name="p", initial_inputs=(ArtifactType.IMAGE,), steps=(prep, read)
+    )
+    seen = _SeenImage()
+    PipelineExecutor(CODE_VERSION).execute_document(
+        spec,
+        {"fake:prep": _PrepModule(), "fake:seen": seen},
+        {ArtifactType.IMAGE: _image()},
+        document_id="doc1",
+    )
+    return seen.seen
+
+
+def test_initial_named_explicitly_reads_the_original_input() -> None:
+    """``__initial__`` désigne les entrées initiales, pas la dernière version du
+    type (D-404, F2) : une ablation qui le nomme reçoit bien l'original."""
+    assert _prep_then_read(INITIAL_STEP_ID) == "img://doc1.png"
+    assert _prep_then_read("prep") == "img://prepared.png"
+    # Sans source nommée : la dernière version du type, comme avant.
+    assert _prep_then_read(None) == "img://prepared.png"
+
+
+def test_source_step_names_the_initial_inputs_when_declared() -> None:
+    """La lecture déclarative suit l'exécuteur : ``__initial__`` reste
+    ``__initial__``, même après une étape qui produit le même type."""
+    prep = PipelineStep(
+        id="prep",
+        kind="preprocess",
+        adapter_name="fake:prep",
+        input_types=(ArtifactType.IMAGE,),
+        output_types=(ArtifactType.IMAGE,),
+    )
+    read = PipelineStep(
+        id="ocr",
+        kind="ocr",
+        adapter_name="fake:seen",
+        input_types=(ArtifactType.IMAGE,),
+        output_types=(ArtifactType.RAW_TEXT,),
+        inputs_from={ArtifactType.IMAGE: INITIAL_STEP_ID},
+    )
+    spec = PipelineSpec(
+        name="p", initial_inputs=(ArtifactType.IMAGE,), steps=(prep, read)
+    )
+    assert spec.source_step("ocr", ArtifactType.IMAGE) == INITIAL_STEP_ID

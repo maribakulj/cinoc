@@ -116,12 +116,18 @@ def module_identities(
     for name in sorted(modules):
         module = modules[name]
         params = declared_params(module)
-        saisis = sans_secrets(spec.adapter_kwargs.get(name, {}), secret_names(params))
+        secrets = secret_names(params)
+        saisis = sans_secrets(spec.adapter_kwargs.get(name, {}), secrets)
         exploitation = operational_names(params)
-        settings = {
-            **{k: v for k, v in saisis.items() if k not in exploitation},
-            **_hook(module, "effective_settings"),
-        }
+        # Masqué **après** la fusion : un module qui renvoie un secret parmi ses
+        # réglages effectifs ne le fait pas entrer au manifeste (D-404, F6).
+        settings = sans_secrets(
+            {
+                **{k: v for k, v in saisis.items() if k not in exploitation},
+                **_hook(module, "effective_settings"),
+            },
+            secrets,
+        )
         identities[name] = ModuleIdentity(
             version=module.version,
             settings=settings,

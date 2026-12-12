@@ -115,3 +115,47 @@ def test_the_declared_vocabulary_is_the_model_s_own() -> None:
     labels = declared_labels("doclayout_yolo", {})
     assert labels is not None
     assert {"plain text", "title", "abandon", "table", "figure"} <= labels
+
+
+def _text_spec(truth: bool) -> RunSpec:
+    from cinoc.domain.artifacts import ArtifactType
+    from cinoc.domain.corpus import CorpusSpec
+    from cinoc.domain.documents import DocumentRef, GroundTruthRef
+    from cinoc.domain.evaluation import EvaluationSpec, EvaluationView
+    from cinoc.domain.pipeline import PipelineSpec, PipelineStep
+
+    truths = (GroundTruthRef(type=ArtifactType.RAW_TEXT, uri="p.gt.txt"),)
+    document = DocumentRef(
+        id="p", image_uri="p.png", ground_truths=truths if truth else ()
+    )
+    step = PipelineStep(
+        id="ocr",
+        kind="ocr",
+        adapter_name="x:ocr",
+        input_types=(ArtifactType.IMAGE,),
+        output_types=(ArtifactType.RAW_TEXT,),
+    )
+    view = EvaluationView(
+        name="texte",
+        candidate_types=frozenset({ArtifactType.RAW_TEXT}),
+        metric_names=("cer",),
+    )
+    return RunSpec(
+        corpus=CorpusSpec(name="c", documents=(document,)),
+        pipelines=(
+            PipelineSpec(
+                name="p", initial_inputs=(ArtifactType.IMAGE,), steps=(step,)
+            ),
+        ),
+        evaluation=EvaluationSpec(views=(view,)),
+    )
+
+
+def test_a_view_no_document_can_measure_is_named_before_the_run() -> None:
+    """Une vue sans vérité terrain pour aucun document ne mesurera rien : le
+    contrôle le dit avant le run, sans le refuser (D-404, F7)."""
+    from cinoc.app.spec_coherence import views_without_truth
+
+    (note,) = views_without_truth(_text_spec(truth=False))
+    assert "'texte'" in note and "vérité terrain" in note
+    assert views_without_truth(_text_spec(truth=True)) == ()

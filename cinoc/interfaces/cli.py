@@ -238,15 +238,16 @@ def _print_plan(spec: RunSpec, registry: ModuleRegistry) -> int:
     est construite (sans rien exécuter), donc un réglage qu'elle ne déclare pas
     est refusé ici, nommé — pas accepté puis ignoré au run (D14).
     """
+    from cinoc.app import spec_coherence as coherence  # noqa: PLC0415
     from cinoc.app.models import check_spec_models  # noqa: PLC0415
     from cinoc.app.modules.registry import check_spec_settings  # noqa: PLC0415
     from cinoc.app.qc_recipe import qc_check_notes  # noqa: PLC0415
-    from cinoc.app.spec_coherence import check, independence_note  # noqa: PLC0415
 
-    check(spec)
+    coherence.check(spec)
     # Chaque modèle nommé est demandé **en direct** au fournisseur (D13) : un
     # modèle absent est refusé ; une liste illisible est dite, pas tranchée.
-    notes = (*check_spec_models(spec, live=True), *qc_check_notes(spec))
+    notes = check_spec_models(spec, live=True) + qc_check_notes(spec)
+    notes += coherence.views_without_truth(spec)
     check_spec_settings(spec, registry)
     print(f"Corpus     : {spec.corpus.name} — {len(spec.corpus.documents)} document(s)")
     print(f"Pipelines  : {len(spec.pipelines)}")
@@ -262,7 +263,7 @@ def _print_plan(spec: RunSpec, registry: ModuleRegistry) -> int:
         print(f"  {view.name} — {metriques}{cible}")
     for note in notes:
         print(f"Attention  : {note}")
-    if unite := independence_note(spec):
+    if unite := coherence.independence_note(spec):
         print(f"Unité      : {unite}")
     print("\nSpec valide. Rien n'a été exécuté (--check).")
     return 0

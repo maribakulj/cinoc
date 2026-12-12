@@ -75,6 +75,15 @@ class CorpusIdentity(_Fingerprint):
                         f"{truth.type.value!r} sans empreinte (SHA-256)."
                     )
                 truths[truth.type.value] = truth.content_sha256
+                # Les zones exclues n'entrent que si elles sont déclarées : un
+                # corpus sans zones garde son identité (D-404, F4).
+                if truth.exclusions is not None:
+                    if truth.exclusions_sha256 is None:
+                        raise CorpusSpecError(
+                            f"document {document.id!r} : zones exclues de la "
+                            f"vérité terrain {truth.type.value!r} sans empreinte."
+                        )
+                    truths[f"{truth.type.value}#exclusions"] = truth.exclusions_sha256
             rows.append([document.id, document.image_sha256, truths])
         return cls(_digest(rows))
 
@@ -92,22 +101,25 @@ class ObservationId(_Fingerprint):
         view: str,
         metric: str,
         truth_type: ArtifactType | None = None,
+        exclusions_sha256: str | None = None,
     ) -> Self:
         """``H(sortie notée, vérité terrain de ce document, protocole, vue,
         métrique)``. Une empreinte absente (rien noté, rien à comparer) y entre
-        comme ``None`` : l'identité dit alors qu'il n'y avait pas de sortie."""
-        return cls(
-            _digest(
-                [
-                    output_sha256,
-                    truth_sha256,
-                    truth_type.value if truth_type is not None else None,
-                    protocol,
-                    view,
-                    metric,
-                ]
-            )
-        )
+        comme ``None`` : l'identité dit alors qu'il n'y avait pas de sortie.
+        ``exclusions_sha256`` : les zones exclues de la VT, quand elle en déclare
+        — ajoutées en fin seulement alors, pour que l'identité d'une observation
+        sans zones ne change pas (D-404, F4)."""
+        parts: list[str | None] = [
+            output_sha256,
+            truth_sha256,
+            truth_type.value if truth_type is not None else None,
+            protocol,
+            view,
+            metric,
+        ]
+        if exclusions_sha256 is not None:
+            parts.append(exclusions_sha256)
+        return cls(_digest(parts))
 
 
 __all__ = ["CorpusIdentity", "ObservationId"]

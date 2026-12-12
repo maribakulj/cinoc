@@ -12,11 +12,14 @@ factory de modules **et** le ``RunManifest`` (reproductibilité).
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from typing import Annotated
+
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.errors import CinocError
 from cinoc.domain.evaluation import EvaluationSpec, EvaluationView
+from cinoc.domain.frozen import FrozenDict, frozen_mapping
 from cinoc.domain.pipeline import PipelineSpec, PipelineStep
 
 
@@ -28,11 +31,33 @@ class RunSpec(BaseModel):
     corpus: CorpusSpec
     pipelines: tuple[PipelineSpec, ...] = Field(min_length=1)
     evaluation: EvaluationSpec
-    adapter_kwargs: dict[str, dict[str, str | int | float | bool]] = Field(
-        default_factory=dict
-    )
+    adapter_kwargs: Annotated[
+        dict[str, dict[str, str | int | float | bool]],
+        AfterValidator(frozen_mapping),
+    ] = Field(default_factory=FrozenDict)
     run_id: str | None = Field(default=None, max_length=256)
-    metadata: dict[str, str] = Field(default_factory=dict)
+    metadata: Annotated[dict[str, str], AfterValidator(frozen_mapping)] = Field(
+        default_factory=FrozenDict
+    )
+
+    @model_validator(mode="after")
+    def _check_one_name_per_pipeline(self) -> RunSpec:
+        """Un nom = un pipeline (D-404, F1).
+
+        L'orchestrateur range résultats, ledgers et dossiers par
+        ``(pipeline.name, document.id)`` : deux pipelines homonymes s'y
+        écraseraient en silence. Les recettes départagent déjà en ``#n`` ; une
+        spec écrite à la main est refusée ici, par le nom en double.
+        """
+        seen: set[str] = set()
+        for pipeline in self.pipelines:
+            if pipeline.name in seen:
+                raise CinocError(
+                    f"deux pipelines s'appellent {pipeline.name!r} — un nom ne "
+                    "désigne qu'un pipeline ; renommez l'un des deux."
+                )
+            seen.add(pipeline.name)
+        return self
 
     @model_validator(mode="after")
     def _check_steps_declare_outputs(self) -> RunSpec:

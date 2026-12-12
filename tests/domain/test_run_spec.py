@@ -95,3 +95,13 @@ def test_a_scored_step_declaring_two_candidate_types_is_ambiguous() -> None:
         _spec(double)
     # Viser l'étape amont, qui n'en déclare qu'un, lève l'ambiguïté.
     assert _spec(double, target="ocr").pipelines == (double,)
+
+
+def test_two_pipelines_with_the_same_name_are_refused() -> None:
+    """L'orchestrateur range résultats et ledgers par (pipeline, document) : deux
+    pipelines homonymes s'y écraseraient. Refusé au chargement, par son nom."""
+    with pytest.raises(CinocError, match="'p'"):
+        _spec(
+            _ocr_llm("p", llm_outputs=(ArtifactType.CORRECTED_TEXT,)),
+            _ocr_llm("p", llm_outputs=(ArtifactType.RAW_TEXT,)),
+        )

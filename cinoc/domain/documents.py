@@ -56,12 +56,19 @@ class GroundTruthRef(BaseModel):
     #: structure, des deux côtés. Sérialisé seulement quand il est posé : l'identité
     #: d'un corpus sans zones ne change pas.
     exclusions: str | None = Field(default=None, min_length=1, max_length=2048)
+    #: SHA-256 des octets du fichier de zones, posée avec ``content_sha256`` : les
+    #: zones changent la mesure, elles entrent donc dans l'identité du corpus et
+    #: des observations (D-404, F4). Sérialisée seulement quand elle est posée.
+    exclusions_sha256: str | None = Field(default=None, pattern=SHA256_PATTERN)
 
     @model_serializer(mode="wrap")
     def _omit_absent_exclusions(self, handler: SerializerFunctionWrapHandler) -> Any:
         data = handler(self)
-        if isinstance(data, dict) and self.exclusions is None:
-            data.pop("exclusions", None)
+        if isinstance(data, dict):
+            if self.exclusions is None:
+                data.pop("exclusions", None)
+            if self.exclusions_sha256 is None:
+                data.pop("exclusions_sha256", None)
         return data
 
 

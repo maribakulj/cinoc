@@ -314,7 +314,7 @@ def run(
             local, unreachable = documents, {}
         else:
             local, unreachable = _materialize_remote_images(
-                documents, Path(workspace) / _IMAGES_DIR
+                documents, Path(workspace) / _IMAGES_DIR, resume_store
             )
         # Chaque image et chaque vérité terrain est lue **une fois** : leur
         # empreinte fait la clé des étapes et l'identité du corpus.
@@ -556,7 +556,7 @@ _SAFE_SUFFIX = re.compile(r"\.[A-Za-z0-9]{1,8}$")
 
 
 def _materialize_remote_images(
-    documents: tuple[DocumentRef, ...], images_dir: Path
+    documents: tuple[DocumentRef, ...], images_dir: Path, keep: ResumeStore | None
 ) -> tuple[tuple[DocumentRef, ...], dict[str, str]]:
     """Télécharge les images **distantes** du corpus dans le workspace du run.
 
@@ -572,6 +572,8 @@ def _materialize_remote_images(
     Renvoie ``(documents exécutables, {id irrécupérable: raison})`` : une image
     injoignable n'abat pas le banc (philosophie « échec isolé d'unité ») — ses
     unités sont marquées échouées (motif ``infrastructure``), le reste tourne.
+    Chaque image lue est aussi gardée dans ``keep`` (le cache), par son empreinte :
+    le scellement la copie dans le sac, l'archive se rejoue sans réseau (D-404).
     """
     localized: list[DocumentRef] = []
     failed: dict[str, str] = {}
@@ -596,6 +598,8 @@ def _materialize_remote_images(
             failed[document.id] = f"image distante irrécupérable : {exc}"
             localized.append(document)
             continue
+        if keep is not None:
+            keep.store(dest)
         localized.append(document.model_copy(update={"image_uri": str(dest)}))
     return tuple(localized), failed
 
