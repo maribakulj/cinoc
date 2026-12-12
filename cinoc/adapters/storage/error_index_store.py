@@ -56,6 +56,7 @@ CREATE TABLE lines (
 CREATE TABLE occurrences ({occurrence});
 CREATE INDEX occurrences_pair ON occurrences (view, reference, hypothesis);
 CREATE INDEX occurrences_kind ON occurrences (view, kind);
+CREATE INDEX occurrences_type ON occurrences (view, error_type);
 CREATE TABLE tolerated ({occurrence});
 CREATE INDEX tolerated_pair ON tolerated (view, reference, hypothesis);
 """
@@ -68,15 +69,16 @@ _OCCURRENCE_TABLE = """
     hyp_start INTEGER NOT NULL, hyp_end INTEGER NOT NULL,
     reference TEXT NOT NULL, hypothesis TEXT NOT NULL,
     before TEXT NOT NULL, after TEXT NOT NULL,
-    line INTEGER, rule TEXT,
+    line INTEGER, rule TEXT, error_type TEXT NOT NULL,
     PRIMARY KEY (view, pipeline, document, rank)
 """
 
 #: Les regroupements offerts, et les colonnes qui font la clé de chacun.
-GroupBy = Literal["confusion", "kind", "document", "pipeline"]
+GroupBy = Literal["confusion", "kind", "type", "document", "pipeline"]
 _GROUP_COLUMNS: dict[str, tuple[str, ...]] = {
     "confusion": ("reference", "hypothesis"),
     "kind": ("kind",),
+    "type": ("error_type",),
     "document": ("document",),
     "pipeline": ("pipeline",),
 }
@@ -166,6 +168,8 @@ class OccurrenceRecord:
     #: Pour une différence **tolérée** : ce qui la replie (le profil de la
     #: vue) ; ``None`` pour une occurrence comptée.
     rule: str | None
+    #: Le type d'erreur (``app.error_types``) ; ``other`` si aucune règle.
+    error_type: str = "other"
 
 
 #: Les deux tables d'occurrences : comptées (elles fondent la statistique) et
@@ -181,6 +185,7 @@ class OccurrenceFilter:
     pipelines: tuple[str, ...] = ()
     documents: tuple[str, ...] = ()
     kinds: tuple[str, ...] = ()
+    error_types: tuple[str, ...] = ()
     reference: str | None = None
     hypothesis: str | None = None
     #: Sous-chaîne cherchée dans le texte de la référence **ou** de la sortie.
@@ -319,6 +324,17 @@ class ErrorIndexStore:
             ).fetchall()
         return int(total), tuple(OccurrenceRecord(*row) for row in rows)
 
+    def count(
+        self, selection: OccurrenceFilter, *, table: Table = "occurrences"
+    ) -> int:
+        """Le nombre d'occurrences sélectionnées."""
+        where, params = _where(selection)
+        with closing(self._connect()) as connection:
+            (total,) = connection.execute(
+                f"SELECT COUNT(*) FROM {_table(table)} {where}", params
+            ).fetchone()
+        return int(total)
+
     def group(
         self,
         selection: OccurrenceFilter,
@@ -396,6 +412,7 @@ def _where(selection: OccurrenceFilter) -> tuple[str, tuple[object, ...]]:
         ("pipeline", selection.pipelines),
         ("document", selection.documents),
         ("kind", selection.kinds),
+        ("error_type", selection.error_types),
     ):
         if values:
             clauses.append(f"{column} IN ({_marks(values)})")

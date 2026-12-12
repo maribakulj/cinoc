@@ -63,11 +63,12 @@ from cinoc.domain.errors import CinocError
 from cinoc.domain.pipeline import INITIAL_STEP_ID, PipelineSpec
 from cinoc.domain.run import RunManifest, utcnow
 from cinoc.domain.run_spec import RunSpec
+from cinoc.evaluation.context import ScoredSink
 from cinoc.evaluation.result import (
     DocumentUsage,
     RunResult,
 )
-from cinoc.evaluation.runner import TextSink, evaluate_run
+from cinoc.evaluation.runner import evaluate_run
 from cinoc.evaluation.scoring import unusable_ground_truths
 from cinoc.pipeline.environment import IdentityProbe
 from cinoc.pipeline.executor import PipelineExecutor
@@ -183,7 +184,7 @@ def run(
     archived: Mapping[tuple[str, str], tuple[StepRecord, ...]] | None = None,
     derived_from: str | None = None,
     archive_verdict: Literal["integrity_only", "authenticated"] | None = None,
-    text_sink: TextSink | None = None,
+    scored_sink: ScoredSink | None = None,
 ) -> RunResult:
     """Exécute ``spec`` et renvoie le ``RunResult`` (manifeste + métriques).
 
@@ -198,7 +199,8 @@ def run(
     nettoyage du workspace (URI encore lisibles) : c'est par lui qu'un LAYOUT
     produit est persisté (ex. ``SegmentationStore``) sans que l'orchestrateur
     connaisse la destination, et sans second chemin d'exécution.
-    ``text_sink`` : transmis à ``evaluate_run`` (les textes notés, D-406).
+    ``scored_sink`` : transmis à ``evaluate_run`` (ce que les métriques comparent,
+    D-406).
 
     ``resume_store`` (optionnel) : cache de **records d'étape** (``app.resume``),
     écrit à la fin de chaque étape. Ce que le run en fait dépend de ``mode``,
@@ -504,7 +506,7 @@ def run(
             registry=metric_registry,
             manifest=manifest,
             usage=tuple(usage_records),
-            text_sink=text_sink,
+            scored_sink=scored_sink,
         )
         return portable_result(result, root)
 

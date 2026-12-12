@@ -15,17 +15,21 @@ second run qui a changé d'avis sous les mêmes clés) ne contient plus ce que l
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import logging
+from collections.abc import Iterator, Mapping
 
 from cinoc.app.archive_check import ArchiveError
 from cinoc.app.metric_registry import metric_registry_for
 from cinoc.domain.artifacts import Artifact, ArtifactType
+from cinoc.domain.documents import DocumentRef
 from cinoc.domain.run_spec import RunSpec
 from cinoc.evaluation.observation import ObservationIdentifier
 from cinoc.evaluation.result import RunResult, StepLine
 from cinoc.evaluation.step_reading import scored_artifact, scored_step_id
 from cinoc.pipeline.record_digest import record_digest
 from cinoc.pipeline.types import StepRecord
+
+logger = logging.getLogger(__name__)
 
 
 def check_complete(result: RunResult, spec: RunSpec) -> None:
@@ -93,18 +97,47 @@ def check_record(
         )
 
 
+def _as_identified(result: RunResult, spec: RunSpec) -> Iterator[DocumentRef]:
+    """Les documents de ``spec``, sans les zones exclues que ``result`` déclare sans
+    leur empreinte : un run d'avant D-404, reconnu à son manifeste."""
+    corpus = result.manifest.corpus
+    unhashed = {
+        (document.id, truth.type)
+        for document in (corpus.documents if corpus is not None else ())
+        for truth in document.ground_truths
+        if truth.exclusions is not None and truth.exclusions_sha256 is None
+    }
+    if unhashed:
+        logger.warning(
+            "[identité] run d'avant D-404 : les zones exclues de %d vérité(s) terrain "
+            "n'y sont pas identifiées, leur fichier n'est pas vérifié.",
+            len(unhashed),
+        )
+    for document in spec.corpus.documents:
+        truths = tuple(
+            truth.model_copy(update={"exclusions": None, "exclusions_sha256": None})
+            if (document.id, truth.type) in unhashed
+            else truth
+            for truth in document.ground_truths
+        )
+        yield document.model_copy(update={"ground_truths": truths})
+
+
 #: ``{(pipeline, document) : {étape : artefacts de son record}}``.
 Outputs = Mapping[tuple[str, str], Mapping[str, Mapping[ArtifactType, Artifact]]]
 
 
 def check_observations(result: RunResult, spec: RunSpec, outputs: Outputs) -> None:
     """Refuse ``result`` si un ``ObservationId`` n'est pas celui que donnent les
-    octets des artefacts de ``outputs`` et ceux des vérités terrain de ``spec``."""
+    octets des artefacts de ``outputs`` et ceux des vérités terrain de ``spec``.
+
+    Un run d'avant D-404 n'a pas identifié les zones exclues de ses vérités terrain :
+    ses identités se recalculent comme il les a faites, sans elles (D-420)."""
     protocol = str((result.manifest.protocol or {}).get("digest"))
     identifier = ObservationIdentifier(protocol, metric_registry_for(spec))
     views = {view.name: view for view in result.manifest.view_specs}
     pipelines = {p.name: p for p in result.manifest.pipeline_specs}
-    documents = {d.id: d for d in spec.corpus.documents}
+    documents = {d.id: d for d in _as_identified(result, spec)}
     for entry in result.documents:
         view, pipeline = views[entry.view], pipelines[entry.pipeline]
         document = documents[entry.document_id]

@@ -158,6 +158,8 @@ include = ["cinoc*"]
 # Recettes de pipeline (donnée, comme les profils et les prompts) : une forme
 # nommée par son intention, choisie plutôt que composée.
 "cinoc.recipes" = ["*.yaml", "qc_segmentation/*.yaml"]
+# Types d'erreurs de l'index (donnée, avec leurs exemples rejoués) : D-413.
+"cinoc.app" = ["error_types.yaml"]
 
 # Les ``.md`` sous ``cinoc/`` sont des notes de conception (analyses de couche,
 # plans) : setuptools_scm les ferait entrer dans la roue comme données du

@@ -6,6 +6,10 @@ Fenêtre fixe par IP cliente : au-delà de ``max_requests`` requêtes sur
 (état par process) → en multi-worker chaque worker compte séparément ; pour un
 vrai cluster il faudrait un store partagé.
 
+Ce qu'une page charge d'elle-même — fichiers statiques, images de ligne — a son
+propre compteur, plus large : la page Erreurs montre cent images, et épuisait à
+elle seule la limite qu'elle subit (D-420).
+
 Dette corrigée au portage (cf. analyse couche 8, constat H) : les compteurs
 d'IP inactives sont **purgés** (fenêtre expirée) → pas de fuite mémoire lente.
 Thread-safe (``Lock``) car uvicorn peut servir plusieurs requêtes en parallèle.
@@ -13,6 +17,7 @@ Thread-safe (``Lock``) car uvicorn peut servir plusieurs requêtes en parallèle
 
 from __future__ import annotations
 
+import re
 import threading
 import time
 
@@ -24,6 +29,11 @@ _TOO_MANY = {
     "status": 429,
     "headers": [(b"content-type", b"text/plain; charset=utf-8")],
 }
+
+
+#: Ce qu'une page charge d'elle-même, et de combien sa limite est plus large.
+_EMBEDDED = re.compile(r"/static/|/(?:api/)?reports/[^/]+/line/")
+_EMBEDDED_FACTOR = 10
 
 
 class RateLimitMiddleware:
@@ -42,8 +52,8 @@ class RateLimitMiddleware:
         self._max = max_requests
         self._window = window_seconds
         self._lock = threading.Lock()
-        #: ip -> (début de fenêtre, compteur).
-        self._hits: dict[str, tuple[float, int]] = {}
+        #: (ip, chargé par une page) -> (début de fenêtre, compteur).
+        self._hits: dict[tuple[str, bool], tuple[float, int]] = {}
 
     def _client_ip(self, scope: Scope) -> str:
         client = scope.get("client")
@@ -51,32 +61,35 @@ class RateLimitMiddleware:
             return str(client[0])
         return "unknown"
 
-    def _allow(self, ip: str, now: float) -> bool:
+    def _allow(self, ip: str, now: float, *, embedded: bool = False) -> bool:
+        key = (ip, embedded)
+        limit = self._max * (_EMBEDDED_FACTOR if embedded else 1)
         with self._lock:
             self._prune(now)
-            start, count = self._hits.get(ip, (now, 0))
+            start, count = self._hits.get(key, (now, 0))
             if now - start >= self._window:
                 start, count = now, 0  # fenêtre expirée → réinitialisation
-            if count >= self._max:
+            if count >= limit:
                 return False
-            self._hits[ip] = (start, count + 1)
+            self._hits[key] = (start, count + 1)
             return True
 
     def _prune(self, now: float) -> None:
         """Retire les IP dont la fenêtre est expirée (anti-fuite mémoire)."""
         expired = [
-            ip
-            for ip, (start, _) in self._hits.items()
+            key
+            for key, (start, _) in self._hits.items()
             if now - start >= self._window
         ]
-        for ip in expired:
-            del self._hits[ip]
+        for key in expired:
+            del self._hits[key]
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self._app(scope, receive, send)
             return
-        if self._allow(self._client_ip(scope), time.monotonic()):
+        embedded = _EMBEDDED.match(scope.get("path", "")) is not None
+        if self._allow(self._client_ip(scope), time.monotonic(), embedded=embedded):
             await self._app(scope, receive, send)
             return
         await send(_TOO_MANY)

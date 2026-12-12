@@ -58,6 +58,12 @@
           {% for k, label in kinds.items() %}<option value="{{ k }}"{% if k == filters.kind %} selected{% endif %}>{{ label }}</option>{% endfor %}
         </select>
       </label>
+      <label>{{ t.errors_filter_type }}
+        <select class="input" name="error_type">
+          <option value="">{{ t.errors_all }}</option>
+          {% for k, label in types.items() %}<option value="{{ k }}"{% if k == filters.error_type %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
       <label>{{ t.errors_filter_contains }}
         <input class="input" type="search" name="contains" value="{{ filters.contains or '' }}">
       </label>
@@ -79,6 +85,9 @@
 
 <section class="sec">
   <div class="sec-body">
+    {% set share = groups_page.share if groups_page is defined else page.share %}
+    {% set part = ('%.1f %%'|format(100 * share.unclassified / share.occurrences)) if share.occurrences else '—' %}
+    <p class="sec-sub errors-share">{{ t.errors_unclassified.format(other=share.unclassified, total=share.occurrences, part=part.replace('.', ',') if lang == 'fr' else part) }}</p>
     {% if groups_page is defined %}
       {% if groups_page.rows %}
       <div class="table-wrap">
@@ -92,7 +101,7 @@
           <tbody>
             {% for row in groups_page.rows %}
             <tr>
-              <td class="mono">{% for k, v in row.key.items() %}{% if k == 'reference' or k == 'hypothesis' %}<span class="err-text">{{ v }}</span>{% if k == 'reference' %} → {% endif %}{% else %}{{ v }} {% endif %}{% endfor %}</td>
+              <td class="mono">{% for k, v in row.key.items() %}{% if k == 'reference' or k == 'hypothesis' %}<span class="err-text">{{ v }}</span>{% if k == 'reference' %} → {% endif %}{% elif k == 'error_type' %}{{ types.get(v, v) }}{% else %}{{ v }} {% endif %}{% endfor %}</td>
               <td class="mono">{{ row.occurrences }}</td>
               <td class="mono">{{ row.edits }}</td>
               <td><a href="{{ group_links[loop.index0] }}">{{ t.errors_see }}</a></td>
@@ -112,6 +121,7 @@
           <th>{{ t.errors_col_page }}</th>
           <th>{{ t.errors_col_line }}</th>
           <th>{{ t.errors_filter_kind }}</th>
+          <th>{{ t.errors_filter_type }}</th>
           <th>{{ t.errors_col_reading }}</th>
           {% if page.tolerated %}<th>{{ t.errors_col_rule }}</th>{% endif %}
           <th>{{ t.errors_col_image }}</th>
@@ -124,6 +134,7 @@
             <td class="mono">{{ row.document }}</td>
             <td class="mono">{{ row.line if row.line is not none else '—' }}</td>
             <td>{{ kinds.get(row.kind, row.kind) }}</td>
+            <td>{{ types.get(row.error_type, row.error_type) }}</td>
             <td class="mono err-context">{{ row.before }}<del class="err-ref">{{ row.reference }}</del><ins class="err-hyp">{{ row.hypothesis }}</ins>{{ row.after }}</td>
             {% if page.tolerated %}<td class="mono">{{ row.rule }}</td>{% endif %}
             <td>{% if line_images[loop.index0] %}<img class="err-line" loading="lazy" src="{{ line_images[loop.index0] }}" alt="{{ row.document }} · {{ t.errors_col_line }} {{ row.line }}">{% endif %}</td>

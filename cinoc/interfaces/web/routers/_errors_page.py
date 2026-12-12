@@ -25,6 +25,7 @@ from cinoc.app.error_index import (
     index_path_for,
     search_occurrences,
 )
+from cinoc.app.error_types import load_error_types
 from cinoc.evaluation.occurrences import OccurrenceKind
 from cinoc.interfaces.web.i18n import strings_for
 
@@ -32,7 +33,7 @@ from cinoc.interfaces.web.i18n import strings_for
 PAGE_SIZE = 100
 
 _KINDS: tuple[OccurrenceKind, ...] = ("substitution", "deletion", "insertion", "mixed")
-_GROUPS: tuple[GroupBy, ...] = ("confusion", "kind", "document", "pipeline")
+_GROUPS: tuple[GroupBy, ...] = ("confusion", "kind", "type", "document", "pipeline")
 
 
 @dataclass(frozen=True)
@@ -43,6 +44,7 @@ class ErrorFilters:
     pipeline: str | None = None
     document: str | None = None
     kind: str | None = None
+    error_type: str | None = None
     reference: str | None = None
     hypothesis: str | None = None
     contains: str | None = None
@@ -74,6 +76,7 @@ def errors_page_context(
         "base": base,
         "filters": filters,
         "kinds": {kind: t[f"errors_kind_{kind}"] for kind in _KINDS},
+        "types": (types := load_error_types().labels(lang)),
         "groups": {group: t[f"errors_by_{group}"] for group in _GROUPS},
         "missing": False,
         "problem": None,
@@ -90,6 +93,7 @@ def errors_page_context(
             pipelines=(filters.pipeline,) if filters.pipeline else (),
             documents=(filters.document,) if filters.document else (),
             kinds=(filters.kind,) if filters.kind in _KINDS else (),  # type: ignore[arg-type]
+            error_types=(filters.error_type,) if filters.error_type in types else (),
             reference=filters.reference,
             hypothesis=filters.hypothesis,
             contains=filters.contains or None,

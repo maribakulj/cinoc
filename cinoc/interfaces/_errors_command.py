@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 from cinoc.app.error_index import (
     MAX_LIMIT,
     OccurrenceQuery,
+    TypeShare,
     build_error_index,
     group_occurrences,
     search_occurrences,
@@ -43,7 +44,7 @@ def add_errors_parser(subparsers: _SousCommandes) -> None:
     """``cinoc errors build|search`` : leur surface."""
     cmd = subparsers.add_parser(
         "errors",
-        help="Index des erreurs d'un run : chaque édition du CER, à sa place, "
+        help="Index des erreurs d'un run : chaque édition de texte, à sa place, "
         "cherchable et groupable.",
     )
     verbs = cmd.add_subparsers(dest="errors_command", required=True)
@@ -61,6 +62,13 @@ def add_errors_parser(subparsers: _SousCommandes) -> None:
     search.add_argument("--pipeline", action="append", default=[])
     search.add_argument("--document", action="append", default=[])
     search.add_argument("--kind", action="append", choices=_KINDS, default=[])
+    search.add_argument(
+        "--type",
+        action="append",
+        default=[],
+        dest="error_types",
+        help="Type d'erreur (règles de error_types.yaml, ou other).",
+    )
     search.add_argument("--reference", default=None, help="Texte exact de la VT.")
     search.add_argument("--hypothesis", default=None, help="Texte exact lu.")
     search.add_argument("--contains", default=None, help="Dans l'un ou l'autre.")
@@ -70,7 +78,7 @@ def add_errors_parser(subparsers: _SousCommandes) -> None:
         help="Les différences que le profil de la vue replie (jamais comptées).",
     )
     search.add_argument(
-        "--group-by", choices=("confusion", "kind", "document", "pipeline")
+        "--group-by", choices=("confusion", "kind", "type", "document", "pipeline")
     )
     search.add_argument("--order", choices=("text", "edits"), default="text")
     search.add_argument("--limit", type=int, default=50, help=f"1 à {MAX_LIMIT}.")
@@ -104,6 +112,7 @@ def run_errors(args: argparse.Namespace) -> int:
         pipelines=tuple(args.pipeline),
         documents=tuple(args.document),
         kinds=tuple(args.kind),
+        error_types=tuple(args.error_types),
         reference=args.reference,
         hypothesis=args.hypothesis,
         contains=args.contains,
@@ -117,30 +126,44 @@ def run_errors(args: argparse.Namespace) -> int:
         if args.json:
             print(groups.model_dump_json(indent=2))
             return 0
-        print(f"Run {groups.run_id} — {groups.metric}, groupes par {groups.by}")
+        metrics = ", ".join(groups.metrics)
+        print(f"Run {groups.run_id} — {metrics}, groupes par {groups.by}")
         for g in groups.rows:
             key = " → ".join(repr(v) for v in g.key.values())
             print(f"{g.occurrences:6d} × {key} ({g.edits} édition(s))")
         print(f"{len(groups.rows)} sur {groups.total_groups} groupe(s)")
+        print(_unclassified(groups.share))
         return 0
     page = search_occurrences(result_path, query)
     if args.json:
         print(page.model_dump_json(indent=2))
         return 0
     quoi = "différences tolérées (hors compte)" if page.tolerated else "occurrences"
-    print(f"Run {page.run_id} — {quoi} : vue | pipeline | document:ligne | type")
+    print(f"Run {page.run_id} — {quoi} : vue | pipeline | document:ligne | nature")
     for r in page.rows:
         ligne = "?" if r.line is None else r.line
         regle = "" if r.rule is None else f" ({r.rule})"
         print(
-            f"{r.view} | {r.pipeline} | {r.document}:{ligne} | {r.kind} : "
+            f"{r.view} | {r.pipeline} | {r.document}:{ligne} | {r.kind}, "
+            f"{r.error_type} : "
             f"…{r.before[-12:]}[{r.reference}→{r.hypothesis}]{r.after[:12]}…{regle}"
         )
     suite = (
         "" if page.next_offset is None else f" — suite : --offset {page.next_offset}"
     )
     print(f"{len(page.rows)} sur {page.total}{suite}")
+    print(_unclassified(page.share))
     return 0
+
+
+def _unclassified(share: TypeShare) -> str:
+    """La part non classée de la sélection, toujours dite (E5)."""
+    part = (
+        f" ({share.unclassified / share.occurrences:.1%})" if share.occurrences else ""
+    )
+    return (
+        f"Non classées (other) : {share.unclassified} sur {share.occurrences}{part}"
+    )
 
 
 __all__ = ["add_errors_parser", "run_errors"]

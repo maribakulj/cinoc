@@ -343,6 +343,7 @@ def build_home_router(
         pipeline: str | None = None,
         document: str | None = None,
         kind: str | None = None,
+        error_type: str | None = None,
         reference: str | None = None,
         hypothesis: str | None = None,
         contains: str | None = None,
@@ -357,8 +358,8 @@ def build_home_router(
         except PathSecurityError as exc:
             raise HTTPException(status_code=404, detail="rapport introuvable") from exc
         filters = ErrorFilters(
-            view, pipeline, document, kind, reference, hypothesis, contains,
-            tolerated, group_by, offset,
+            view, pipeline, document, kind, error_type, reference, hypothesis,
+            contains, tolerated, group_by, offset,
         )
         context = _base_context(lang, "reports", {})
         context.update(errors_page_context(name, origin, filters, lang))

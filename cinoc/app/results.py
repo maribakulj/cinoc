@@ -6,6 +6,7 @@ plus tard (``cinoc compare``). Aucun calcul ici — juste le round-trip.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -40,6 +41,16 @@ def write_new_run_result(result: RunResult, path: str | Path) -> None:
         ) from exc
 
 
+def result_digest(path: Path) -> str:
+    """L'empreinte SHA-256 du ``RunResult`` de ``path`` : ce à quoi se lie ce qu'on
+    range à côté de lui (index des erreurs, carnet), D-418. Relue à chaque fois : un
+    fichier restauré garde sa date et parfois sa taille."""
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError as exc:
+        raise RunResultError(f"RunResult illisible : {exc}.") from exc
+
+
 def load_run_result(path: str | Path) -> RunResult:
     """Charge un ``RunResult`` depuis un fichier JSON.
 
@@ -63,6 +74,7 @@ __all__ = [
     "RunResultError",
     "dump_run_result",
     "load_run_result",
+    "result_digest",
     "run_result_bytes",
     "write_new_run_result",
 ]

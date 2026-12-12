@@ -289,7 +289,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         # Erreurs d'un run (index des erreurs, D-406 ; page D-408)
         "open_errors": "Erreurs",
         "errors_eyebrow": "Rapport · erreurs",
-        "errors_desc": "Chaque édition du CER, à sa place : la VT, le texte lu, "
+        "errors_desc": "Chaque édition du texte, à sa place : la VT, le texte lu, "
         "leur contexte. Rien n'est recalculé : ce sont les éditions des "
         "statistiques publiées par le run.",
         "errors_stat_counted": "occurrences comptées",
@@ -298,7 +298,9 @@ _STRINGS: dict[str, dict[str, str]] = {
         "Construisez-le en ligne de commande :",
         "errors_filter_view": "Vue",
         "errors_filter_pipeline": "Pipeline",
-        "errors_filter_kind": "Type",
+        "errors_filter_kind": "Nature",
+        "errors_filter_type": "Type d'erreur",
+        "errors_unclassified": "Non classées (autre) : {other} sur {total} ({part})",
         "errors_filter_contains": "Contient",
         "errors_filter_tolerated": "Différences tolérées par le profil",
         "errors_filter_group": "Grouper par",
@@ -324,7 +326,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "errors_kind_insertion": "insertion",
         "errors_kind_mixed": "mixte",
         "errors_by_confusion": "confusion (VT → lu)",
-        "errors_by_kind": "type",
+        "errors_by_kind": "nature",
+        "errors_by_type": "type d'erreur",
         "errors_by_document": "page",
         "errors_by_pipeline": "pipeline",
         "doc_eyebrow": "Rapport · document",
@@ -349,6 +352,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "note_verdict_juste": "juste",
         "note_verdict_faux": "faux",
         "note_status": "Statut",
+        "note_stale": "Autre résultat",
         "note_text": "Note",
         "note_author": "Auteur",
         "note_add": "Ajouter au carnet",
@@ -624,7 +628,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         # Errors of a run (error index, D-406; page D-408)
         "open_errors": "Errors",
         "errors_eyebrow": "Report · errors",
-        "errors_desc": "Every CER edit, at its place: the ground truth, the text "
+        "errors_desc": "Every text edit, at its place: the ground truth, the text "
         "read, their context. Nothing is recomputed: these are the edits of "
         "the statistics the run publishes.",
         "errors_stat_counted": "counted occurrences",
@@ -634,6 +638,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "errors_filter_view": "View",
         "errors_filter_pipeline": "Pipeline",
         "errors_filter_kind": "Kind",
+        "errors_filter_type": "Error type",
+        "errors_unclassified": "Unclassified (other): {other} of {total} ({part})",
         "errors_filter_contains": "Contains",
         "errors_filter_tolerated": "Differences the profile tolerates",
         "errors_filter_group": "Group by",
@@ -660,6 +666,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "errors_kind_mixed": "mixed",
         "errors_by_confusion": "confusion (truth → read)",
         "errors_by_kind": "kind",
+        "errors_by_type": "error type",
         "errors_by_document": "page",
         "errors_by_pipeline": "pipeline",
         "doc_eyebrow": "Report · document",
@@ -683,6 +690,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "note_verdict_juste": "right",
         "note_verdict_faux": "wrong",
         "note_status": "Status",
+        "note_stale": "Other result",
         "note_text": "Note",
         "note_author": "Author",
         "note_add": "Add to the notebook",

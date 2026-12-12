@@ -56,8 +56,47 @@ class ScoredTexts:
     raw_hypothesis: str | None
 
 
-#: Reçoit les textes de chaque unité notée en texte (D-406).
-TextSink = Callable[[ScoredTexts], None]
+@dataclass(frozen=True)
+class ScoredLayouts:
+    """Les mises en page d'une unité notée en mise en page : le contexte même de
+    ses métriques."""
+
+    view: str
+    pipeline: str
+    document: str
+    context: DocContext
 
 
-__all__ = ["DocContext", "ScoredTexts", "TextSink"]
+#: Reçoit ce que comparent les métriques de chaque unité notée en texte (D-406) ou
+#: en mise en page (D-416).
+ScoredSink = Callable[[ScoredTexts | ScoredLayouts], None]
+
+
+def send_scored(
+    sink: ScoredSink,
+    unit: tuple[str, str, str],
+    text: DocContext | None,
+    layout: DocContext | None,
+) -> None:
+    """Donne à ``sink`` les contextes de l'unité (vue, pipeline, document)."""
+    if text is not None:
+        sink(
+            ScoredTexts(
+                *unit,
+                str(text.reference),
+                str(text.hypothesis),
+                text.raw_reference,
+                text.raw_hypothesis,
+            )
+        )
+    if layout is not None:
+        sink(ScoredLayouts(*unit, layout))
+
+
+__all__ = [
+    "DocContext",
+    "ScoredLayouts",
+    "ScoredSink",
+    "ScoredTexts",
+    "send_scored",
+]

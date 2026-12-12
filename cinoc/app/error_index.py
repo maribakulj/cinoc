@@ -7,10 +7,19 @@ cherche « tous les ſ lus f » ou « les pages où ce moteur saute des lignes �
 **L'index ne contredit jamais le banc** (G2, D-406). Il se construit en
 **re-notant** le run depuis son cache, sans appeler aucun moteur
 (``mode="rescore"``) : les textes viennent de la notation elle-même
-(``text_sink``), tels que la métrique les a comparés. Les occurrences de chaque
+(``scored_sink``), tels que la métrique les a comparés. Les occurrences de chaque
 unité sont tirées du chemin canonique de sa statistique ; leurs comptes doivent
-retomber **exactement** sur les (S, D, I) du CER que publie le ``RunResult``
-servi — sinon la construction est refusée, et l'index n'existe pas.
+retomber **exactement** sur la statistique que publie le ``RunResult`` servi —
+sinon la construction est refusée, et l'index n'existe pas. La re-notation doit
+aussi porter sur les mêmes octets (vérité terrain, sortie) et les mêmes choix de
+protocole, quelle que soit la version de Cinoc qui a noté : une VT corrigée depuis
+peut donner les mêmes comptes sur un autre texte. L'index porte l'empreinte du
+résultat qu'il décrit, et n'est plus lu si le fichier en est un autre (D-418).
+
+**Une métrique par vue** (D-416), nommée partout où l'index est lu : le CER quand
+la vue le publie ; sinon — une campagne de contrôle de segmentation ne note que la
+mise en page — celle de sa règle de tri, ou le CER par groupe de régions, ou le CER
+par région. Un run où rien de cela n'est noté est refusé, jamais rangé vide.
 
 **Déterministe** (G3) : l'index porte une empreinte de son contenu, la même à
 chaque construction des mêmes entrées.
@@ -23,10 +32,8 @@ from __future__ import annotations
 
 import hashlib
 import json
-from bisect import bisect_right
 from collections.abc import Iterator
-from dataclasses import astuple
-from functools import partial
+from dataclasses import astuple, replace
 from pathlib import Path
 from typing import Literal
 
@@ -40,38 +47,36 @@ from cinoc.adapters.storage.error_index_store import (
     OccurrenceFilter,
     OccurrenceRecord,
     PageRecord,
+    Table,
     TextRecord,
     UnitRecord,
 )
+from cinoc.app._index_identity import IndexIdentityError, same_observations
+from cinoc.app._indexed_unit import IndexedUnit, UnitKey, region_unit, text_unit
+from cinoc.app.error_types import OTHER, load_error_types
 from cinoc.app.ground_truth_lines import ground_truth_lines
 from cinoc.app.modules import ModuleRegistry
 from cinoc.app.orchestrator import run
-from cinoc.app.results import load_run_result
+from cinoc.app.results import load_run_result, result_digest
 from cinoc.app.resume import ResumeStore
 from cinoc.domain.errors import CinocError
-from cinoc.domain.evaluation import EvaluationView
 from cinoc.domain.run_spec import RunSpec
-from cinoc.evaluation.context import ScoredTexts
+from cinoc.evaluation.context import ScoredLayouts, ScoredTexts
 from cinoc.evaluation.errors import EvaluationError
-from cinoc.evaluation.occurrences import (
-    Occurrence,
-    check_counts,
-    line_starts,
-    occurrences,
-    tolerated,
-)
-from cinoc.evaluation.representations import prepare_text
+from cinoc.evaluation.region_attribution import RegionPair, layout_pairs
 from cinoc.evaluation.result import RunResult
-from cinoc.evaluation.statistics import EditCounts
+from cinoc.evaluation.statistics import EditCounts, ErrorCounts
 
-#: La métrique dont l'index localise les éditions : le CER, au caractère.
+#: La métrique dont l'index localise les éditions quand la vue la publie.
 INDEXED_METRIC = "cer"
+#: À défaut, les CER par région de la VT, dans l'ordre où ils sont retenus →
+#: compare-t-elle des groupes de régions ? Le groupe d'abord : il ne compte pas
+#: comme erreurs la taille des blocs d'un moteur (D-338).
+REGION_METRICS = {"reference_group_cer": True, "reference_region_cer": False}
 #: Version du schéma de l'index ; un index d'une autre version est reconstruit.
-INDEX_SCHEMA = "2"
+INDEX_SCHEMA = "5"
 #: Lignes rendues au plus par page de recherche.
 MAX_LIMIT = 500
-
-_Key = tuple[str, str, str]
 
 
 class ErrorIndexError(CinocError):
@@ -100,6 +105,8 @@ class OccurrenceQuery(BaseModel):
     pipelines: tuple[str, ...] = ()
     documents: tuple[str, ...] = ()
     kinds: tuple[Literal["substitution", "deletion", "insertion", "mixed"], ...] = ()
+    #: Types d'erreurs (``app.error_types``, ``other`` compris).
+    error_types: tuple[str, ...] = ()
     reference: str | None = None
     hypothesis: str | None = None
     contains: str | None = None
@@ -137,6 +144,18 @@ class OccurrenceRow(BaseModel):
     line: int | None
     #: ``None`` : occurrence **comptée** ; sinon la règle qui la replie (G4).
     rule: str | None
+    #: Le type d'erreur ; ``other`` : aucune règle ne la reconnaît.
+    error_type: str
+
+
+class TypeShare(BaseModel):
+    """La part non classée (``other``) d'une sélection, quel que soit le type
+    demandé : montrée partout où les types le sont (E5)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    unclassified: int
+    occurrences: int
 
 
 class OccurrencePage(BaseModel):
@@ -145,6 +164,7 @@ class OccurrencePage(BaseModel):
     run_id: str
     #: ``True`` : ces lignes sont des différences tolérées, hors de tout compte.
     tolerated: bool
+    share: TypeShare
     total: int
     rows: tuple[OccurrenceRow, ...]
     next_offset: int | None
@@ -165,9 +185,12 @@ class GroupPage(BaseModel):
 
     run_id: str
     view: str | None
-    metric: str
+    #: Les métriques des vues groupées ensemble (plusieurs si ``view`` est absente
+    #: et que les vues n'ont pas la même).
+    metrics: tuple[str, ...]
     tolerated: bool
     by: str
+    share: TypeShare
     total_groups: int
     rows: tuple[GroupRow, ...]
     next_offset: int | None
@@ -188,76 +211,88 @@ def build_error_index(
     paths_root: Path | None = None,
 ) -> IndexSummary:
     """Re-note le run depuis ``resume_dir`` (aucun moteur), range les
-    occurrences de chaque unité notée au CER, vérifie qu'elles retombent sur
-    le ``RunResult`` de ``result_path``, et écrit l'index à côté de lui."""
+    occurrences de chaque unité notée à la métrique de sa vue, vérifie qu'elles
+    retombent sur le ``RunResult`` de ``result_path``, et écrit l'index à côté de
+    lui."""
+    digest = result_digest(result_path)
     published = load_run_result(result_path)
-    texts: dict[_Key, ScoredTexts] = {}
+    metrics = indexed_metrics(spec)
+    if not metrics:
+        raise ErrorIndexError(
+            f"aucune vue de ce run ne note {INDEXED_METRIC}, "
+            f"{' ni '.join(REGION_METRICS)} : aucune édition de texte à ranger."
+        )
+    texts: dict[UnitKey, ScoredTexts] = {}
+    regions: dict[UnitKey, tuple[RegionPair, ...]] = {}
 
-    def keep(scored: ScoredTexts) -> None:
-        texts[(scored.view, scored.pipeline, scored.document)] = scored
+    def keep(scored: ScoredTexts | ScoredLayouts) -> None:
+        key = (scored.view, scored.pipeline, scored.document)
+        metric = metrics.get(scored.view)
+        if isinstance(scored, ScoredTexts):
+            if metric == INDEXED_METRIC:
+                texts[key] = scored
+        elif metric in REGION_METRICS:
+            # Les paires seules sont gardées, pas les mises en page.
+            regions[key] = layout_pairs(scored.context, grouped=REGION_METRICS[metric])
 
-    run(
-        spec,
-        registry=registry,
-        code_version=code_version,
-        resume_store=ResumeStore(resume_dir),
-        mode="rescore",
-        paths_root=paths_root,
-        text_sink=keep,
-    )
+    try:
+        rescored = run(
+            spec,
+            registry=registry,
+            code_version=code_version,
+            resume_store=ResumeStore(resume_dir),
+            mode="rescore",
+            paths_root=paths_root,
+            artifact_sink=same_observations(published, spec),
+            scored_sink=keep,
+        )
+    except IndexIdentityError as exc:
+        raise ErrorIndexError(str(exc)) from exc
+    again = {key: stat for key, stat, _ in _published_counts(rescored, metrics)}
     views = {view.name: view for view in spec.evaluation.views}
+    types = load_error_types()
     geometry = {
         document.id: lines
         for document in spec.corpus.documents
         if (lines := ground_truth_lines(document)) is not None
     }
-    compared: list[TextRecord] = []
-    units: list[UnitRecord] = []
-    found: list[OccurrenceRecord] = []
-    folded: list[OccurrenceRecord] = []
-    for key, stat, observation_id in _published_counts(published):
-        if key not in texts:
+    indexed: list[IndexedUnit] = []
+    for key, stat, observation_id in _published_counts(published, metrics):
+        if again.get(key) != stat:
             raise ErrorIndexError(
-                f"{_named(key)} : le run publie un CER que la re-notation n'a pas "
-                "relu — le cache n'est pas celui de ce run."
+                f"{_named(key)} : la re-notation ne retrouve pas les comptes du run "
+                "(mesure changée depuis) — l'index contredirait le banc. Re-notez le "
+                "run, puis indexez le nouveau résultat."
             )
-        scored, view = texts[key], views[key[0]]
-        unit = occurrences(scored.reference, scored.hypothesis)
+        page = geometry.get(key[2])
         try:
-            check_counts(unit, stat)
+            if isinstance(stat, EditCounts) and key in texts:
+                unit = text_unit(
+                    key, observation_id, stat, texts[key],
+                    view=views[key[0]], types=types, page=page,
+                )  # fmt: skip
+            elif isinstance(stat, ErrorCounts) and key in regions:
+                unit = region_unit(
+                    key, observation_id, stat, regions[key], types=types, page=page
+                )
+            else:
+                raise ErrorIndexError(
+                    f"{_named(key)} : le run publie {metrics[key[0]]}, que la "
+                    "re-notation n'a pas relu — le cache n'est pas celui de ce run."
+                )
         except EvaluationError as exc:
             raise ErrorIndexError(f"{_named(key)} : {exc}") from exc
-        fold = partial(prepare_text, view=view)
-        raw_reference = scored.raw_reference
-        starts = None if raw_reference is None else line_starts(raw_reference, fold)
-        page = geometry.get(key[2])
-        # La ligne k du texte noté est la ligne k de l'ALTO seulement si la vue
-        # a noté **ce** texte, avant son profil (zones exclues comprises).
-        on_image = (
-            starts is not None and page is not None and page.text == raw_reference
+        indexed.append(unit)
+    if not indexed:
+        raise ErrorIndexError(
+            "aucune unité notée ("
+            + ", ".join(f"vue {v!r} : {m}" for v, m in sorted(metrics.items()))
+            + ") : rien à ranger."
         )
-        units.append(
-            UnitRecord(
-                *key, observation_id, *_counts(stat), starts is not None, on_image
-            )
-        )
-        compared.append(TextRecord(*key, str(scored.reference), str(scored.hypothesis)))
-        found += [
-            _record(
-                key,
-                o,
-                None if starts is None else bisect_right(starts, o.ref_start),
-                None,
-            )
-            for o in unit
-        ]
-        if raw_reference is not None and scored.raw_hypothesis is not None:
-            folded += [
-                _record(
-                    key, o, raw_reference.count("\n", 0, o.ref_start) + 1, _rule(view)
-                )
-                for o in tolerated(raw_reference, scored.raw_hypothesis, fold)
-            ]
+    units = [i.unit for i in indexed]
+    compared = [i.text for i in indexed]
+    found = [o for i in indexed for o in i.found]
+    folded = [o for i in indexed for o in i.folded]
     drawn = {u.document for u in units if u.lines_on_image}
     pages = [
         PageRecord(d, geometry[d].width, geometry[d].height) for d in sorted(drawn)
@@ -267,18 +302,23 @@ def build_error_index(
         for d in sorted(drawn)
         for k, box in enumerate(geometry[d].boxes, start=1)
     ]
-    fingerprint = _fingerprint(units, found, folded, (compared, pages, boxes))
+    metrics = {v: metrics[v] for v in sorted({u.view for u in units})}
+    fingerprint = _fingerprint(
+        metrics, units, found, folded, (compared, pages, boxes)
+    )
     path = index_path_for(result_path)
     ErrorIndexStore(path).write(
         {
             "schema": INDEX_SCHEMA,
             "run_id": published.manifest.run_id,
-            "metric": INDEXED_METRIC,
+            "result": digest,
+            "metrics": json.dumps(metrics),
             "fingerprint": fingerprint,
-            "views": json.dumps(sorted({u.view for u in units})),
+            "views": json.dumps(list(metrics)),
             "pipelines": json.dumps(sorted({u.pipeline for u in units})),
             "occurrences": str(len(found)),
             "tolerated": str(len(folded)),
+            "error_types": types.digest,
         },
         units,
         found,
@@ -303,7 +343,8 @@ class IndexDescription(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     run_id: str
-    metric: str
+    #: Vue → la métrique dont ses occurrences sont les éditions.
+    metrics: dict[str, str]
     views: tuple[str, ...]
     pipelines: tuple[str, ...]
     occurrences: int
@@ -316,7 +357,7 @@ def describe_index(result_path: Path) -> IndexDescription:
     _, meta = open_index(result_path, None, ())
     return IndexDescription(
         run_id=meta["run_id"],
-        metric=meta["metric"],
+        metrics=json.loads(meta["metrics"]),
         views=tuple(json.loads(meta["views"])),
         pipelines=tuple(json.loads(meta["pipelines"])),
         occurrences=int(meta["occurrences"]),
@@ -336,12 +377,14 @@ def search_occurrences(result_path: Path, query: OccurrenceQuery) -> OccurrenceP
         table="tolerated" if query.tolerated else "occurrences",
     )
     following = query.offset + len(records)
+    metrics: dict[str, str] = json.loads(meta["metrics"])
     return OccurrencePage(
         run_id=meta["run_id"],
         tolerated=query.tolerated,
+        share=_share(store, query),
         total=total,
         rows=tuple(
-            OccurrenceRow(metric=meta["metric"], **record.__dict__)
+            OccurrenceRow(metric=metrics[record.view], **record.__dict__)
             for record in records
         ),
         next_offset=following if following < total else None,
@@ -361,14 +404,22 @@ def group_occurrences(
         offset=query.offset,
         table="tolerated" if query.tolerated else "occurrences",
     )
-    names = {"confusion": ("reference", "hypothesis")}.get(by, (by,))
+    names = {"confusion": ("reference", "hypothesis"), "type": ("error_type",)}.get(
+        by, (by,)
+    )
     following = query.offset + len(groups)
+    metrics: dict[str, str] = json.loads(meta["metrics"])
     return GroupPage(
         run_id=meta["run_id"],
         view=query.view,
-        metric=meta["metric"],
+        metrics=tuple(
+            sorted(
+                {m for v, m in metrics.items() if query.view is None or v == query.view}
+            )
+        ),
         tolerated=query.tolerated,
         by=by,
+        share=_share(store, query),
         total_groups=total,
         rows=tuple(
             GroupRow(
@@ -382,15 +433,36 @@ def group_occurrences(
     )
 
 
+def indexed_metrics(spec: RunSpec) -> dict[str, str]:
+    """Vue → la métrique dont l'index range les éditions (voir le module) ; une vue
+    qui n'en note aucune n'y est pas."""
+    triage = spec.evaluation.triage
+    chosen: dict[str, str] = {}
+    for view in spec.evaluation.views:
+        declared = (
+            (triage.metric,)
+            if triage is not None
+            and triage.view == view.name
+            and triage.metric in REGION_METRICS
+            else ()
+        )
+        for metric in (INDEXED_METRIC, *declared, *REGION_METRICS):
+            if metric in view.metric_names:
+                chosen[view.name] = metric
+                break
+    return chosen
+
+
 def _published_counts(
-    result: RunResult,
-) -> Iterator[tuple[_Key, EditCounts, str | None]]:
-    """Les unités dont le ``RunResult`` publie une statistique CER **notée**."""
+    result: RunResult, metrics: dict[str, str]
+) -> Iterator[tuple[UnitKey, EditCounts | ErrorCounts, str | None]]:
+    """Les unités dont le ``RunResult`` publie une statistique **notée** à la
+    métrique indexée de leur vue."""
     for document in result.documents:
         for score in document.scores:
             if (
-                score.metric == INDEXED_METRIC
-                and isinstance(score.stat, EditCounts)
+                score.metric == metrics.get(document.view)
+                and isinstance(score.stat, EditCounts | ErrorCounts)
                 and score.applicability == "applicable"
             ):
                 yield (
@@ -400,16 +472,13 @@ def _published_counts(
                 )
 
 
-def _counts(stat: EditCounts) -> tuple[int, int, int, int]:
-    return stat.substitutions, stat.deletions, stat.insertions, stat.reference_length
-
-
-def _named(key: _Key) -> str:
+def _named(key: UnitKey) -> str:
     view, pipeline, document = key
     return f"vue {view!r}, pipeline {pipeline!r}, document {document!r}"
 
 
 def _fingerprint(
+    metrics: dict[str, str],
     units: list[UnitRecord],
     found: list[OccurrenceRecord],
     folded: list[OccurrenceRecord],
@@ -417,7 +486,7 @@ def _fingerprint(
 ) -> str:
     """SHA-256 du contenu rangé, dans un ordre total : deux constructions des
     mêmes entrées ont la même empreinte (G3)."""
-    digest = hashlib.sha256()
+    digest = hashlib.sha256(json.dumps(metrics, sort_keys=True).encode())
     texts, pages, lines = rest
     for name, rows in (
         ("texts", [astuple(r) for r in texts]),
@@ -438,34 +507,12 @@ def _fingerprint(
     return digest.hexdigest()
 
 
-def _record(
-    key: _Key, occurrence: Occurrence, line: int | None, rule: str | None
-) -> OccurrenceRecord:
-    return OccurrenceRecord(
-        *key,
-        **occurrence.model_dump(exclude={"rank"}),
-        rank=occurrence.rank,
-        line=line,
-        rule=rule,
-    )
-
-
-def _rule(view: EvaluationView) -> str:
-    """Ce qui replie une différence tolérée : le profil de la vue, et les
-    caractères qu'elle exclut."""
-    parts = (
-        [f"profil {view.normalization_profile}"] if view.normalization_profile else []
-    )
-    if view.char_exclude:
-        parts.append(f"exclus {view.char_exclude!r}")
-    return " + ".join(parts) or "aucune"
-
-
 def open_index(
     result_path: Path, view: str | None, pipelines: tuple[str, ...]
 ) -> tuple[ErrorIndexStore, dict[str, str]]:
-    """L'index du run, vérifié : présent, de ce schéma, et les noms demandés
-    connus (refusés en les nommant, jamais servis comme une liste vide)."""
+    """L'index du run, vérifié : présent, de ce schéma, construit sur **ce**
+    résultat (D-418) avec ces types d'erreurs, et les noms demandés connus (refusés
+    en les nommant, jamais servis comme une liste vide)."""
     store = ErrorIndexStore(index_path_for(result_path))
     try:
         meta = store.meta()
@@ -476,6 +523,15 @@ def open_index(
         ) from exc
     if meta.get("schema") != INDEX_SCHEMA:
         raise ErrorIndexError("index d'un autre schéma : reconstruisez-le.")
+    if meta["result"] != result_digest(result_path):
+        raise ErrorIndexError(
+            f"l'index décrit un autre résultat (run {meta['run_id']!r}) que "
+            f"{result_path.name} : reconstruisez-le."
+        )
+    if meta["error_types"] != load_error_types().digest:
+        raise ErrorIndexError(
+            "les types d'erreurs ont changé depuis l'index : reconstruisez-le."
+        )
     views, known = json.loads(meta["views"]), json.loads(meta["pipelines"])
     if view is not None and view not in views:
         raise ErrorIndexError(f"vue {view!r} absente de l'index (connues : {views}).")
@@ -485,12 +541,24 @@ def open_index(
     return store, meta
 
 
+def _share(store: ErrorIndexStore, query: OccurrenceQuery) -> TypeShare:
+    """Combien d'occurrences de la sélection, hors filtre de type, sont
+    ``other`` — et sur combien."""
+    selection = replace(_selection(query), error_types=())
+    table: Table = "tolerated" if query.tolerated else "occurrences"
+    return TypeShare(
+        unclassified=store.count(replace(selection, error_types=(OTHER,)), table=table),
+        occurrences=store.count(selection, table=table),
+    )
+
+
 def _selection(query: OccurrenceQuery) -> OccurrenceFilter:
     return OccurrenceFilter(
         view=query.view,
         pipelines=query.pipelines,
         documents=query.documents,
         kinds=query.kinds,
+        error_types=query.error_types,
         reference=query.reference,
         hypothesis=query.hypothesis,
         contains=query.contains,
@@ -500,6 +568,7 @@ def _selection(query: OccurrenceQuery) -> OccurrenceFilter:
 __all__ = [
     "INDEXED_METRIC",
     "MAX_LIMIT",
+    "REGION_METRICS",
     "ErrorIndexError",
     "GroupPage",
     "GroupRow",
@@ -508,10 +577,12 @@ __all__ = [
     "OccurrencePage",
     "OccurrenceQuery",
     "OccurrenceRow",
+    "TypeShare",
     "build_error_index",
     "describe_index",
     "group_occurrences",
     "index_path_for",
+    "indexed_metrics",
     "open_index",
     "search_occurrences",
 ]

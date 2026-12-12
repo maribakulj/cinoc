@@ -752,6 +752,18 @@ suivantes ne les répètent pas.
   rangées à part, avec la règle qui les replie, et n'entrent dans aucun
   compte : `--tolerated`, `tolerated=true` sur la route et les outils MCP
   (D-407).
+  Une campagne de contrôle de segmentation, qui ne note que la mise en page, a
+  aussi son index : les éditions de son CER par région de la VT. Chaque vue a une
+  métrique indexée, nommée dans chaque réponse (`metrics`) ; un run qui ne note
+  aucun texte est refusé, jamais rangé vide (D-416).
+  L'index est lié au résultat qu'il décrit : construit sur une VT, une sortie ou
+  des réglages de vue changés depuis le run, il est refusé même si les comptes
+  retombent ; lu à côté d'un autre résultat, ou après un changement des types
+  d'erreurs, il se dit à reconstruire. Une ligne perdue est rangée à sa ligne,
+  non à la précédente. L'index passe au schéma 5 (D-418).
+  Un run d'avant D-404 dont la VT déclare des zones exclues se scelle et s'indexe
+  encore. La page Erreurs n'épuise plus la limite de débit avec ses images de
+  ligne (D-420).
 - **Page « Erreurs » d'un rapport servi** (`/reports/<nom>/errors`) : l'index
   des erreurs lu côté serveur, sans script — filtres (vue, pipeline, type,
   texte, tolérées), regroupements (confusion, type, page, pipeline) dont chaque
@@ -772,7 +784,9 @@ suivantes ne les répètent pas.
   formulaire sur la page Document (`POST /api/reports/<nom>/notes`, refusé en
   mode public), outils MCP `notes_list` et `note_add`. Un agent propose ;
   « confirmé » et « VT fausse » sont réservés aux personnes. Le carnet ne
-  change aucun chiffre (D-410).
+  change aucun chiffre (D-410). Une note garde l'empreinte du résultat sur
+  lequel elle a été écrite ; s'il est remplacé, elle se dit « autre résultat » et
+  ne se juge plus (D-418).
 - **Un run, un seul chemin** (`app.run_case`) : la CLI, l'app web et l'agent
   lancent un run par la même fonction — mêmes contrôles, même budget.
   `cinoc run --check` compte les **appels facturés** et chiffre ce qui se borne
@@ -790,6 +804,19 @@ suivantes ne les répètent pas.
   aucun outil ne relève le budget ; jamais en mode public. **Journal des
   actions** (`journal.jsonl`, en ajout seul) : chaque lancement, refus,
   annulation, re-notation et fin de run, de l'agent comme du web (D-412).
+- **Types d'erreurs** (`cinoc/app/error_types.yaml`) : chaque occurrence de
+  l'index reçoit le type de la première règle qui la reconnaît — ligature,
+  s long, u/v, i/j, apostrophe, trait d'union de fin de ligne, diacritique — ou
+  `other`. Une règle porte des exemples positifs et négatifs, rejoués au
+  chargement : sans eux, ou si l'un échoue, elle ne se charge pas. Filtre et
+  regroupement par type (page Erreurs, `cinoc errors --type`, `--group-by
+  type`, MCP) ; la part non classée est toujours dite. L'index passe au
+  schéma 3 : un index antérieur se reconstruit (D-413).
+- **Événements de structure, une seule définition**
+  (`evaluation/structure_events`) : ligne manquée, coupée, fusionnée,
+  traversante, parasite, et lignes déplacées. Les métriques de lignes et le coût
+  par région de la VT les lisent au lieu de les compter chacun ; aucun chiffre
+  ne change (D-414).
 - **Moteur déterministe** : pipelines OCR / HTR / VLM / OCR→LLM, exécutés par
   un orchestrateur unique (CLI **et** web), `RunManifest` reproductible,
   annulation et timeout coopératifs.

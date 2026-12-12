@@ -175,7 +175,37 @@ entraînement de modèles et jeux de données ; plusieurs VT admissibles pour un
 passage ; MCP par HTTP. Chacun revient quand un usage réel le réclame, par une
 décision.
 
-## 6. Critère de fin
+## 6. Limites connues
+
+Relevées par la revue complète du 2026-12-11 ; ce qu'un garde-fou promet et ne tient
+pas encore, ou pas partout.
+
+- **G7 et G8 ne valent que pour un agent limité au MCP.** Un agent qui a un shell, ou
+  qui atteint `cinoc serve` en HTTP, y est une personne : il peut lancer toute spec et
+  écrire une note « de personne ». Rien ne l'authentifie.
+- **G1, l'intervalle.** Par MCP, l'agent lit les moyennes et leur effectif, pas
+  l'intervalle ni le test apparié, que seul le rapport montre. Un classement qu'il tire
+  de moyennes voisines est à vérifier dans le rapport.
+- **`compare` (MCP) ne dit pas si deux runs sont comparables** : ni le corpus, ni la
+  définition des vues, ni le protocole ne sont confrontés. `cinoc compare` porte ces
+  avertissements.
+- **Un run lancé par l'agent ou par le web n'est pas indexé.** Une personne lance
+  `cinoc errors build`, qui demande la spec YAML ; une campagne `--qc-segmentation`
+  n'en écrit pas (D-416).
+- **Les preuves d'un constat** : document, vue et pipeline sont vérifiés ; la ligne et
+  le rang de l'occurrence ne sont pas confrontés à l'index.
+- **`cinoc serve` ne valide pas l'en-tête Host** (antérieur à la Station). Une page
+  hostile pourrait atteindre une instance locale par rebond DNS ; non prouvé par une
+  attaque.
+- **`cinoc run --repeat`** publie la dernière répétition ; `cinoc errors build` relit la
+  première. Avec un moteur non déterministe, l'index est refusé, en accusant à tort la
+  vérité terrain.
+- **La re-notation d'un agent** ne porte pas, dans le résultat, le job dont elle part :
+  seul le journal le dit.
+- **Le budget repart de zéro** quand le serveur MCP redémarre, et les runs simultanés
+  de l'agent ne sont pas plafonnés en nombre.
+
+## 7. Critère de fin
 
 - [ ] E0 : les sept points ont leur test rouge devenu vert.
 - [ ] Un agent, par MCP seulement, diagnostique le banc de segmentation de presse

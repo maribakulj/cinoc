@@ -166,6 +166,7 @@ def build_reports_router(
         pipeline: Annotated[list[str] | None, Query()] = None,
         document: Annotated[list[str] | None, Query()] = None,
         kind: Annotated[list[OccurrenceKind] | None, Query()] = None,
+        error_type: Annotated[list[str] | None, Query()] = None,
         reference: str | None = None,
         hypothesis: str | None = None,
         contains: str | None = None,
@@ -190,6 +191,7 @@ def build_reports_router(
             pipelines=tuple(pipeline or ()),
             documents=tuple(document or ()),
             kinds=tuple(kind or ()),
+            error_types=tuple(error_type or ()),
             reference=reference,
             hypothesis=hypothesis,
             contains=contains,
@@ -302,10 +304,11 @@ def build_reports_router(
         )
         if raw is None:
             raise HTTPException(status_code=404, detail="image indisponible")
+        # Pas ``immutable`` : l'index reconstruit peut ranger l'erreur ailleurs.
         return Response(
             content=raw,
             media_type="image/jpeg",
-            headers={"Cache-Control": "public, max-age=86400, immutable"},
+            headers={"Cache-Control": "public, max-age=300"},
         )
 
     @router.get("/reports/{name}/bundle.zip")

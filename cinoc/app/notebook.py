@@ -16,6 +16,9 @@ Les règles, une seule fois ici, pour tous les transports (CLI, web, MCP) :
   répond à une note d'agent existante ; un agent ne juge pas.
 - Les noms cités (document, vue, pipeline) sont ceux du run : un nom inconnu
   est refusé en le nommant, jamais rangé comme une page fantôme.
+- **Une note porte sur un résultat** (D-418) : elle en garde l'empreinte. Si le
+  fichier du run en est un autre depuis, elle reste lisible mais se dit d'un autre
+  résultat (``stale``), et un constat ainsi dépassé ne se juge plus.
 """
 
 from __future__ import annotations
@@ -27,7 +30,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from cinoc.adapters.storage.notebook_store import NotebookStore, NoteRecord
-from cinoc.app.results import load_run_result
+from cinoc.app.results import load_run_result, result_digest
 from cinoc.domain.errors import CinocError
 from cinoc.domain.run import utcnow
 
@@ -91,6 +94,10 @@ class Note(NoteInput):
     id: int
     at: str
     author_kind: AuthorKind
+    #: L'empreinte du ``RunResult`` sur lequel elle a été écrite.
+    result: str
+    #: Le fichier du run en est un autre depuis.
+    stale: bool
 
 
 def notebook_path_for(result_path: Path) -> Path:
@@ -115,15 +122,19 @@ def add_note(result_path: Path, note: NoteInput, *, author_kind: AuthorKind) -> 
         evidence=json.dumps([e.model_dump() for e in note.evidence]),
         answers=note.answers,
         verdict=note.verdict,
+        result=result_digest(result_path),
     )
     number = NotebookStore(notebook_path_for(result_path)).append(record)
-    return _note(number, record)
+    return _note(number, record, record.result)
 
 
 def list_notes(result_path: Path, document: str | None = None) -> tuple[Note, ...]:
     """Les notes du carnet (d'un document, ou toutes), dans l'ordre écrit."""
     store = NotebookStore(notebook_path_for(result_path))
-    return tuple(_note(number, record) for number, record in store.notes(document))
+    if not (notes := store.notes(document)):
+        return ()
+    current = result_digest(result_path)
+    return tuple(_note(number, record, current) for number, record in notes)
 
 
 def _check(result_path: Path, note: NoteInput, author_kind: AuthorKind) -> None:
@@ -155,6 +166,16 @@ def _check(result_path: Path, note: NoteInput, author_kind: AuthorKind) -> None:
         answered = {n.id: n for n in list_notes(result_path)}.get(note.answers)
         if answered is None or answered.author_kind != "agent":
             raise NotebookError(f"la note {note.answers} n'est pas un constat d'agent.")
+        if answered.document != note.document:
+            raise NotebookError(
+                f"la note {note.answers} porte sur {answered.document!r}, pas sur "
+                f"{note.document!r}."
+            )
+        if answered.stale:
+            raise NotebookError(
+                f"la note {note.answers} porte sur un autre résultat : le run a été "
+                "remplacé depuis."
+            )
     result = load_run_result(result_path)
     documents = {d.document_id for d in result.documents}
     views = {d.view for d in result.documents}
@@ -169,9 +190,9 @@ def _check(result_path: Path, note: NoteInput, author_kind: AuthorKind) -> None:
             raise NotebookError(f"pipeline {cited.pipeline!r} absent du run.")
 
 
-def _note(number: int, record: NoteRecord) -> Note:
+def _note(number: int, record: NoteRecord, current: str) -> Note:
     fields = record.__dict__ | {"evidence": tuple(json.loads(record.evidence))}
-    return Note(id=number, **fields)
+    return Note(id=number, stale=record.result != current, **fields)
 
 
 __all__ = [
