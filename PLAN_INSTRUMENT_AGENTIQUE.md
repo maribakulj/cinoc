@@ -152,15 +152,40 @@ peut passer devant une phase bloquée (§ 5.5).
 
 ### I9 — Structure logique mesurée
 
-- Définition (à faire contre-expertiser avant code, agent `scientific-reviewer`) : un
-  article = un groupe de premier niveau de l'ordre de lecture (une région hors groupe est
-  un article à elle seule). Sur les régions **appariées** (la détection relève de
-  `region_detection`, pas de la structure logique — même règle que Kendall), une paire de
-  régions est un **lien** quand elles sont dans le même article. Rappel = liens de la VT
-  retrouvés / liens de la VT (dénominateur de référence) ; précision = liens de la sortie
-  justes / liens de la sortie. Statistiques en comptes, additives (K1).
-- Sans groupe dans la VT ou dans la sortie : `level_absent` (axe 1), jamais 0.
-- Rapport (ligne de la vue structure, glossaire FR/EN), lisible par `query`.
+**Bloquée (D-432) : sans consommateur réel.** Aucun segmenteur du socle, aucune lecture
+ALTO et aucun corpus du dépôt ne produit de groupes d'articles dans l'ordre de lecture ;
+la métrique ne mesurerait que des sorties PAGE précalculées contre une VT PAGE groupée,
+qu'aucun corpus identifié ne fournit. Question au mainteneur : § 7, 2.
+
+Définition **contre-expertisée** (agent `scientific-reviewer`, D-432), prête à coder dès
+qu'un corpus la demande. Elle corrige la première :
+
+- **Articles**, par page : si la suite racine est un unique groupe non ordonné (PAGE
+  `UnorderedGroup` racine), ses membres ; sinon, les éléments de la suite racine. Un
+  `OrderGroup` est un article qui porte toutes ses unités, à toute profondeur (un
+  article à colonnes reste un article) ; un identifiant nommé hors groupe — un
+  `ComposedBlock` compris, contenant physique et non article — donne un singleton par
+  unité. Niveau article de la VT : au moins un article est un groupe ; **sinon `None`**
+  (`level_absent`) pour les deux métriques.
+- **Univers** : les unités de la VT appariées **et** nommées par l'ordre de la VT (une
+  région non nommée n'est rangée par la VT dans aucun article, comme pour Kendall).
+  Côté sortie, une unité non nommée est un singleton.
+- **Liens** : paires non ordonnées de l'univers ; tp = même article dans la VT et
+  partenaires dans le même article de sortie ; fn, fp de même. Pas de lien entre pages.
+- **`article_links`** = `MatchCounts(tp, fp, fn)` (F1, précision, rappel comme
+  `region_detection`) ; **`article_exact_regions`** = `Proportion` — unités de la VT
+  nommées par l'ordre dont l'ensemble des voisins d'article dans l'univers est le même
+  dans la sortie, sur toutes les unités nommées : le compagnon par région qui corrige
+  le poids quadratique des paires (un gros article gardé ne masque pas dix petits
+  éclatés) et tient lieu de couverture (une région non appariée y est un échec).
+- **Une sortie sans groupe n'est pas un niveau absent** : ses régions sont des singletons,
+  elle rend `MatchCounts(0, 0, fn)`. Lire l'absence dans le contenu, page par page,
+  noterait un OLR sur les seules pages qu'il groupe (biais de sélection) ; si les zéros
+  des segmenteurs gênent, ce sera un **fait déclaré** de l'étape, à son consommateur.
+- Catégorie exploratoire, unité région ; rapport (vue structure), glossaire FR/EN,
+  lisible par `query`. Cas adversariaux à écrire d'abord : racine non ordonnée, sortie
+  plate, tout fusionné, VT sans groupe, région non nommée, un gros article et dix petits,
+  article à colonnes, `ComposedBlock` racine, additivité entre pages.
 
 ### I10 — Export MLflow
 
@@ -229,7 +254,7 @@ peut passer devant une phase bloquée (§ 5.5).
 | I6 Page à calques | livrée | D-429 | — |
 | I7 Inspections par MCP | livrée | D-430 | — |
 | I8 Variantes | livrée | D-431 | — |
-| I9 Structure logique mesurée | à faire | — | — |
+| I9 Structure logique mesurée | bloquée | D-432 | § 7, 2 |
 | I10 Export MLflow | à faire | — | — |
 | I11 Bout en bout | à faire | — | — |
 
@@ -240,6 +265,10 @@ Valeurs par défaut appliquées tant qu'il n'a pas tranché :
 1. **Nom et place de l'export** : `cinoc export mlflow` (nouvelle commande) plutôt qu'une
    option de `cinoc history` ou de `cinoc archive`. *Défaut : nouvelle commande `export`,
    qui pourra accueillir un autre outil de suivi si un usage le demande.*
-2. **Définition des articles** (I9) : groupe de premier niveau de l'ordre de lecture.
-   *Défaut : appliqué, revu par contre-expertise avant code ; le METS logique attend un
-   corpus réel.*
+2. **I9 — un corpus pour la structure logique** (D-432). La métrique est définie et
+   contre-expertisée (§ I9), mais rien ne la consomme : il faut un corpus réel dont la VT
+   PAGE groupe ses régions en articles dans l'ordre de lecture, et au moins une sortie à
+   groupes à comparer. Les VT de presse portent souvent l'article ailleurs (`structMap`
+   METS logique pour l'ALTO, attribut `custom` de Transkribus) : lire ces encodages
+   serait un autre chantier. *Défaut : I9 attend ; la boucle passe à I10 puis à I11,
+   qui vérifie le critère de fin hors I9.*
