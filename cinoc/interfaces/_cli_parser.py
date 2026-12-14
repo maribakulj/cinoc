@@ -24,6 +24,7 @@ from cinoc.interfaces._archive_command import add_archive_parser
 from cinoc.interfaces._corpus_command import add_standardize_parser
 from cinoc.interfaces._correction_command import add_correct_parser
 from cinoc.interfaces._errors_command import add_errors_parser
+from cinoc.interfaces._export_command import add_export_parser
 from cinoc.interfaces._inspect_command import add_inspect_parser
 from cinoc.interfaces._mcp_command import add_mcp_parser
 from cinoc.interfaces._notes_command import add_notes_parser
@@ -586,6 +587,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_notes_parser(subparsers)
     add_mcp_parser(subparsers)
     add_inspect_parser(subparsers)
+    add_export_parser(subparsers)
     _add_corpus(subparsers)
     _add_list(subparsers)
     serve_cmd = subparsers.add_parser(
@@ -627,6 +629,7 @@ SUBCOMMANDS: tuple[str, ...] = (
     "list",
     "archive",
     "inspect",
+    "export",
     "serve",
 )
 

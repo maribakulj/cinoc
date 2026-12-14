@@ -71,6 +71,9 @@ ADAPTERS_ALLOWED_EXT = ALLOWED_EXT | {
     # Scoreur de qualité D'AlemBERT pour le routage sélectif de la correction
     # (extra `[qe]`, imports paresseux dans `quality/dalembert`).
     "torch", "transformers",
+    # Export vers un suivi d'expériences (extra `[mlflow]`, import paresseux dans
+    # `storage/mlflow_store`, I10, D-433).
+    "mlflow",
 }
 
 #: evaluation parle domain + formats + scipy (Wilcoxon/Friedman) + rapidfuzz

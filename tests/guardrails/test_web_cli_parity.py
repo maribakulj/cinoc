@@ -291,6 +291,11 @@ PARITE_CLI: dict[str, str] = {
     # `mcp` **est** le transport MCP, comme `serve` est le web : il démarre le
     # serveur ; ses outils ont chacun leur ligne dans la table `MCP`.
     "mcp": "cli-only: c'est la commande qui démarre le serveur MCP.",
+    # `export` (I10, D-433) copie un run vers un suivi d'expériences que la
+    # personne héberge (MLflow) : une écriture vers un service tiers, avec ses
+    # accès, lancée de sa machine — pas une page ni une route de l'app.
+    "export": "cli-only: une copie vers un suivi d'expériences tiers, lancée "
+    "avec ses accès, jamais une page ni une route.",
 }
 
 

@@ -255,7 +255,7 @@ qu'un corpus la demande. Elle corrige la première :
 | I7 Inspections par MCP | livrée | D-430 | — |
 | I8 Variantes | livrée | D-431 | — |
 | I9 Structure logique mesurée | bloquée | D-432 | § 7, 2 |
-| I10 Export MLflow | à faire | — | — |
+| I10 Export MLflow | livrée | D-433 | — |
 | I11 Bout en bout | à faire | — | — |
 
 ## 7. Questions ouvertes au mainteneur
