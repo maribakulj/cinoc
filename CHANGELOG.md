@@ -209,6 +209,20 @@ suivantes ne les répètent pas.
     (`compare.js`) n'existe qu'en français, hors les noms de qualités et la
     légende de l'autre qualité, qui suivent la langue du rapport.
 
+- **La vue `structure` compare ses textes sous le profil qu'elle déclare
+  (D-423).** Ses CER (`region_cer`, `reference_region_cer`, `reference_group_cer`,
+  `line_identity_cer`) comparaient le texte brut des mises en page, alors que le
+  résultat affichait le profil de la vue (`flat_text` par défaut) : dix runs sous
+  cinq profils donnaient le même chiffre au caractère près. Le texte de chaque
+  ligne (et de chaque mot) est maintenant préparé comme un texte, **ligne par
+  ligne** — aucune césure n'est recollée d'une ligne à l'autre. Les chiffres d'un
+  run noté avant changent (sous le défaut : NFC, invisibles retirés, blancs
+  réduits) ; son cache se re-note, et l'index des erreurs d'un ancien résultat est
+  refusé comme une mesure changée. Le lanceur passe à cette vue la normalisation
+  et les caractères exclus choisis (`--normalization`, `--char-exclude`, web),
+  qu'elle ignorait. L'index range à part, à leur ligne, les différences que le
+  profil replie dans une mise en page, comme en texte (G4).
+
 **Format**
 
 - **Enregistrement par étape** (refonte des contrats, tranche 2, D-313) :

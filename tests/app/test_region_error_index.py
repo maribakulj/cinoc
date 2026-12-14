@@ -68,25 +68,41 @@ def _registry() -> ModuleRegistry:
     return registry
 
 
-@pytest.fixture
-def campaign(tmp_path: Path) -> tuple[Path, RunSpec]:
-    """La chaîne G0 (l'ALTO source relu tel quel, aucun moteur) sur deux pages :
-    ``p0`` a une substitution et une ligne perdue, ``p1`` est exacte."""
+def _campaign(
+    tmp_path: Path,
+    sources: dict[str, tuple[tuple[str, ...], ...]],
+    *,
+    truth: tuple[tuple[str, ...], ...] = _TRUTH,
+    profile: str | None = None,
+    metrics: tuple[str, ...] | None = None,
+) -> tuple[Path, RunSpec]:
+    """La chaîne G0 (l'ALTO source relu tel quel, aucun moteur) sur ``sources``,
+    notée contre ``truth`` ; ``profile`` et ``metrics`` remplacent ceux de la
+    vue ``structure`` quand ils sont donnés."""
     from PIL import Image
 
     folder = tmp_path / "corpus"
     folder.mkdir()
-    sources = {"p0": (("LE MOT",), ("LE CIAL", "EST BLEU")), "p1": _TRUTH}
     for name, columns in sources.items():
         Image.new("L", (1000, 500), 255).save(folder / f"{name}.png")
         (folder / f"{name}.xml").write_text(_alto(columns, dy=8), encoding="utf-8")
-        (folder / f"{name}.gt.xml").write_text(_alto(_TRUTH), encoding="utf-8")
+        (folder / f"{name}.gt.xml").write_text(_alto(truth), encoding="utf-8")
     spec = plan_recipe_run(
         qc_corpus(folder).corpus,
         recipe_entries(("qc_g0",), directory=QC_RECIPES_DIR),
         run_id="qc",
         directory=QC_RECIPES_DIR,
     )
+    update: dict[str, object] = {}
+    if profile is not None:
+        update["normalization_profile"] = profile
+    if metrics is not None:
+        update["metric_names"] = metrics
+    if update:
+        views = tuple(v.model_copy(update=update) for v in spec.evaluation.views)
+        spec = spec.model_copy(
+            update={"evaluation": spec.evaluation.model_copy(update={"views": views})}
+        )
     result = run(
         spec,
         registry=_registry(),
@@ -95,6 +111,13 @@ def campaign(tmp_path: Path) -> tuple[Path, RunSpec]:
     )
     dump_run_result(result, tmp_path / "run.json")
     return tmp_path, spec
+
+
+@pytest.fixture
+def campaign(tmp_path: Path) -> tuple[Path, RunSpec]:
+    """``p0`` a une substitution et une ligne perdue, ``p1`` est exacte."""
+    sources = {"p0": (("LE MOT",), ("LE CIAL", "EST BLEU")), "p1": _TRUTH}
+    return _campaign(tmp_path, sources)
 
 
 def _build(root: Path, spec: RunSpec) -> str:
@@ -214,3 +237,51 @@ def test_a_run_without_any_text_metric_is_refused_not_indexed_empty(
     with pytest.raises(ErrorIndexError, match="aucune édition de texte"):
         _build(root, muet)
     assert not index_path_for(root / "run.json").exists()
+
+
+#: Une apostrophe droite dans la VT, typographique dans la sortie, et un vrai
+#: écart (« CIAL ») : seul le premier est une convention.
+_APOSTROPHE = (("L'HOMME", "EN GRANDE"), ("LE CIEL", "EST BLEU"))
+#: ``line_identity_cer`` lit le même contexte, mais ne s'applique que sous
+#: filiation vérifiée, que la chaîne G0 n'a pas.
+_TEXT_METRICS = ("region_cer", "reference_region_cer", "reference_group_cer")
+
+
+@pytest.mark.parametrize(
+    ("profile", "errors"), [("flat_text", 2), ("flat_apostrophes", 1)]
+)
+def test_the_layout_texts_are_compared_under_the_view_profile(
+    tmp_path: Path, profile: str, errors: int
+) -> None:
+    """Le profil que la vue déclare s'applique au texte des mises en page : le
+    chiffre publié est celui de la convention que le résultat affiche (D-285)."""
+    sources = {"p0": (("L\u2019HOMME", "EN GRANDE"), ("LE CIAL", "EST BLEU"))}
+    root, _ = _campaign(
+        tmp_path, sources, truth=_APOSTROPHE, profile=profile, metrics=_TEXT_METRICS
+    )
+    (document,) = load_run_result(root / "run.json").documents
+    stats = {s.metric: s.stat for s in document.scores}
+    for metric in _TEXT_METRICS:
+        stat = stats[metric]
+        assert isinstance(stat, ErrorCounts), metric
+        assert stat.errors == errors, metric
+
+
+def test_what_the_profile_folds_in_a_layout_is_indexed_apart(tmp_path: Path) -> None:
+    """G4 en mise en page : la différence que le profil replie n'est pas comptée,
+    elle est rangée à part, à sa ligne ; la vraie erreur reste à la sienne."""
+    sources = {"p0": (("L\u2019HOMME", "EN GRANDE"), ("LE CIAL", "EST BLEU"))}
+    root, spec = _campaign(
+        tmp_path, sources, truth=_APOSTROPHE, profile="flat_apostrophes"
+    )
+    _build(root, spec)
+    path = root / "run.json"
+    counted = search_occurrences(path, OccurrenceQuery()).rows
+    assert [(r.reference, r.hypothesis, r.line) for r in counted] == [("E", "A", 3)]
+    folded = search_occurrences(path, OccurrenceQuery(tolerated=True)).rows
+    assert [(r.reference, r.hypothesis, r.line) for r in folded] == [
+        ("'", "\u2019", 1)
+    ]
+    assert all(r.rule == "profil flat_apostrophes" for r in folded)
+    (unit,) = document_errors(path, "p0").units
+    assert unit.lines_on_image

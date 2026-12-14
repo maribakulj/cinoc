@@ -52,7 +52,14 @@ from cinoc.adapters.storage.error_index_store import (
     UnitRecord,
 )
 from cinoc.app._index_identity import IndexIdentityError, same_observations
-from cinoc.app._indexed_unit import IndexedUnit, UnitKey, region_unit, text_unit
+from cinoc.app._indexed_unit import (
+    IndexedUnit,
+    RegionPairs,
+    UnitKey,
+    region_pairs_of,
+    region_unit,
+    text_unit,
+)
 from cinoc.app.error_types import OTHER, load_error_types
 from cinoc.app.ground_truth_lines import ground_truth_lines
 from cinoc.app.modules import ModuleRegistry
@@ -63,7 +70,6 @@ from cinoc.domain.errors import CinocError
 from cinoc.domain.run_spec import RunSpec
 from cinoc.evaluation.context import ScoredLayouts, ScoredTexts
 from cinoc.evaluation.errors import EvaluationError
-from cinoc.evaluation.region_attribution import RegionPair, layout_pairs
 from cinoc.evaluation.result import RunResult
 from cinoc.evaluation.statistics import EditCounts, ErrorCounts
 
@@ -223,7 +229,7 @@ def build_error_index(
             f"{' ni '.join(REGION_METRICS)} : aucune édition de texte à ranger."
         )
     texts: dict[UnitKey, ScoredTexts] = {}
-    regions: dict[UnitKey, tuple[RegionPair, ...]] = {}
+    regions: dict[UnitKey, RegionPairs] = {}
 
     def keep(scored: ScoredTexts | ScoredLayouts) -> None:
         key = (scored.view, scored.pipeline, scored.document)
@@ -233,7 +239,9 @@ def build_error_index(
                 texts[key] = scored
         elif metric in REGION_METRICS:
             # Les paires seules sont gardées, pas les mises en page.
-            regions[key] = layout_pairs(scored.context, grouped=REGION_METRICS[metric])
+            regions[key] = region_pairs_of(
+                scored.context, grouped=REGION_METRICS[metric]
+            )
 
     try:
         rescored = run(
@@ -273,8 +281,9 @@ def build_error_index(
                 )  # fmt: skip
             elif isinstance(stat, ErrorCounts) and key in regions:
                 unit = region_unit(
-                    key, observation_id, stat, regions[key], types=types, page=page
-                )
+                    key, observation_id, stat, regions[key],
+                    view=views[key[0]], types=types, page=page,
+                )  # fmt: skip
             else:
                 raise ErrorIndexError(
                     f"{_named(key)} : le run publie {metrics[key[0]]}, que la "

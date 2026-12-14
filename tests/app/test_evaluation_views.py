@@ -226,3 +226,17 @@ def test_every_structure_metric_is_registered_for_layouts() -> None:
     }
     (structure,) = _views(_corpus(ArtifactType.LAYOUT), ArtifactType.LAYOUT)
     assert set(structure.metric_names) <= applicable
+
+
+def test_the_structure_view_takes_the_chosen_convention() -> None:
+    """Ses CER comparent du texte : le profil et les caractères exclus choisis
+    s'y appliquent comme à la vue ``texte`` (D-423)."""
+    layout = _corpus(ArtifactType.LAYOUT)
+    (default,) = _views(layout, ArtifactType.LAYOUT)
+    assert (default.normalization_profile, default.char_exclude) == ("flat_text", None)
+    options = EvaluationOptions(normalization="flat_apostrophes", char_exclude="¬")
+    (chosen,) = _views(layout, ArtifactType.LAYOUT, options=options)
+    assert (chosen.normalization_profile, chosen.char_exclude) == (
+        "flat_apostrophes",
+        "¬",
+    )
