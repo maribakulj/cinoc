@@ -9,6 +9,44 @@
   </div>
 </section>
 
+{% if layers %}{% set plan = layers.plan %}
+<section class="sec">
+  <div class="sec-head">
+    <div class="sec-copy">
+      <div class="sec-title">{{ t.doc_layers_title }}</div>
+      <div class="sec-sub">{{ t.doc_layers_desc }} {{ t.doc_layers_seen_by }} <span class="mono">{{ plan.truth_seen_by }}</span> · {{ plan.view }}</div>
+    </div>
+  </div>
+  <div class="sec-body">
+    <div class="doc-views">
+      <span>{{ t.errors_filter_pipeline }}</span>
+      {% for p, href in layers.pipelines.items() %}
+      {% if p == layers.shown %}<span class="badge">{{ p }}</span>{% else %}<a href="{{ href }}">{{ p }}</a>{% endif %}
+      {% endfor %}
+      <span>{{ t.doc_layers_reading }}</span>
+      {% set reading_names = {"status": t.doc_layers_status, "category": t.doc_layers_category, "order": t.doc_layers_order} %}
+      {% for r, href in layers.readings.items() %}
+      {% if r == plan.reading %}<span class="badge">{{ reading_names[r] }}</span>{% else %}<a href="{{ href }}">{{ reading_names[r] }}</a>{% endif %}
+      {% endfor %}
+    </div>
+    <div class="doc-layout">
+      <figure class="doc-figure"><img src="{{ layers.src }}" alt="{{ document }}"></figure>
+      <div class="table-wrap">
+        <table class="data">
+          <tbody>
+            {% for e in plan.legend %}
+            <tr><td><span class="layer-swatch" style="border-color:{{ e.color }}"></span></td>
+              <td class="mono">{{ e.layer }}</td><td class="mono">{{ e.key }}</td><td class="mono">{{ e.count }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% if plan.unplaced %}<p class="sec-sub">{{ t.doc_layers_unplaced }} {{ plan.unplaced }}</p>{% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+{% endif %}
+
 {% if missing %}
 <section class="sec">
   <div class="sec-body">

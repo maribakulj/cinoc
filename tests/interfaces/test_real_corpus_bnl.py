@@ -76,8 +76,8 @@ def _pipeline(label: str) -> PipelineSpec:
     )
 
 
-def build_bnl_run_result(root: Path) -> RunResult:
-    """Matérialise le corpus BNL figé dans ``root`` et exécute le run (precomputed)."""
+def bnl_run_spec(root: Path) -> RunSpec:
+    """Matérialise le corpus BNL figé dans ``root`` et rend sa spec (precomputed)."""
     for doc_id in _DOC_IDS:
         for suffix in ("gt", *_ENGINES):
             name = f"{doc_id}.{suffix}.txt"
@@ -108,7 +108,7 @@ def build_bnl_run_result(root: Path) -> RunResult:
             normalization_profile="caseless",
         ),
     )
-    spec = RunSpec(
+    return RunSpec(
         corpus=corpus,
         pipelines=tuple(_pipeline(label) for label in _ENGINES),
         evaluation=EvaluationSpec(views=views),
@@ -117,10 +117,14 @@ def build_bnl_run_result(root: Path) -> RunResult:
         },
         run_id="bnl",
     )
+
+
+def build_bnl_run_result(root: Path) -> RunResult:
+    """Matérialise le corpus BNL figé dans ``root`` et exécute le run (precomputed)."""
     registry = ModuleRegistry()
     register_default_modules(registry)
     return run_orchestrator(
-        spec, registry=registry, code_version=resolve_code_version()
+        bnl_run_spec(root), registry=registry, code_version=resolve_code_version()
     )
 
 

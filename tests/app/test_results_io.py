@@ -82,3 +82,37 @@ def test_a_schema_version_that_is_not_an_integer_is_refused(
     path.write_text(json.dumps(data), encoding="utf-8")
     with pytest.raises(RunResultError, match="pas un entier"):
         load_run_result(path)
+
+
+def test_the_cache_reads_a_result_once_and_again_when_it_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """D-426 : un serveur qui relit le même run à chaque question ne le re-valide
+    qu'une fois ; un fichier changé (taille, date) est relu."""
+    from cinoc.app import results
+
+    reads: list[Path] = []
+    real = results.load_run_result
+
+    def counted(path: str | Path) -> RunResult:
+        reads.append(Path(path))
+        return real(path)
+
+    monkeypatch.setattr(results, "load_run_result", counted)
+    path = tmp_path / "r.json"
+    dump_run_result(_sample(), path)
+    cache = results.RunResultCache(capacity=1)
+    first = cache.load(path)
+    assert cache.load(path) is first and len(reads) == 1
+    other = _sample().model_copy(
+        update={"manifest": _sample().manifest.model_copy(update={"run_id": "BB"})}
+    )
+    dump_run_result(other, path)
+    assert cache.load(path).manifest.run_id == "BB" and len(reads) == 2
+    # Borné : un autre fichier chasse le premier.
+    dump_run_result(_sample(), tmp_path / "s.json")
+    cache.load(tmp_path / "s.json")
+    cache.load(path)
+    assert len(reads) == 4
+    with pytest.raises(RunResultError):
+        cache.load(tmp_path / "absent.json")

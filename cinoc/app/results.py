@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
+from collections import OrderedDict
 from pathlib import Path
 
 from cinoc.domain.errors import CinocError
@@ -70,7 +72,40 @@ def load_run_result(path: str | Path) -> RunResult:
         raise RunResultError(f"RunResult illisible : {exc}.") from exc
 
 
+class RunResultCache:
+    """Les derniers ``RunResult`` lus, pour un serveur qui relit le même run à
+    chaque question (MCP, D-426) : un fichier n'est re-validé que s'il a changé.
+
+    La clé est (chemin, taille, ``mtime_ns``) : un fichier réécrit est relu. Un
+    fichier remplacé par un autre de même taille à la même nanoseconde ne le
+    serait pas — aucun chemin de Cinoc ne remplace un résultat (D-417). Borné à
+    ``capacity`` runs ; sûr entre fils d'exécution."""
+
+    def __init__(self, capacity: int = 8) -> None:
+        self._capacity = capacity
+        self._entries: OrderedDict[tuple[str, int, int], RunResult] = OrderedDict()
+        self._lock = threading.Lock()
+
+    def load(self, path: Path) -> RunResult:
+        try:
+            stat = path.stat()
+        except OSError as exc:
+            raise RunResultError(f"RunResult illisible : {exc}.") from exc
+        key = (str(path), stat.st_size, stat.st_mtime_ns)
+        with self._lock:
+            if (hit := self._entries.get(key)) is not None:
+                self._entries.move_to_end(key)
+                return hit
+        result = load_run_result(path)
+        with self._lock:
+            self._entries[key] = result
+            while len(self._entries) > self._capacity:
+                self._entries.popitem(last=False)
+        return result
+
+
 __all__ = [
+    "RunResultCache",
     "RunResultError",
     "dump_run_result",
     "load_run_result",

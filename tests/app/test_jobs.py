@@ -471,3 +471,68 @@ def test_run_without_alto_store_still_done(tmp_path: Path) -> None:
     assert runner.join(job_id, timeout=30)
     job = runner.store.get(job_id)
     assert job is not None and job.state is JobState.DONE
+
+
+def _indexing_runner(tmp_path: Path) -> JobRunner:
+    registry = ModuleRegistry()
+    register_default_modules(registry)
+    return JobRunner(
+        store=JobStore(),
+        registry=registry,
+        reports_dir=tmp_path / "reports",
+        code_version="1.0",
+        archive_dir=tmp_path / "archives",
+    )
+
+
+def test_a_finished_job_has_its_error_index(tmp_path: Path) -> None:
+    """D-426 : un run lancé par le web ou par l'agent est indexé à sa fin, depuis
+    l'archive du job, par la fonction de ``cinoc errors build``."""
+    from cinoc.app.error_index import describe_index, index_path_for
+
+    runner = _indexing_runner(tmp_path)
+    job_id = runner.launch(
+        lambda ws: demo_run_spec(write_demo_corpus(ws), run_id="indexed")
+    )
+    assert runner.join(job_id, timeout=60)
+    job = runner.store.get(job_id)
+    assert job is not None and job.state is JobState.DONE
+    assert job.error_index == "built", job.error_index_detail
+    result_path = tmp_path / "reports" / "indexed.json"
+    assert index_path_for(result_path).is_file()
+    assert describe_index(result_path).run_id == "indexed"
+
+
+def test_a_failed_indexing_leaves_the_run_done(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Un échec d'indexation est dit par le job, il n'efface pas le run."""
+    from cinoc.app import run_indexing
+    from cinoc.app.error_index import ErrorIndexError
+
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise ErrorIndexError("refus de test")
+
+    monkeypatch.setattr(run_indexing, "build_error_index", refuse)
+    runner = _indexing_runner(tmp_path)
+    job_id = runner.launch(
+        lambda ws: demo_run_spec(write_demo_corpus(ws), run_id="unindexed")
+    )
+    assert runner.join(job_id, timeout=60)
+    job = runner.store.get(job_id)
+    assert job is not None and job.state is JobState.DONE
+    assert job.report_name == "unindexed"
+    assert job.error_index == "failed"
+    assert job.error_index_detail == "refus de test"
+
+
+def test_a_job_without_cache_is_not_indexed(tmp_path: Path) -> None:
+    runner = _runner(tmp_path)
+    job_id = runner.launch(
+        lambda ws: demo_run_spec(write_demo_corpus(ws), run_id="no-cache")
+    )
+    assert runner.join(job_id, timeout=30)
+    job = runner.store.get(job_id)
+    assert job is not None and job.state is JobState.DONE
+    assert job.error_index == "not_indexable"
+    assert not (tmp_path / "no-cache.errors.sqlite").exists()

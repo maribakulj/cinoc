@@ -34,10 +34,12 @@ from cinoc.app.error_index import (
     group_occurrences,
     search_occurrences,
 )
+from cinoc.app.layered_page import LayerQuery, Reading, layered_page
 from cinoc.app.notebook import Evidence, NoteInput, add_note, list_notes
 from cinoc.app.portable_paths import confine_image_refs
 from cinoc.app.report_images import image_ref_for
-from cinoc.app.results import load_run_result
+from cinoc.app.results import RunResultCache
+from cinoc.app.run_inference import InferenceQuery, run_inference
 from cinoc.app.run_query import (
     MAX_LIMIT,
     ObservationQuery,
@@ -49,9 +51,18 @@ from cinoc.app.run_query import (
 from cinoc.app.security import PathSecurityError
 from cinoc.evaluation.occurrences import OccurrenceKind
 from cinoc.evaluation.result import RunResult
+from cinoc.evaluation.run_comparability import comparability
 from cinoc.interfaces._mcp_actions import ACTION_TOOLS, AgentActions, register_actions
+from cinoc.interfaces._mcp_catalog import CATALOG_TOOLS, register_catalog
+from cinoc.interfaces._mcp_inspections import (
+    INSPECTION_TOOLS,
+    inspection_path,
+    register_inspections,
+)
+from cinoc.interfaces._mcp_structure import STRUCTURE_TOOLS, register_structure
 from cinoc.interfaces.web.catalog import available_reports, resolve_report
 from cinoc.reports.compare import compare_runs
+from cinoc.reports.composition_diff import paired_differences
 
 if TYPE_CHECKING:  # pragma: no cover
     from mcp.server.fastmcp import FastMCP
@@ -69,12 +80,13 @@ READ_TOOLS: tuple[str, ...] = (
     "document_detail",
     "page_image",
     "compare",
+    "inference",
     "errors_search",
     "errors_group",
     "line_image",
     "notes_list",
     "note_add",
-)
+) + STRUCTURE_TOOLS + INSPECTION_TOOLS + CATALOG_TOOLS
 
 #: Tous les outils : ceux d'action n'existent que si une personne a donné un
 #: dossier de specs (``cinoc mcp --specs-dir``), jamais en mode public.
@@ -87,7 +99,11 @@ AgentStatus = Literal["a_voir", "tolerable", "vt_suspecte", "a_resegmenter"]
 _INSTRUCTIONS = (
     "Cinoc, banc d'essai de transcription (OCR, HTR, VLM) sur des corpus "
     "patrimoniaux à vérité terrain. Ce serveur lit les runs d'un dossier. "
-    "Commencez par runs_list puis run_overview. Si les outils run_* sont offerts, "
+    "Commencez par runs_list puis run_overview ; inspections_list nomme les "
+    "découpages sans vérité terrain à regarder (inspection_image) ; "
+    "engines_list, recipes_list et "
+    "profiles_list disent ce que cette installation sait faire. "
+    "Si les outils run_* sont offerts, "
     "vous pouvez lancer une des specs déposées par une personne : run_plan "
     "d'abord (appels facturés, budget), puis run_launch et run_status ; le "
     "budget est celui que la personne a posé, il ne se relève pas. Chaque valeur a "
@@ -102,6 +118,8 @@ _DIAGNOSE = """Diagnostiquer le run {run}.
    effectifs (n notés / n attendus) et les unités en échec. Un écart entre
    notés et attendus est une couverture incomplète : dites-le avant tout
    classement.
+   Avant de classer deux pipelines : inference (tests appariés, intervalles,
+   statut) ; une moyenne plus basse n'est pas un résultat.
 2. query, trié par la métrique principale de la vue (order="desc" pour un taux
    d'erreur), limit 20 : les pages où chaque pipeline perd le plus.
 3. Pour trois à cinq de ces pages : document_detail (toutes ses observations et
@@ -114,6 +132,11 @@ _DIAGNOSE = """Diagnostiquer le run {run}.
    chacune pour en voir les occurrences en contexte et les pages où elles
    tombent ; line_image pour regarder la ligne d'une occurrence. Sans index,
    l'outil le dit : ne concluez rien sur les erreurs.
+   Si une vue note la mise en page : structure_group (kind="lines", by="event")
+   puis (by="document") pour les pages les plus touchées ; structure_group
+   (by="types", side="output") pour les types de zones confondus ;
+   structure_search sur ces pages pour les zones et les lignes en cause ; puis
+   page_image sur chacune : regardez la page avant toute conclusion.
 5. Rendez des constats, chacun avec sa preuve : run, vue, métrique, pipeline,
    document, valeur ou occurrence, et ce que montre l'image. Un constat sans
    preuve n'en est pas un ; un nombre qui n'est pas rendu par un outil ne
@@ -122,8 +145,14 @@ _DIAGNOSE = """Diagnostiquer le run {run}.
 """
 
 
-def build_server(reports_dir: Path, actions: AgentActions | None = None) -> FastMCP:
+def build_server(
+    reports_dir: Path,
+    actions: AgentActions | None = None,
+    *,
+    public_mode: bool = False,
+) -> FastMCP:
     """Le serveur, ses outils et sa consigne, sur les runs de ``reports_dir``.
+    ``public_mode`` tait les modules tiers du catalogue, comme le web.
 
     ``mcp`` est un extra (``pip install 'cinoc[mcp]'``) : importé ici, pas au
     chargement du module (gate ``no_side_effect_imports``)."""
@@ -131,6 +160,7 @@ def build_server(reports_dir: Path, actions: AgentActions | None = None) -> Fast
 
     server = FastMCP("cinoc", instructions=_INSTRUCTIONS)
     root = reports_dir.resolve()
+    results = RunResultCache()
 
     def load(run: str) -> RunResult:
         """Un run du dossier, ses images confinées au dossier (un JSON ne fait
@@ -140,7 +170,14 @@ def build_server(reports_dir: Path, actions: AgentActions | None = None) -> Fast
             path = resolve_report(root, run)
         except PathSecurityError as exc:
             raise RunQueryError(f"run {run!r} introuvable dans le dossier.") from exc
-        return confine_image_refs(load_run_result(path), root)
+        return confine_image_refs(results.load(path), root)
+
+    def indexed(run: str) -> Path:
+        """Le ``RunResult`` du run, dont l'index des erreurs est voisin."""
+        try:
+            return resolve_report(root, run)
+        except PathSecurityError as exc:
+            raise RunQueryError(f"run {run!r} introuvable dans le dossier.") from exc
 
     @server.tool()
     def runs_list() -> list[str]:
@@ -187,35 +224,83 @@ def build_server(reports_dir: Path, actions: AgentActions | None = None) -> Fast
         return document_detail(load(run), document).model_dump(mode="json")
 
     @server.tool()
-    def page_image(run: str, document: str) -> Any:  # un `Image` du SDK
-        """La page d'un document, en JPEG réduit (plus grand côté 1100 px)."""
+    def page_image(
+        run: str,
+        document: str,
+        layers: list[str] | None = None,
+        reading: Reading = "status",
+        view: str | None = None,
+        page: int = 1,
+    ) -> Any:  # un `Image` du SDK, et la légende des calques
+        """La page d'un document, en JPEG réduit (plus grand côté 1100 px).
+        Avec ``layers`` (``truth`` et des noms de pipelines) : les zones de
+        l'index de structure dessinées dessus — colorées par ``status``, par
+        ``category``, ou numérotées dans l'``order`` de lecture —, suivies de la
+        légende (couche, clé, couleur, nombre de zones dessinées ;
+        ``truth_seen_by`` : le pipeline dont la VT porte les statuts)."""
         result = load(run)
         ref = image_ref_for(result, document, image_root=root)
-        raw = None if ref is None else thumbnail_bytes(ref, max_px=PAGE_PX)
-        if raw is None:
+        if not layers:
+            raw = None if ref is None else thumbnail_bytes(ref, max_px=PAGE_PX)
+            if raw is None:
+                raise RunQueryError(f"pas d'image lisible pour {document!r}.")
+            return Image(data=raw, format="jpeg")
+        query = LayerQuery(layers=tuple(layers), reading=reading, view=view, page=page)
+        drawn = (
+            None
+            if ref is None
+            else layered_page(indexed(run), document, ref, query, max_px=PAGE_PX)
+        )
+        if drawn is None:
             raise RunQueryError(f"pas d'image lisible pour {document!r}.")
-        return Image(data=raw, format="jpeg")
+        legend = drawn.plan.model_dump(mode="json", exclude={"boxes"})
+        return [Image(data=drawn.jpeg, format="jpeg"), legend]
 
     @server.tool()
     def compare(run_a: str, run_b: str) -> dict[str, Any]:
         """Deux runs côte à côte : par (pipeline, vue, métrique), la valeur
         principale de chacun, ses effectifs et l'écart B − A — ce qu'écrit
-        ``cinoc compare``."""
+        ``cinoc compare``. ``comparability`` nomme ce qui distingue les deux runs
+        au-delà de leurs pipelines (politique d'échec, corpus, protocole, vue) et
+        ``composition`` les chaînes de même nom composées autrement : tant que
+        l'une n'est pas vide, un écart n'est pas un écart de pipeline."""
         a, b = load(run_a), load(run_b)
         return {
             "run_a": a.manifest.run_id,
             "run_b": b.manifest.run_id,
             "failure_policy_a": a.manifest.failure_policy,
             "failure_policy_b": b.manifest.failure_policy,
+            "comparability": [
+                issue.model_dump(mode="json") for issue in comparability(a, b)
+            ],
+            "composition": [
+                asdict(pair) for pair in paired_differences(a.manifest, b.manifest)
+            ],
             "deltas": [asdict(d) for d in compare_runs(a, b)],
         }
 
-    def indexed(run: str) -> Path:
-        """Le ``RunResult`` du run, dont l'index des erreurs est voisin."""
-        try:
-            return resolve_report(root, run)
-        except PathSecurityError as exc:
-            raise RunQueryError(f"run {run!r} introuvable dans le dossier.") from exc
+    @server.tool()
+    def inference(
+        run: str,
+        view: str | None = None,
+        metric: str | None = None,
+        pipelines: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """L'incertitude que le run publie : tests appariés (Δ, p, p de Holm,
+        intervalle, unité, famille) et analyses de rangs (Wilcoxon, Friedman,
+        Nemenyi), chacun avec son ``status`` (confirmatory, exploratory,
+        not_estimable et son motif). Rien n'est recalculé ; ``views_without``
+        nomme les vues sans inférence publiée — ce n'est pas « aucune
+        différence ». Lisez-la avant de classer deux pipelines."""
+        return run_inference(
+            load(run),
+            InferenceQuery(
+                view=view, metric=metric, pipelines=tuple(pipelines or ())
+            ),
+        ).model_dump(mode="json")
+
+    register_structure(server, indexed)
+    register_inspections(server, root, page_px=PAGE_PX)
 
     @server.tool()
     def errors_search(
@@ -315,18 +400,33 @@ def build_server(reports_dir: Path, actions: AgentActions | None = None) -> Fast
             raise RunQueryError(f"pas d'image lisible pour {document!r}.")
         return Image(data=raw, format="jpeg")
 
+    def noted(run: str | None, inspection: str | None) -> Path:
+        """Le fichier dont le carnet est lu ou écrit : un run, ou une inspection."""
+        if run is not None and inspection is None:
+            return indexed(run)
+        if inspection is not None and run is None:
+            return inspection_path(root, inspection)
+        raise RunQueryError("nommez un run ou une inspection, pas les deux.")
+
     @server.tool()
-    def notes_list(run: str, document: str | None = None) -> list[dict[str, Any]]:
-        """Le carnet de revue du run (ou d'un document) : statuts, notes,
-        constats d'agent et verdicts des personnes, dans l'ordre écrit."""
-        return [n.model_dump(mode="json") for n in list_notes(indexed(run), document)]
+    def notes_list(
+        run: str | None = None,
+        document: str | None = None,
+        inspection: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Le carnet de revue d'un run ou d'une ``inspection`` (ou d'un de leurs
+        documents) : statuts, notes, constats d'agent et verdicts des personnes,
+        dans l'ordre écrit."""
+        notes = list_notes(noted(run, inspection), document)
+        return [n.model_dump(mode="json") for n in notes]
 
     @server.tool()
     def note_add(
-        run: str,
         document: str,
         text: str,
         evidence: list[Evidence],
+        run: str | None = None,
+        inspection: str | None = None,
         status: AgentStatus | None = None,
         view: str | None = None,
         pipeline: str | None = None,
@@ -339,9 +439,11 @@ def build_server(reports_dir: Path, actions: AgentActions | None = None) -> Fast
         d'occurrence ``rank`` tels que les rendent errors_search). Vous
         proposez un statut ; « confirmé » et « VT fausse » appartiennent aux
         personnes, qui jugent votre constat juste ou faux. Le carnet ne change
-        aucun chiffre."""
+        aucun chiffre. Sur une ``inspection`` (au lieu d'un ``run``) : ``view``
+        est le découpage, et seuls « à voir » et « à resegmenter » s'y posent —
+        « découpage bon » appartient aux personnes."""
         return add_note(
-            indexed(run),
+            noted(run, inspection),
             NoteInput(
                 author=agent,
                 document=document,
@@ -361,6 +463,7 @@ def build_server(reports_dir: Path, actions: AgentActions | None = None) -> Fast
         """Procédure de diagnostic d'un run, preuves à l'appui."""
         return _DIAGNOSE.format(run=run)
 
+    register_catalog(server, public_mode=public_mode)
     if actions is not None:
         register_actions(server, actions)
     return server

@@ -36,6 +36,7 @@ from cinoc.app.error_index import (
     index_path_for,
     search_occurrences,
 )
+from cinoc.app.layered_page import LayerQuery, Reading, layered_page
 from cinoc.app.notebook import NotebookError, NoteInput, add_note
 from cinoc.app.portable_paths import confine_image_refs
 from cinoc.app.report_images import (
@@ -307,6 +308,46 @@ def build_reports_router(
         # Pas ``immutable`` : l'index reconstruit peut ranger l'erreur ailleurs.
         return Response(
             content=raw,
+            media_type="image/jpeg",
+            headers={"Cache-Control": "public, max-age=300"},
+        )
+
+    @router.get("/reports/{name}/layers/{document_id}")
+    def get_layered_page(
+        name: str,
+        document_id: str,
+        layers: Annotated[list[str], Query(min_length=1)],
+        reading: Reading = "status",
+        view: str | None = None,
+        page: Annotated[int, Query(ge=1)] = 1,
+    ) -> Response:
+        """La page à calques (D-429) : les zones de l'index de structure dessinées
+        sur la page, comme l'outil MCP ``page_image`` avec ``layers``."""
+        try:
+            result, root = _load(name)
+            origin = report_origin(
+                resolve_report(reports_dir, name),
+                deposit_dir=deposit_dir,
+                uploads_dir=image_root,
+            )
+            query = LayerQuery(
+                layers=tuple(layers), reading=reading, view=view, page=page
+            )
+            ref = image_ref_for(result, document_id, image_root=root)
+            drawn = (
+                None
+                if ref is None
+                else layered_page(
+                    origin, document_id, ref, query, max_px=_FACSIMILE_PX
+                )
+            )
+        except (PathSecurityError, RunResultError, ErrorIndexError) as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        if drawn is None:
+            raise HTTPException(status_code=404, detail="image indisponible")
+        # Pas ``immutable`` : l'index reconstruit peut ranger les zones autrement.
+        return Response(
+            content=drawn.jpeg,
             media_type="image/jpeg",
             headers={"Cache-Control": "public, max-age=300"},
         )

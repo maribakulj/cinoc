@@ -22,6 +22,30 @@ from urllib.parse import urlsplit
 
 from cinoc.domain.errors import CinocError
 
+#: Mode public (exposition sans secrets) : refuse les moteurs cloud porteurs de
+#: clé. Activé par cet env (truthy) si l'appelant ne tranche pas. Lu ici, en couche
+#: ``app``, et non dans l'application web : ``cinoc mcp`` le lit aussi, sans la
+#: pile web installée (extra ``[mcp]`` seul).
+PUBLIC_MODE_ENV = "CINOC_PUBLIC_MODE"
+
+
+def resolve_public_mode(public_mode: bool | None) -> bool:
+    """Mode public (verrou *fail-closed*) : arg explicite > env ``CINOC_PUBLIC_MODE``
+    > ``False``.
+
+    **Désactivé par défaut, partout — y compris sur un Space.** Une instance
+    exécute ses moteurs (cloud compris) dès qu'une clé est présente, sans blocage :
+    c'est l'opérateur qui maîtrise sa clé. Le verrou reste disponible **en option**
+    via ``CINOC_PUBLIC_MODE=true`` (masque les moteurs cloud, refuse les imports
+    distants, désactive la découverte de plugins tiers) — pour qui expose un Space
+    **public** avec une clé qu'un visiteur ne doit pas pouvoir dépenser. ``false``
+    ou absent ⇒ surface ouverte (l'opérateur assume l'exposition de sa clé ;
+    cf. ``deploy/README_SPACE.md``).
+    """
+    if public_mode is not None:
+        return public_mode
+    return os.environ.get(PUBLIC_MODE_ENV, "").strip().lower() in {"1", "true", "yes"}
+
 
 class PathSecurityError(CinocError):
     """Un chemin utilisateur sort de la zone autorisée (path traversal)."""
@@ -189,10 +213,12 @@ def check_endpoint_settings(
 __all__ = [
     "ENDPOINT_KWARGS",
     "MODEL_HOSTS_ENV",
+    "PUBLIC_MODE_ENV",
     "HostNotAllowedError",
     "PathSecurityError",
     "check_endpoint_settings",
     "check_model_host",
+    "resolve_public_mode",
     "safe_stem",
     "validated_path",
 ]

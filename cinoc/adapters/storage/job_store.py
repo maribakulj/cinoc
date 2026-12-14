@@ -19,6 +19,7 @@ from __future__ import annotations
 import threading
 import uuid
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -43,6 +44,11 @@ class JobState(StrEnum):
 _TERMINAL = frozenset({JobState.DONE, JobState.FAILED, JobState.CANCELLED})
 
 
+#: L'index des erreurs construit à la fin du job (D-426) : ``built``,
+#: ``not_indexable`` (aucun cache, ou aucune vue indexable) ou ``failed``.
+ErrorIndexState = Literal["built", "not_indexable", "failed"]
+
+
 class JobError(CinocError):
     """Job introuvable."""
 
@@ -62,6 +68,10 @@ class Job(BaseModel):
     error: str | None = None
     #: URL distante du rapport publié si la persistance est active, sinon ``None``.
     published_url: str | None = None
+    #: L'index des erreurs du run, quand ``state == DONE`` ; ``error_index_detail``
+    #: dit pourquoi il manque, ou ce qu'il range.
+    error_index: ErrorIndexState | None = None
+    error_index_detail: str | None = None
     #: Progression : unités (document × concurrent) traitées / total. ``0/0`` =
     #: inconnu (job pas encore démarré). Alimente la barre de progression (SSE).
     done: int = 0
@@ -110,6 +120,8 @@ class JobStore:
         report_name: str | None = None,
         error: str | None = None,
         published_url: str | None = None,
+        error_index: ErrorIndexState | None = None,
+        error_index_detail: str | None = None,
     ) -> Job:
         """Remplace l'instantané du job (sous verrou). Lève si inconnu."""
         with self._lock:
@@ -122,6 +134,8 @@ class JobStore:
                     "report_name": report_name,
                     "error": error,
                     "published_url": published_url,
+                    "error_index": error_index,
+                    "error_index_detail": error_index_detail,
                     "pipeline": None,
                     "document_id": None,
                     "outcome": None,
