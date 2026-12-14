@@ -210,13 +210,16 @@ qu'un corpus la demande. Elle corrige la première :
 
 ## 4. Critère de fin
 
-- [ ] Chaque phase I1 → I11 livrée, `make check-fast` complet vert à chacune.
-- [ ] H1 vérifié sur le corpus de référence et sur la fixture de mise en page.
-- [ ] Parité CLI ⇄ web ⇄ MCP verte ; aucun outil MCP sans pendant.
-- [ ] Un agent ne peut ni sortir d'une liste de variantes, ni relever un budget, ni poser
+- [ ] Chaque phase I1 → I11 livrée, `make check-fast` complet vert à chacune. *Toutes
+  sauf I9, qui attend un corpus (§ 7, 2) ; vert à chacune des autres.*
+- [x] H1 vérifié sur le corpus de référence et sur la fixture de mise en page (D-427,
+  D-434 : `test_mcp_end_to_end`).
+- [x] Parité CLI ⇄ web ⇄ MCP verte ; aucun outil MCP sans pendant.
+- [x] Un agent ne peut ni sortir d'une liste de variantes, ni relever un budget, ni poser
   un statut réservé, ni agir en mode public (tests).
-- [ ] Le rapport autonome d'un run existant est inchangé, hormis la ligne de structure
-  logique (I9) quand la VT a des groupes.
+- [x] Le rapport autonome d'un run existant est inchangé, hormis la ligne de structure
+  logique (I9) quand la VT a des groupes. *Vérifié en D-434 : le rapport de démo d'avant
+  le plan et d'après ne diffère que par sa provenance.*
 
 ---
 
@@ -256,7 +259,7 @@ qu'un corpus la demande. Elle corrige la première :
 | I8 Variantes | livrée | D-431 | — |
 | I9 Structure logique mesurée | bloquée | D-432 | § 7, 2 |
 | I10 Export MLflow | livrée | D-433 | — |
-| I11 Bout en bout | à faire | — | — |
+| I11 Bout en bout | livrée | D-434 | — |
 
 ## 7. Questions ouvertes au mainteneur
 

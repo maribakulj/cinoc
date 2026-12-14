@@ -787,6 +787,12 @@ suivantes ne les répètent pas.
   change aucun chiffre (D-410). Une note garde l'empreinte du résultat sur
   lequel elle a été écrite ; s'il est remplacé, elle se dit « autre résultat » et
   ne se juge plus (D-418).
+- **Un agent, de bout en bout** : un scénario MCP joué en test sur une VT de
+  mise en page (catalogue, vue d'ensemble, inférence, structure groupée et
+  cherchée, page à calques, constat cité au carnet, puis export de la même
+  valeur vers MLflow) et sur le corpus de référence (les éditions groupées
+  retombent sur les comptes publiés du CER). Le guide décrit la séance
+  (D-434).
 - **`cinoc export mlflow`** (extra `[mlflow]`) : un run copié dans un suivi
   MLflow — un run parent, un enfant par pipeline ; chaque valeur avec ses
   effectifs, chaque absence en étiquette avec son motif, jamais en 0 ;
