@@ -30,10 +30,9 @@ Ce module ne mesure rien de neuf et n'invente aucune lecture : il range les
 
 from __future__ import annotations
 
-import hashlib
 import json
 from collections.abc import Iterator
-from dataclasses import astuple, replace
+from dataclasses import replace
 from pathlib import Path
 from typing import Literal
 
@@ -45,12 +44,10 @@ from cinoc.adapters.storage.error_index_store import (
     GroupBy,
     LineRecord,
     OccurrenceFilter,
-    OccurrenceRecord,
     PageRecord,
     Table,
-    TextRecord,
-    UnitRecord,
 )
+from cinoc.app._index_fingerprint import index_fingerprint
 from cinoc.app._index_identity import (
     IndexIdentityError,
     published_repetition,
@@ -63,6 +60,11 @@ from cinoc.app.modules import ModuleRegistry
 from cinoc.app.orchestrator import run
 from cinoc.app.results import load_run_result, result_digest
 from cinoc.app.resume import ResumeStore
+from cinoc.app.structure_index import (
+    StructureCollector,
+    StructureMismatchError,
+    structure_views,
+)
 from cinoc.domain.errors import CinocError
 from cinoc.domain.run_spec import RunSpec
 from cinoc.evaluation.context import ScoredLayouts, ScoredTexts
@@ -78,7 +80,7 @@ INDEXED_METRIC = "cer"
 #: comme erreurs la taille des blocs d'un moteur (D-338).
 REGION_METRICS = {"reference_group_cer": True, "reference_region_cer": False}
 #: Version du schéma de l'index ; un index d'une autre version est reconstruit.
-INDEX_SCHEMA = "5"
+INDEX_SCHEMA = "6"
 #: Lignes rendues au plus par page de recherche.
 MAX_LIMIT = 500
 
@@ -97,6 +99,9 @@ class IndexSummary(BaseModel):
     units: int
     occurrences: int
     tolerated: int
+    #: Zones et événements de lignes rangés (D-427).
+    zones: int = 0
+    line_events: int = 0
     fingerprint: str
 
 
@@ -221,11 +226,12 @@ def build_error_index(
     digest = result_digest(result_path)
     published = load_run_result(result_path)
     metrics = indexed_metrics(spec)
-    if not metrics:
+    if not metrics and not structure_views(spec):
         raise ErrorIndexError(
             f"aucune vue de ce run ne note {INDEXED_METRIC}, "
-            f"{' ni '.join(REGION_METRICS)} : aucune édition de texte à ranger."
+            f"{' ni '.join(REGION_METRICS)}, ni la structure : rien à ranger."
         )
+    collector = StructureCollector(spec)
     texts: dict[UnitKey, ScoredTexts] = {}
     regions: dict[UnitKey, tuple[RegionPair, ...]] = {}
 
@@ -235,9 +241,12 @@ def build_error_index(
         if isinstance(scored, ScoredTexts):
             if metric == INDEXED_METRIC:
                 texts[key] = scored
-        elif metric in REGION_METRICS:
-            # Les paires seules sont gardées, pas les mises en page.
-            regions[key] = layout_pairs(scored.context, grouped=REGION_METRICS[metric])
+        else:
+            collector.keep(scored)
+            if metric in REGION_METRICS:
+                # Les paires seules sont gardées, pas les mises en page.
+                grouped = REGION_METRICS[metric]
+                regions[key] = layout_pairs(scored.context, grouped=grouped)
 
     try:
         rescored = run(
@@ -251,7 +260,8 @@ def build_error_index(
             artifact_sink=same_observations(published, spec),
             scored_sink=keep,
         )
-    except IndexIdentityError as exc:
+        structure = collector.checked(published)
+    except (IndexIdentityError, StructureMismatchError) as exc:
         raise ErrorIndexError(str(exc)) from exc
     again = {key: stat for key, stat, _ in _published_counts(rescored, metrics)}
     views = {view.name: view for view in spec.evaluation.views}
@@ -288,7 +298,7 @@ def build_error_index(
         except EvaluationError as exc:
             raise ErrorIndexError(f"{_named(key)} : {exc}") from exc
         indexed.append(unit)
-    if not indexed:
+    if not indexed and not any(structure):
         raise ErrorIndexError(
             "aucune unité notée ("
             + ", ".join(f"vue {v!r} : {m}" for v, m in sorted(metrics.items()))
@@ -308,9 +318,14 @@ def build_error_index(
         for k, box in enumerate(geometry[d].boxes, start=1)
     ]
     metrics = {v: metrics[v] for v in sorted({u.view for u in units})}
-    fingerprint = _fingerprint(
-        metrics, units, found, folded, (compared, pages, boxes)
+    fingerprint = index_fingerprint(
+        metrics, units, found, folded, (compared, pages, boxes), structure
     )
+    zones, events = structure
+    rows = [(z.view, z.pipeline) for z in zones] + [
+        (e.view, e.pipeline) for e in events
+    ]
+    shaped = sorted({view for view, _ in rows})
     path = index_path_for(result_path)
     ErrorIndexStore(path).write(
         {
@@ -320,9 +335,14 @@ def build_error_index(
             "metrics": json.dumps(metrics),
             "fingerprint": fingerprint,
             "views": json.dumps(list(metrics)),
-            "pipelines": json.dumps(sorted({u.pipeline for u in units})),
+            "structure_views": json.dumps(shaped),
+            "pipelines": json.dumps(
+                sorted({u.pipeline for u in units} | {pipeline for _, pipeline in rows})
+            ),
             "occurrences": str(len(found)),
             "tolerated": str(len(folded)),
+            "zones": str(len(zones)),
+            "line_events": str(len(events)),
             "error_types": types.digest,
         },
         units,
@@ -331,6 +351,8 @@ def build_error_index(
         texts=compared,
         pages=pages,
         lines=boxes,
+        zones=zones,
+        line_events=events,
     )
     return IndexSummary(
         run_id=published.manifest.run_id,
@@ -338,6 +360,8 @@ def build_error_index(
         units=len(units),
         occurrences=len(found),
         tolerated=len(folded),
+        zones=len(zones),
+        line_events=len(events),
         fingerprint=fingerprint,
     )
 
@@ -354,6 +378,10 @@ class IndexDescription(BaseModel):
     pipelines: tuple[str, ...]
     occurrences: int
     tolerated: int
+    #: Les vues dont la structure est rangée, et ce qu'elles rangent (D-427).
+    structure_views: tuple[str, ...] = ()
+    zones: int = 0
+    line_events: int = 0
     fingerprint: str
 
 
@@ -367,6 +395,9 @@ def describe_index(result_path: Path) -> IndexDescription:
         pipelines=tuple(json.loads(meta["pipelines"])),
         occurrences=int(meta["occurrences"]),
         tolerated=int(meta["tolerated"]),
+        structure_views=tuple(json.loads(meta["structure_views"])),
+        zones=int(meta["zones"]),
+        line_events=int(meta["line_events"]),
         fingerprint=meta["fingerprint"],
     )
 
@@ -480,36 +511,6 @@ def _published_counts(
 def _named(key: UnitKey) -> str:
     view, pipeline, document = key
     return f"vue {view!r}, pipeline {pipeline!r}, document {document!r}"
-
-
-def _fingerprint(
-    metrics: dict[str, str],
-    units: list[UnitRecord],
-    found: list[OccurrenceRecord],
-    folded: list[OccurrenceRecord],
-    rest: tuple[list[TextRecord], list[PageRecord], list[LineRecord]],
-) -> str:
-    """SHA-256 du contenu rangé, dans un ordre total : deux constructions des
-    mêmes entrées ont la même empreinte (G3)."""
-    digest = hashlib.sha256(json.dumps(metrics, sort_keys=True).encode())
-    texts, pages, lines = rest
-    for name, rows in (
-        ("texts", [astuple(r) for r in texts]),
-        ("pages", [astuple(r) for r in pages]),
-        ("lines", [astuple(r) for r in lines]),
-    ):
-        digest.update(name.encode())
-        for row in sorted(rows):
-            digest.update(json.dumps(row).encode())
-    for record in sorted(units, key=lambda u: (u.view, u.pipeline, u.document)):
-        digest.update(json.dumps(record.__dict__, sort_keys=True).encode())
-    for table, records in (("occurrences", found), ("tolerated", folded)):
-        digest.update(table.encode())
-        for occurrence in sorted(
-            records, key=lambda o: (o.view, o.pipeline, o.document, o.rank)
-        ):
-            digest.update(json.dumps(occurrence.__dict__, sort_keys=True).encode())
-    return digest.hexdigest()
 
 
 def open_index(

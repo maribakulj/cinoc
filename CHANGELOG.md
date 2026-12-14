@@ -787,6 +787,13 @@ suivantes ne les répètent pas.
   change aucun chiffre (D-410). Une note garde l'empreinte du résultat sur
   lequel elle a été écrite ; s'il est remplacé, elle se dit « autre résultat » et
   ne se juge plus (D-418).
+- **La structure dans l'index des erreurs** : `cinoc errors build` range aussi,
+  pour toutes les pages, les zones de la vérité terrain et de chaque sortie
+  (boîte, catégorie, statut, paire, rang de lecture, groupe) et les événements
+  de lignes (manquée, coupée, fusionnée, traversante, parasite) ; leurs comptes
+  doivent retomber sur `region_detection` et les métriques de lignes publiées,
+  sinon l'index est refusé. `cinoc errors structure RUN` les cherche et les
+  groupe. Un index construit avant doit être reconstruit (D-427).
 - **Un run lancé par l'agent ou par le web a son index des erreurs** : il est
   construit à la fin du job depuis son archive, et après une re-notation par
   l'agent ; `run_status` dit s'il est construit, non indexable, ou en échec et

@@ -224,7 +224,7 @@ peut passer devant une phase bloquée (§ 5.5).
 | I1 Catalogue | livrée | D-424 | — |
 | I2 Incertitude et comparabilité | livrée | D-425 | — |
 | I3 Hygiène des runs d'agent | livrée | D-426 | — |
-| I4 Index de structure | à faire | — | — |
+| I4 Index de structure | livrée | D-427 | — |
 | I5 Structure par MCP | à faire | — | — |
 | I6 Page à calques | à faire | — | — |
 | I7 Inspections par MCP | à faire | — | — |

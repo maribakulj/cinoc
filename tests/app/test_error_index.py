@@ -151,7 +151,7 @@ def test_reading_the_index_cannot_write_it(demo: tuple[Path, RunSpec]) -> None:
     root, spec = demo
     _build(root, spec)
     store = ErrorIndexStore(index_path_for(root / "demo.json"))
-    connection = store._connect()  # noqa: SLF001 — la connexion de lecture
+    connection = store.connect()  # la connexion de lecture
     with pytest.raises(sqlite3.OperationalError, match="readonly"):
         connection.execute("DELETE FROM occurrences")
     connection.close()

@@ -9,7 +9,9 @@ MCP ``errors_search`` et ``errors_group`` (D-406). Deux verbes :
   ``<run>.errors.sqlite`` à côté du ``RunResult`` ;
 * ``search`` lit cet index : occurrences filtrées, ou groupées
   (``--group-by confusion`` : les paires référence → sortie les plus
-  fréquentes).
+  fréquentes) ;
+* ``structure`` y lit les zones et les événements de lignes (D-427), filtrés ou
+  groupés (``--group-by status`` : les statuts des zones, par côté).
 """
 
 from __future__ import annotations
@@ -31,6 +33,12 @@ from cinoc.app.modules import (
     ModuleRegistry,
     discover_plugins,
     register_default_modules,
+)
+from cinoc.app.structure_search import (
+    STRUCTURE_GROUPS,
+    StructureQuery,
+    group_structure,
+    search_structure,
 )
 from cinoc.app.versioning import resolve_code_version
 
@@ -84,7 +92,35 @@ def add_errors_parser(subparsers: _SousCommandes) -> None:
     search.add_argument("--limit", type=int, default=50, help=f"1 à {MAX_LIMIT}.")
     search.add_argument("--offset", type=int, default=0)
     search.add_argument("--json", action="store_true")
+    _add_structure_parser(verbs)
     cmd.set_defaults(handler=run_errors)
+
+
+def _add_structure_parser(verbs: _SousCommandes) -> None:
+    structure = verbs.add_parser(
+        "structure",
+        help="Cherche ou groupe les zones (VT et sorties) ou les événements de "
+        "lignes rangés dans l'index.",
+    )
+    structure.add_argument("result", help="RunResult (JSON) dont l'index est voisin.")
+    structure.add_argument(
+        "--lines", action="store_true", help="Les événements de lignes, pas les zones."
+    )
+    structure.add_argument("--view", default=None)
+    structure.add_argument("--pipeline", action="append", default=[])
+    structure.add_argument("--document", action="append", default=[])
+    structure.add_argument("--side", choices=("truth", "output"), default=None)
+    structure.add_argument("--status", action="append", default=[])
+    structure.add_argument("--event", action="append", default=[])
+    structure.add_argument("--truth-category", action="append", default=[])
+    structure.add_argument("--output-category", action="append", default=[])
+    structure.add_argument(
+        "--group-by",
+        choices=sorted({by for groups in STRUCTURE_GROUPS.values() for by in groups}),
+    )
+    structure.add_argument("--limit", type=int, default=50, help=f"1 à {MAX_LIMIT}.")
+    structure.add_argument("--offset", type=int, default=0)
+    structure.add_argument("--json", action="store_true")
 
 
 def run_errors(args: argparse.Namespace) -> int:
@@ -107,6 +143,8 @@ def run_errors(args: argparse.Namespace) -> int:
             f"{summary.occurrences} occurrence(s), empreinte {summary.fingerprint}"
         )
         return 0
+    if args.errors_command == "structure":
+        return _structure(result_path, args)
     query = OccurrenceQuery(
         view=args.view,
         pipelines=tuple(args.pipeline),
@@ -153,6 +191,60 @@ def run_errors(args: argparse.Namespace) -> int:
     )
     print(f"{len(page.rows)} sur {page.total}{suite}")
     print(_unclassified(page.share))
+    return 0
+
+
+def _structure(result_path: Path, args: argparse.Namespace) -> int:
+    query = StructureQuery(
+        kind="lines" if args.lines else "zones",
+        view=args.view,
+        pipelines=tuple(args.pipeline),
+        documents=tuple(args.document),
+        side=args.side,
+        statuses=tuple(args.status),
+        events=tuple(args.event),
+        truth_categories=tuple(args.truth_category),
+        output_categories=tuple(args.output_category),
+        limit=min(max(args.limit, 1), MAX_LIMIT),
+        offset=max(args.offset, 0),
+    )
+    if args.group_by is not None:
+        groups = group_structure(result_path, query, args.group_by)
+        if args.json:
+            print(groups.model_dump_json(indent=2))
+            return 0
+        print(f"Run {groups.run_id} — {groups.kind}, groupes par {groups.by}")
+        for g in groups.rows:
+            key = " · ".join("—" if v is None else str(v) for v in g.key.values())
+            print(f"{g.count:6d} × {key}")
+        print(f"{len(groups.rows)} sur {groups.total_groups} groupe(s)")
+        return 0
+    page = search_structure(result_path, query)
+    if args.json:
+        print(page.model_dump_json(indent=2))
+        return 0
+    if page.kind == "zones":
+        print(f"Run {page.run_id} — zones : vue | pipeline | document:page | côté")
+        for r in page.rows:
+            pair = "—" if r["pair"] is None else r["pair"]
+            print(
+                f"{r['view']} | {r['pipeline']} | {r['document']}:{r['page']} | "
+                f"{r['side']} {r['zone']} : {r['status']}, paire {pair}, "
+                f"{r['truth_category'] or '—'} → {r['output_category'] or '—'}, "
+                f"({r['x0']}, {r['y0']}, {r['x1']}, {r['y1']})"
+            )
+    else:
+        print(f"Run {page.run_id} — lignes : vue | pipeline | document:page | côté")
+        for r in page.rows:
+            print(
+                f"{r['view']} | {r['pipeline']} | {r['document']}:{r['page']} | "
+                f"{r['side']} ligne {r['line']} : {r['event']} "
+                f"({r['x0']}, {r['y0']}, {r['x1']}, {r['y1']})"
+            )
+    suite = (
+        "" if page.next_offset is None else f" — suite : --offset {page.next_offset}"
+    )
+    print(f"{len(page.rows)} sur {page.total}{suite}")
     return 0
 
 

@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict
 from cinoc.adapters.storage.job_store import ErrorIndexState
 from cinoc.app.error_index import build_error_index, indexed_metrics
 from cinoc.app.modules import ModuleRegistry
+from cinoc.app.structure_index import structure_views
 from cinoc.domain.errors import CinocError
 from cinoc.domain.run_spec import RunSpec
 
@@ -49,10 +50,11 @@ def index_run_errors(
         return IndexOutcome(
             state="not_indexable", detail="aucun cache : rien à re-noter."
         )
-    if not indexed_metrics(spec):
+    if not indexed_metrics(spec) and not structure_views(spec):
         return IndexOutcome(
             state="not_indexable",
-            detail="aucune vue ne note une métrique dont l'index range les éditions.",
+            detail="aucune vue ne note une métrique dont l'index range les éditions "
+            "ou la structure.",
         )
     try:
         summary = build_error_index(
