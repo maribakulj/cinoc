@@ -723,6 +723,12 @@ suivantes ne les répètent pas.
 
 **Le banc**
 
+- **Profil `faithful_copy` (D-424)** : les conventions d'une vérité terrain en
+  copie fidèle, qui garde ses césures, sa ponctuation et ses espaces. Apostrophe
+  droite ou typographique, césure `¬` ou `-`, espace fine, insécable ou simple,
+  forme composée ou décomposée y sont un même signe ; une césure, une apostrophe
+  ou une espace absente reste une erreur, et aucun mot n'est recollé.
+
 - **Interroger un run, pour une personne ou un agent (D-405).** `cinoc query
   run.json` rend les agrégats principaux avec leurs effectifs (*n notés / n
   attendus*) ; `--metric cer --order desc` les observations par document,
