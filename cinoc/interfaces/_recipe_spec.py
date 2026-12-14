@@ -40,6 +40,13 @@ def spec_loader(args: argparse.Namespace) -> Callable[[str | Path], RunSpec]:
     ou de notation serait les ignorer en silence — refusé, nommé.
     """
     options = scoring_options(args)
+    if getattr(args, "variant", None) and (
+        args.recipe or getattr(args, "qc_segmentation", False)
+    ):
+        raise CinocError(
+            "--variant : avec une spec écrite et sa liste de variantes, pas avec "
+            "--recipe ni --qc-segmentation (--set y pose les réglages)."
+        )
     if getattr(args, "qc_segmentation", False):
         return _qc_loader(args, options)
     if getattr(args, "triage_threshold", None) is not None or getattr(

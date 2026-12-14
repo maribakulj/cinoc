@@ -787,6 +787,13 @@ suivantes ne les répètent pas.
   change aucun chiffre (D-410). Une note garde l'empreinte du résultat sur
   lequel elle a été écrite ; s'il est remplacé, elle se dit « autre résultat » et
   ne se juge plus (D-418).
+- **Les variantes d'une spec** : à côté de `bench.yaml`, une personne pose
+  `bench.variants.yaml` — les réglages qu'on peut faire varier
+  (`pipeline.étape.réglage`, valeurs ou bornes), vérifiés contre les réglages
+  déclarés des briques. `cinoc run bench.yaml --variant clé=valeur` et les
+  outils MCP `run_plan`/`run_launch` (`settings`) ne choisissent que dedans ;
+  le run porte un condensé des réglages, le journal les écrit, le budget ne
+  bouge pas (D-431).
 - **Les inspections, pour un agent** : outils MCP `inspections_list` et
   `inspection_image` (les découpages d'une page sans vérité terrain dessinés
   sur son image, par catégorie ou dans l'ordre de lecture, sans statut) ;

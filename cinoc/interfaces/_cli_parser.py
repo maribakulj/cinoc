@@ -361,6 +361,14 @@ def build_parser() -> argparse.ArgumentParser:
         "`cinoc list engines <brique>` liste les réglages.",
     )
     run_cmd.add_argument(
+        "--variant",
+        action="append",
+        default=[],
+        metavar="PIPELINE.ÉTAPE.RÉGLAGE=VALEUR",
+        help="Un réglage pris dans la liste de variantes posée à côté de la spec "
+        "(<spec>.variants.yaml) ; le run porte un condensé des réglages.",
+    )
+    run_cmd.add_argument(
         "--with",
         dest="with_steps",
         action="append",

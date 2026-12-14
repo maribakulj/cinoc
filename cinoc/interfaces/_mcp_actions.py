@@ -52,6 +52,13 @@ from cinoc.app.results import write_new_run_result
 from cinoc.app.resume import ResumeStore
 from cinoc.app.run_case import CostEstimate, check_budget, execute_run, plan_run
 from cinoc.app.run_indexing import index_run_errors
+from cinoc.app.variants import (
+    Variants,
+    VariantValue,
+    describe_settings,
+    is_variants_file,
+    vary_spec,
+)
 from cinoc.domain.errors import CinocError
 from cinoc.domain.run_spec import RunSpec
 from cinoc.pipeline.run_control import CallBudget
@@ -70,6 +77,10 @@ ACTION_TOOLS: tuple[str, ...] = (
 
 _SPEC_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.ya?ml")
 _JOB_ID = re.compile(r"[0-9a-f]{8,64}")
+
+
+#: Les réglages d'une variante : ``pipeline.étape.réglage`` → valeur.
+Settings = dict[str, VariantValue]
 
 
 class ActionRefusedError(CinocError):
@@ -124,17 +135,27 @@ class AgentActions:
             CallBudget(budget),
         )
 
-    def spec(self, name: str) -> RunSpec:
-        """La spec ``name`` du dossier de specs, et rien d'autre, sous un nom de
-        run à elle."""
-        known = sorted(p.name for p in self.specs_dir.glob("*.y*ml"))
+    def spec(
+        self, name: str, settings: Settings | None = None
+    ) -> tuple[RunSpec, Variants | None]:
+        """La spec ``name`` du dossier de specs, et rien d'autre, sous ``settings``
+        (pris dans sa liste de variantes, D-431) et un nom de run à elle ; avec la
+        liste, s'il y en a une."""
+        known = sorted(
+            p.name
+            for p in self.specs_dir.glob("*.y*ml")
+            if not is_variants_file(p)  # une liste de variantes n'est pas une spec
+        )
         if not _SPEC_NAME.fullmatch(name) or name not in known:
             raise ActionRefusedError(
                 f"spec inconnue : {name!r}. Specs déposées : {', '.join(known) or '—'}."
             )
-        loaded = load_run_spec(self.specs_dir / name)
+        path = self.specs_dir / name
+        loaded, variants = vary_spec(
+            load_run_spec(path), path, self.registry, settings or {}
+        )
         run_id = f"{(loaded.run_id or 'run')[:200]}-{uuid.uuid4().hex[:12]}"
-        return loaded.model_copy(update={"run_id": run_id})
+        return loaded.model_copy(update={"run_id": run_id}), variants
 
     def engage(self, estimate: CostEstimate) -> int:
         """Engage les appels du run sur le budget commun et rend ce dont il
@@ -159,11 +180,16 @@ def register_actions(server: FastMCP, actions: AgentActions) -> None:
     """Pose les outils d'action sur ``server``."""
 
     @server.tool()
-    def run_plan(spec: str, repeat: int = 1) -> dict[str, Any]:
+    def run_plan(
+        spec: str, repeat: int = 1, settings: Settings | None = None
+    ) -> dict[str, Any]:
         """Ce que la spec ferait, sans rien exécuter : pipelines, vues, notes,
         appels facturés et ce qui s'en chiffre ; et si ce qui reste du budget
-        (``budget`` moins ``engaged``) les couvre."""
-        plan = plan_run(actions.spec(spec), actions.registry, repeat=repeat)
+        (``budget`` moins ``engaged``) les couvre. ``variants`` : les réglages
+        qu'une personne permet de faire varier (``pipeline.étape.réglage``,
+        valeurs ou bornes) ; ``settings`` en choisit, rien d'autre."""
+        loaded, variants = actions.spec(spec, settings)
+        plan = plan_run(loaded, actions.registry, repeat=repeat)
         try:
             check_budget(plan.estimate, actions.budget, engaged=actions.engaged)
             within, why = True, ""
@@ -175,18 +201,23 @@ def register_actions(server: FastMCP, actions: AgentActions) -> None:
             "engaged": actions.engaged,
             "within_budget": within,
             "refusal": why,
+            "variants": [] if variants is None else variants.describe(),
+            "settings": dict(settings or {}),
         }
 
     @server.tool()
-    def run_launch(spec: str) -> dict[str, str]:
-        """Lance la spec en tâche de fond ; rend l'identifiant du job. Refusé,
-        avant tout appel, si le run dépasse ce qui reste du budget posé par la
-        personne, commun à tous les runs lancés ici."""
+    def run_launch(spec: str, settings: Settings | None = None) -> dict[str, str]:
+        """Lance la spec en tâche de fond, sous ``settings`` s'il y en a (pris
+        dans ses ``variants``, voir run_plan) ; rend l'identifiant du job.
+        Refusé, avant tout appel, si un réglage sort de la liste, ou si le run
+        dépasse ce qui reste du budget posé par la personne, commun à tous les
+        runs lancés ici — aucune variante ne le relève."""
+        target = f"{spec} [{describe_settings(settings)}]" if settings else spec
         try:
-            loaded = actions.spec(spec)
+            loaded, _ = actions.spec(spec, settings)
             left = actions.engage(plan_run(loaded, actions.registry).estimate)
         except CinocError as exc:
-            actions.refuse("run_launch", spec, exc)
+            actions.refuse("run_launch", target, exc)
             raise
         job_id = actions.runner.launch(
             lambda _ws: loaded,
@@ -194,7 +225,7 @@ def register_actions(server: FastMCP, actions: AgentActions) -> None:
             calls=actions.calls,
             actor="agent",
             transport="mcp",
-            target=spec,
+            target=target,
         )
         return {"job_id": job_id}
 
@@ -222,7 +253,7 @@ def register_actions(server: FastMCP, actions: AgentActions) -> None:
             archive = actions.reports_dir / "archives" / job_id
             if not _JOB_ID.fullmatch(job_id) or not archive.is_dir():
                 raise ActionRefusedError(f"aucune archive pour le job {job_id!r}.")
-            loaded = actions.spec(spec)
+            loaded, _ = actions.spec(spec)
             (result,), _ = execute_run(
                 loaded,
                 registry=actions.registry,

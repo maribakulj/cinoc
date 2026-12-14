@@ -8,7 +8,7 @@ pré-calculé en mémoire → ``precomputed`` → CER → ``RunResult`` → HTML
 from __future__ import annotations
 
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -33,6 +33,7 @@ from cinoc.app.report_images import (
 )
 from cinoc.app.resume import ResumeStore, RunMode
 from cinoc.app.run_case import execute_run, plan_run
+from cinoc.app.variants import Variants, parse_assignments, vary_spec
 from cinoc.domain.errors import CinocError
 from cinoc.domain.run import RunManifest
 from cinoc.domain.run_spec import RunSpec
@@ -224,7 +225,12 @@ def _report_alto(out_dir: Path, outputs: PipelineOutputs) -> None:
     print(f"{len(ecrits)} ALTO écrit(s) dans {out_dir}")
 
 
-def _print_plan(spec: RunSpec, registry: ModuleRegistry, repeat: int = 1) -> int:
+def _print_plan(
+    spec: RunSpec,
+    registry: ModuleRegistry,
+    repeat: int = 1,
+    allowed: Variants | None = None,
+) -> int:
     """Décrit ce qu'un run **ferait**, contrôlé et chiffré, sans rien exécuter
     (``app.run_case.plan_run`` : les mêmes contrôles que le run, et les modèles
     demandés en direct au fournisseur, D13)."""
@@ -247,6 +253,9 @@ def _print_plan(spec: RunSpec, registry: ModuleRegistry, repeat: int = 1) -> int
         print(f"Attention  : {note}")
     if plan.independence:
         print(f"Unité      : {plan.independence}")
+    for a in allowed.allowed.values() if allowed else ():
+        choices = ", ".join(map(repr, a.values)) or f"[{a.minimum:g}, {a.maximum:g}]"
+        print(f"Variante   : {a.key} — {choices}")
     print("\nSpec valide. Rien n'a été exécuté (--check).")
     return 0
 
@@ -268,6 +277,7 @@ def _run_config(
     load: Callable[[str | Path], RunSpec] = load_run_spec,
     lang: str = "fr",
     budget: int | None = None,
+    variants: Sequence[str] = (),
 ) -> int:
     if offline and not resume_dir:
         raise CinocError(
@@ -277,13 +287,17 @@ def _run_config(
     register_default_modules(registry)
     discover_plugins(registry, enabled=True)  # CLI local : code de confiance
     spec = load(config_path)  # une spec, ou un corpus + recettes (--recipe)
+    allowed = None
+    if load is load_run_spec:  # une spec écrite : sa liste de variantes (D-431)
+        settings = parse_assignments(variants)
+        spec, allowed = vary_spec(spec, config_path, registry, settings)
     # L'option de lancement prime sur la spec : répondre à une question
     # ponctuelle ne doit pas demander d'éditer un fichier partagé.
     spec = appliquer_analyses(spec, analyses)
     if check:
         # Valider **sans exécuter** : montrer ce qui serait lancé, et ce qu'il
         # coûterait, pour qu'on le lise avant de payer des appels d'API.
-        return _print_plan(spec, registry, repeat)
+        return _print_plan(spec, registry, repeat, allowed)
     # Export HIPE = sink d'artefacts (les textes sont lus avant le nettoyage du
     # workspace) — le format JSONL porte les textes, pas les scores.
     sinks: list[ArtifactSink] = []
@@ -504,6 +518,7 @@ def main(argv: list[str] | None = None) -> int:
                 spec_loader(args),
                 args.lang,
                 args.budget,
+                args.variant,
             )
         if args.command == "correct":
             return run_correction(
