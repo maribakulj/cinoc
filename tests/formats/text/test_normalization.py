@@ -171,19 +171,21 @@ def test_from_yaml_text_roundtrip() -> None:
 # --- profils & invariants ----------------------------------------------------
 
 
-def test_exactly_sixteen_profiles() -> None:
+def test_exactly_seventeen_profiles() -> None:
     """12 profils retenus à la couche 2, les 2 profils de conformité HIPE
-    (``hipe``/``heritage``, D-115), ``dehyphenated`` et ``flat_apostrophes``
-    (convention d'apostrophe d'un corpus, D-314).
+    (``hipe``/``heritage``, D-115), ``dehyphenated``, ``flat_apostrophes``
+    (convention d'apostrophe d'un corpus, D-314) et ``faithful_copy``
+    (conventions d'une VT en copie fidèle, D-436).
 
     ``dehyphenated`` est un profil de **comparaison**, ajouté quand un
     correcteur qui recolle les mots coupés est devenu mesurable : sans lui, il
     est pénalisé pour avoir bien fait (CER 0,1179 contre 0,1119 sur
     ``corpus/37-GT-BNL``). Il ne fait pas baisser l'erreur par lui-même.
     """
-    assert len(NORMALIZATION_PROFILES) == 16
+    assert len(NORMALIZATION_PROFILES) == 17
     assert "dehyphenated" in NORMALIZATION_PROFILES
     assert "flat_apostrophes" in NORMALIZATION_PROFILES
+    assert "faithful_copy" in NORMALIZATION_PROFILES
 
 
 def test_flat_apostrophes_unifies_without_forgiving() -> None:
@@ -195,6 +197,29 @@ def test_flat_apostrophes_unifies_without_forgiving() -> None:
         "l'entente d'abord"
     )
     assert profile.normalize("l’entente") != profile.normalize("lentente")
+    assert profile.normalize("‘citation’") == "‘citation'"
+
+
+def test_faithful_copy_folds_conventions_not_readings() -> None:
+    """Une VT en copie fidèle garde ses césures : ``faithful_copy`` tient pour
+    égales les seules variantes de **graphie** d'un même signe — apostrophe
+    droite ou typographique, césure ``¬``, ``‐``, ``‑`` ou ``-``, espace fine,
+    insécable ou simple, forme composée ou décomposée (D-436). Une césure, une
+    apostrophe ou une espace **absente** reste une erreur ; aucun mot n'est
+    recollé."""
+    profile = NORMALIZATION_PROFILES["faithful_copy"]
+    assert profile.normalize("l’homme de la cam¬") == profile.normalize(
+        "l'homme de la cam-"
+    )
+    # Les VT « or v1 » coupent par U+2011 (insécable), les sorties par « ¬ ».
+    for hyphen in ("\u2011", "\u2010", "\u00ac"):
+        assert profile.normalize(f"cam{hyphen}") == "cam-"
+    assert profile.normalize("10\u202f000\u00a0F\u2009;") == "10 000 F ;"
+    assert profile.normalize("e\u0301te\u0301") == "\u00e9t\u00e9"
+    assert profile.normalize("cam-\npagne") == "cam- pagne"
+    assert profile.normalize("cam-") != profile.normalize("cam")
+    assert profile.normalize("l’homme") != profile.normalize("lhomme")
+    assert profile.normalize("10 000") != profile.normalize("10000")
     assert profile.normalize("‘citation’") == "‘citation'"
 
 
