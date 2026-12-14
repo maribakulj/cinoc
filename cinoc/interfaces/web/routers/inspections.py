@@ -51,6 +51,7 @@ def latest_said(notes: tuple[Note, ...]) -> dict[tuple[str, str], Said]:
             text=last.text,
             stale=last.stale,
             earlier=len(said) - 1,
+            agent=last.author_kind == "agent",
         )
         for pair, said in by_pair.items()
         for last in (said[-1],)

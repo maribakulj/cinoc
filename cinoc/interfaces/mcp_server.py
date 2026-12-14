@@ -54,6 +54,11 @@ from cinoc.evaluation.result import RunResult
 from cinoc.evaluation.run_comparability import comparability
 from cinoc.interfaces._mcp_actions import ACTION_TOOLS, AgentActions, register_actions
 from cinoc.interfaces._mcp_catalog import CATALOG_TOOLS, register_catalog
+from cinoc.interfaces._mcp_inspections import (
+    INSPECTION_TOOLS,
+    inspection_path,
+    register_inspections,
+)
 from cinoc.interfaces._mcp_structure import STRUCTURE_TOOLS, register_structure
 from cinoc.interfaces.web.catalog import available_reports, resolve_report
 from cinoc.reports.compare import compare_runs
@@ -81,7 +86,7 @@ READ_TOOLS: tuple[str, ...] = (
     "line_image",
     "notes_list",
     "note_add",
-) + STRUCTURE_TOOLS + CATALOG_TOOLS
+) + STRUCTURE_TOOLS + INSPECTION_TOOLS + CATALOG_TOOLS
 
 #: Tous les outils : ceux d'action n'existent que si une personne a donné un
 #: dossier de specs (``cinoc mcp --specs-dir``), jamais en mode public.
@@ -94,7 +99,9 @@ AgentStatus = Literal["a_voir", "tolerable", "vt_suspecte", "a_resegmenter"]
 _INSTRUCTIONS = (
     "Cinoc, banc d'essai de transcription (OCR, HTR, VLM) sur des corpus "
     "patrimoniaux à vérité terrain. Ce serveur lit les runs d'un dossier. "
-    "Commencez par runs_list puis run_overview ; engines_list, recipes_list et "
+    "Commencez par runs_list puis run_overview ; inspections_list nomme les "
+    "découpages sans vérité terrain à regarder (inspection_image) ; "
+    "engines_list, recipes_list et "
     "profiles_list disent ce que cette installation sait faire. "
     "Si les outils run_* sont offerts, "
     "vous pouvez lancer une des specs déposées par une personne : run_plan "
@@ -293,6 +300,7 @@ def build_server(
         ).model_dump(mode="json")
 
     register_structure(server, indexed)
+    register_inspections(server, root, page_px=PAGE_PX)
 
     @server.tool()
     def errors_search(
@@ -392,18 +400,33 @@ def build_server(
             raise RunQueryError(f"pas d'image lisible pour {document!r}.")
         return Image(data=raw, format="jpeg")
 
+    def noted(run: str | None, inspection: str | None) -> Path:
+        """Le fichier dont le carnet est lu ou écrit : un run, ou une inspection."""
+        if run is not None and inspection is None:
+            return indexed(run)
+        if inspection is not None and run is None:
+            return inspection_path(root, inspection)
+        raise RunQueryError("nommez un run ou une inspection, pas les deux.")
+
     @server.tool()
-    def notes_list(run: str, document: str | None = None) -> list[dict[str, Any]]:
-        """Le carnet de revue du run (ou d'un document) : statuts, notes,
-        constats d'agent et verdicts des personnes, dans l'ordre écrit."""
-        return [n.model_dump(mode="json") for n in list_notes(indexed(run), document)]
+    def notes_list(
+        run: str | None = None,
+        document: str | None = None,
+        inspection: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Le carnet de revue d'un run ou d'une ``inspection`` (ou d'un de leurs
+        documents) : statuts, notes, constats d'agent et verdicts des personnes,
+        dans l'ordre écrit."""
+        notes = list_notes(noted(run, inspection), document)
+        return [n.model_dump(mode="json") for n in notes]
 
     @server.tool()
     def note_add(
-        run: str,
         document: str,
         text: str,
         evidence: list[Evidence],
+        run: str | None = None,
+        inspection: str | None = None,
         status: AgentStatus | None = None,
         view: str | None = None,
         pipeline: str | None = None,
@@ -416,9 +439,11 @@ def build_server(
         d'occurrence ``rank`` tels que les rendent errors_search). Vous
         proposez un statut ; « confirmé » et « VT fausse » appartiennent aux
         personnes, qui jugent votre constat juste ou faux. Le carnet ne change
-        aucun chiffre."""
+        aucun chiffre. Sur une ``inspection`` (au lieu d'un ``run``) : ``view``
+        est le découpage, et seuls « à voir » et « à resegmenter » s'y posent —
+        « découpage bon » appartient aux personnes."""
         return add_note(
-            indexed(run),
+            noted(run, inspection),
             NoteInput(
                 author=agent,
                 document=document,

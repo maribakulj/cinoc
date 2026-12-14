@@ -323,6 +323,10 @@ MCP: dict[str, str] = {
     "errors_group": "cli:errors",
     "structure_search": "cli:errors",
     "structure_group": "cli:errors",
+    # Les inspections (I7, D-430) : la page servie d'une inspection — ses
+    # pages, ses découpages dessinés, sans statut.
+    "inspections_list": "web:GET /inspections/{name}",
+    "inspection_image": "web:GET /inspections/{name}",
     # Les actions (D-412), ouvertes par `cinoc mcp --specs-dir` : le même cas
     # d'usage que `cinoc run` (`--check`, `--offline`) et que le suivi web.
     "run_plan": "cli:run",

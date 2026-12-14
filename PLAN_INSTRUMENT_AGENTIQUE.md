@@ -227,7 +227,7 @@ peut passer devant une phase bloquée (§ 5.5).
 | I4 Index de structure | livrée | D-427 | — |
 | I5 Structure par MCP | livrée | D-428 | — |
 | I6 Page à calques | livrée | D-429 | — |
-| I7 Inspections par MCP | à faire | — | — |
+| I7 Inspections par MCP | livrée | D-430 | — |
 | I8 Variantes | à faire | — | — |
 | I9 Structure logique mesurée | à faire | — | — |
 | I10 Export MLflow | à faire | — | — |

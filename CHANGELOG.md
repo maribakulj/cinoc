@@ -787,6 +787,12 @@ suivantes ne les répètent pas.
   change aucun chiffre (D-410). Une note garde l'empreinte du résultat sur
   lequel elle a été écrite ; s'il est remplacé, elle se dit « autre résultat » et
   ne se juge plus (D-418).
+- **Les inspections, pour un agent** : outils MCP `inspections_list` et
+  `inspection_image` (les découpages d'une page sans vérité terrain dessinés
+  sur son image, par catégorie ou dans l'ordre de lecture, sans statut) ;
+  `notes_list` et `note_add` prennent une `inspection` — statuts d'agent
+  seulement, « découpage bon » reste aux personnes, et la page servie dit
+  « constat d'agent, à juger » (D-430).
 - **La page à calques** : les zones de l'index (vérité terrain, sorties)
   dessinées sur la page, colorées par statut, par catégorie ou numérotées dans
   l'ordre de lecture, avec leur légende — outil MCP `page_image` avec `layers`,

@@ -46,12 +46,12 @@ STATUS_COLORS = {
     "spurious": "#6a1b9a",
     "missed": "#ad1457",
 }
-_PALETTE = (
+LAYER_PALETTE = (
     "#1565c0", "#c62828", "#2e7d32", "#6a1b9a", "#ef6c00", "#00838f", "#ad1457",
     "#f9a825", "#4e342e", "#37474f", "#558b2f", "#283593", "#d84315", "#00695c",
     "#757575",
 )  # fmt: skip
-CATEGORY_COLORS = dict(zip(CATEGORIES, _PALETTE, strict=True))
+CATEGORY_COLORS = dict(zip(CATEGORIES, LAYER_PALETTE, strict=True))
 _TRUTH_COLOR = "#212121"
 #: Zones lues au plus pour une page (une page n'en porte jamais autant).
 _MAX_ZONES = 100_000
@@ -149,7 +149,7 @@ def layer_plan(result_path: Path, document: str, query: LayerQuery) -> LayerPlan
     rows = tuple(r for r in rows if r.page == query.page)
     boxes: list[PlannedBox] = []
     unplaced = 0
-    layer_colors = dict(zip(query.layers, _PALETTE, strict=False))
+    layer_colors = dict(zip(query.layers, LAYER_PALETTE, strict=False))
     layer_colors[TRUTH] = _TRUTH_COLOR
     for layer in query.layers:
         chosen = (
@@ -191,7 +191,7 @@ def layer_plan(result_path: Path, document: str, query: LayerQuery) -> LayerPlan
         available=tuple(pipelines),
         truth_seen_by=seer if TRUTH in query.layers else None,
         boxes=tuple(boxes),
-        legend=_legend(boxes),
+        legend=legend_of(boxes),
         unplaced=unplaced,
     )
 
@@ -237,7 +237,8 @@ def _reading(
     return layer, layer_color
 
 
-def _legend(boxes: list[PlannedBox]) -> tuple[LegendEntry, ...]:
+def legend_of(boxes: list[PlannedBox]) -> tuple[LegendEntry, ...]:
+    """Une entrée par (couche, clé, couleur), avec le nombre de zones dessinées."""
     counts: dict[tuple[str, str, str], int] = {}
     for b in boxes:
         counts[(b.layer, b.key, b.color)] = counts.get((b.layer, b.key, b.color), 0) + 1
@@ -249,6 +250,7 @@ def _legend(boxes: list[PlannedBox]) -> tuple[LegendEntry, ...]:
 
 __all__ = [
     "CATEGORY_COLORS",
+    "LAYER_PALETTE",
     "STATUS_COLORS",
     "LayerPlan",
     "LayerQuery",
@@ -258,4 +260,5 @@ __all__ = [
     "Reading",
     "layer_plan",
     "layered_page",
+    "legend_of",
 ]
