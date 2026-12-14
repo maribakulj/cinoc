@@ -240,3 +240,38 @@ def test_an_agent_finds_errors_where_the_index_puts_them(
     rows = _json(found)["rows"]
     assert rows and all("ſ" in r["reference"] + r["hypothesis"] for r in rows)
     assert missing.isError and "textes" in missing.content[0].text
+
+
+def test_an_agent_learns_what_this_install_can_do(
+    runs: tuple[Path, RunResult],
+) -> None:
+    """I1 (D-424) : moteurs avec la raison d'une indisponibilité, recettes,
+    profils et leur effet — ce que `cinoc list` imprime, en JSON."""
+    root, _ = runs
+    _, engines, recipes, profiles, preview = _session(
+        root,
+        [
+            ("engines_list", {}),
+            ("recipes_list", {"lang": "en"}),
+            ("profiles_list", {}),
+            ("profile_preview", {"text": "Il eſtoit", "profile": "heritage"}),
+        ],
+    )
+    groups = _json(engines)
+    assert [g["group"] for g in groups][:3] == ["engines", "segmenters", "processing"]
+    bricks = [b for g in groups for b in g["bricks"]]
+    assert any(b["kind"] == "precomputed" and b["available"] for b in bricks)
+    assert all(b["available"] or b["detail"] for b in bricks)
+    names = [r["name"] for r in _json(recipes)]
+    assert "ocr_simple" in names
+    assert "heritage" in _json(profiles)
+    shown = _json(preview)
+    assert shown["before"] == "Il eſtoit" and shown["after"] != shown["before"]
+
+
+def test_an_unknown_profile_is_an_error_for_the_agent(
+    runs: tuple[Path, RunResult],
+) -> None:
+    root, _ = runs
+    _, reply = _session(root, [("profile_preview", {"text": "a", "profile": "zz"})])
+    assert reply.isError and "zz" in reply.content[0].text

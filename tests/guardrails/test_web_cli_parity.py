@@ -309,6 +309,11 @@ MCP: dict[str, str] = {
     "notes_list": "cli:notes",
     "note_add": "cli:notes",
     "compare": "cli:compare",
+    # Le catalogue (I1, D-424) : ce que `cinoc list` imprime, en JSON.
+    "engines_list": "cli:list",
+    "recipes_list": "cli:list",
+    "profiles_list": "cli:list",
+    "profile_preview": "cli:list",
     "errors_search": "cli:errors",
     "errors_group": "cli:errors",
     # Les actions (D-412), ouvertes par `cinoc mcp --specs-dir` : le même cas

@@ -66,9 +66,12 @@ def run_mcp(args: argparse.Namespace) -> int:
 
         actions = AgentActions.build(reports_dir, specs_dir, args.budget)
     try:
+        from cinoc.app.security import resolve_public_mode
         from cinoc.interfaces.mcp_server import build_server
 
-        server = build_server(reports_dir, actions)
+        server = build_server(
+            reports_dir, actions, public_mode=resolve_public_mode(None)
+        )
     except ImportError:
         print(
             "Erreur : SDK MCP non installé (pip install 'cinoc[mcp]').",
@@ -87,7 +90,7 @@ def run_mcp(args: argparse.Namespace) -> int:
 
 def _refus_actions(reports_dir: Path, specs_dir: Path, budget: int) -> str:
     """Pourquoi les outils d'action ne peuvent pas être ouverts ; ``""`` sinon."""
-    from cinoc.interfaces.web.app import resolve_public_mode
+    from cinoc.app.security import resolve_public_mode
 
     if resolve_public_mode(None):
         return "mode public : aucun outil d'action (--specs-dir refusé)."

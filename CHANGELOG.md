@@ -787,6 +787,11 @@ suivantes ne les répètent pas.
   change aucun chiffre (D-410). Une note garde l'empreinte du résultat sur
   lequel elle a été écrite ; s'il est remplacé, elle se dit « autre résultat » et
   ne se juge plus (D-418).
+- **Ce que l'installation sait faire, pour un agent** : outils MCP `engines_list`
+  (moteurs, segmenteurs et briques, et pourquoi l'un est indisponible),
+  `recipes_list`, `profiles_list`, `profile_preview` — ce qu'imprime `cinoc list`,
+  par la même fonction. `cinoc mcp` ne charge plus la pile web : l'extra `[mcp]`
+  suffit, y compris avec `--specs-dir` (D-424).
 - **Juger des découpages dans `cinoc serve`** : `cinoc inspect --json` enregistre
   l'inspection ; posée sous `<rapports>/inspections/`, elle est servie
   (`/inspections/<nom>`) avec le même dessin que le fichier autonome et, sous chaque

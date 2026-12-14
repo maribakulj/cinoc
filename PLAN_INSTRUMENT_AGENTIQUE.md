@@ -221,7 +221,7 @@ peut passer devant une phase bloquée (§ 5.5).
 | Phase | État | Décision | Commit |
 |---|---|---|---|
 | I0 Plan | livrée | D-423 | — |
-| I1 Catalogue | à faire | — | — |
+| I1 Catalogue | livrée | D-424 | — |
 | I2 Incertitude et comparabilité | à faire | — | — |
 | I3 Hygiène des runs d'agent | à faire | — | — |
 | I4 Index de structure | à faire | — | — |

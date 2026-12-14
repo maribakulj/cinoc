@@ -26,7 +26,7 @@ def test_engines_name_what_is_missing(
 ) -> None:
     """La cause d'indisponibilité est la moitié utile de la liste."""
     monkeypatch.setattr(
-        "cinoc.interfaces._list_command.engine_statuses",
+        "cinoc.app.install_catalog.engine_statuses",
         lambda: (
             EngineStatus(
                 kind="tesseract",

@@ -50,6 +50,7 @@ from cinoc.app.security import PathSecurityError
 from cinoc.evaluation.occurrences import OccurrenceKind
 from cinoc.evaluation.result import RunResult
 from cinoc.interfaces._mcp_actions import ACTION_TOOLS, AgentActions, register_actions
+from cinoc.interfaces._mcp_catalog import CATALOG_TOOLS, register_catalog
 from cinoc.interfaces.web.catalog import available_reports, resolve_report
 from cinoc.reports.compare import compare_runs
 
@@ -74,7 +75,7 @@ READ_TOOLS: tuple[str, ...] = (
     "line_image",
     "notes_list",
     "note_add",
-)
+) + CATALOG_TOOLS
 
 #: Tous les outils : ceux d'action n'existent que si une personne a donné un
 #: dossier de specs (``cinoc mcp --specs-dir``), jamais en mode public.
@@ -87,7 +88,9 @@ AgentStatus = Literal["a_voir", "tolerable", "vt_suspecte", "a_resegmenter"]
 _INSTRUCTIONS = (
     "Cinoc, banc d'essai de transcription (OCR, HTR, VLM) sur des corpus "
     "patrimoniaux à vérité terrain. Ce serveur lit les runs d'un dossier. "
-    "Commencez par runs_list puis run_overview. Si les outils run_* sont offerts, "
+    "Commencez par runs_list puis run_overview ; engines_list, recipes_list et "
+    "profiles_list disent ce que cette installation sait faire. "
+    "Si les outils run_* sont offerts, "
     "vous pouvez lancer une des specs déposées par une personne : run_plan "
     "d'abord (appels facturés, budget), puis run_launch et run_status ; le "
     "budget est celui que la personne a posé, il ne se relève pas. Chaque valeur a "
@@ -122,8 +125,14 @@ _DIAGNOSE = """Diagnostiquer le run {run}.
 """
 
 
-def build_server(reports_dir: Path, actions: AgentActions | None = None) -> FastMCP:
+def build_server(
+    reports_dir: Path,
+    actions: AgentActions | None = None,
+    *,
+    public_mode: bool = False,
+) -> FastMCP:
     """Le serveur, ses outils et sa consigne, sur les runs de ``reports_dir``.
+    ``public_mode`` tait les modules tiers du catalogue, comme le web.
 
     ``mcp`` est un extra (``pip install 'cinoc[mcp]'``) : importé ici, pas au
     chargement du module (gate ``no_side_effect_imports``)."""
@@ -361,6 +370,7 @@ def build_server(reports_dir: Path, actions: AgentActions | None = None) -> Fast
         """Procédure de diagnostic d'un run, preuves à l'appui."""
         return _DIAGNOSE.format(run=run)
 
+    register_catalog(server, public_mode=public_mode)
     if actions is not None:
         register_actions(server, actions)
     return server
