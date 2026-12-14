@@ -62,8 +62,8 @@ FILE_BUDGETS: dict[str, int] = {
     # code. Une table par langue, tenue en un fichier pour que leur parité se
     # lise et se teste (``test_i18n_strict``). Station E3 (D-408) : la page
     # Erreurs (566 → 648 LOC) ; la page Document, D-409, et le carnet, D-410
-    # (710 LOC).
-    "interfaces/web/i18n.py": 720,
+    # (710 LOC) ; la page à calques, D-429 (735 LOC).
+    "interfaces/web/i18n.py": 740,
     # Notation par document (couche 3) : la référence d'un document, lue une fois,
     # les trois axes de chaque observation, les étiquettes des projections
     # (``order_by_id``) et la filiation d'une mise en page y forment un seul flux

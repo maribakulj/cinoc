@@ -420,7 +420,7 @@ NORMALIZATION_PROFILES: dict[str, NormalizationProfile] = {
                 "pardon — une apostrophe manquante reste comptée"
             ),
         ),
-        # Les conventions d'une VT en **copie fidèle** (D-424) : elle garde ses
+        # Les conventions d'une VT en **copie fidèle** (D-436) : elle garde ses
         # césures, sa ponctuation et ses espaces ; seules les graphies d'un même
         # signe s'équivalent — apostrophe (comme ``flat_apostrophes``), césure
         # ``¬``, ``‐`` (U+2010) ou ``‑`` (U+2011, insécable : celle des VT « or

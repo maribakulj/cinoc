@@ -27,6 +27,12 @@ from dataclasses import astuple, dataclass, fields, replace
 from pathlib import Path
 from typing import Literal
 
+from cinoc.adapters.storage.structure_index_store import (
+    STRUCTURE_SCHEMA,
+    LineEventRecord,
+    ZoneRecord,
+    write_structure,
+)
 from cinoc.domain.errors import CinocError
 
 _SCHEMA = """
@@ -222,12 +228,15 @@ class ErrorIndexStore:
         texts: Iterable[TextRecord] = (),
         pages: Iterable[PageRecord] = (),
         lines: Iterable[LineRecord] = (),
+        zones: Iterable[ZoneRecord] = (),
+        line_events: Iterable[LineEventRecord] = (),
     ) -> None:
         """Écrit l'index entier dans un fichier voisin, puis le met en place."""
         partial = self.path.with_name(self.path.name + ".partiel")
         partial.unlink(missing_ok=True)
         with closing(sqlite3.connect(partial)) as connection:
             connection.executescript(_SCHEMA.format(occurrence=_OCCURRENCE_TABLE))
+            connection.executescript(STRUCTURE_SCHEMA)
             connection.executemany(
                 "INSERT INTO meta VALUES (?, ?)", sorted(meta.items())
             )
@@ -252,16 +261,17 @@ class ErrorIndexStore:
                     f"INSERT INTO {name} VALUES ({', '.join('?' * width)})",
                     (astuple(r) for r in rows),
                 )
+            write_structure(connection, zones, line_events)
             connection.commit()
         os.replace(partial, self.path)
 
     def meta(self) -> dict[str, str]:
-        with closing(self._connect()) as connection:
+        with closing(self.connect()) as connection:
             return dict(connection.execute("SELECT key, value FROM meta").fetchall())
 
     def units(self) -> tuple[UnitRecord, ...]:
         """Toutes les unités, dans l'ordre (vue, pipeline, document)."""
-        with closing(self._connect()) as connection:
+        with closing(self.connect()) as connection:
             rows = connection.execute(
                 f"SELECT {', '.join(_UNIT_COLUMNS)} FROM units "
                 "ORDER BY view, pipeline, document"
@@ -277,7 +287,7 @@ class ErrorIndexStore:
 
     def text(self, view: str, pipeline: str, document: str) -> TextRecord | None:
         """Les textes comparés d'une unité, ``None`` si elle n'est pas indexée."""
-        with closing(self._connect()) as connection:
+        with closing(self.connect()) as connection:
             row = connection.execute(
                 "SELECT * FROM texts WHERE view = ? AND pipeline = ? AND document = ?",
                 (view, pipeline, document),
@@ -286,7 +296,7 @@ class ErrorIndexStore:
 
     def page(self, document: str) -> tuple[PageRecord, tuple[LineRecord, ...]] | None:
         """La page de VT d'un document et ses lignes, ``None`` sans géométrie."""
-        with closing(self._connect()) as connection:
+        with closing(self.connect()) as connection:
             row = connection.execute(
                 "SELECT * FROM pages WHERE document = ?", (document,)
             ).fetchone()
@@ -313,7 +323,7 @@ class ErrorIndexStore:
             if order == "text"
             else f"{_EDITS} DESC, view, pipeline, document, rank"
         )
-        with closing(self._connect()) as connection:
+        with closing(self.connect()) as connection:
             (total,) = connection.execute(
                 f"SELECT COUNT(*) FROM {_table(table)} {where}", params
             ).fetchone()
@@ -329,7 +339,7 @@ class ErrorIndexStore:
     ) -> int:
         """Le nombre d'occurrences sélectionnées."""
         where, params = _where(selection)
-        with closing(self._connect()) as connection:
+        with closing(self.connect()) as connection:
             (total,) = connection.execute(
                 f"SELECT COUNT(*) FROM {_table(table)} {where}", params
             ).fetchone()
@@ -348,7 +358,7 @@ class ErrorIndexStore:
         d'abord, puis par clé (ordre total, donc déterministe)."""
         columns = ", ".join(_GROUP_COLUMNS[by])
         where, params = _where(selection)
-        with closing(self._connect()) as connection:
+        with closing(self.connect()) as connection:
             (total,) = connection.execute(
                 f"SELECT COUNT(*) FROM (SELECT 1 FROM {_table(table)} {where} "
                 f"GROUP BY {columns})",
@@ -367,7 +377,7 @@ class ErrorIndexStore:
             for row in rows
         )
 
-    def _connect(self) -> sqlite3.Connection:
+    def connect(self) -> sqlite3.Connection:
         """Connexion en **lecture seule** (``mode=ro``) : rien de ce qui lit
         l'index ne peut l'écrire."""
         if not self.path.is_file():

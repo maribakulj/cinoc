@@ -108,6 +108,9 @@ serve = ["fastapi", "uvicorn", "jinja2", "python-multipart"]
 # Serveur MCP en lecture seule (`cinoc mcp`) : un agent lit les runs d'un dossier.
 # Épinglé par majeure, comme les SDK des moteurs.
 mcp = ["mcp>=1,<2"]
+# Export d'un run vers un suivi MLflow (`cinoc export mlflow`, I10) : le client
+# seul, sans serveur ni interface ; épinglé par majeure.
+mlflow = ["mlflow-skinny>=3,<4"]
 images = ["Pillow"]  # vignettes réelles du rapport (redimensionnement) — dégradé gracieux sans
 # Oracle de conformité HIPE (golden test, jamais en runtime — SPEC_HIPE §5).
 # Extra DÉDIÉ (pas dans dev) : le scorer exige Python >= 3.12, l'inclure dans

@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 from cinoc.app.data_dir import DATA_DIR_ENV, DataDir, resolve_data_dir
+from cinoc.app.security import resolve_public_mode
 
 
 def load_dotenv(path: Path = Path(".env")) -> list[str]:
@@ -63,7 +64,7 @@ def serve_command(host: str, port: int, reports_dir: str | None) -> int:
     try:
         import uvicorn  # type: ignore[import-not-found]
 
-        from cinoc.interfaces.web.app import REPORTS_DIR_ENV, resolve_public_mode
+        from cinoc.interfaces.web.app import REPORTS_DIR_ENV
     except ImportError:
         print(
             "Erreur : serveur non installé (pip install 'cinoc[serve]').",

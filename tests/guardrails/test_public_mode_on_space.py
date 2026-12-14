@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import pytest
 
-from cinoc.interfaces.web.app import resolve_public_mode
+from cinoc.app.security import resolve_public_mode
 
 
 def test_explicit_choice_overrides_env(monkeypatch: pytest.MonkeyPatch) -> None:

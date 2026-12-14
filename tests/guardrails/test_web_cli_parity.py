@@ -153,6 +153,9 @@ PARITE: dict[str, str] = {
     "GET /reports/{name}/document/{document_id}": "cli:errors",
     # L'image d'une ligne découpée dans la page, comme le fac-similé.
     "GET /reports/{name}/line/{document_id}": "transport",
+    # La page à calques (D-429) : les zones de l'index dessinées sur la page, comme
+    # l'outil MCP `page_image` avec `layers` ; un dérivé d'image, du transport.
+    "GET /reports/{name}/layers/{document_id}": "transport",
     # Juger des découpages (D-422) : l'inspection que `cinoc inspect --json` a
     # enregistrée, servie ; un avis, la capacité de `cinoc notes add`.
     "GET /inspections/{name}": "cli:inspect",
@@ -288,6 +291,11 @@ PARITE_CLI: dict[str, str] = {
     # `mcp` **est** le transport MCP, comme `serve` est le web : il démarre le
     # serveur ; ses outils ont chacun leur ligne dans la table `MCP`.
     "mcp": "cli-only: c'est la commande qui démarre le serveur MCP.",
+    # `export` (I10, D-433) copie un run vers un suivi d'expériences que la
+    # personne héberge (MLflow) : une écriture vers un service tiers, avec ses
+    # accès, lancée de sa machine — pas une page ni une route de l'app.
+    "export": "cli-only: une copie vers un suivi d'expériences tiers, lancée "
+    "avec ses accès, jamais une page ni une route.",
 }
 
 
@@ -309,8 +317,21 @@ MCP: dict[str, str] = {
     "notes_list": "cli:notes",
     "note_add": "cli:notes",
     "compare": "cli:compare",
+    # L'inférence publiée (I2, D-425) : `cinoc query --inference`.
+    "inference": "cli:query",
+    # Le catalogue (I1, D-424) : ce que `cinoc list` imprime, en JSON.
+    "engines_list": "cli:list",
+    "recipes_list": "cli:list",
+    "profiles_list": "cli:list",
+    "profile_preview": "cli:list",
     "errors_search": "cli:errors",
     "errors_group": "cli:errors",
+    "structure_search": "cli:errors",
+    "structure_group": "cli:errors",
+    # Les inspections (I7, D-430) : la page servie d'une inspection — ses
+    # pages, ses découpages dessinés, sans statut.
+    "inspections_list": "web:GET /inspections/{name}",
+    "inspection_image": "web:GET /inspections/{name}",
     # Les actions (D-412), ouvertes par `cinoc mcp --specs-dir` : le même cas
     # d'usage que `cinoc run` (`--check`, `--offline`) et que le suivi web.
     "run_plan": "cli:run",
@@ -480,6 +501,7 @@ FRONT: dict[str, str] = {
     "GET /reports/{name}/image/{document_id}": "page:routers/reports.py",
     "GET /reports/{name}/facsimile/{document_id}": "page:routers/reports.py",
     "GET /reports/{name}/line/{document_id}": "page:routers/_errors_page.py",
+    "GET /reports/{name}/layers/{document_id}": "page:routers/_document_page.py",
     "GET /reports/{name}/document/{document_id}": "vue",
     "GET /inspections/{name}": "vue",
     "GET /inspections/{name}/image/{document_id}": "page:routers/inspections.py",

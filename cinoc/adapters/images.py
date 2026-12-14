@@ -18,6 +18,8 @@ from __future__ import annotations
 import base64
 import io
 import logging
+from collections.abc import Sequence
+from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
@@ -91,6 +93,62 @@ def crop_bytes(
             part.save(buffer, format="JPEG", quality=85, optimize=True)
     except (UnidentifiedImageError, OSError) as exc:
         logger.warning("[images] image illisible %s : %s — ligne omise.", path, exc)
+        return None
+    return buffer.getvalue()
+
+
+@dataclass(frozen=True)
+class DrawnBox:
+    """Une boîte à dessiner : ``(gauche, haut, droite, bas)`` en fractions de
+    l'image (0 → 1), sa couleur (``#rrggbb``), remplie légèrement ou non, l'épaisseur
+    de son contour, et une étiquette (un rang de lecture) ou ``None``."""
+
+    box: tuple[float, float, float, float]
+    color: str
+    fill: bool = False
+    width: int = 2
+    label: str | None = None
+
+
+def draw_boxes(
+    source: str | Path, boxes: Sequence[DrawnBox], *, max_px: int
+) -> bytes | None:
+    """Octets JPEG de l'image ``source`` réduite (plus grand côté ≤ ``max_px``),
+    ``boxes`` dessinées dessus dans l'ordre : la page à calques (D-429). ``None``
+    (avec ``logger.warning``) aux mêmes cas que :func:`thumbnail_bytes`."""
+    path = Path(source)
+    if not path.is_file():
+        return None
+    try:
+        from PIL import Image, ImageDraw, UnidentifiedImageError
+    except ImportError as exc:
+        _warn_no_pillow(str(exc))
+        return None
+    try:
+        with Image.open(path) as opened:
+            page = opened.convert("RGB")
+            page.thumbnail((max_px, max_px))
+            w, h = page.size
+            veil = Image.new("RGBA", page.size, (0, 0, 0, 0))
+            pen = ImageDraw.Draw(veil)
+            for item in boxes:
+                left, top, right, bottom = item.box
+                area = (left * w, top * h, max(left * w, right * w - 1),
+                        max(top * h, bottom * h - 1))  # fmt: skip
+                rgb = tuple(int(item.color[k : k + 2], 16) for k in (1, 3, 5))
+                pen.rectangle(
+                    area,
+                    fill=(*rgb, 64) if item.fill else None,
+                    outline=(*rgb, 255),
+                    width=item.width,
+                )
+                if item.label is not None:
+                    pen.text((area[0] + 3, area[1] + 2), item.label, fill=(*rgb, 255))
+            drawn = Image.alpha_composite(page.convert("RGBA"), veil).convert("RGB")
+            buffer = io.BytesIO()
+            drawn.save(buffer, format="JPEG", quality=85, optimize=True)
+    except (UnidentifiedImageError, OSError) as exc:
+        logger.warning("[images] image illisible %s : %s — calques omis.", path, exc)
         return None
     return buffer.getvalue()
 
@@ -199,6 +257,8 @@ def iiif_derivative(
 
 
 __all__ = [
+    "DrawnBox",
+    "draw_boxes",
     "iiif_derivative",
     "crop_bytes",
     "image_size",

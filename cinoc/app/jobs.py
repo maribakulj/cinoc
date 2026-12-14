@@ -43,6 +43,7 @@ from cinoc.app.orchestrator import PipelineOutputs, UnitProgress
 from cinoc.app.results import write_new_run_result
 from cinoc.app.resume import ResumeStore
 from cinoc.app.run_case import execute_run
+from cinoc.app.run_indexing import IndexOutcome, index_run_errors
 from cinoc.app.segmentation import SegmentationStore
 from cinoc.domain.artifacts import Artifact, ArtifactType, latest_by_type
 from cinoc.domain.errors import CinocError, RunCancelledError
@@ -239,6 +240,8 @@ class JobRunner:
                 run_id = result.manifest.run_id
                 result_path = self._reports_dir / f"{run_id}.json"
                 write_new_run_result(result, result_path)
+                # Dans le workspace : la spec y lit encore son corpus.
+                indexed = self._index_safe(job_id, spec, result_path)
                 published_url = self._publish_safe(run_id, result_path)
                 self._record_safe(result)
         except RunCancelledError:
@@ -261,6 +264,8 @@ class JobRunner:
                 state=JobState.DONE,
                 report_name=run_id,
                 published_url=published_url,
+                error_index=indexed.state,
+                error_index_detail=indexed.detail,
             )
             self._log(job_id, "run_end", "done", run_id)
 
@@ -337,6 +342,36 @@ class JobRunner:
                 "[jobs] persistance ALTO (%s/%s) échouée : %s",
                 pipeline_name, document_id, exc,
             )
+
+    def _index_safe(
+        self, job_id: str, spec: RunSpec, result_path: Path
+    ) -> IndexOutcome:
+        """L'index des erreurs du run, depuis l'archive du job (D-426) : un échec
+        est dit au job et au journal, il ne fait **pas** échouer le run."""
+        archive = self._archive_dir
+        try:
+            outcome = index_run_errors(
+                result_path,
+                spec,
+                resume_dir=archive / job_id if archive is not None else None,
+                registry=self._registry,
+                code_version=self._code_version,
+                paths_root=self._paths_root,
+            )
+        except Exception as exc:
+            # Catch-all **intentionnel**, comme l'historique : le résultat est déjà
+            # écrit ; une erreur inattendue de l'index ne marque pas FAILED un run
+            # réussi. Elle est tracée, et dite au job.
+            logger.warning("[jobs] index des erreurs de %s : %s", job_id, exc)
+            outcome = IndexOutcome(state="failed", detail=str(exc))
+        if outcome.state != "not_indexable":
+            self._log(
+                job_id,
+                "error_index",
+                "done" if outcome.state == "built" else "failed",
+                outcome.detail,
+            )
+        return outcome
 
     def _record_safe(self, result: RunResult) -> None:
         """Enregistre le run dans l'historique (best-effort) : un échec d'écriture

@@ -56,6 +56,7 @@ from cinoc.app.modules import (
     register_default_modules,
 )
 from cinoc.app.recipe_catalog import brick_statuses
+from cinoc.app.security import resolve_public_mode
 from cinoc.app.segmentation import SegmentationStore, demo_layout, demo_page_image
 from cinoc.interfaces.web.catalog import seed_reports
 from cinoc.interfaces.web.metrics import MetricsMiddleware, RequestMetrics
@@ -88,10 +89,6 @@ API_VERSION = "0"
 #: Dossier des rapports (``RunResult`` JSON) servis par la vitrine, surchargé par
 #: ce var d'env (utile au Space) si ``create_app(reports_dir=...)`` ne le fixe pas.
 REPORTS_DIR_ENV = "CINOC_REPORTS_DIR"
-
-#: Mode public (exposition sans secrets) : refuse les moteurs cloud porteurs de
-#: clé. Activé par cet env (truthy) si ``create_app(public_mode=...)`` ne tranche pas.
-PUBLIC_MODE_ENV = "CINOC_PUBLIC_MODE"
 
 #: Observabilité Prometheus **opt-in** : expose ``/metrics`` si truthy (un Space
 #: exposé ne publie pas ses stats par défaut). Surchargé par ``create_app(metrics=)``.
@@ -151,24 +148,6 @@ def _runtime_subdir(
     if public:
         return _temporary_dir(app, name)
     return runtime.path / name
-
-
-def resolve_public_mode(public_mode: bool | None) -> bool:
-    """Mode public (verrou *fail-closed*) : arg explicite > env ``CINOC_PUBLIC_MODE``
-    > ``False``.
-
-    **Désactivé par défaut, partout — y compris sur un Space.** Une instance
-    exécute ses moteurs (cloud compris) dès qu'une clé est présente, sans blocage :
-    c'est l'opérateur qui maîtrise sa clé. Le verrou reste disponible **en option**
-    via ``CINOC_PUBLIC_MODE=true`` (masque les moteurs cloud, refuse les imports
-    distants, désactive la découverte de plugins tiers) — pour qui expose un Space
-    **public** avec une clé qu'un visiteur ne doit pas pouvoir dépenser. ``false``
-    ou absent ⇒ surface ouverte (l'opérateur assume l'exposition de sa clé ;
-    cf. ``deploy/README_SPACE.md``).
-    """
-    if public_mode is not None:
-        return public_mode
-    return os.environ.get(PUBLIC_MODE_ENV, "").strip().lower() in {"1", "true", "yes"}
 
 
 def _resolve_metrics(metrics: bool | None) -> bool:
@@ -387,9 +366,7 @@ __all__ = [
     "HF_AUTHOR_ENV",
     "HF_TOKEN_ENVS",
     "METRICS_ENV",
-    "PUBLIC_MODE_ENV",
     "REPORTS_DIR_ENV",
     "SPACE_ID_ENV",
     "create_app",
-    "resolve_public_mode",
 ]

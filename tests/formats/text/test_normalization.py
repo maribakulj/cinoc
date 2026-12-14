@@ -175,7 +175,7 @@ def test_exactly_seventeen_profiles() -> None:
     """12 profils retenus à la couche 2, les 2 profils de conformité HIPE
     (``hipe``/``heritage``, D-115), ``dehyphenated``, ``flat_apostrophes``
     (convention d'apostrophe d'un corpus, D-314) et ``faithful_copy``
-    (conventions d'une VT en copie fidèle, D-424).
+    (conventions d'une VT en copie fidèle, D-436).
 
     ``dehyphenated`` est un profil de **comparaison**, ajouté quand un
     correcteur qui recolle les mots coupés est devenu mesurable : sans lui, il
@@ -204,7 +204,7 @@ def test_faithful_copy_folds_conventions_not_readings() -> None:
     """Une VT en copie fidèle garde ses césures : ``faithful_copy`` tient pour
     égales les seules variantes de **graphie** d'un même signe — apostrophe
     droite ou typographique, césure ``¬``, ``‐``, ``‑`` ou ``-``, espace fine,
-    insécable ou simple, forme composée ou décomposée (D-424). Une césure, une
+    insécable ou simple, forme composée ou décomposée (D-436). Une césure, une
     apostrophe ou une espace **absente** reste une erreur ; aucun mot n'est
     recollé."""
     profile = NORMALIZATION_PROFILES["faithful_copy"]

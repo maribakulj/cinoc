@@ -38,6 +38,7 @@ from cinoc.app.engines import StatusProvider
 from cinoc.app.error_index import index_path_for
 from cinoc.app.evaluation_views import metric_profile_catalog
 from cinoc.app.history import series_insight
+from cinoc.app.layered_page import Reading
 from cinoc.app.security import PathSecurityError
 from cinoc.formats.text import NORMALIZATION_PROFILES
 from cinoc.interfaces.web._cache import TTLCache
@@ -379,16 +380,22 @@ def build_home_router(
         document_id: str,
         lang: str = "fr",
         view: str | None = None,
+        layer: str | None = None,
+        reading: Reading = "status",
     ) -> HTMLResponse:
         """Un document sous une vue : l'image, ses lignes, les textes comparés,
-        les occurrences à leur place (D-409)."""
+        les occurrences à leur place (D-409) ; ses zones en calques (D-429)."""
         lang = normalize_lang(lang)
         try:
             origin = _origin(name)
         except PathSecurityError as exc:
             raise HTTPException(status_code=404, detail="rapport introuvable") from exc
         context = _base_context(lang, "reports", {})
-        context.update(document_page_context(name, origin, document_id, view, lang))
+        context.update(
+            document_page_context(
+                name, origin, document_id, view, lang, (layer, reading)
+            )
+        )
         context["view_path"] = (
             f"/reports/{quote(name, safe='')}/document/{quote(document_id, safe='')}"
         )
