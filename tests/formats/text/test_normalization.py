@@ -203,13 +203,17 @@ def test_flat_apostrophes_unifies_without_forgiving() -> None:
 def test_faithful_copy_folds_conventions_not_readings() -> None:
     """Une VT en copie fidèle garde ses césures : ``faithful_copy`` tient pour
     égales les seules variantes de **graphie** d'un même signe — apostrophe
-    droite ou typographique, césure ``¬`` ou ``-``, espace fine ou insécable ou
-    simple, forme composée ou décomposée (D-424). Une césure, une apostrophe ou
-    une espace **absente** reste une erreur ; aucun mot n'est recollé."""
+    droite ou typographique, césure ``¬``, ``‐``, ``‑`` ou ``-``, espace fine,
+    insécable ou simple, forme composée ou décomposée (D-424). Une césure, une
+    apostrophe ou une espace **absente** reste une erreur ; aucun mot n'est
+    recollé."""
     profile = NORMALIZATION_PROFILES["faithful_copy"]
     assert profile.normalize("l’homme de la cam¬") == profile.normalize(
         "l'homme de la cam-"
     )
+    # Les VT « or v1 » coupent par U+2011 (insécable), les sorties par « ¬ ».
+    for hyphen in ("\u2011", "\u2010", "\u00ac"):
+        assert profile.normalize(f"cam{hyphen}") == "cam-"
     assert profile.normalize("10\u202f000\u00a0F\u2009;") == "10 000 F ;"
     assert profile.normalize("e\u0301te\u0301") == "\u00e9t\u00e9"
     assert profile.normalize("cam-\npagne") == "cam- pagne"

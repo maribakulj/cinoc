@@ -725,7 +725,7 @@ suivantes ne les répètent pas.
 
 - **Profil `faithful_copy` (D-424)** : les conventions d'une vérité terrain en
   copie fidèle, qui garde ses césures, sa ponctuation et ses espaces. Apostrophe
-  droite ou typographique, césure `¬` ou `-`, espace fine, insécable ou simple,
+  droite ou typographique, césure `¬`, `‐`, `‑` (U+2011) ou `-`, espace fine, insécable ou simple,
   forme composée ou décomposée y sont un même signe ; une césure, une apostrophe
   ou une espace absente reste une erreur, et aucun mot n'est recollé.
 
