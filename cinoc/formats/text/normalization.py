@@ -420,6 +420,31 @@ NORMALIZATION_PROFILES: dict[str, NormalizationProfile] = {
                 "pardon — une apostrophe manquante reste comptée"
             ),
         ),
+        # Les conventions d'une VT en **copie fidèle** (D-436) : elle garde ses
+        # césures, sa ponctuation et ses espaces ; seules les graphies d'un même
+        # signe s'équivalent — apostrophe (comme ``flat_apostrophes``), césure
+        # ``¬``, ``‐`` (U+2010) ou ``‑`` (U+2011, insécable : celle des VT « or
+        # v1 ») ou ``-`` (ramenées au trait d'union où qu'elles soient : la table
+        # n'ancre pas une fin de ligne, et elles n'ont pas d'autre usage dans ces
+        # textes), espaces fines ou insécables
+        # (déjà des blancs pour ``flat_text``). Rien n'est recollé : une césure,
+        # une apostrophe ou une espace absente reste comptée.
+        NormalizationProfile(
+            name="faithful_copy",
+            whitespace="flat",
+            diplomatic_table={
+                "\u2019": "'",
+                "\u02bc": "'",
+                "\u00ac": "-",
+                "\u2010": "-",
+                "\u2011": "-",
+            },
+            description=(
+                "flat_text + apostrophes typographiques (’, ʼ) ramenées à "
+                "l'apostrophe droite, césures ¬ ‐ ‑ au trait d'union : les "
+                "conventions d'une copie fidèle, rien n'est recollé ni pardonné"
+            ),
+        ),
         NormalizationProfile(
             name="keep_line_breaks",
             whitespace="intra_line",
