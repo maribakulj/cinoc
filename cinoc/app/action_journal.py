@@ -1,7 +1,8 @@
 """Le journal des actions (couche 6, G6) : qui a fait quoi, avec quel résultat.
 
-Un run lancé, refusé, annulé, re-noté, et sa fin : chaque action prise par la
-station — une personne sur le web, un agent par MCP — laisse une ligne. Le
+Un run lancé, refusé, annulé, re-noté, son index des erreurs, et sa fin : chaque
+action prise par la station — une personne sur le web, un agent par MCP — laisse
+une ligne. Le
 fichier est en **ajout seul** (JSON Lines, une ligne par action) : aucune
 fonction ne le réécrit ni ne l'efface, et une ligne écrite est synchronisée sur
 le disque avant que l'action ne soit rendue. Une action sans ligne est un défaut
@@ -27,7 +28,7 @@ from pydantic import BaseModel, ConfigDict
 JOURNAL_NAME = "journal.jsonl"
 
 Actor = Literal["person", "agent"]
-Action = Literal["run_launch", "run_end", "run_cancel", "run_rescore"]
+Action = Literal["run_launch", "run_end", "run_cancel", "run_rescore", "error_index"]
 Outcome = Literal["accepted", "refused", "done", "failed", "cancelled"]
 Transport = Literal["web", "mcp"]
 

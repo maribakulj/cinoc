@@ -41,7 +41,7 @@ class DocContext:
     raw_reference: str | None = None
     raw_hypothesis: str | None = None
     #: Les deux **mises en page** avant le profil (référence, hypothèse), pour la
-    #: même raison (D-423) ; ``None`` pour un texte. Aucune métrique ne les lit.
+    #: même raison (D-435) ; ``None`` pour un texte. Aucune métrique ne les lit.
     raw_layouts: tuple[CanonicalLayout, CanonicalLayout] | None = None
 
 

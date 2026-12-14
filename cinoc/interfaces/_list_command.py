@@ -1,7 +1,7 @@
 """Commande ``cinoc list`` : ce que l'installation sait faire, en texte.
 
 **Deuxième transport, zéro logique nouvelle.** Les quatre sondes vivent en
-couche ``app`` — ``engine_statuses`` / ``segmenter_statuses`` / ``ner_status``,
+couche ``app`` — ``status_groups`` (moteurs, segmenteurs, briques, tiers),
 ``available_models``, ``normalization_profiles``, ``curated_prompts`` — et le web
 les rendait en HTML (page Moteurs, ``<select>`` du composeur, aperçu de
 normalisation). Ce module les rend en texte. Rien d'autre.
@@ -19,17 +19,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from cinoc.app.engines import (
-    EngineStatus,
-    correction_status,
-    curated_prompts,
-    engine_statuses,
-    ner_status,
-    normalization_profiles,
-    preprocess_status,
-    segmenter_statuses,
-    third_party_statuses,
-)
+from cinoc.app.engines import EngineStatus, curated_prompts, normalization_profiles
+from cinoc.app.install_catalog import status_groups
 from cinoc.app.models import ModelInfo, available_models, model_providers
 from cinoc.app.modules import (
     ModuleRegistry,
@@ -40,6 +31,17 @@ from cinoc.app.modules.params import closest_hint
 from cinoc.app.normalization_preview import preview_normalization
 from cinoc.domain.errors import CinocError
 from cinoc.pipeline.params import Param
+
+#: Le titre de chaque groupe de ``status_groups`` à l'écran.
+_TITRES = {
+    "engines": "Moteurs (OCR / HTR / LLM / VLM)",
+    "segmenters": "Segmenteurs de mise en page",
+    "processing": "Pré- et post-traitement (briques, pas des moteurs)",
+    # Les modules tiers ne sont pas dans le catalogue écrit à la main : ils sont
+    # **découverts**. Les taire rendait un plugin installé indiscernable d'un
+    # plugin absent.
+    "third_party": "Modules tiers (entry-points cinoc.modules)",
+}
 
 
 def _print_statuses(titre: str, statuses: tuple[EngineStatus, ...]) -> None:
@@ -117,7 +119,7 @@ def _print_brick(kind: str) -> int:
     if kind not in registre.kinds():
         raise _unknown_brick(kind, registre)
     params = registre.declared_params(kind)
-    print(f"{kind} — réglages (adapter_kwargs.\"{kind}:<libellé>\".<réglage>)")
+    print(f'{kind} — réglages (adapter_kwargs."{kind}:<libellé>".<réglage>)')
     for signature in _signatures(kind):
         print(f"  consomme → produit : {signature}")
     requis = [p.name for p in params or () if p.required]
@@ -127,7 +129,7 @@ def _print_brick(kind: str) -> int:
         )
         print(
             f"  requis : {', '.join(requis)} — adapter_kwargs: "
-            f"{{\"{kind}:<libellé>\": {{{valeurs}}}}}"
+            f'{{"{kind}:<libellé>": {{{valeurs}}}}}'
         )
     if params is None:
         print(
@@ -152,18 +154,8 @@ def run_list_engines(args: argparse.Namespace) -> int:
     avec une brique, les réglages qu'elle déclare."""
     if getattr(args, "brick", None):
         return _print_brick(args.brick)
-    _print_statuses("Moteurs (OCR / HTR / LLM / VLM)", engine_statuses())
-    _print_statuses("Segmenteurs de mise en page", segmenter_statuses())
-    _print_statuses(
-        "Pré- et post-traitement (briques, pas des moteurs)",
-        (preprocess_status(), correction_status(), ner_status()),
-    )
-    # Les modules tiers ne sont pas dans le catalogue écrit à la main : ils sont
-    # **découverts**. Les taire rendait un plugin installé indiscernable d'un
-    # plugin absent.
-    tiers = third_party_statuses()
-    if tiers:
-        _print_statuses("Modules tiers (entry-points cinoc.modules)", tiers)
+    for group in status_groups(public_mode=False):
+        _print_statuses(_TITRES[group.group], group.bricks)
     print(
         "\n✓ = utilisable ici et maintenant. Un moteur listé mais indisponible "
         "n'est pas une erreur : il dit ce qui lui manque (extra, binaire, clé)."
@@ -238,9 +230,7 @@ def run_list_profiles(args: argparse.Namespace) -> int:
             "normaliser « par défaut » ne veut rien dire."
         )
     print(f"avant : {args.preview!r}")
-    apres = preview_normalization(
-        args.preview, profile=args.profile, config=config
-    )
+    apres = preview_normalization(args.preview, profile=args.profile, config=config)
     print(f"après : {apres!r}")
     return 0
 

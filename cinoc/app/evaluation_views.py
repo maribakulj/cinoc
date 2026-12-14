@@ -293,7 +293,7 @@ def plan_evaluation(
                 candidate_types=frozenset({ArtifactType.LAYOUT}),
                 metric_names=_STRUCTURE_METRICS,
                 # Ses CER comparent le texte des lignes sous la convention choisie,
-                # comme la vue ``texte`` (D-423).
+                # comme la vue ``texte`` (D-435).
                 normalization_profile=(
                     options.normalization or DEFAULT_NORMALIZATION_PROFILE
                 ),

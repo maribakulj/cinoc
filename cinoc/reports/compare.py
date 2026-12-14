@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from cinoc.evaluation.result import MetricScore, PipelineResult, RunResult
+from cinoc.evaluation.run_comparability import ComparabilityIssue, comparability
 from cinoc.reports._numbers import fmt
 from cinoc.reports.composition_diff import PairedDifference, paired_differences
 from cinoc.reports.html import escape, localized, render_document
@@ -135,24 +136,65 @@ def _legend(run_a: RunResult, run_b: RunResult, lang: str) -> str:
     )
 
 
-def _policy_warning(run_a: RunResult, run_b: RunResult, lang: str) -> str:
-    """Deux runs sous des politiques différentes ne mesurent pas la même qualité :
-    le Δ d'un CER conditionnel avec un CER opérationnel passerait pour un écart
-    de pipeline (N11)."""
-    if run_a.manifest.failure_policy == run_b.manifest.failure_policy:
-        return ""
-    chapeau = localized(
+def _comparability_warning(run_a: RunResult, run_b: RunResult, lang: str) -> str:
+    """Ce qui distingue les deux runs au-delà de leurs pipelines
+    (``evaluation.run_comparability``, la définition que lit aussi l'agent) : un Δ ne
+    se lit comme un écart de pipeline que si rien de cela ne diffère."""
+    items = [comparability_text(issue, lang) for issue in comparability(run_a, run_b)]
+    return "".join(f"<p><strong>{item}</strong></p>\n" for item in items)
+
+
+def comparability_text(issue: ComparabilityIssue, lang: str) -> str:
+    if issue.kind == "failure_policy":
+        # Deux politiques : deux qualités, un CER conditionnel contre un CER
+        # opérationnel passerait pour un écart de pipeline (N11).
+        return localized(
+            lang,
+            "Attention : les deux runs n'ont pas la même politique d'échec. Leurs "
+            "valeurs mesurent deux qualités différentes (conditionnelle : "
+            "observations complètes ; opérationnelle : échecs notés comme une "
+            "sortie vide) ; un Δ ci-dessous n'est pas un écart de pipeline.",
+            "Warning: the two runs do not share the same failure policy. Their "
+            "values measure two different qualities (conditional: complete "
+            "observations; operational: failures scored as empty output); a Δ "
+            "below is not a pipeline gap.",
+        )
+    if issue.kind == "corpus":
+        return localized(
+            lang,
+            "Attention : les deux runs ne portent pas sur le même corpus (identités "
+            "différentes : images ou vérités terrain) ; un Δ mêle le changement de "
+            "corpus à celui des pipelines.",
+            "Warning: the two runs are not on the same corpus (different "
+            "identities: images or ground truths); a Δ mixes the change of corpus "
+            "with that of the pipelines.",
+        )
+    if issue.kind == "corpus_unknown":
+        return localized(
+            lang,
+            "Attention : un des runs ne publie pas l'identité de son corpus ; "
+            "rien n'établit que les deux portent sur les mêmes pages.",
+            "Warning: one of the runs does not publish its corpus identity; "
+            "nothing establishes that both are on the same pages.",
+        )
+    if issue.kind == "protocol":
+        return localized(
+            lang,
+            "Attention : les deux runs n'ont pas le même protocole de mesure "
+            "(vues, métriques, profils ou code du calcul) ; les mêmes sorties "
+            "pourraient y donner d'autres chiffres.",
+            "Warning: the two runs do not share the same measurement protocol "
+            "(views, metrics, profiles or scoring code); the same outputs could "
+            "give other figures.",
+        )
+    view = escape(issue.view or "")
+    return localized(
         lang,
-        "Attention : les deux runs n'ont pas la même politique d'échec. Leurs "
-        "valeurs mesurent deux qualités différentes (conditionnelle : "
-        "observations complètes ; opérationnelle : échecs notés comme une "
-        "sortie vide) ; un Δ ci-dessous n'est pas un écart de pipeline.",
-        "Warning: the two runs do not share the same failure policy. Their "
-        "values measure two different qualities (conditional: complete "
-        "observations; operational: failures scored as empty output); a Δ "
-        "below is not a pipeline gap.",
+        f"Attention : la vue « {view} » n'a pas la même définition dans A et B "
+        "(profil ou métriques) ; ses Δ ne comparent pas la même mesure.",
+        f"Warning: view “{view}” is not defined the same way in A and B (profile "
+        "or metrics); its Δ do not compare the same measure.",
     )
-    return f"<p><strong>{chapeau}</strong></p>\n"
 
 
 def _composition_warning(paires: tuple[PairedDifference, ...], lang: str) -> str:
@@ -219,7 +261,7 @@ def render_comparison(
         f'<p class="muted">A = {_side(run_a, source_a)}, {_policy(run_a, lang)} · '
         f"B = {_side(run_b, source_b)}, {_policy(run_b, lang)} · "
         f"Δ = B − A ({note}).</p>\n"
-        + _policy_warning(run_a, run_b, lang)
+        + _comparability_warning(run_a, run_b, lang)
         + _composition_warning(paired_differences(run_a.manifest, run_b.manifest), lang)
         + f"<table>\n<thead><tr>{head}"
         + "<th>A</th><th>B</th><th>Δ</th></tr></thead>\n"
@@ -232,4 +274,4 @@ def render_comparison(
     return render_document(title, body, lang=lang)
 
 
-__all__ = ["MetricDelta", "compare_runs", "render_comparison"]
+__all__ = ["MetricDelta", "comparability_text", "compare_runs", "render_comparison"]

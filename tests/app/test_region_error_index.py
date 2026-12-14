@@ -228,13 +228,14 @@ def test_a_run_without_any_text_metric_is_refused_not_indexed_empty(
 ) -> None:
     root, spec = campaign
     views = tuple(
-        v.model_copy(update={"metric_names": ("region_detection",)})
+        v.model_copy(update={"metric_names": ("reading_order_tau",)})
         for v in spec.evaluation.views
     )
     muet = spec.model_copy(
         update={"evaluation": spec.evaluation.model_copy(update={"views": views})}
     )
-    with pytest.raises(ErrorIndexError, match="aucune édition de texte"):
+    # Ni texte, ni structure (D-427 : region_detection seule range des zones).
+    with pytest.raises(ErrorIndexError, match="rien à ranger"):
         _build(root, muet)
     assert not index_path_for(root / "run.json").exists()
 

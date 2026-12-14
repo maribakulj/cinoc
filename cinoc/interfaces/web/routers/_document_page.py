@@ -16,6 +16,7 @@ from urllib.parse import quote, urlencode
 
 from cinoc.app.document_errors import DocumentErrors, UnitErrors, document_errors
 from cinoc.app.error_index import ErrorIndexError, OccurrenceRow, index_path_for
+from cinoc.app.layered_page import LayerQuery, Reading, layer_plan
 from cinoc.app.notebook import RUN_STATUSES, Note, list_notes
 from cinoc.interfaces.web.i18n import strings_for
 from cinoc.interfaces.web.routers._errors_page import anchor, occurrence_anchor
@@ -27,9 +28,15 @@ Segment = tuple[str, str | None]
 
 
 def document_page_context(
-    name: str, origin: Path, document: str, view: str | None, lang: str
+    name: str,
+    origin: Path,
+    document: str,
+    view: str | None,
+    lang: str,
+    layers: tuple[str | None, Reading] = (None, "status"),
 ) -> dict[str, object]:
-    """Le contexte de ``document.html``."""
+    """Le contexte de ``document.html`` ; ``layers`` : le pipeline dont dessiner
+    les zones sur la page (le premier si ``None``) et la lecture (D-429)."""
     t = strings_for(lang)
     base = f"/reports/{quote(name, safe='')}"
     quoted = quote(document, safe="")
@@ -47,6 +54,7 @@ def document_page_context(
     }
     if context["missing"]:
         return context
+    context["layers"] = _layers(base, origin, document, lang, layers)
     try:
         seen = document_errors(origin, document, view or None)
     except ErrorIndexError as exc:
@@ -81,6 +89,44 @@ def document_page_context(
 
 
 _KINDS = ("substitution", "deletion", "insertion", "mixed")
+_READINGS: tuple[Reading, ...] = ("status", "category", "order")
+
+
+def _layers(
+    base: str,
+    origin: Path,
+    document: str,
+    lang: str,
+    chosen: tuple[str | None, Reading],
+) -> dict[str, object] | None:
+    """La page à calques du document : la VT et un pipeline, l'image servie par
+    ``/layers``, la légende du plan, et les liens qui changent de pipeline ou de
+    lecture. ``None`` quand l'index ne range aucune zone de ce document."""
+    pipeline, reading = chosen
+    try:
+        probe = layer_plan(origin, document, LayerQuery(layers=("truth",)))
+    except ErrorIndexError:
+        return None
+    shown = pipeline if pipeline in probe.available else probe.available[0]
+    plan = layer_plan(
+        origin, document, LayerQuery(layers=("truth", shown), reading=reading)
+    )
+    quoted = quote(document, safe="")
+    page = f"{base}/document/{quoted}"
+    src = [("layers", "truth"), ("layers", shown), ("reading", reading)]
+    return {
+        "plan": plan,
+        "src": f"{base}/layers/{quoted}?" + urlencode([*src, ("view", plan.view)]),
+        "pipelines": {
+            p: f"{page}?" + urlencode({"layer": p, "reading": reading, "lang": lang})
+            for p in plan.available
+        },
+        "readings": {
+            r: f"{page}?" + urlencode({"layer": shown, "reading": r, "lang": lang})
+            for r in _READINGS
+        },
+        "shown": shown,
+    }
 
 
 def _notes(

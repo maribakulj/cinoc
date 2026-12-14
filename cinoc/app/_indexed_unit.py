@@ -9,7 +9,7 @@ enregistrements :
   compare une paire de textes par région de la VT : :func:`region_unit` (D-416).
   Les paires viennent de la métrique elle-même (``region_pairs``) ; l'unité les
   range bout à bout, séparées par une ligne vide, des deux côtés. Leurs textes
-  sont préparés par le profil de la vue, ligne à ligne (D-423).
+  sont préparés par le profil de la vue, ligne à ligne (D-435).
 
 Les comptes retombent exactement sur la statistique publiée, ou l'unité est
 refusée (``EvaluationError``).
@@ -130,7 +130,7 @@ class RegionPairs:
 
 def region_pairs_of(context: DocContext, *, grouped: bool) -> RegionPairs:
     """Les paires que compare la métrique, et les mêmes **avant** le profil de la
-    vue (D-423) : de quoi ranger à part ce que le profil replie. L'appariement des
+    vue (D-435) : de quoi ranger à part ce que le profil replie. L'appariement des
     régions est géométrique ; s'il diffère entre les deux, rien n'est rangé à part
     plutôt qu'à la mauvaise paire."""
     pairs = layout_pairs(context, grouped=grouped)
@@ -156,7 +156,7 @@ def region_unit(
 ) -> IndexedUnit:
     """L'unité notée au CER par région : les éditions de chaque paire, à leur
     place dans les textes mis bout à bout. La métrique compare les textes de la
-    mise en page sous le profil de la vue, ligne à ligne (D-423) : ce qu'il
+    mise en page sous le profil de la vue, ligne à ligne (D-435) : ce qu'il
     replie est rangé à part, comme en texte (G4).
 
     La ligne d'une occurrence est celle de la VT **reconnue** à sa boîte et à son
@@ -259,7 +259,7 @@ def _line_numbers(
     page: GroundTruthLines | None, fold: Callable[[str], str]
 ) -> dict[tuple[Box, str], int]:
     """(boîte, texte sous ``fold``) → rang (à partir de 1) de chaque ligne de la VT :
-    une ligne de la mise en page notée porte son texte préparé (D-423)."""
+    une ligne de la mise en page notée porte son texte préparé (D-435)."""
     if page is None:
         return {}
     numbers: dict[tuple[Box, str], int] = {}

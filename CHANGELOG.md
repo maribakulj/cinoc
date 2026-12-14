@@ -210,7 +210,7 @@ suivantes ne les répètent pas.
     légende de l'autre qualité, qui suivent la langue du rapport.
 
 - **La vue `structure` compare ses textes sous le profil qu'elle déclare
-  (D-423).** Ses CER (`region_cer`, `reference_region_cer`, `reference_group_cer`,
+  (D-435).** Ses CER (`region_cer`, `reference_region_cer`, `reference_group_cer`,
   `line_identity_cer`) comparaient le texte brut des mises en page, alors que le
   résultat affichait le profil de la vue (`flat_text` par défaut) : dix runs sous
   cinq profils donnaient le même chiffre au caractère près. Le texte de chaque
@@ -801,6 +801,65 @@ suivantes ne les répètent pas.
   change aucun chiffre (D-410). Une note garde l'empreinte du résultat sur
   lequel elle a été écrite ; s'il est remplacé, elle se dit « autre résultat » et
   ne se juge plus (D-418).
+- **Un agent, de bout en bout** : un scénario MCP joué en test sur une VT de
+  mise en page (catalogue, vue d'ensemble, inférence, structure groupée et
+  cherchée, page à calques, constat cité au carnet, puis export de la même
+  valeur vers MLflow) et sur le corpus de référence (les éditions groupées
+  retombent sur les comptes publiés du CER). Le guide décrit la séance
+  (D-434).
+- **`cinoc export mlflow`** (extra `[mlflow]`) : un run copié dans un suivi
+  MLflow — un run parent, un enfant par pipeline ; chaque valeur avec ses
+  effectifs, chaque absence en étiquette avec son motif, jamais en 0 ;
+  l'expérience nommée par la série ; un run déjà exporté refusé ; la
+  télémétrie de MLflow coupée par défaut (D-433).
+- **Les variantes d'une spec** : à côté de `bench.yaml`, une personne pose
+  `bench.variants.yaml` — les réglages qu'on peut faire varier
+  (`pipeline.étape.réglage`, valeurs ou bornes), vérifiés contre les réglages
+  déclarés des briques. `cinoc run bench.yaml --variant clé=valeur` et les
+  outils MCP `run_plan`/`run_launch` (`settings`) ne choisissent que dedans ;
+  le run porte un condensé des réglages, le journal les écrit, le budget ne
+  bouge pas (D-431).
+- **Les inspections, pour un agent** : outils MCP `inspections_list` et
+  `inspection_image` (les découpages d'une page sans vérité terrain dessinés
+  sur son image, par catégorie ou dans l'ordre de lecture, sans statut) ;
+  `notes_list` et `note_add` prennent une `inspection` — statuts d'agent
+  seulement, « découpage bon » reste aux personnes, et la page servie dit
+  « constat d'agent, à juger » (D-430).
+- **La page à calques** : les zones de l'index (vérité terrain, sorties)
+  dessinées sur la page, colorées par statut, par catégorie ou numérotées dans
+  l'ordre de lecture, avec leur légende — outil MCP `page_image` avec `layers`,
+  section « Calques » de la page Document (D-429).
+- **La structure, pour un agent** : outils MCP `structure_search` et
+  `structure_group` (zones et événements de lignes de l'index, avec les
+  statistiques publiées sur lesquelles ils retombent) ; la consigne
+  `diagnostiquer` regarde la mise en page, puis la page, avant de conclure
+  (D-428).
+- **La structure dans l'index des erreurs** : `cinoc errors build` range aussi,
+  pour toutes les pages, les zones de la vérité terrain et de chaque sortie
+  (boîte, catégorie, statut, paire, rang de lecture, groupe) et les événements
+  de lignes (manquée, coupée, fusionnée, traversante, parasite) ; leurs comptes
+  doivent retomber sur `region_detection` et les métriques de lignes publiées,
+  sinon l'index est refusé. `cinoc errors structure RUN` les cherche et les
+  groupe. Un index construit avant doit être reconstruit (D-427).
+- **Un run lancé par l'agent ou par le web a son index des erreurs** : il est
+  construit à la fin du job depuis son archive, et après une re-notation par
+  l'agent ; `run_status` dit s'il est construit, non indexable, ou en échec et
+  pourquoi — un échec n'efface pas le run. `cinoc errors build` re-note la
+  répétition que le rapport publie (la dernière de `--repeat`), plus la
+  première. Le serveur MCP ne relit plus un run inchangé à chaque question
+  (D-426).
+- **L'incertitude publiée, lisible sans le rapport** : `cinoc query RUN --inference`
+  et l'outil MCP `inference` rendent les tests appariés (Δ, p, p de Holm,
+  intervalle, statut confirmatoire ou exploratoire) et les analyses de rangs que
+  le run publie, sans rien recalculer. **Deux runs comparables ?** `cinoc compare`
+  et l'outil MCP `compare` nomment ce qui les distingue au-delà de leurs
+  pipelines : politique d'échec, corpus (ou identité non publiée), protocole,
+  définition d'une vue (D-425).
+- **Ce que l'installation sait faire, pour un agent** : outils MCP `engines_list`
+  (moteurs, segmenteurs et briques, et pourquoi l'un est indisponible),
+  `recipes_list`, `profiles_list`, `profile_preview` — ce qu'imprime `cinoc list`,
+  par la même fonction. `cinoc mcp` ne charge plus la pile web : l'extra `[mcp]`
+  suffit, y compris avec `--specs-dir` (D-424).
 - **Juger des découpages dans `cinoc serve`** : `cinoc inspect --json` enregistre
   l'inspection ; posée sous `<rapports>/inspections/`, elle est servie
   (`/inspections/<nom>`) avec le même dessin que le fichier autonome et, sous chaque

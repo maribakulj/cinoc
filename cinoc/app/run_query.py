@@ -182,7 +182,7 @@ def query_observations(result: RunResult, query: ObservationQuery) -> Observatio
     pas une liste vide qui passerait pour une réponse. Sans tri, l'ordre est celui
     du run (déterministe). Trié, une observation sans valeur va en fin de liste,
     quel que soit le sens : elle n'est ni la meilleure ni la pire."""
-    _check_names(result, query)
+    check_query_names(result, query)
     if query.order is not None and query.metric is None:
         raise RunQueryError("trier demande une métrique (--metric).")
     rows = [
@@ -298,7 +298,9 @@ def _absence(score: MetricScore) -> str | None:
     return None if score.scalar_reason is None else str(score.scalar_reason)
 
 
-def _check_names(result: RunResult, query: ObservationQuery) -> None:
+def check_query_names(result: RunResult, query: ObservationQuery) -> None:
+    """Refuse, en le nommant, une vue, une métrique, un pipeline ou un document
+    que ``result`` ne connaît pas (``RunQueryError``)."""
     views = {view.name: view for view in result.manifest.view_specs}
     if query.view is not None and query.view not in views:
         raise RunQueryError(f"vue {query.view!r} inconnue ({_known(views)}).")
@@ -342,6 +344,7 @@ __all__ = [
     "RunQueryError",
     "UnitOutcomeRow",
     "answer",
+    "check_query_names",
     "document_detail",
     "query_observations",
     "run_overview",

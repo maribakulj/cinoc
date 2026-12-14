@@ -139,7 +139,7 @@ def prepare_text(text: str, view: EvaluationView) -> str:
 
 def prepare(representation: object, view: EvaluationView) -> object:
     """Applique la normalisation de la vue au texte : celui d'un texte, ou celui de
-    chaque ligne d'une mise en page (D-423) ; les entités gardent leurs formes."""
+    chaque ligne d'une mise en page (D-435) ; les entités gardent leurs formes."""
     if isinstance(representation, CanonicalLayout):
         return prepare_layout(representation, view)
     if isinstance(representation, str):
@@ -150,7 +150,7 @@ def prepare(representation: object, view: EvaluationView) -> object:
 def prepare_layout(layout: CanonicalLayout, view: EvaluationView) -> CanonicalLayout:
     """La même normalisation, appliquée au texte de chaque ligne (et de chaque mot)
     d'une mise en page : les CER de la vue ``structure`` comparent ce que le
-    résultat dit qu'ils comparent (D-285, D-423). Géométrie, identifiants et ordre
+    résultat dit qu'ils comparent (D-285, D-435). Géométrie, identifiants et ordre
     ne changent pas.
 
     **Ligne par ligne** : un profil qui recolle une césure (``dehyphenated``) ne

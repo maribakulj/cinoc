@@ -183,23 +183,18 @@ pas encore, ou pas partout.
 - **G7 et G8 ne valent que pour un agent limité au MCP.** Un agent qui a un shell, ou
   qui atteint `cinoc serve` en HTTP, y est une personne : il peut lancer toute spec et
   écrire une note « de personne ». Rien ne l'authentifie.
-- **G1, l'intervalle.** Par MCP, l'agent lit les moyennes et leur effectif, pas
-  l'intervalle ni le test apparié, que seul le rapport montre. Un classement qu'il tire
-  de moyennes voisines est à vérifier dans le rapport.
-- **`compare` (MCP) ne dit pas si deux runs sont comparables** : ni le corpus, ni la
-  définition des vues, ni le protocole ne sont confrontés. `cinoc compare` porte ces
-  avertissements.
-- **Un run lancé par l'agent ou par le web n'est pas indexé.** Une personne lance
-  `cinoc errors build`, qui demande la spec YAML ; une campagne `--qc-segmentation`
-  n'en écrit pas (D-416).
+- **G1, l'intervalle** : l'agent lit l'inférence que le run publie (outil `inference`,
+  D-425) ; une vue qui n'en publie pas est nommée, et un classement qu'il y tire de
+  moyennes voisines reste à vérifier.
+- **`compare` (MCP) dit ce qui distingue deux runs** (politique d'échec, corpus,
+  protocole, définition d'une vue, D-425) ; il ne juge pas si la différence importe.
+- **Un run lancé par l'agent ou par le web est indexé à sa fin** (D-426) ; une
+  campagne `--qc-segmentation`, lancée à la main, ne l'est pas (D-416).
 - **Les preuves d'un constat** : document, vue et pipeline sont vérifiés ; la ligne et
   le rang de l'occurrence ne sont pas confrontés à l'index.
 - **`cinoc serve` ne valide pas l'en-tête Host** (antérieur à la Station). Une page
   hostile pourrait atteindre une instance locale par rebond DNS ; non prouvé par une
   attaque.
-- **`cinoc run --repeat`** publie la dernière répétition ; `cinoc errors build` relit la
-  première. Avec un moteur non déterministe, l'index est refusé, en accusant à tort la
-  vérité terrain.
 - **La re-notation d'un agent** ne porte pas, dans le résultat, le job dont elle part :
   seul le journal le dit.
 - **Le budget repart de zéro** quand le serveur MCP redémarre, et les runs simultanés

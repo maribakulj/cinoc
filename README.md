@@ -114,13 +114,14 @@ Each of these is run end to end on the **installed wheel** by CI
 | `cinoc inspect` | draw layouts over their page images, without ground truth; `--json` to judge them in `cinoc serve` |
 | `cinoc compare` | compare two `RunResult` (deltas) |
 | `cinoc history` | one pipeline over time, or which pipelines regressed |
-| `cinoc query` | ask a `RunResult`: its aggregates with their support, the observations filtered and sorted (`--metric cer --order desc`), everything about one `--document`; `--json` for an agent |
+| `cinoc query` | ask a `RunResult`: its aggregates with their support, the observations filtered and sorted (`--metric cer --order desc`), everything about one `--document`, the published inference (`--inference`); `--json` for an agent |
 | `cinoc corpus` | import (IIIF, Gallica, eScriptorium, HuggingFace, ZIP), search, standardize |
 | `cinoc list` | engines, models, profiles, prompts, recipes — what this install can do |
 | `cinoc archive` | `seal` a campaign into a BagIt archive, `verify` it (with its published root fingerprint), `rescore` it without any engine, `reproduce` it |
 | `cinoc serve` | the local web app (extra `[serve]`) |
 | `cinoc errors` | `build` a run's error index (every CER edit at its place, checked against the published counts), then `search` or group it (`--group-by confusion`, `--type`, `--group-by type` with the unclassified share) |
 | `cinoc notes` | `add` a review note to a run's notebook (a status, a text, a verdict on an agent's finding), `list` them; the notebook changes no number |
+| `cinoc export` | `mlflow`: copy a `RunResult` to an MLflow tracking server (extra `[mlflow]`) — one parent run, one child per pipeline, each value with its support, each absence with its reason; telemetry off |
 | `cinoc mcp` | an MCP server over a folder of runs, for an agent (extra `[mcp]`): read‑only, unless `--specs-dir` lets it launch the specs a person put there, within `--budget` billed calls (0 by default) |
 
 ## Documentation

@@ -71,6 +71,11 @@ avant d'écrire la moindre ligne.**
   pilote Cinoc par MCP, une personne relit ses constats sur l'image ; le banc
   reste le juge). Plan et étapes : [`PLAN_STATION.md`](PLAN_STATION.md) — ce
   bloc ne le recopie pas (D-343).
+- **Un axe hors numérotation, ouvert en décembre 2026 : l'instrument agentique**
+  (l'agent voit, cherche et expérimente sur la mise en page, l'OLR et la structure
+  logique ; export vers MLflow). Plan, boucle et état :
+  [`PLAN_INSTRUMENT_AGENTIQUE.md`](PLAN_INSTRUMENT_AGENTIQUE.md) § 6 — ce bloc ne
+  le recopie pas (D-423).
 - **Refonte des contrats, menée sur la branche `claude/refonte-contrats`**
   (contre-expertise `04a1c17b`), en attente de la décision de fusion du
   mainteneur. Contrat de référence et état de reprise :

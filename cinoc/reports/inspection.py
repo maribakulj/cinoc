@@ -43,6 +43,8 @@ class Said:
     stale: bool
     #: Avis plus anciens sur le même découpage.
     earlier: int
+    #: Un constat d'agent (MCP, D-430) : une proposition à juger, pas un avis.
+    agent: bool = False
 
 
 @dataclass(frozen=True)
@@ -61,6 +63,9 @@ def _said(review: Review, document: str, view: str, lang: str) -> str:
     parts = [
         f'<span class="badge">{escape(localized(lang, *_LABELS[last.status]))}</span>'
         if last.status in _LABELS
+        else "",
+        localized(lang, "constat d'agent, à juger", "agent finding, to be judged")
+        if last.agent
         else "",
         escape(f"{last.author}, {last.at}"),
         f"« {escape(last.text)} »" if last.text else "",

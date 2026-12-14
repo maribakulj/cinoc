@@ -100,7 +100,7 @@ def _boxes(
     return tuple(out)
 
 
-def _outline(
+def reading_outline(
     page: LayoutPage, regions: tuple[Region, ...]
 ) -> tuple[int | OutlineGroup, ...]:
     """L'ordre de lecture de ``page`` sur les indices de ``regions`` : les groupes
@@ -179,13 +179,13 @@ def _layer(
         pairs=pairs[:MAX_REGIONS],
         truth_status=truth_status[:MAX_REGIONS],
         excerpts=tuple(_excerpt(r) for r in kept) if excerpts else (),
-        outline=_outline(page, kept),
+        outline=reading_outline(page, kept),
         typed=any(c in TEXT_TYPES for c in categories),
         truncated=len(regions) > MAX_REGIONS,
     )
 
 
-def _statuses(page: PageMatch) -> tuple[str, tuple[int, ...], str]:
+def zone_statuses(page: PageMatch) -> tuple[str, tuple[int, ...], str]:
     """``(status, pairs, truth_status)`` d'une sortie (voir ``LayoutLayerView``)."""
     relations = page_relations(page)
     paired_ref = dict(page.pairs)
@@ -283,7 +283,7 @@ class LayoutViewsCollector:
         hyp_page = first.hyp_page
         if hyp_page is None or not hyp_page.width:
             hyp_page = ref_page.model_copy(update={"regions": (), "reading_order": ()})
-        status, pairs, truth_status = _statuses(first)
+        status, pairs, truth_status = zone_statuses(first)
         self._layers.setdefault(document_id, {})[pipeline] = _layer(
             pipeline,
             hyp_page,
@@ -339,5 +339,7 @@ __all__ = [
     "TEXT_TYPES",
     "TRUTH",
     "LayoutViewsCollector",
+    "reading_outline",
     "unscored_page",
+    "zone_statuses",
 ]
