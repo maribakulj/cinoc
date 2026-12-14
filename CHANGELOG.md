@@ -787,6 +787,13 @@ suivantes ne les répètent pas.
   change aucun chiffre (D-410). Une note garde l'empreinte du résultat sur
   lequel elle a été écrite ; s'il est remplacé, elle se dit « autre résultat » et
   ne se juge plus (D-418).
+- **Un run lancé par l'agent ou par le web a son index des erreurs** : il est
+  construit à la fin du job depuis son archive, et après une re-notation par
+  l'agent ; `run_status` dit s'il est construit, non indexable, ou en échec et
+  pourquoi — un échec n'efface pas le run. `cinoc errors build` re-note la
+  répétition que le rapport publie (la dernière de `--repeat`), plus la
+  première. Le serveur MCP ne relit plus un run inchangé à chaque question
+  (D-426).
 - **L'incertitude publiée, lisible sans le rapport** : `cinoc query RUN --inference`
   et l'outil MCP `inference` rendent les tests appariés (Δ, p, p de Holm,
   intervalle, statut confirmatoire ou exploratoire) et les analyses de rangs que

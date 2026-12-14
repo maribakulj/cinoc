@@ -71,4 +71,21 @@ def same_observations(published: RunResult, spec: RunSpec) -> ArtifactSink:
     return check
 
 
-__all__ = ["IndexIdentityError", "same_observations"]
+def published_repetition(published: RunResult) -> int:
+    """La répétition dont ``published`` publie les étapes (``produced_in``) : celle
+    que la re-notation doit relire — chaque répétition a ses clés au cache, et
+    ``--repeat`` publie la dernière (D-426). Un run sans étape est la répétition 0 ;
+    un run qui en mêlerait plusieurs n'en publie aucune que l'index puisse relire."""
+    seen = {
+        step.produced_in[1]
+        for usage in published.usage
+        for step in usage.steps
+    }
+    if len(seen) > 1:
+        raise IndexIdentityError(
+            f"le run mêle les répétitions {sorted(seen)} : aucune ne se relit seule."
+        )
+    return seen.pop() if seen else 0
+
+
+__all__ = ["IndexIdentityError", "published_repetition", "same_observations"]

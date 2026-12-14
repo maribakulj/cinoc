@@ -37,7 +37,7 @@ from cinoc.app.error_index import (
 from cinoc.app.notebook import Evidence, NoteInput, add_note, list_notes
 from cinoc.app.portable_paths import confine_image_refs
 from cinoc.app.report_images import image_ref_for
-from cinoc.app.results import load_run_result
+from cinoc.app.results import RunResultCache
 from cinoc.app.run_inference import InferenceQuery, run_inference
 from cinoc.app.run_query import (
     MAX_LIMIT,
@@ -146,6 +146,7 @@ def build_server(
 
     server = FastMCP("cinoc", instructions=_INSTRUCTIONS)
     root = reports_dir.resolve()
+    results = RunResultCache()
 
     def load(run: str) -> RunResult:
         """Un run du dossier, ses images confinées au dossier (un JSON ne fait
@@ -155,7 +156,7 @@ def build_server(
             path = resolve_report(root, run)
         except PathSecurityError as exc:
             raise RunQueryError(f"run {run!r} introuvable dans le dossier.") from exc
-        return confine_image_refs(load_run_result(path), root)
+        return confine_image_refs(results.load(path), root)
 
     @server.tool()
     def runs_list() -> list[str]:

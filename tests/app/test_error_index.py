@@ -294,3 +294,41 @@ def test_a_view_changed_since_the_run_is_refused(demo: tuple[Path, RunSpec]) -> 
     evaluation = spec.evaluation.model_copy(update={"views": views})
     with pytest.raises(ErrorIndexError, match="protocole de la spec"):
         _build(root, spec.model_copy(update={"evaluation": evaluation}))
+
+
+def test_the_index_reads_the_repetition_the_run_publishes(tmp_path: Path) -> None:
+    """``--repeat`` publie la **dernière** répétition : l'index re-note celle-là, pas
+    la première (D-426) — chaque répétition a ses clés dans le cache."""
+    from cinoc.app.run_case import execute_run
+
+    spec = demo_run_spec(write_demo_corpus(tmp_path))
+    results, _ = execute_run(
+        spec,
+        registry=_registry(),
+        code_version="t",
+        paths_root=tmp_path,
+        resume_store=ResumeStore(tmp_path / "cache"),
+        repeat=2,
+    )
+    dump_run_result(results[-1], tmp_path / "demo.json")
+    seen: list[int] = []
+    real = error_index.run
+
+    def spy(*args: object, **kwargs: object) -> object:
+        seen.append(kwargs.get("repetition_id", 0))  # type: ignore[arg-type]
+        return real(*args, **kwargs)  # type: ignore[arg-type]
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(error_index, "run", spy)
+        _build(tmp_path, spec)
+    assert seen == [1]
+
+
+def test_a_run_mixing_repetitions_is_not_indexed(demo: tuple[Path, RunSpec]) -> None:
+    root, spec = demo
+    path = root / "demo.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["usage"][0]["steps"][0]["produced_in"][1] = 3
+    path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ErrorIndexError, match="mêle les répétitions"):
+        _build(root, spec)

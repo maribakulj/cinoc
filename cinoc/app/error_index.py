@@ -51,7 +51,11 @@ from cinoc.adapters.storage.error_index_store import (
     TextRecord,
     UnitRecord,
 )
-from cinoc.app._index_identity import IndexIdentityError, same_observations
+from cinoc.app._index_identity import (
+    IndexIdentityError,
+    published_repetition,
+    same_observations,
+)
 from cinoc.app._indexed_unit import IndexedUnit, UnitKey, region_unit, text_unit
 from cinoc.app.error_types import OTHER, load_error_types
 from cinoc.app.ground_truth_lines import ground_truth_lines
@@ -242,6 +246,7 @@ def build_error_index(
             code_version=code_version,
             resume_store=ResumeStore(resume_dir),
             mode="rescore",
+            repetition_id=published_repetition(published),
             paths_root=paths_root,
             artifact_sink=same_observations(published, spec),
             scored_sink=keep,

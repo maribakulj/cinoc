@@ -51,6 +51,7 @@ from cinoc.app.modules import (
 from cinoc.app.results import write_new_run_result
 from cinoc.app.resume import ResumeStore
 from cinoc.app.run_case import CostEstimate, check_budget, execute_run, plan_run
+from cinoc.app.run_indexing import index_run_errors
 from cinoc.domain.errors import CinocError
 from cinoc.domain.run_spec import RunSpec
 from cinoc.pipeline.run_control import CallBudget
@@ -214,7 +215,8 @@ def register_actions(server: FastMCP, actions: AgentActions) -> None:
     @server.tool()
     def run_rescore(spec: str, job_id: str) -> dict[str, str]:
         """Re-note, sans appeler aucun moteur, l'archive d'un job lancé ici,
-        sous les vues de ``spec`` ; rend le nom du nouveau rapport."""
+        sous les vues de ``spec`` ; rend le nom du nouveau rapport et ce qu'est
+        devenu son index des erreurs (``built``, ``not_indexable``, ``failed``)."""
         target = f"{spec} ← {job_id}"
         try:
             archive = actions.reports_dir / "archives" / job_id
@@ -230,7 +232,8 @@ def register_actions(server: FastMCP, actions: AgentActions) -> None:
                 paths_root=actions.reports_dir,
             )
             run_id = result.manifest.run_id
-            write_new_run_result(result, actions.reports_dir / f"{run_id}.json")
+            result_path = actions.reports_dir / f"{run_id}.json"
+            write_new_run_result(result, result_path)
         except CinocError as exc:
             actions.refuse("run_rescore", target, exc)
             raise
@@ -242,7 +245,28 @@ def register_actions(server: FastMCP, actions: AgentActions) -> None:
             outcome="done",
             detail=run_id,
         )
-        return {"run": run_id}
+        indexed = index_run_errors(
+            result_path,
+            loaded,
+            resume_dir=archive,
+            registry=actions.registry,
+            code_version=resolve_code_version(),
+            paths_root=actions.reports_dir,
+        )
+        if indexed.state != "not_indexable":
+            actions.journal.record(
+                actor="agent",
+                transport="mcp",
+                action="error_index",
+                target=run_id,
+                outcome="done" if indexed.state == "built" else "failed",
+                detail=indexed.detail,
+            )
+        return {
+            "run": run_id,
+            "error_index": indexed.state,
+            "error_index_detail": indexed.detail,
+        }
 
 
 __all__ = ["ACTION_TOOLS", "ActionRefusedError", "AgentActions", "register_actions"]

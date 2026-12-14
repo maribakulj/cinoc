@@ -155,12 +155,23 @@ def test_an_agent_launches_a_free_run_and_rescores_it(dirs: tuple[Path, Path]) -
     assert status["state"] == "done", status
     assert (reports / f"{status['report_name']}.json").is_file()
     assert (reports / f"{_json(rescored)['run']}.json").is_file()
+    # D-426 : le run de l'agent et sa re-notation ont leur index des erreurs.
+    assert status["error_index"] == "built", status
+    assert _json(rescored)["error_index"] == "built", _json(rescored)
+    _, found = _session(
+        actions,
+        reports,
+        [("errors_search", {"run": status["report_name"], "limit": 1})],
+    )
+    assert _json(found)["total"] >= 1
 
     journal = read_journal(reports / JOURNAL_NAME)
     assert [(r.actor, r.transport, r.action, r.outcome) for r in journal] == [
         ("agent", "mcp", "run_launch", "accepted"),
+        ("agent", "mcp", "error_index", "done"),
         ("agent", "mcp", "run_end", "done"),
         ("agent", "mcp", "run_rescore", "done"),
+        ("agent", "mcp", "error_index", "done"),
     ]
 
 
