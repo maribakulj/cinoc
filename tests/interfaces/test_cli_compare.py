@@ -73,3 +73,26 @@ def test_compare_names_each_file_and_speaks_english_on_request(
     assert "lundi.json" in html and "mardi.json" in html
     assert str(tmp_path) not in html
     assert "-0.0500" in html and '<html lang="en">' in html
+
+
+def test_compare_names_what_makes_two_runs_incomparable(
+    tmp_path: Path, capsys: object
+) -> None:
+    """I2 (D-425) : un corpus dont l'identité n'est pas publiée, des politiques
+    d'échec différentes — dits dans le rapport et à la console, par la même
+    définition que l'outil MCP ``compare``."""
+    path_a, path_b = tmp_path / "a.json", tmp_path / "b.json"
+    dump_run_result(_result("A", 0.30), path_a)
+    b = _result("B", 0.25)
+    manifest = b.manifest.model_copy(update={"failure_policy": "empty_page"})
+    b = b.model_copy(update={"manifest": manifest})
+    dump_run_result(b, path_b)
+    output = tmp_path / "diff.html"
+
+    assert main(["compare", str(path_a), str(path_b), "-o", str(output)]) == 0
+
+    html = output.read_text(encoding="utf-8")
+    assert "même politique d'échec" in html
+    assert "identité de son corpus" in html
+    err = capsys.readouterr().err  # type: ignore[attr-defined]
+    assert "même politique d'échec" in err and "identité de son corpus" in err

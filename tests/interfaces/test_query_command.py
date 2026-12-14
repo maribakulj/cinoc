@@ -78,3 +78,28 @@ def test_the_cli_reads_the_overview_and_a_document(
     assert f"Document {document}" in capsys.readouterr().out
     assert main(["query", str(path), "--metric", "cerr"]) == 1
     assert "cerr" in capsys.readouterr().err
+
+
+REFERENCE = (
+    Path(__file__).resolve().parents[2]
+    / "campaigns/2026-11-26-reference/v8/bnl-sans-cle.run_result.json"
+)
+
+
+def test_query_inference_prints_what_the_run_publishes(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """I2 (D-425) : `cinoc query --inference --json` rend ce que rend l'outil MCP
+    `inference` ; le texte dit le statut de chaque ligne."""
+    from cinoc.app.results import load_run_result
+    from cinoc.app.run_inference import InferenceQuery, run_inference
+
+    expected = run_inference(
+        load_run_result(REFERENCE), InferenceQuery(view="texte")
+    ).model_dump(mode="json")
+    question = ["query", str(REFERENCE), "--inference", "--view", "texte"]
+    assert main([*question, "--json"]) == 0
+    assert json.loads(capsys.readouterr().out) == expected
+    assert main(question) == 0
+    out = capsys.readouterr().out
+    assert "confirmatory" in out and "wilcoxon" in out

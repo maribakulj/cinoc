@@ -309,6 +309,8 @@ MCP: dict[str, str] = {
     "notes_list": "cli:notes",
     "note_add": "cli:notes",
     "compare": "cli:compare",
+    # L'inférence publiée (I2, D-425) : `cinoc query --inference`.
+    "inference": "cli:query",
     # Le catalogue (I1, D-424) : ce que `cinoc list` imprime, en JSON.
     "engines_list": "cli:list",
     "recipes_list": "cli:list",

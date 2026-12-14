@@ -787,6 +787,13 @@ suivantes ne les répètent pas.
   change aucun chiffre (D-410). Une note garde l'empreinte du résultat sur
   lequel elle a été écrite ; s'il est remplacé, elle se dit « autre résultat » et
   ne se juge plus (D-418).
+- **L'incertitude publiée, lisible sans le rapport** : `cinoc query RUN --inference`
+  et l'outil MCP `inference` rendent les tests appariés (Δ, p, p de Holm,
+  intervalle, statut confirmatoire ou exploratoire) et les analyses de rangs que
+  le run publie, sans rien recalculer. **Deux runs comparables ?** `cinoc compare`
+  et l'outil MCP `compare` nomment ce qui les distingue au-delà de leurs
+  pipelines : politique d'échec, corpus (ou identité non publiée), protocole,
+  définition d'une vue (D-425).
 - **Ce que l'installation sait faire, pour un agent** : outils MCP `engines_list`
   (moteurs, segmenteurs et briques, et pourquoi l'un est indisponible),
   `recipes_list`, `profiles_list`, `profile_preview` — ce qu'imprime `cinoc list`,

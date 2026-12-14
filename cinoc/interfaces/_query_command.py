@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel
 
 from cinoc.app.results import load_run_result
+from cinoc.app.run_inference import InferenceQuery, InferenceReport, run_inference
 from cinoc.app.run_query import (
     MAX_LIMIT,
     DocumentDetail,
@@ -61,6 +62,12 @@ def add_query_parser(subparsers: _SousCommandes) -> None:
         "--offset", type=_bounded(0, None), default=0, help="Où reprendre."
     )
     cmd.add_argument(
+        "--inference",
+        action="store_true",
+        help="L'inférence que le run publie (tests appariés, rangs) pour --view, "
+        "--metric et --pipeline : Δ, p, intervalle, statut — rien n'est recalculé.",
+    )
+    cmd.add_argument(
         "--json", action="store_true", help="Réponse en JSON, telle que MCP la rend."
     )
     cmd.set_defaults(handler=run_query)
@@ -69,6 +76,15 @@ def add_query_parser(subparsers: _SousCommandes) -> None:
 def run_query(args: argparse.Namespace) -> int:
     """Exécute ``cinoc query`` ; ``CinocError`` (``RunQueryError`` comprise) si
     la question ne désigne rien — ``main`` la rapporte, code 1."""
+    if args.inference:
+        report = run_inference(
+            load_run_result(args.result),
+            InferenceQuery(
+                view=args.view, metric=args.metric, pipelines=tuple(args.pipeline)
+            ),
+        )
+        print(report.model_dump_json(indent=2) if args.json else _inference(report))
+        return 0
     reply = answer(
         load_run_result(args.result),
         ObservationQuery(
@@ -104,6 +120,31 @@ def _bounded(low: int, high: int | None) -> Callable[[str], int]:
 
 def _number(value: float | None) -> str:
     return "—" if value is None else f"{value:.4f}"
+
+
+def _inference(report: InferenceReport) -> str:
+    lines = [f"Run {report.run_id} — inférence publiée"]
+    lines.append(
+        "vue | métrique | estimande | paire | Δ | p | p Holm | IC | statut | n"
+    )
+    for r in report.paired:
+        ic = f"[{_number(r.ci_low)} ; {_number(r.ci_high)}]"
+        statut = r.status if r.reason is None else f"{r.status} ({r.reason})"
+        lines.append(
+            f"{r.view} | {r.metric} | {r.estimand} | {r.pair[0]} − {r.pair[1]} | "
+            f"{_number(r.delta)} | {_number(r.p)} | {_number(r.p_holm)} | {ic} | "
+            f"{statut} | {r.n_units} {r.unit}"
+        )
+    if report.ranks:
+        lines.append("vue | métrique | test | pipelines | p | n documents")
+    for test in report.ranks:
+        p = _number(test.p) if test.reason is None else test.reason
+        lines.append(
+            f"{test.view} | {test.metric} | {test.test} | "
+            f"{' ; '.join(test.pipelines)} | {p} | {test.n_documents}"
+        )
+    lines += [f"Vue {v} : aucune inférence publiée" for v in report.views_without]
+    return "\n".join(lines)
 
 
 def _lines(answer: BaseModel) -> list[str]:

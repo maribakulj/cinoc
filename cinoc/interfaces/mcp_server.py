@@ -38,6 +38,7 @@ from cinoc.app.notebook import Evidence, NoteInput, add_note, list_notes
 from cinoc.app.portable_paths import confine_image_refs
 from cinoc.app.report_images import image_ref_for
 from cinoc.app.results import load_run_result
+from cinoc.app.run_inference import InferenceQuery, run_inference
 from cinoc.app.run_query import (
     MAX_LIMIT,
     ObservationQuery,
@@ -49,10 +50,12 @@ from cinoc.app.run_query import (
 from cinoc.app.security import PathSecurityError
 from cinoc.evaluation.occurrences import OccurrenceKind
 from cinoc.evaluation.result import RunResult
+from cinoc.evaluation.run_comparability import comparability
 from cinoc.interfaces._mcp_actions import ACTION_TOOLS, AgentActions, register_actions
 from cinoc.interfaces._mcp_catalog import CATALOG_TOOLS, register_catalog
 from cinoc.interfaces.web.catalog import available_reports, resolve_report
 from cinoc.reports.compare import compare_runs
+from cinoc.reports.composition_diff import paired_differences
 
 if TYPE_CHECKING:  # pragma: no cover
     from mcp.server.fastmcp import FastMCP
@@ -70,6 +73,7 @@ READ_TOOLS: tuple[str, ...] = (
     "document_detail",
     "page_image",
     "compare",
+    "inference",
     "errors_search",
     "errors_group",
     "line_image",
@@ -105,6 +109,8 @@ _DIAGNOSE = """Diagnostiquer le run {run}.
    effectifs (n notés / n attendus) et les unités en échec. Un écart entre
    notés et attendus est une couverture incomplète : dites-le avant tout
    classement.
+   Avant de classer deux pipelines : inference (tests appariés, intervalles,
+   statut) ; une moyenne plus basse n'est pas un résultat.
 2. query, trié par la métrique principale de la vue (order="desc" pour un taux
    d'erreur), limit 20 : les pages où chaque pipeline perd le plus.
 3. Pour trois à cinq de ces pages : document_detail (toutes ses observations et
@@ -209,15 +215,44 @@ def build_server(
     def compare(run_a: str, run_b: str) -> dict[str, Any]:
         """Deux runs côte à côte : par (pipeline, vue, métrique), la valeur
         principale de chacun, ses effectifs et l'écart B − A — ce qu'écrit
-        ``cinoc compare``."""
+        ``cinoc compare``. ``comparability`` nomme ce qui distingue les deux runs
+        au-delà de leurs pipelines (politique d'échec, corpus, protocole, vue) et
+        ``composition`` les chaînes de même nom composées autrement : tant que
+        l'une n'est pas vide, un écart n'est pas un écart de pipeline."""
         a, b = load(run_a), load(run_b)
         return {
             "run_a": a.manifest.run_id,
             "run_b": b.manifest.run_id,
             "failure_policy_a": a.manifest.failure_policy,
             "failure_policy_b": b.manifest.failure_policy,
+            "comparability": [
+                issue.model_dump(mode="json") for issue in comparability(a, b)
+            ],
+            "composition": [
+                asdict(pair) for pair in paired_differences(a.manifest, b.manifest)
+            ],
             "deltas": [asdict(d) for d in compare_runs(a, b)],
         }
+
+    @server.tool()
+    def inference(
+        run: str,
+        view: str | None = None,
+        metric: str | None = None,
+        pipelines: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """L'incertitude que le run publie : tests appariés (Δ, p, p de Holm,
+        intervalle, unité, famille) et analyses de rangs (Wilcoxon, Friedman,
+        Nemenyi), chacun avec son ``status`` (confirmatory, exploratory,
+        not_estimable et son motif). Rien n'est recalculé ; ``views_without``
+        nomme les vues sans inférence publiée — ce n'est pas « aucune
+        différence ». Lisez-la avant de classer deux pipelines."""
+        return run_inference(
+            load(run),
+            InferenceQuery(
+                view=view, metric=metric, pipelines=tuple(pipelines or ())
+            ),
+        ).model_dump(mode="json")
 
     def indexed(run: str) -> Path:
         """Le ``RunResult`` du run, dont l'index des erreurs est voisin."""

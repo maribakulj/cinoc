@@ -38,6 +38,7 @@ from cinoc.domain.run import RunManifest
 from cinoc.domain.run_spec import RunSpec
 from cinoc.domain.usage import ResourceUsage
 from cinoc.evaluation.analysis import EconomicsPayload
+from cinoc.evaluation.run_comparability import comparability
 from cinoc.interfaces._archive_command import run_archive
 from cinoc.interfaces._cli_parser import build_parser
 from cinoc.interfaces._corpus_command import (
@@ -69,6 +70,7 @@ from cinoc.interfaces._run_summary import (
 )
 from cinoc.interfaces._serve_command import serve_command
 from cinoc.reports import default_report_renderer, render_comparison
+from cinoc.reports.compare import comparability_text
 from cinoc.reports.composition_diff import paired_differences
 
 if TYPE_CHECKING:
@@ -458,6 +460,9 @@ def _compare_command(path_a: str, path_b: str, output: str, lang: str) -> int:
     html = render_comparison(*runs, lang=lang, source_a=a.name, source_b=b.name)
     Path(output).write_text(html, encoding="utf-8")
     # Le rapport le dit aussi ; la console, parce qu'un delta s'y lit d'abord.
+    for issue in comparability(*runs):
+        texte = comparability_text(issue, "fr")
+        print(console_safe(texte, sys.stderr), file=sys.stderr)
     # ASCII (« -> ») : une console Windows redirigée est en cp1252.
     for paire in paired_differences(runs[0].manifest, runs[1].manifest):
         ecarts = " ; ".join(

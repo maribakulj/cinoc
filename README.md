@@ -114,7 +114,7 @@ Each of these is run end to end on the **installed wheel** by CI
 | `cinoc inspect` | draw layouts over their page images, without ground truth; `--json` to judge them in `cinoc serve` |
 | `cinoc compare` | compare two `RunResult` (deltas) |
 | `cinoc history` | one pipeline over time, or which pipelines regressed |
-| `cinoc query` | ask a `RunResult`: its aggregates with their support, the observations filtered and sorted (`--metric cer --order desc`), everything about one `--document`; `--json` for an agent |
+| `cinoc query` | ask a `RunResult`: its aggregates with their support, the observations filtered and sorted (`--metric cer --order desc`), everything about one `--document`, the published inference (`--inference`); `--json` for an agent |
 | `cinoc corpus` | import (IIIF, Gallica, eScriptorium, HuggingFace, ZIP), search, standardize |
 | `cinoc list` | engines, models, profiles, prompts, recipes — what this install can do |
 | `cinoc archive` | `seal` a campaign into a BagIt archive, `verify` it (with its published root fingerprint), `rescore` it without any engine, `reproduce` it |

@@ -222,7 +222,7 @@ peut passer devant une phase bloquée (§ 5.5).
 |---|---|---|---|
 | I0 Plan | livrée | D-423 | — |
 | I1 Catalogue | livrée | D-424 | — |
-| I2 Incertitude et comparabilité | à faire | — | — |
+| I2 Incertitude et comparabilité | livrée | D-425 | — |
 | I3 Hygiène des runs d'agent | à faire | — | — |
 | I4 Index de structure | à faire | — | — |
 | I5 Structure par MCP | à faire | — | — |

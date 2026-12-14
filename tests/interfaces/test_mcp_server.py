@@ -179,9 +179,9 @@ def _numbers_without_provenance(node: Any, path: str = "") -> list[str]:
     if not isinstance(node, dict):
         return []
     misses = []
-    if {"value", "delta"} & set(node) and not {"metric", "view", "pipeline"} <= set(
-        node
-    ):
+    # Un Δ apparié a pour pipeline sa paire (I2) : c'est sa provenance.
+    who = {"pipeline", "pair", "pipelines"} & set(node)
+    if {"value", "delta"} & set(node) and not ({"metric", "view"} <= set(node) and who):
         misses.append(path or "<racine>")
     for key, child in node.items():
         misses += _numbers_without_provenance(child, f"{path}.{key}")
@@ -275,3 +275,40 @@ def test_an_unknown_profile_is_an_error_for_the_agent(
     root, _ = runs
     _, reply = _session(root, [("profile_preview", {"text": "a", "profile": "zz"})])
     assert reply.isError and "zz" in reply.content[0].text
+
+
+REFERENCE = (
+    Path(__file__).resolve().parents[2]
+    / "campaigns/2026-11-26-reference/v8/bnl-sans-cle.run_result.json"
+)
+
+
+def test_an_agent_reads_the_uncertainty_the_run_publishes(tmp_path: Path) -> None:
+    """I2 (D-425) : l'inférence publiée, chaque ligne avec sa vue, sa métrique,
+    sa paire et son statut ; deux runs distincts disent ce qui les distingue."""
+    (tmp_path / "ref.json").write_bytes(REFERENCE.read_bytes())
+    result = RunResult.model_validate_json(REFERENCE.read_bytes())
+    other = result.model_copy(
+        update={
+            "manifest": result.manifest.model_copy(
+                update={"run_id": "autre", "corpus_identity": None}
+            )
+        }
+    )
+    (tmp_path / "autre.json").write_text(other.model_dump_json(), encoding="utf-8")
+    _, published, missing, compared = _session(
+        tmp_path,
+        [
+            ("inference", {"run": "ref", "view": "texte", "metric": "cer"}),
+            ("inference", {"run": "ref", "metric": "cerr"}),
+            ("compare", {"run_a": "ref", "run_b": "autre"}),
+        ],
+    )
+    report = _json(published)
+    (line,) = report["paired"]
+    assert line["status"] == "confirmatory" and line["view"] == "texte"
+    assert report["ranks"] and report["families"]
+    assert _numbers_without_provenance(report) == []
+    assert missing.isError and "cerr" in missing.content[0].text
+    issues = _json(compared)["comparability"]
+    assert [i["kind"] for i in issues] == ["corpus_unknown"]
