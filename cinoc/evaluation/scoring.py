@@ -57,7 +57,7 @@ from cinoc.evaluation.ner import EntitySet
 from cinoc.evaluation.projectors import get_projector, projection_qualifiers
 from cinoc.evaluation.regions import localization_qualifiers
 from cinoc.evaluation.registry import MetricRegistry
-from cinoc.evaluation.representations import load_representation, prepare_text
+from cinoc.evaluation.representations import load_representation, prepare
 from cinoc.evaluation.result import (
     Applicability,
     Availability,
@@ -196,14 +196,22 @@ class ReferenceProbe:
         est relue par pipeline (comme avant) plutôt que gardée pour tout le
         corpus en mémoire.
         """
+        return self.reference_and_raw(reference_type)[0]
+
+    def reference_and_raw(self, reference_type: ArtifactType) -> tuple[object, object]:
+        """La référence préparée, et la même avant le profil (zones exclues ôtées)."""
         if reference_type in self._references:
-            return self._references[reference_type]
-        reference = self._load(reference_type)
-        if not isinstance(reference, CanonicalLayout):
+            return self._references[reference_type], self._raw.get(reference_type)
+        raw = self._load(reference_type)
+        reference = None if raw is None else prepare(raw, self.view)
+        if not isinstance(raw, CanonicalLayout):
             self._references[reference_type] = reference
-        return reference
+            if isinstance(raw, str):
+                self._raw[reference_type] = raw
+        return reference, raw
 
     def _load(self, reference_type: ArtifactType) -> object | None:
+        """La référence projetée, zones exclues retirées, **avant** le profil."""
         resolved = _resolve_ground_truth(self.document, self.view, reference_type)
         if resolved is None:
             return None
@@ -222,14 +230,7 @@ class ReferenceProbe:
                 exc,
             )
             return None
-        if isinstance(projected, str):
-            self._raw[reference_type] = projected
-        return None if projected is None else _prepare(projected, self.view)
-
-    def raw_reference(self, reference_type: ArtifactType) -> str | None:
-        """Le texte de la référence **avant** le profil de la vue, ou ``None``."""
-        self.reference(reference_type)
-        return self._raw.get(reference_type)
+        return projected
 
     def zones(self, reference_type: ArtifactType) -> ExclusionZones | None:
         """Les zones exclues de la VT de ``reference_type`` (D-322), ou ``None`` ;
@@ -452,7 +453,7 @@ def _context_for(
     reference_type, hypothesis_type = signature
     if candidate.uri is None:
         return None, "output_missing", ()
-    reference = probe.reference(reference_type)
+    reference, raw_reference = probe.reference_and_raw(reference_type)
     if reference is None:
         return None, "gt_unreadable", ()
     try:
@@ -474,12 +475,16 @@ def _context_for(
         DocContext(
             document_id=probe.document.id,
             reference=reference,
-            hypothesis=_prepare(raw, probe.view),
+            hypothesis=prepare(raw, probe.view),
             partial=partial,
             inherited=inherited,
             layout_text_level=layout_text_level,
-            raw_reference=probe.raw_reference(reference_type),
+            raw_reference=raw_reference if isinstance(raw_reference, str) else None,
             raw_hypothesis=raw if isinstance(raw, str) else None,
+            raw_layouts=(raw_reference, raw)
+            if isinstance(raw_reference, CanonicalLayout)
+            and isinstance(raw, CanonicalLayout)
+            else None,
         ),
         "available",
         tuple(
@@ -663,13 +668,6 @@ def _project_side(
         return None, ()
     projected = get_projector(spec.projector_name)(representation, spec.params)
     return projected, projection_qualifiers(spec.projector_name, representation)
-
-
-def _prepare(representation: object, view: EvaluationView) -> object:
-    """Applique la normalisation de la vue (profil + ``char_exclude``) au texte."""
-    if not isinstance(representation, str):
-        return representation
-    return prepare_text(representation, view)
 
 
 __all__ = [

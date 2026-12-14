@@ -8,7 +8,8 @@ enregistrements :
 - au **CER par région** (``reference_region_cer``, ``reference_group_cer``), elle
   compare une paire de textes par région de la VT : :func:`region_unit` (D-416).
   Les paires viennent de la métrique elle-même (``region_pairs``) ; l'unité les
-  range bout à bout, séparées par une ligne vide, des deux côtés.
+  range bout à bout, séparées par une ligne vide, des deux côtés. Leurs textes
+  sont préparés par le profil de la vue, ligne à ligne (D-435).
 
 Les comptes retombent exactement sur la statistique publiée, ou l'unité est
 refusée (``EvaluationError``).
@@ -17,8 +18,8 @@ refusée (``EvaluationError``).
 from __future__ import annotations
 
 from bisect import bisect_right
-from collections.abc import Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field, replace
 from functools import partial
 
 from cinoc.adapters.storage.error_index_store import (
@@ -30,7 +31,7 @@ from cinoc.app.error_types import ErrorTypes
 from cinoc.app.ground_truth_lines import GroundTruthLines
 from cinoc.domain.evaluation import EvaluationView
 from cinoc.domain.layout import Line
-from cinoc.evaluation.context import ScoredTexts
+from cinoc.evaluation.context import DocContext, ScoredTexts
 from cinoc.evaluation.occurrences import (
     Occurrence,
     check_counts,
@@ -38,8 +39,8 @@ from cinoc.evaluation.occurrences import (
     occurrences,
     tolerated,
 )
-from cinoc.evaluation.region_attribution import RegionPair
-from cinoc.evaluation.representations import prepare_text
+from cinoc.evaluation.region_attribution import RegionPair, layout_pairs
+from cinoc.evaluation.representations import prepare_text, text_folder
 from cinoc.evaluation.statistics import EditCounts, ErrorCounts
 from cinoc.formats._geometry import Box, geometry_box
 
@@ -118,27 +119,100 @@ def text_unit(
     )
 
 
+@dataclass(frozen=True)
+class RegionPairs:
+    """Les paires de textes que compare la métrique, et les mêmes **avant** le
+    profil de la vue (``None`` : rien à ranger à part)."""
+
+    scored: tuple[RegionPair, ...]
+    raw: tuple[RegionPair, ...] | None = None
+
+
+def region_pairs_of(context: DocContext, *, grouped: bool) -> RegionPairs:
+    """Les paires que compare la métrique, et les mêmes **avant** le profil de la
+    vue (D-435) : de quoi ranger à part ce que le profil replie. L'appariement des
+    régions est géométrique ; s'il diffère entre les deux, rien n'est rangé à part
+    plutôt qu'à la mauvaise paire."""
+    pairs = layout_pairs(context, grouped=grouped)
+    if context.raw_layouts is None:
+        return RegionPairs(pairs, None)
+    reference, hypothesis = context.raw_layouts
+    raw = layout_pairs(
+        replace(context, reference=reference, hypothesis=hypothesis), grouped=grouped
+    )
+    same = [p.region_id for p in raw] == [p.region_id for p in pairs]
+    return RegionPairs(pairs, raw if same else None)
+
+
 def region_unit(
     key: UnitKey,
     observation_id: str | None,
     stat: ErrorCounts,
-    pairs: tuple[RegionPair, ...],
+    pairs: RegionPairs,
     *,
+    view: EvaluationView,
     types: ErrorTypes,
     page: GroundTruthLines | None,
 ) -> IndexedUnit:
     """L'unité notée au CER par région : les éditions de chaque paire, à leur
-    place dans les textes mis bout à bout. La métrique compare les textes bruts
-    de la mise en page, sans profil : aucune différence n'y est tolérée.
+    place dans les textes mis bout à bout. La métrique compare les textes de la
+    mise en page sous le profil de la vue, ligne à ligne (D-435) : ce qu'il
+    replie est rangé à part, comme en texte (G4).
 
     La ligne d'une occurrence est celle de la VT **reconnue** à sa boîte et à son
     texte ; si une seule ligne de l'unité ne l'est pas, aucune ne l'est."""
-    numbers = _line_numbers(page)
+    fold = text_folder(view) or str
+    numbers = _line_numbers(page, fold)
     located = page is not None and all(
         (pair.lines or not pair.reference)
         and all(_number(line, numbers) for line in pair.lines if line.text)
-        for pair in pairs
+        for pair in pairs.scored
     )
+    blocks, lines = _placed(pairs.scored, numbers if located else None, occurrences)
+    check_counts(blocks, stat)
+    folded: list[OccurrenceRecord] = []
+    if pairs.raw is not None:
+        found, at = _placed(
+            pairs.raw,
+            _line_numbers(page, str) if located else None,
+            lambda reference, hypothesis: tolerated(reference, hypothesis, fold),
+        )
+        folded = [
+            _record(key, o, line=line, rule=_rule(view), types=types)
+            for o, line in zip(found, at, strict=True)
+        ]
+    return IndexedUnit(
+        unit=UnitRecord(
+            *key,
+            observation_id,
+            sum(o.substitutions for o in blocks),
+            sum(o.deletions for o in blocks),
+            sum(o.insertions for o in blocks),
+            stat.reference_length,
+            located,
+            located,
+        ),
+        text=TextRecord(
+            *key,
+            REGION_SEPARATOR.join(pair.reference for pair in pairs.scored),
+            REGION_SEPARATOR.join(pair.hypothesis for pair in pairs.scored),
+        ),
+        found=[
+            _record(key, o, line=line, rule=None, types=types)
+            for o, line in zip(blocks, lines, strict=True)
+        ],
+        folded=folded,
+    )
+
+
+def _placed(
+    pairs: tuple[RegionPair, ...],
+    numbers: dict[tuple[Box, str], int] | None,
+    find: Callable[[str, str], Sequence[Occurrence]],
+) -> tuple[list[Occurrence], list[int | None]]:
+    """Les occurrences que ``find`` trouve dans chaque paire, à leur place dans les
+    textes mis bout à bout, et la ligne de la VT de chacune (``None`` sans
+    ``numbers``)."""
     blocks: list[Occurrence] = []
     lines: list[int | None] = []
     ref_at = hyp_at = 0
@@ -147,10 +221,10 @@ def region_unit(
         for line in pair.lines:
             starts.append(at)
             at += len(line.text) + 1
-        for o in occurrences(pair.reference, pair.hypothesis):
+        for o in find(pair.reference, pair.hypothesis):
             lines.append(
                 _number(pair.lines[_line_of(starts, o) - 1], numbers)
-                if located and starts
+                if numbers is not None and starts
                 else None
             )
             blocks.append(
@@ -166,28 +240,7 @@ def region_unit(
             )
         ref_at += len(pair.reference) + len(REGION_SEPARATOR)
         hyp_at += len(pair.hypothesis) + len(REGION_SEPARATOR)
-    check_counts(blocks, stat)
-    return IndexedUnit(
-        unit=UnitRecord(
-            *key,
-            observation_id,
-            sum(o.substitutions for o in blocks),
-            sum(o.deletions for o in blocks),
-            sum(o.insertions for o in blocks),
-            stat.reference_length,
-            located,
-            located,
-        ),
-        text=TextRecord(
-            *key,
-            REGION_SEPARATOR.join(pair.reference for pair in pairs),
-            REGION_SEPARATOR.join(pair.hypothesis for pair in pairs),
-        ),
-        found=[
-            _record(key, o, line=line, rule=None, types=types)
-            for o, line in zip(blocks, lines, strict=True)
-        ],
-    )
+    return blocks, lines
 
 
 def _line_of(starts: Sequence[int], occurrence: Occurrence) -> int:
@@ -202,15 +255,18 @@ def _line_of(starts: Sequence[int], occurrence: Occurrence) -> int:
     return bisect_right(starts, at)
 
 
-def _line_numbers(page: GroundTruthLines | None) -> dict[tuple[Box, str], int]:
-    """(boîte, texte) → rang (à partir de 1) de chaque ligne de la VT."""
+def _line_numbers(
+    page: GroundTruthLines | None, fold: Callable[[str], str]
+) -> dict[tuple[Box, str], int]:
+    """(boîte, texte sous ``fold``) → rang (à partir de 1) de chaque ligne de la VT :
+    une ligne de la mise en page notée porte son texte préparé (D-435)."""
     if page is None:
         return {}
     numbers: dict[tuple[Box, str], int] = {}
-    for rank, known in enumerate(
+    for rank, (box, text) in enumerate(
         zip(page.boxes, page.text.split("\n"), strict=True), start=1
     ):
-        numbers.setdefault(known, rank)
+        numbers.setdefault((box, fold(text)), rank)
     return numbers
 
 
@@ -247,4 +303,12 @@ def _rule(view: EvaluationView) -> str:
     return " + ".join(parts) or "aucune"
 
 
-__all__ = ["REGION_SEPARATOR", "IndexedUnit", "UnitKey", "region_unit", "text_unit"]
+__all__ = [
+    "REGION_SEPARATOR",
+    "IndexedUnit",
+    "RegionPairs",
+    "UnitKey",
+    "region_pairs_of",
+    "region_unit",
+    "text_unit",
+]

@@ -47,6 +47,7 @@ from cinoc.adapters.storage.error_index_store import (
     PageRecord,
     Table,
 )
+from cinoc.app import _indexed_unit as region_units
 from cinoc.app._index_fingerprint import index_fingerprint
 from cinoc.app._index_identity import (
     IndexIdentityError,
@@ -69,7 +70,6 @@ from cinoc.domain.errors import CinocError
 from cinoc.domain.run_spec import RunSpec
 from cinoc.evaluation.context import ScoredLayouts, ScoredTexts
 from cinoc.evaluation.errors import EvaluationError
-from cinoc.evaluation.region_attribution import RegionPair, layout_pairs
 from cinoc.evaluation.result import RunResult
 from cinoc.evaluation.statistics import EditCounts, ErrorCounts
 
@@ -233,7 +233,7 @@ def build_error_index(
         )
     collector = StructureCollector(spec)
     texts: dict[UnitKey, ScoredTexts] = {}
-    regions: dict[UnitKey, tuple[RegionPair, ...]] = {}
+    regions: dict[UnitKey, region_units.RegionPairs] = {}
 
     def keep(scored: ScoredTexts | ScoredLayouts) -> None:
         key = (scored.view, scored.pipeline, scored.document)
@@ -246,7 +246,9 @@ def build_error_index(
             if metric in REGION_METRICS:
                 # Les paires seules sont gardées, pas les mises en page.
                 grouped = REGION_METRICS[metric]
-                regions[key] = layout_pairs(scored.context, grouped=grouped)
+                regions[key] = region_units.region_pairs_of(
+                    scored.context, grouped=grouped
+                )
 
     try:
         rescored = run(
@@ -288,8 +290,9 @@ def build_error_index(
                 )  # fmt: skip
             elif isinstance(stat, ErrorCounts) and key in regions:
                 unit = region_unit(
-                    key, observation_id, stat, regions[key], types=types, page=page
-                )
+                    key, observation_id, stat, regions[key],
+                    view=views[key[0]], types=types, page=page,
+                )  # fmt: skip
             else:
                 raise ErrorIndexError(
                     f"{_named(key)} : le run publie {metrics[key[0]]}, que la "

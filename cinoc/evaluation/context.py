@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from cinoc.domain.layout import ResolvedTextLevel
+from cinoc.domain.layout import CanonicalLayout, ResolvedTextLevel
 
 
 @dataclass(frozen=True)
@@ -40,6 +40,9 @@ class DocContext:
     #: que le profil replie (G4, D-407). Aucune métrique ne les lit.
     raw_reference: str | None = None
     raw_hypothesis: str | None = None
+    #: Les deux **mises en page** avant le profil (référence, hypothèse), pour la
+    #: même raison (D-435) ; ``None`` pour un texte. Aucune métrique ne les lit.
+    raw_layouts: tuple[CanonicalLayout, CanonicalLayout] | None = None
 
 
 @dataclass(frozen=True)

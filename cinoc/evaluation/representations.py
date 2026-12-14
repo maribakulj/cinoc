@@ -7,12 +7,13 @@ la couche 2 ; les autres types (``LAYOUT``…) arrivent avec leur tranche.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 from cinoc.domain.artifacts import ArtifactType
 from cinoc.domain.errors import FormatError
 from cinoc.domain.evaluation import EvaluationView
-from cinoc.domain.layout import CanonicalLayout
+from cinoc.domain.layout import CanonicalLayout, Line, Region
 from cinoc.evaluation.errors import EvaluationError
 from cinoc.evaluation.ner import EntitySet, parse_entities
 from cinoc.formats.layout_xml import layout_xml_kind, parse_layout_xml
@@ -107,6 +108,24 @@ def view_profile(view: EvaluationView) -> NormalizationProfile | None:
         raise EvaluationError(str(exc)) from exc
 
 
+def text_folder(view: EvaluationView) -> Callable[[str], str] | None:
+    """La normalisation de la vue (profil + ``char_exclude``), résolue une fois ;
+    ``None`` quand elle ne change rien (comparaison brute, rien d'exclu)."""
+    profile = view_profile(view)
+    excluded = frozenset(view.char_exclude or ())
+    if profile is None and not excluded:
+        return None
+
+    def fold(text: str) -> str:
+        if profile is not None:
+            text = profile.normalize(text)
+        if excluded:
+            text = "".join(char for char in text if char not in excluded)
+        return text
+
+    return fold
+
+
 def prepare_text(text: str, view: EvaluationView) -> str:
     """Applique la normalisation de la vue (profil + ``char_exclude``) à un texte.
 
@@ -114,13 +133,62 @@ def prepare_text(text: str, view: EvaluationView) -> str:
     analyses qui chargent leurs propres textes (bilan de correction) passent
     par ici — une seule implémentation, symétrique GT/hypothèse.
     """
-    profile = view_profile(view)
-    if profile is not None:
-        text = profile.normalize(text)
-    if view.char_exclude:
-        excluded = set(view.char_exclude)
-        text = "".join(char for char in text if char not in excluded)
-    return text
+    fold = text_folder(view)
+    return text if fold is None else fold(text)
 
 
-__all__ = ["load_representation", "prepare_text", "view_profile"]
+def prepare(representation: object, view: EvaluationView) -> object:
+    """Applique la normalisation de la vue au texte : celui d'un texte, ou celui de
+    chaque ligne d'une mise en page (D-435) ; les entités gardent leurs formes."""
+    if isinstance(representation, CanonicalLayout):
+        return prepare_layout(representation, view)
+    if isinstance(representation, str):
+        return prepare_text(representation, view)
+    return representation
+
+
+def prepare_layout(layout: CanonicalLayout, view: EvaluationView) -> CanonicalLayout:
+    """La même normalisation, appliquée au texte de chaque ligne (et de chaque mot)
+    d'une mise en page : les CER de la vue ``structure`` comparent ce que le
+    résultat dit qu'ils comparent (D-285, D-435). Géométrie, identifiants et ordre
+    ne changent pas.
+
+    **Ligne par ligne** : un profil qui recolle une césure (``dehyphenated``) ne
+    recolle rien d'une ligne à l'autre ; la mise en page garde ses lignes. Un texte
+    de ligne qui contient un saut de ligne (une sortie scindée plus tard, une VT
+    JSON) est préparé morceau par morceau : le saut reste un saut, comme entre deux
+    lignes, au lieu de devenir une espace."""
+    whole = text_folder(view)
+    if whole is None:
+        return layout
+
+    def fold(text: str) -> str:
+        return "\n".join(whole(part) for part in text.split("\n"))
+
+    def line(item: Line) -> Line:
+        words = tuple(w.model_copy(update={"text": fold(w.text)}) for w in item.words)
+        return item.model_copy(update={"text": fold(item.text), "words": words})
+
+    def region(item: Region) -> Region:
+        return item.model_copy(
+            update={
+                "lines": tuple(line(x) for x in item.lines),
+                "regions": tuple(region(x) for x in item.regions),
+            }
+        )
+
+    pages = tuple(
+        page.model_copy(update={"regions": tuple(region(r) for r in page.regions)})
+        for page in layout.pages
+    )
+    return layout.model_copy(update={"pages": pages})
+
+
+__all__ = [
+    "load_representation",
+    "prepare",
+    "prepare_layout",
+    "prepare_text",
+    "text_folder",
+    "view_profile",
+]
