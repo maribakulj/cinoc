@@ -787,6 +787,11 @@ suivantes ne les répètent pas.
   change aucun chiffre (D-410). Une note garde l'empreinte du résultat sur
   lequel elle a été écrite ; s'il est remplacé, elle se dit « autre résultat » et
   ne se juge plus (D-418).
+- **La structure, pour un agent** : outils MCP `structure_search` et
+  `structure_group` (zones et événements de lignes de l'index, avec les
+  statistiques publiées sur lesquelles ils retombent) ; la consigne
+  `diagnostiquer` regarde la mise en page, puis la page, avant de conclure
+  (D-428).
 - **La structure dans l'index des erreurs** : `cinoc errors build` range aussi,
   pour toutes les pages, les zones de la vérité terrain et de chaque sortie
   (boîte, catégorie, statut, paire, rang de lecture, groupe) et les événements

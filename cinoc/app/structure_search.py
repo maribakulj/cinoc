@@ -23,6 +23,7 @@ from cinoc.adapters.storage.structure_index_store import (
 )
 from cinoc.app._structure_unit import LINE_EVENTS, ZONE_STATUSES
 from cinoc.app.error_index import MAX_LIMIT, ErrorIndexError, open_index
+from cinoc.app.structure_index import LINE_EVENT_METRICS, ZONE_METRIC
 from cinoc.evaluation.region_types import CATEGORIES
 
 StructureKind = Literal["zones", "lines"]
@@ -30,6 +31,12 @@ StructureKind = Literal["zones", "lines"]
 STRUCTURE_GROUPS: dict[str, tuple[str, ...]] = {
     "zones": ("status", "types", "document", "pipeline"),
     "lines": ("event", "document", "pipeline"),
+}
+#: Les statistiques publiées sur lesquelles chaque sorte retombe (H1) : la
+#: provenance de ce qu'une page rend.
+BASIS: dict[str, tuple[str, ...]] = {
+    "zones": (ZONE_METRIC,),
+    "lines": tuple(sorted(LINE_EVENT_METRICS)),
 }
 _KEYS = {
     "status": ("side", "status"),
@@ -63,6 +70,8 @@ class StructurePage(BaseModel):
 
     run_id: str
     kind: StructureKind
+    #: Les statistiques publiées sur lesquelles ces lignes retombent (H1).
+    basis: tuple[str, ...]
     total: int
     rows: tuple[dict[str, str | int | None], ...]
     next_offset: int | None
@@ -82,6 +91,8 @@ class StructureGroupPage(BaseModel):
 
     run_id: str
     kind: StructureKind
+    view: str | None
+    basis: tuple[str, ...]
     by: str
     total_groups: int
     rows: tuple[StructureGroupRow, ...]
@@ -104,6 +115,7 @@ def search_structure(result_path: Path, query: StructureQuery) -> StructurePage:
     return StructurePage(
         run_id=run_id,
         kind=query.kind,
+        basis=BASIS[query.kind],
         total=total,
         rows=rows,
         next_offset=following if following < total else None,
@@ -137,6 +149,8 @@ def group_structure(
     return StructureGroupPage(
         run_id=run_id,
         kind=query.kind,
+        view=query.view,
+        basis=BASIS[query.kind],
         by=by,
         total_groups=total,
         rows=tuple(

@@ -53,6 +53,7 @@ from cinoc.evaluation.result import RunResult
 from cinoc.evaluation.run_comparability import comparability
 from cinoc.interfaces._mcp_actions import ACTION_TOOLS, AgentActions, register_actions
 from cinoc.interfaces._mcp_catalog import CATALOG_TOOLS, register_catalog
+from cinoc.interfaces._mcp_structure import STRUCTURE_TOOLS, register_structure
 from cinoc.interfaces.web.catalog import available_reports, resolve_report
 from cinoc.reports.compare import compare_runs
 from cinoc.reports.composition_diff import paired_differences
@@ -79,7 +80,7 @@ READ_TOOLS: tuple[str, ...] = (
     "line_image",
     "notes_list",
     "note_add",
-) + CATALOG_TOOLS
+) + STRUCTURE_TOOLS + CATALOG_TOOLS
 
 #: Tous les outils : ceux d'action n'existent que si une personne a donné un
 #: dossier de specs (``cinoc mcp --specs-dir``), jamais en mode public.
@@ -123,6 +124,11 @@ _DIAGNOSE = """Diagnostiquer le run {run}.
    chacune pour en voir les occurrences en contexte et les pages où elles
    tombent ; line_image pour regarder la ligne d'une occurrence. Sans index,
    l'outil le dit : ne concluez rien sur les erreurs.
+   Si une vue note la mise en page : structure_group (kind="lines", by="event")
+   puis (by="document") pour les pages les plus touchées ; structure_group
+   (by="types", side="output") pour les types de zones confondus ;
+   structure_search sur ces pages pour les zones et les lignes en cause ; puis
+   page_image sur chacune : regardez la page avant toute conclusion.
 5. Rendez des constats, chacun avec sa preuve : run, vue, métrique, pipeline,
    document, valeur ou occurrence, et ce que montre l'image. Un constat sans
    preuve n'en est pas un ; un nombre qui n'est pas rendu par un outil ne
@@ -261,6 +267,8 @@ def build_server(
             return resolve_report(root, run)
         except PathSecurityError as exc:
             raise RunQueryError(f"run {run!r} introuvable dans le dossier.") from exc
+
+    register_structure(server, indexed)
 
     @server.tool()
     def errors_search(
