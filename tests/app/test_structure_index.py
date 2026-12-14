@@ -80,6 +80,7 @@ def shaped(tmp_path: Path) -> tuple[Path, RunSpec]:
         registry=_registry(),
         code_version="t",
         resume_store=ResumeStore(tmp_path / "cache"),
+        paths_root=tmp_path,  # images relatives au dossier : la page les relit
     )
     dump_run_result(result, tmp_path / "run.json")
     return tmp_path, spec
@@ -92,6 +93,7 @@ def _build(root: Path, spec: RunSpec) -> str:
         resume_dir=root / "cache",
         registry=_registry(),
         code_version="t",
+        paths_root=root,
     ).fingerprint
 
 

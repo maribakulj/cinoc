@@ -787,6 +787,10 @@ suivantes ne les répètent pas.
   change aucun chiffre (D-410). Une note garde l'empreinte du résultat sur
   lequel elle a été écrite ; s'il est remplacé, elle se dit « autre résultat » et
   ne se juge plus (D-418).
+- **La page à calques** : les zones de l'index (vérité terrain, sorties)
+  dessinées sur la page, colorées par statut, par catégorie ou numérotées dans
+  l'ordre de lecture, avec leur légende — outil MCP `page_image` avec `layers`,
+  section « Calques » de la page Document (D-429).
 - **La structure, pour un agent** : outils MCP `structure_search` et
   `structure_group` (zones et événements de lignes de l'index, avec les
   statistiques publiées sur lesquelles ils retombent) ; la consigne

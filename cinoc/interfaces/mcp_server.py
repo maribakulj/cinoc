@@ -34,6 +34,7 @@ from cinoc.app.error_index import (
     group_occurrences,
     search_occurrences,
 )
+from cinoc.app.layered_page import LayerQuery, Reading, layered_page
 from cinoc.app.notebook import Evidence, NoteInput, add_note, list_notes
 from cinoc.app.portable_paths import confine_image_refs
 from cinoc.app.report_images import image_ref_for
@@ -164,6 +165,13 @@ def build_server(
             raise RunQueryError(f"run {run!r} introuvable dans le dossier.") from exc
         return confine_image_refs(results.load(path), root)
 
+    def indexed(run: str) -> Path:
+        """Le ``RunResult`` du run, dont l'index des erreurs est voisin."""
+        try:
+            return resolve_report(root, run)
+        except PathSecurityError as exc:
+            raise RunQueryError(f"run {run!r} introuvable dans le dossier.") from exc
+
     @server.tool()
     def runs_list() -> list[str]:
         """Les runs du dossier (noms à passer aux autres outils)."""
@@ -209,14 +217,37 @@ def build_server(
         return document_detail(load(run), document).model_dump(mode="json")
 
     @server.tool()
-    def page_image(run: str, document: str) -> Any:  # un `Image` du SDK
-        """La page d'un document, en JPEG réduit (plus grand côté 1100 px)."""
+    def page_image(
+        run: str,
+        document: str,
+        layers: list[str] | None = None,
+        reading: Reading = "status",
+        view: str | None = None,
+        page: int = 1,
+    ) -> Any:  # un `Image` du SDK, et la légende des calques
+        """La page d'un document, en JPEG réduit (plus grand côté 1100 px).
+        Avec ``layers`` (``truth`` et des noms de pipelines) : les zones de
+        l'index de structure dessinées dessus — colorées par ``status``, par
+        ``category``, ou numérotées dans l'``order`` de lecture —, suivies de la
+        légende (couche, clé, couleur, nombre de zones dessinées ;
+        ``truth_seen_by`` : le pipeline dont la VT porte les statuts)."""
         result = load(run)
         ref = image_ref_for(result, document, image_root=root)
-        raw = None if ref is None else thumbnail_bytes(ref, max_px=PAGE_PX)
-        if raw is None:
+        if not layers:
+            raw = None if ref is None else thumbnail_bytes(ref, max_px=PAGE_PX)
+            if raw is None:
+                raise RunQueryError(f"pas d'image lisible pour {document!r}.")
+            return Image(data=raw, format="jpeg")
+        query = LayerQuery(layers=tuple(layers), reading=reading, view=view, page=page)
+        drawn = (
+            None
+            if ref is None
+            else layered_page(indexed(run), document, ref, query, max_px=PAGE_PX)
+        )
+        if drawn is None:
             raise RunQueryError(f"pas d'image lisible pour {document!r}.")
-        return Image(data=raw, format="jpeg")
+        legend = drawn.plan.model_dump(mode="json", exclude={"boxes"})
+        return [Image(data=drawn.jpeg, format="jpeg"), legend]
 
     @server.tool()
     def compare(run_a: str, run_b: str) -> dict[str, Any]:
@@ -260,13 +291,6 @@ def build_server(
                 view=view, metric=metric, pipelines=tuple(pipelines or ())
             ),
         ).model_dump(mode="json")
-
-    def indexed(run: str) -> Path:
-        """Le ``RunResult`` du run, dont l'index des erreurs est voisin."""
-        try:
-            return resolve_report(root, run)
-        except PathSecurityError as exc:
-            raise RunQueryError(f"run {run!r} introuvable dans le dossier.") from exc
 
     register_structure(server, indexed)
 

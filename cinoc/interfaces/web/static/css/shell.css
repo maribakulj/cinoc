@@ -1356,6 +1356,7 @@ table.data a { color: var(--fern-deep); font-weight: 500; }
 .doc-line { position: absolute; border: 1px solid rgba(58, 110, 165, 0.35); }
 .doc-line.flagged { border: 2px solid var(--bad, #b42318); background: rgba(180, 35, 24, 0.08); }
 .doc-line:target { outline: 3px solid var(--bad, #b42318); }
+.layer-swatch { display: inline-block; width: 1em; height: 1em; border: 3px solid; vertical-align: middle; }
 .doc-texts { display: flex; flex-direction: column; gap: 12px; }
 .doc-unit tr:target { background: rgba(180, 35, 24, 0.12); }
 .err-line { max-height: 48px; max-width: 360px; display: block; }

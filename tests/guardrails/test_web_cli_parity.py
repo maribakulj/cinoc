@@ -153,6 +153,9 @@ PARITE: dict[str, str] = {
     "GET /reports/{name}/document/{document_id}": "cli:errors",
     # L'image d'une ligne découpée dans la page, comme le fac-similé.
     "GET /reports/{name}/line/{document_id}": "transport",
+    # La page à calques (D-429) : les zones de l'index dessinées sur la page, comme
+    # l'outil MCP `page_image` avec `layers` ; un dérivé d'image, du transport.
+    "GET /reports/{name}/layers/{document_id}": "transport",
     # Juger des découpages (D-422) : l'inspection que `cinoc inspect --json` a
     # enregistrée, servie ; un avis, la capacité de `cinoc notes add`.
     "GET /inspections/{name}": "cli:inspect",
@@ -489,6 +492,7 @@ FRONT: dict[str, str] = {
     "GET /reports/{name}/image/{document_id}": "page:routers/reports.py",
     "GET /reports/{name}/facsimile/{document_id}": "page:routers/reports.py",
     "GET /reports/{name}/line/{document_id}": "page:routers/_errors_page.py",
+    "GET /reports/{name}/layers/{document_id}": "page:routers/_document_page.py",
     "GET /reports/{name}/document/{document_id}": "vue",
     "GET /inspections/{name}": "vue",
     "GET /inspections/{name}/image/{document_id}": "page:routers/inspections.py",

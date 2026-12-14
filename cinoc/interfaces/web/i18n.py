@@ -340,6 +340,14 @@ _STRINGS: dict[str, dict[str, str]] = {
         "doc_no_lines": "Pas de lignes sur l'image : la VT n'est pas une mise en "
         "page dont le texte est celui que la vue a noté.",
         "doc_truncated": "Occurrences tronquées : la recherche les donne toutes.",
+        "doc_layers_title": "Calques",
+        "doc_layers_desc": "Les zones de l'index de structure sur la page.",
+        "doc_layers_seen_by": "Statuts de la VT vus par",
+        "doc_layers_reading": "Couleur :",
+        "doc_layers_status": "statut",
+        "doc_layers_category": "catégorie",
+        "doc_layers_order": "ordre de lecture",
+        "doc_layers_unplaced": "Zones sans page dimensionnée, non dessinées :",
         "errors_col_image": "Image de la ligne",
         "notes_title": "Carnet",
         "notes_desc": "Ce que des personnes et des agents disent de cette page. "
@@ -680,6 +688,14 @@ _STRINGS: dict[str, dict[str, str]] = {
         "doc_no_lines": "No lines on the image: the ground truth is not a layout "
         "whose text is the one the view scored.",
         "doc_truncated": "Occurrences truncated: the search gives them all.",
+        "doc_layers_title": "Layers",
+        "doc_layers_desc": "The zones of the structure index on the page.",
+        "doc_layers_seen_by": "Ground-truth statuses as seen by",
+        "doc_layers_reading": "Colour:",
+        "doc_layers_status": "status",
+        "doc_layers_category": "category",
+        "doc_layers_order": "reading order",
+        "doc_layers_unplaced": "Zones on a page with no size, not drawn:",
         "errors_col_image": "Line image",
         "notes_title": "Notebook",
         "notes_desc": "What people and agents say about this page. The notebook "
