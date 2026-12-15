@@ -22,6 +22,7 @@ from cinoc.reports.engine_badges import engine_cell, engine_order
 from cinoc.reports.html import escape, localized, view_label
 from cinoc.reports.metric_categories import is_established
 from cinoc.reports.section import Html, SectionContext
+from cinoc.reports.sections._tables import is_agreement_view
 
 #: Métrique affichée d'emblée ; les autres établies sont repliées.
 _PRIMARY = "cer"
@@ -39,7 +40,10 @@ def _macro_size(documents: tuple[str, ...] | None) -> str:
 
 
 def _comparison_block(
-    payload: ComparisonPayload, order: dict[str, int], lang: str
+    payload: ComparisonPayload,
+    order: dict[str, int],
+    lang: str,
+    agreement: bool = False,
 ) -> str:
     th_a = localized(lang, "Moteur A", "Engine A")
     th_b = localized(lang, "Moteur B", "Engine B")
@@ -70,13 +74,15 @@ def _comparison_block(
     if glob.macro_documents is not None:
         macro_fr = f"macro sur {len(glob.macro_documents)} documents : {macro or '—'}"
         macro_en = f"macro over {len(glob.macro_documents)} documents: {macro or '—'}"
+    first_fr = "plus proche de la référence" if agreement else "meilleur"
+    first_en = "closest to the reference" if agreement else "best"
     legend = localized(
         lang,
         f"Support global : {len(glob.micro_documents)} documents communs à tous "
-        f"les moteurs — tri sur le micro (meilleur en premier) : "
+        f"les moteurs — tri sur le micro ({first_fr} en premier) : "
         f"{ranking or '—'} ; {macro_fr}.",
         f"Global support: {len(glob.micro_documents)} documents common to all "
-        f"engines — ranking on the micro (best first): {ranking or '—'}; "
+        f"engines — ranking on the micro ({first_en} first): {ranking or '—'}; "
         f"{macro_en}.",
     )
     return (
@@ -189,16 +195,20 @@ class PairedComparisonSection:
             if not comparisons and not inventions:
                 continue
             head = f"<h3>{escape(view_label(view, lang))}</h3>\n" if multi else ""
+            agreement = is_agreement_view(result, view)
             main = [c for c in comparisons if c.metric == _PRIMARY]
             others = [c for c in comparisons if c.metric != _PRIMARY]
-            inner = "".join(_comparison_block(c, order, lang) for c in main)
+            inner = "".join(_comparison_block(c, order, lang, agreement) for c in main)
             if others:
                 summary = localized(
                     lang, "Autres métriques établies", "Other established metrics"
                 )
                 inner += (
                     f"<details><summary>{summary}</summary>"
-                    + "".join(_comparison_block(c, order, lang) for c in others)
+                    + "".join(
+                        _comparison_block(c, order, lang, agreement)
+                        for c in others
+                    )
                     + "</details>\n"
                 )
             inner += "".join(_invention_block(i, order, lang) for i in inventions)

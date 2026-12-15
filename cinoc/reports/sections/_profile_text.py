@@ -153,6 +153,26 @@ def comparability(view: EvaluationView, lang: str) -> str:
     )
 
 
+def agreement_html(view: EvaluationView | None, lang: str) -> str:
+    """L'avertissement d'une vue contre une **référence OCR** (D-438), ou rien :
+    ses chiffres sont un écart entre deux lectures, et zéro n'y dit pas « juste »."""
+    if view is None or not view.against_ocr_reference:
+        return ""
+    return localized(
+        lang,
+        '<p><strong>Écart à une référence OCR, pas une erreur.</strong> '
+        "La référence est la sortie d'un OCR, avec ses propres fautes : zéro veut "
+        "dire « identique à elle », pas « juste », et un texte parfait n'y est pas à "
+        "zéro. L'ordre va du plus proche au plus éloigné ; il ne dit pas lequel lit "
+        "le mieux.</p>\n",
+        '<p><strong>Distance to an OCR reference, not an error.</strong> '
+        "The reference is itself an OCR output, with its own mistakes: zero means "
+        "“identical to it”, not “correct”, and a perfect text does not score zero. "
+        "The order runs from closest to farthest; it does not say which one reads "
+        "best.</p>\n",
+    )
+
+
 def convention_html(view: EvaluationView, lang: str) -> str:
     """Paragraphe « Normalisation : … » placé sous le titre d'une vue."""
     label = localized(lang, "Normalisation", "Normalisation")
@@ -164,4 +184,4 @@ def convention_html(view: EvaluationView, lang: str) -> str:
     )
 
 
-__all__ = ["comparability", "convention_html", "profile_definition"]
+__all__ = ["agreement_html", "comparability", "convention_html", "profile_definition"]

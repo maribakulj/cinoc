@@ -266,6 +266,8 @@ PARITE_CLI: dict[str, str] = {
     # contrôle de segmentation de milliers de pages, rangé sur le disque de qui
     # l'analyse, et écrit son YAML à côté ; le téléverser sur le serveur pour le
     # relire n'aurait pas de sens. Le `--check` et le run, eux, ont leur route.
+    # `corpus reference` (D-438) aussi : il relit le **cache** d'un run
+    # (`--resume-dir`) sur le disque de qui l'a lancé, sans aucun moteur.
     "corpus": "web:POST /api/corpus",
     "list": "web:GET /engines",
     "history": "web:GET /history",

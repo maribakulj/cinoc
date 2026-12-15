@@ -200,6 +200,13 @@ class EvaluationView(BaseModel):
             data.pop("target_step", None)
         return data
 
+    @property
+    def against_ocr_reference(self) -> bool:
+        """Vrai si la vue compare à une **référence OCR** (``REFERENCE_TEXT``), pas
+        à une vérité terrain : ses chiffres sont un écart entre deux lectures, pas
+        une erreur (D-438)."""
+        return self.projection_for(ArtifactType.REFERENCE_TEXT) is not None
+
     def accepts(self, artifact_type: ArtifactType) -> bool:
         """Vrai si cette vue peut consommer un artefact du type donné."""
         return artifact_type in self.candidate_types
@@ -333,7 +340,14 @@ class InferenceFamilies(BaseModel):
         """Refuse une hypothèse qui nomme une vue, une métrique de cette vue ou un
         pipeline que le run ne porte pas — au chargement, pas après un run payé."""
         metrics = {view.name: view.metric_names for view in views}
+        agreement = {view.name for view in views if view.against_ocr_reference}
         for hypothesis in (*self.primary, *self.secondary):
+            if hypothesis.view in agreement:
+                raise CinocError(
+                    f"hypothèse sur la vue {hypothesis.view!r} : elle compare à une "
+                    "référence OCR, pas à une vérité terrain — un écart plus petit "
+                    "n'y prouve pas une meilleure lecture."
+                )
             if hypothesis.view not in metrics:
                 raise CinocError(
                     f"hypothèse sur la vue {hypothesis.view!r} : la spec ne "
