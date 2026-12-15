@@ -33,7 +33,15 @@ _ZONES = {
 }
 
 
-def _with_zones(spec: RunSpec, folder: Path, payload: object = _ZONES) -> RunSpec:
+#: Le run de ``test_resumed_units`` note du **texte** : des zones n'y sont pas
+#: situables et un tel run est refusé (D-437). Le fichier reste déclaré, haché et
+#: archivé — ce que ces tests vérifient —, sans zone à appliquer.
+_TEXT_ZONES = {**_ZONES, "zones": []}
+
+
+def _with_zones(
+    spec: RunSpec, folder: Path, payload: object = _TEXT_ZONES
+) -> RunSpec:
     documents = []
     for document in spec.corpus.documents:
         zones = folder / f"{document.id}.exclusions.json"
@@ -135,7 +143,7 @@ def test_the_archive_carries_the_zones_and_replays_without_the_original(
         (truth,) = document.ground_truths
         assert truth.exclusions is not None
         assert Path(truth.exclusions).is_relative_to(tmp_path / "archive")
-        assert json.loads(Path(truth.exclusions).read_text()) == _ZONES
+        assert json.loads(Path(truth.exclusions).read_text()) == _TEXT_ZONES
     # ``reproduce`` exige l'égalité stricte des mesures et des identités.
     reproduced = archive.reproduce()
     assert reproduced.manifest.corpus_identity == result.manifest.corpus_identity
