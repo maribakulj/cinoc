@@ -223,6 +223,15 @@ suivantes ne les répètent pas.
   qu'elle ignorait. L'index range à part, à leur ligne, les différences que le
   profil replie dans une mise en page, comme en texte (G4).
 
+- **Les zones exclues sortent avant une projection en texte ; un côté texte est
+  refusé (D-437).** Une vue qui compare en texte deux mises en page (projection
+  `layout_to_text` d'une spec écrite à la main) gardait le texte des zones : elles
+  n'étaient retirées qu'après la projection, quand plus rien ne se situe. Elles
+  sortent maintenant des deux côtés avant. Un run dont un côté est un texte — une
+  VT texte qui déclare des zones, une sortie texte face à une VT qui en a — est
+  refusé avant le premier appel de moteur, au lieu de compter en insertions le
+  texte que la VT a écarté.
+
 **Format**
 
 - **Enregistrement par étape** (refonte des contrats, tranche 2, D-313) :

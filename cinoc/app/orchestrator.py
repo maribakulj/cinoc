@@ -70,6 +70,7 @@ from cinoc.evaluation.result import (
 )
 from cinoc.evaluation.runner import evaluate_run
 from cinoc.evaluation.scoring import unusable_ground_truths
+from cinoc.evaluation.zone_reach import unlocatable_zones
 from cinoc.pipeline.environment import IdentityProbe
 from cinoc.pipeline.executor import PipelineExecutor
 from cinoc.pipeline.protocols import Module
@@ -296,6 +297,11 @@ def run(
         raise OrchestrationError(
             f"{len(unusable)} vérité(s) terrain référencée(s) mais absente(s) du "
             f"disque ou illisible(s) : {shown}{more}. Rien n'a été exécuté."
+        )
+    if unlocated := unlocatable_zones(spec, metric_registry):
+        raise OrchestrationError(
+            "zones exclues inapplicables, un côté texte ne se situe pas sur la page "
+            f"(D-437) : {' ; '.join(unlocated[:5])}. Rien n'a été exécuté."
         )
     documents = spec.corpus.documents
     total_units = len(spec.pipelines) * len(documents)

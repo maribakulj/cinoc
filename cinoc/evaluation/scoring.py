@@ -217,10 +217,10 @@ class ReferenceProbe:
             return None
         ground_truth, native_type = resolved
         try:
+            zones = zones_of(ground_truth.exclusions)
             projected, self._qualifiers[reference_type] = _project_side(
-                ground_truth.uri, native_type, reference_type, self.view
+                ground_truth.uri, native_type, reference_type, self.view, zones
             )
-            projected = without_zones(projected, zones_of(ground_truth.exclusions))
         except EvaluationError as exc:
             # Une VT illisible est un fait du document (``gt_unreadable``), pas
             # la perte du run : la couverture le dit.
@@ -457,8 +457,12 @@ def _context_for(
     if reference is None:
         return None, "gt_unreadable", ()
     try:
-        hypothesis, hypothesis_qualifiers = _project_side(
-            candidate.uri, candidate.type, hypothesis_type, probe.view
+        raw, hypothesis_qualifiers = _project_side(
+            candidate.uri,
+            candidate.type,
+            hypothesis_type,
+            probe.view,
+            probe.zones(reference_type),
         )
     except EvaluationError as exc:
         # Un artefact référencé mais absent du disque (ou illisible) n'abat que
@@ -468,9 +472,8 @@ def _context_for(
         )
         found = Path(candidate.uri).is_file()
         return None, ("output_unreadable" if found else "output_missing"), ()
-    if hypothesis is None:
+    if raw is None:
         return None, "output_unreadable", ()
-    raw = without_zones(hypothesis, probe.zones(reference_type))
     return (
         DocContext(
             document_id=probe.document.id,
@@ -650,15 +653,18 @@ def _project_side(
     native_type: ArtifactType,
     target_type: ArtifactType,
     view: EvaluationView,
+    zones: ExclusionZones | None = None,
 ) -> tuple[object | None, tuple[Qualifier, ...]]:
     """Charge ``uri`` dans son type natif, projette vers ``target_type`` si besoin ;
-    rend aussi les étiquettes de la projection (``order_by_id``).
+    rend aussi les étiquettes de la projection (``order_by_id``). Les ``zones``
+    exclues sortent d'une mise en page **avant** sa projection : projetée en texte,
+    elle ne se situe plus (D-437, ``zone_reach``).
 
     Identité si types égaux ou tous deux *text-like* (même représentation ``str``).
     Sinon une ``ProjectionSpec`` de la vue doit pont(er) ``native → target`` ; à
     défaut, ``None`` (jonction non applicable, pas de comparaison factice).
     """
-    representation = load_representation(uri, native_type)
+    representation = without_zones(load_representation(uri, native_type), zones)
     if native_type == target_type or (
         native_type in _TEXT_LIKE and target_type in _TEXT_LIKE
     ):

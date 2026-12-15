@@ -196,13 +196,18 @@ def test_a_multi_page_layout_is_refused(tmp_path: Path) -> None:
 # --------------------------------------------------------------------------- #
 
 
-def _scores(tmp_path: Path, zones: object | None) -> dict[str, object]:
+def _scores(
+    tmp_path: Path, zones: object | None, *, as_text: bool = False
+) -> dict[str, object]:
+    """Les scores d'une sortie de mise en page contre la VT de mise en page ;
+    ``as_text`` : sous une vue qui projette les deux côtés en texte (``cer``)."""
     from datetime import UTC, datetime
 
     from cinoc.domain.artifacts import Artifact, ArtifactType
     from cinoc.domain.corpus import CorpusSpec
     from cinoc.domain.documents import DocumentRef, GroundTruthRef
     from cinoc.domain.evaluation import EvaluationSpec, EvaluationView
+    from cinoc.domain.projection import ProjectionSpec
     from cinoc.domain.run import RunManifest
     from cinoc.evaluation.registry import MetricRegistry, register_default_metrics
     from cinoc.evaluation.runner import evaluate_run
@@ -246,17 +251,27 @@ def _scores(tmp_path: Path, zones: object | None) -> dict[str, object]:
     fixed = datetime(2026, 1, 1, tzinfo=UTC)
     registry = MetricRegistry()
     register_default_metrics(registry)
+    view = EvaluationView(
+        name="structure",
+        candidate_types=frozenset({ArtifactType.LAYOUT}),
+        metric_names=("line_detection", "line_spurious_rate"),
+    )
+    if as_text:
+        view = EvaluationView(
+            name="texte",
+            candidate_types=frozenset({ArtifactType.LAYOUT}),
+            metric_names=("cer",),
+            projections_by_source_type={
+                ArtifactType.LAYOUT: ProjectionSpec(
+                    source_type=ArtifactType.LAYOUT,
+                    target_type=ArtifactType.RAW_TEXT,
+                    projector_name="layout_to_text",
+                )
+            },
+        )
     result = evaluate_run(
         corpus=CorpusSpec(name="c", documents=(document,)),
-        evaluation=EvaluationSpec(
-            views=(
-                EvaluationView(
-                    name="structure",
-                    candidate_types=frozenset({ArtifactType.LAYOUT}),
-                    metric_names=("line_detection", "line_spurious_rate"),
-                ),
-            )
-        ),
+        evaluation=EvaluationSpec(views=(view,)),
         pipeline_outputs={
             "seg": {
                 "doc1": {
@@ -308,3 +323,18 @@ def test_unreadable_zones_make_the_truth_unreadable(tmp_path: Path) -> None:
     for score in scores.values():
         assert score.stat is None  # type: ignore[attr-defined]
         assert score.availability == "gt_unreadable"  # type: ignore[attr-defined]
+
+
+def test_zones_leave_both_sides_before_a_projection_to_text(tmp_path: Path) -> None:
+    """Une vue qui compare en texte deux mises en page (``layout_to_text``) : les
+    zones sortent des deux côtés **avant** la projection, sinon le texte des zones
+    compte (D-437). Sans zones, « omise » / « lue », « bruit » sont des erreurs."""
+    (tmp_path / "brut").mkdir()
+    (tmp_path / "zones").mkdir()
+    raw = _scores(tmp_path / "brut", None, as_text=True)["cer"]
+    assert raw.value > 0  # type: ignore[attr-defined]
+    zoned = _scores(tmp_path / "zones", _ZONE, as_text=True)["cer"]
+    assert zoned.availability == "available"  # type: ignore[attr-defined]
+    stat = zoned.stat  # type: ignore[attr-defined]
+    edits = stat.substitutions + stat.deletions + stat.insertions
+    assert (edits, stat.reference_length) == (0, 5)
