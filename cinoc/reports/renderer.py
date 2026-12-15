@@ -10,6 +10,7 @@ import base64
 from collections.abc import Mapping
 
 from cinoc.evaluation.result import RunResult
+from cinoc.reports.analysis_coverage import Analysis, absence_of
 from cinoc.reports.compare_widget import compare_widget
 from cinoc.reports.csv_export import run_result_csv
 from cinoc.reports.embedded import inline_script
@@ -21,7 +22,7 @@ from cinoc.reports.section import Html, Section, SectionContext
 _SECTION_LABELS = {
     "key_measures": "Mesures clés",
     "overview": "Vue d'ensemble",
-    "corpus_composition": "Composition",
+    "corpus_composition": "Composition du corpus",
     "applicability": "Applicabilité",
     "by_engine": "Par moteur",
     "paired_comparison": "Comparaison appariée",
@@ -55,7 +56,7 @@ _SECTION_LABELS = {
 _SECTION_LABELS_EN = {
     "key_measures": "Key measures",
     "overview": "Overview",
-    "corpus_composition": "Composition",
+    "corpus_composition": "Corpus composition",
     "applicability": "Applicability",
     "by_engine": "By engine",
     "paired_comparison": "Paired comparison",
@@ -65,6 +66,7 @@ _SECTION_LABELS_EN = {
     "dispersion": "Dispersion",
     "cross_engine": "Cross-engine",
     "engine_duel": "Per-document duel",
+    "word_errors": "Word map",
     "conformity": "HIPE conformity",
     "structure": "Layout structure",
     "segmentation": "Segmentation (quality control)",
@@ -134,6 +136,9 @@ _SECTION_MODE: dict[str, str] = {
     **{detail: mode for mode, detail in _DETAIL_OF_MODE.items()},
 }
 
+
+#: Les sections par document (l'onglet « Pages » de l'app, le mode Explorer).
+_DOCUMENT_SECTIONS = frozenset({"documents", *_DETAIL_OF_MODE.values()})
 
 #: Sections **intrinsèquement larges** (tableaux multi-colonnes, galeries, charts
 #: pleine largeur) : elles prennent toute la largeur dans le flux de cartes
@@ -335,24 +340,14 @@ class ReportRenderer:
         images: Mapping[str, str] | None = None,
         facsimiles: Mapping[str, str] | None = None,
     ) -> str:
-        known = {
-            score.metric
-            for pipeline in result.pipelines
-            for score in result.principal_aggregate(pipeline)
-        }
+        known = _known_metrics(result)
         ctx = SectionContext(
             title=title,
             lang=lang,
             images=images or {},
             facsimiles=facsimiles or {},
         )
-        rendered: list[tuple[str, str]] = []
-        for section in self._sections:
-            if section.requires and not set(section.requires) <= known:
-                continue  # no-orphan : métriques requises absentes
-            html = section.render(result, ctx)
-            if html is not None:
-                rendered.append((section.name, html))
+        rendered = self._filled(self._sections, result, ctx, known)
         # 2 modes (Rapport/Explorer) : bascule (→ chrome) + corps (→ main).
         # Sections rendues serveur ; ``report.js`` bascule l'affichage.
         switch, body = _mode_layout(rendered, lang)
@@ -369,6 +364,51 @@ class ReportRenderer:
         return render_document(
             title, Html(body), footer=footer, lang=lang, tabs=switch, meta=meta
         )
+
+
+    @staticmethod
+    def _filled(
+        sections: tuple[Section, ...],
+        result: RunResult,
+        ctx: SectionContext,
+        known: set[str],
+    ) -> list[tuple[str, str]]:
+        """Les sections que ``result`` remplit, avec leur HTML."""
+        rendered: list[tuple[str, str]] = []
+        for section in sections:
+            if section.requires and not set(section.requires) <= known:
+                continue  # no-orphan : métriques requises absentes
+            html = section.render(result, ctx)
+            if html is not None:
+                rendered.append((section.name, html))
+        return rendered
+
+    def coverage(self, result: RunResult, lang: str = "fr") -> tuple[Analysis, ...]:
+        """Chaque analyse du rapport, présente ou non dans celui de ``result`` et,
+        absente, pourquoi (D-441). **La section elle-même** décide, pas une seconde
+        liste de conditions qui dériverait. Les vues par document, présentes dès
+        qu'il y a un document et les plus lourdes à rendre, n'y sont pas."""
+        wanted = tuple(s for s in self._sections if s.name not in _DOCUMENT_SECTIONS)
+        filled = self._filled(
+            wanted, result, SectionContext(lang=lang), _known_metrics(result)
+        )
+        present = {name for name, _html in filled}
+        return tuple(
+            Analysis(
+                name=s.name,
+                label=_label(s.name, lang),
+                absent=None if s.name in present else absence_of(s.name, result),
+            )
+            for s in wanted
+        )
+
+
+def _known_metrics(result: RunResult) -> set[str]:
+    return {
+        score.metric
+        for pipeline in result.pipelines
+        for score in result.principal_aggregate(pipeline)
+    }
 
 
 def default_report_renderer() -> ReportRenderer:

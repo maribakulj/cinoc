@@ -55,7 +55,6 @@ def document_page_context(
     context: dict[str, object] = {
         "report_name": name,
         "run_title": name,
-        "report_href": f"{base}?lang={lang}",
         "document": document,
         "errors_href": f"{base}/errors?"
         + urlencode({"document": document, "lang": lang}),

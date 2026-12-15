@@ -753,6 +753,10 @@ suivantes ne les répètent pas.
   restent à relire ; sur chaque page, la ligne choisie agrandie, la VT face à ce
   que lit chaque chaîne, l'avis à côté, la page suivante au clavier. L'index des
   erreurs passe au schéma 7 : un index existant est à reconstruire.
+- **Synthèse d'un run** (D-441) : un run s'ouvre sur ses taux par chaîne avec un
+  point par page, ses pages les plus fautives et cinq questions à déplier ; la
+  page dit aussi quelles analyses manquent et comment les obtenir. Le rapport
+  complet reste à un onglet de là.
 
 **Le banc**
 

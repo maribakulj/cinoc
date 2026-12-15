@@ -72,7 +72,6 @@ def errors_page_context(
     base = f"/reports/{quote(name, safe='')}"
     context: dict[str, object] = {
         "report_name": name,
-        "report_href": f"{base}?lang={lang}",
         "base": base,
         "filters": filters,
         "kinds": {kind: t[f"errors_kind_{kind}"] for kind in _KINDS},

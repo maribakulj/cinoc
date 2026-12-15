@@ -1340,3 +1340,48 @@ table.data a { color: var(--fern-deep); font-weight: 500; }
 .notes { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .note-verdict { display: flex; gap: 8px; margin-top: 6px; }
 .note-error { color: var(--bad, #b42318); }
+
+/* === Onglets d'un run, synthèse === */
+.run-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.run-tabs a { padding: 8px 16px; border-radius: 999px; color: var(--ink); text-decoration: none; font-size: 14px; }
+.run-tabs a:hover { background: var(--surface); }
+.run-tabs [aria-current] { background: var(--ink); color: var(--paper); }
+.sum-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; margin-bottom: 12px; }
+.sum-head h2, .sum-questions h2 { font-family: var(--display); font-size: 20px; font-weight: 700; }
+.sum-mark-key { color: var(--vermillion-deep); font-weight: 600; }
+.sum-chains { min-width: 760px; }
+.sum-chains tbody th { width: 26%; }
+.sum-axis, .sum-strip { width: 38%; }
+.sum-axis, .sum-strip { min-width: 240px; }
+.sum-questions .hint a, .sum-bars a, .sum-facts a { text-decoration: underline; text-underline-offset: 3px; }
+.sum-axis svg, .sum-strip svg, .sum-bars svg { display: block; }
+.sum-axis text { font-size: 11px; fill: var(--g-400); }
+.sum-strip line { stroke: var(--g-100); }
+.sum-strip circle, .sum-bars rect { fill: var(--ink); }
+.sum-strip rect { fill: var(--vermillion); }
+.sum-main { font-size: 15px; font-weight: 600; }
+.sum-facts { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 14px; font-size: 14px; }
+.sum-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 16px; margin-bottom: 10px; }
+.sum-thumbs a { color: var(--ink); font-size: 14px; overflow-wrap: anywhere; }
+.sum-thumbs img { display: block; width: 100%; height: 140px; object-fit: cover; object-position: top; border: 1px solid var(--g-150); border-radius: 10px; margin-bottom: 6px; }
+.sum-questions details { border-top: 1px solid var(--g-100); }
+.sum-questions h2 { margin-bottom: 12px; }
+.sum-questions summary { padding: 14px 0; font-size: 16px; font-weight: 600; cursor: pointer; }
+.sum-questions details > :not(summary) { margin-bottom: 14px; }
+.sum-prose { font-size: 14px; max-width: 80ch; }
+.sum-prose ul { padding-left: 20px; margin: 8px 0; }
+.sum-bars { list-style: none; padding: 0; display: grid; gap: 8px; max-width: 760px; font-size: 14px; }
+.sum-bars li { display: grid; grid-template-columns: minmax(0, 240px) minmax(0, 1fr) 72px; align-items: center; gap: 12px; }
+.sum-bars .num { text-align: right; font-variant-numeric: tabular-nums; }
+.sum-method { display: grid; grid-template-columns: minmax(0, 240px) minmax(0, 1fr); gap: 6px 16px; font-size: 14px; }
+.sum-method dt { font-weight: 600; overflow-wrap: anywhere; }
+.sum-method dd { margin: 0; overflow-wrap: anywhere; }
+.sum-absent { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.sum-absent > div { background: var(--surface); border-radius: var(--r-md); padding: 18px; display: grid; gap: 8px; align-content: start; justify-items: start; min-width: 0; font-size: 14px; }
+.sum-absent h3 { font-size: 16px; font-weight: 600; }
+.sum-absent pre { max-width: 100%; }
+@media (max-width: 640px) {
+  .sum-bars li { grid-template-columns: minmax(0, 1fr) 72px; }
+  .sum-bars svg { grid-column: 1 / -1; grid-row: 2; }
+  .sum-method { grid-template-columns: minmax(0, 1fr); }
+}

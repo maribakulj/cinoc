@@ -373,7 +373,8 @@
     function reportTerminal(state, job) {
       if (state === "done" && job.report_name) {
         var link = document.createElement("a");
-        link.href = "/reports/" + encodeURIComponent(job.report_name);
+        link.href = "/reports/" + encodeURIComponent(job.report_name) +
+          "/summary";
         link.className = "btn btn-primary";
         link.textContent = resultEl.dataset.open || "report";
         resultEl.appendChild(link);

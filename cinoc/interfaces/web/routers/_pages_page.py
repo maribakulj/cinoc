@@ -37,8 +37,6 @@ def pages_page_context(
     base = f"/reports/{quote(name, safe='')}"
     context: dict[str, object] = {
         "run_title": name,
-        "report_href": f"{base}?lang={lang}",
-        "errors_href": f"{base}/errors?lang={lang}",
         "problem": None,
     }
     try:

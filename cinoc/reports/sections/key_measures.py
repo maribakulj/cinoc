@@ -69,12 +69,12 @@ _PRIMARY = "cer"
 _LABELS: dict[str, str] = {"cmer": "cMER"}
 
 
-def _label(metric: str) -> str:
+def established_label(metric: str) -> str:
     return _LABELS.get(metric, metric.upper())
 
 
 @dataclass(frozen=True)
-class _Durations:
+class Durations:
     """Durées par page d'un pipeline : toutes, et séparées selon leur source."""
 
     all: float
@@ -82,7 +82,7 @@ class _Durations:
     resumed: tuple[float, ...]
 
 
-def _seconds_per_page(usage: tuple[DocumentUsage, ...]) -> dict[str, _Durations]:
+def seconds_per_page(usage: tuple[DocumentUsage, ...]) -> dict[str, Durations]:
     """Durée par page de chaque pipeline : Σ durées / n unités.
 
     Sur les unités **produites** dont la durée est mesurée : une unité en
@@ -101,10 +101,10 @@ def _seconds_per_page(usage: tuple[DocumentUsage, ...]) -> dict[str, _Durations]
                 unit.pipeline, []
             ).append(duration)
     names = sorted(set(measured) | set(resumed))
-    out: dict[str, _Durations] = {}
+    out: dict[str, Durations] = {}
     for name in names:
         values = (*measured.get(name, ()), *resumed.get(name, ()))
-        out[name] = _Durations(
+        out[name] = Durations(
             all=sum(values) / len(values),
             measured=tuple(measured.get(name, ())),
             resumed=tuple(resumed.get(name, ())),
@@ -140,7 +140,7 @@ class KeyMeasuresSection:
         views = ordered_unique(p.view for p in result.pipelines)
         multi = len(views) > 1
         specs = {v.name: v for v in result.manifest.view_specs}
-        durations = _seconds_per_page(result.usage)
+        durations = seconds_per_page(result.usage)
         blocks: list[str] = []
         for view in views:
             pipes = [p for p in result.pipelines if p.view == view]
@@ -169,7 +169,7 @@ class KeyMeasuresSection:
                     homonym_hints(result.manifest),
                 )
                 + f'<p class="muted">{other_quality_legend(result, lang)}</p>\n'
-                + self._principal_hypotheses(
+                + principal_hypotheses(
                     result, view, order, lang, view_label(view, lang) if multi else None
                 )
                 + self._rank_test(
@@ -219,7 +219,7 @@ class KeyMeasuresSection:
         result: RunResult,
         pipes: list[PipelineResult],
         cols: list[str],
-        durations: dict[str, _Durations],
+        durations: dict[str, Durations],
         order: dict[str, int],
         lang: str,
         hints: dict[str, str],
@@ -227,7 +227,7 @@ class KeyMeasuresSection:
         th_engine = localized(lang, "Moteur", "Engine")
         headers = "".join(
             f'<th class="num-cell sortable" aria-sort="none">'
-            f'{escape(_label(m))} {"↑" if higher_is_better(m) else "↓"}</th>'
+            f'{escape(established_label(m))} {"↑" if higher_is_better(m) else "↓"}</th>'
             for m in cols
         )
         if durations:
@@ -285,49 +285,6 @@ class KeyMeasuresSection:
             '<table class="data sortable">\n<thead><tr>'
             f"<th>{th_engine}</th>{headers}</tr></thead>\n"
             f"<tbody>{''.join(body)}</tbody>\n</table>\n"
-        )
-
-    @staticmethod
-    def _principal_hypotheses(
-        result: RunResult,
-        view: str,
-        order: dict[str, int],
-        lang: str,
-        label: str | None = None,
-    ) -> str:
-        """Les hypothèses de la **famille principale** déclarées sur cette vue, telles
-        que le payload les publie : Δ = A − B, p, p corrigée de Holm, IC, unités
-        (à différence non nulle) et n₀ requis. Sans déclaration, la phrase qui le
-        dit : aucune inférence confirmatoire n'est publiée, le Δ ponctuel reste au
-        tableau."""
-        scope = "" if label is None else f" ({escape(label)})"
-        head = localized(
-            lang,
-            f"<strong>Hypothèse principale{scope}</strong> — ",
-            f"<strong>Main hypothesis{scope}</strong> — ",
-        )
-        rows = [
-            row
-            for row_view, row in paired_rows(result)
-            if row_view == view and row.family == "primary"
-        ]
-        if not rows:
-            txt = localized(
-                lang,
-                "aucune hypothèse principale déclarée sur cette vue : aucune "
-                "inférence confirmatoire (voir la section d'inférence pour les "
-                "analyses de rangs).",
-                "no main hypothesis declared on this view: no confirmatory "
-                "inference (see the inference section for the rank analyses).",
-            )
-            return f'<p class="muted">{head}{txt}</p>\n'
-        n0: dict[str, int] = {f.role: f.n0_required for f in families(result)}
-        lines = "".join(
-            f"<li>{KeyMeasuresSection._line(row, n0, order, lang)}</li>" for row in rows
-        )
-        return (
-            f'<p class="muted">{head}</p>\n<ul class="muted">{lines}</ul>\n'
-            + independence_note(result, lang)
         )
 
     @staticmethod
@@ -429,49 +386,92 @@ class KeyMeasuresSection:
             f" Each engine's macro CER — {unit} — {scope}: {shown}.",
         )
 
-    @staticmethod
-    def _line(
-        row: PairedInferenceRow, n0: Mapping[str, int], order: dict[str, int], lang: str
-    ) -> str:
-        a, b = row.pair
-        pair = f"{engine_cell(a, order.get(a, 0))} − {engine_cell(b, order.get(b, 0))}"
-        required = n0.get(row.family or "primary", 0)
-        family = role_label(row.family or "primary", lang)
-        if row.status == "not_estimable":
-            return localized(
-                lang,
-                f"{pair}, {escape(row.metric)} {row.estimand} : Δ = "
-                f"{delta_text(row.delta, lang)} — non estimable "
-                f"({escape(reason_text(row.reason, lang))}).",
-                f"{pair}, {escape(row.metric)} {row.estimand}: Δ = "
-                f"{delta_text(row.delta, lang)} — not estimable "
-                f"({escape(reason_text(row.reason, lang))}).",
-            )
-        units = localized(
+
+def principal_hypotheses(
+    result: RunResult,
+    view: str,
+    order: dict[str, int],
+    lang: str,
+    label: str | None = None,
+) -> str:
+    """Les hypothèses de la **famille principale** déclarées sur cette vue, telles
+    que le payload les publie : Δ = A − B, p, p corrigée de Holm, IC, unités
+    (à différence non nulle) et n₀ requis. Sans déclaration, la phrase qui le
+    dit : aucune inférence confirmatoire n'est publiée, le Δ ponctuel reste au
+    tableau."""
+    scope = "" if label is None else f" ({escape(label)})"
+    head = localized(
+        lang,
+        f"<strong>Hypothèse principale{scope}</strong> — ",
+        f"<strong>Main hypothesis{scope}</strong> — ",
+    )
+    rows = [
+        row
+        for row_view, row in paired_rows(result)
+        if row_view == view and row.family == "primary"
+    ]
+    if not rows:
+        txt = localized(
             lang,
-            f"{row.n_units} unités, {row.n_nonzero} à différence non nulle, n₀ requis "
-            f"{required}",
-            f"{row.n_units} units, {row.n_nonzero} with a nonzero difference, "
-            f"required n₀ {required}",
+            "aucune hypothèse principale déclarée sur cette vue : aucune "
+            "inférence confirmatoire (voir la section d'inférence pour les "
+            "analyses de rangs).",
+            "no main hypothesis declared on this view: no confirmatory "
+            "inference (see the inference section for the rank analyses).",
         )
+        return f'<p class="muted">{head}{txt}</p>\n'
+    n0: dict[str, int] = {f.role: f.n0_required for f in families(result)}
+    lines = "".join(
+        f"<li>{_hypothesis_line(row, n0, order, lang)}</li>" for row in rows
+    )
+    return (
+        f'<p class="muted">{head}</p>\n<ul class="muted">{lines}</ul>\n'
+        + independence_note(result, lang)
+    )
+
+
+def _hypothesis_line(
+    row: PairedInferenceRow, n0: Mapping[str, int], order: dict[str, int], lang: str
+) -> str:
+    a, b = row.pair
+    pair = f"{engine_cell(a, order.get(a, 0))} − {engine_cell(b, order.get(b, 0))}"
+    required = n0.get(row.family or "primary", 0)
+    family = role_label(row.family or "primary", lang)
+    if row.status == "not_estimable":
         return localized(
             lang,
             f"{pair}, {escape(row.metric)} {row.estimand} : Δ = "
-            f"{delta_text(row.delta, lang)} ; p = {p_text(row.p, lang)}, corrigée de "
-            f"Holm (famille {family}) : {p_text(row.p_holm, lang)} ; IC 95 % "
-            f"{interval_text(row, lang)} ({units}) — {status_label(row, lang)}.",
+            f"{delta_text(row.delta, lang)} — non estimable "
+            f"({escape(reason_text(row.reason, lang))}).",
             f"{pair}, {escape(row.metric)} {row.estimand}: Δ = "
-            f"{delta_text(row.delta, lang)}; p = {p_text(row.p, lang)}, Holm-corrected "
-            f"({family} family): {p_text(row.p_holm, lang)}; 95% CI "
-            f"{interval_text(row, lang)} ({units}) — {status_label(row, lang)}.",
+            f"{delta_text(row.delta, lang)} — not estimable "
+            f"({escape(reason_text(row.reason, lang))}).",
         )
+    units = localized(
+        lang,
+        f"{row.n_units} unités, {row.n_nonzero} à différence non nulle, n₀ requis "
+        f"{required}",
+        f"{row.n_units} units, {row.n_nonzero} with a nonzero difference, "
+        f"required n₀ {required}",
+    )
+    return localized(
+        lang,
+        f"{pair}, {escape(row.metric)} {row.estimand} : Δ = "
+        f"{delta_text(row.delta, lang)} ; p = {p_text(row.p, lang)}, corrigée de "
+        f"Holm (famille {family}) : {p_text(row.p_holm, lang)} ; IC 95 % "
+        f"{interval_text(row, lang)} ({units}) — {status_label(row, lang)}.",
+        f"{pair}, {escape(row.metric)} {row.estimand}: Δ = "
+        f"{delta_text(row.delta, lang)}; p = {p_text(row.p, lang)}, Holm-corrected "
+        f"({family} family): {p_text(row.p_holm, lang)}; 95% CI "
+        f"{interval_text(row, lang)} ({units}) — {status_label(row, lang)}.",
+    )
 
 
 def _mean(values: tuple[float, ...], lang: str) -> str:
     return localize_decimal(f"{sum(values) / len(values):.1f}", lang)
 
 
-def _duration_note(durations: dict[str, _Durations], lang: str) -> str:
+def _duration_note(durations: dict[str, Durations], lang: str) -> str:
     """Ce que ce run a mesuré, séparé de ce qu'il a relu du cache (D10).
 
     Une unité reprise (``--resume-dir``) garde la durée de sa première
@@ -523,4 +523,10 @@ def _duration_note(durations: dict[str, _Durations], lang: str) -> str:
     return f'<p class="muted">{head} ' + " ; ".join(parts) + ".</p>\n"
 
 
-__all__ = ["KeyMeasuresSection"]
+__all__ = [
+    "Durations",
+    "KeyMeasuresSection",
+    "established_label",
+    "principal_hypotheses",
+    "seconds_per_page",
+]
