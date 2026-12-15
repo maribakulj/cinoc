@@ -628,9 +628,10 @@ def _readable(uri: str, native_type: ArtifactType) -> bool:
 def _resolve_ground_truth(
     document: DocumentRef, view: EvaluationView, reference_type: ArtifactType
 ) -> tuple[GroundTruthRef, ArtifactType] | None:
-    """GT dont le type natif **alimente** ``reference_type`` (direct ou projeté)."""
+    """GT qui **alimente** ``reference_type`` (directe ou projetée) ; une vue contre
+    une référence OCR ne lit qu'elle, même à côté d'une VT (D-438)."""
     direct = document.gt_for(reference_type)
-    if direct is not None:
+    if direct is not None and not view.against_ocr_reference:
         return direct, reference_type
     for gt in document.ground_truths:
         spec = view.projection_for(gt.type)

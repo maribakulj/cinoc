@@ -94,6 +94,10 @@ ANALYSES_CONNUES: frozenset[str] = frozenset(COLLECTEURS.values()) | frozenset(
 )
 
 
+#: Contre une **référence OCR** (D-438) : montrer où deux lectures diffèrent. Le
+#: reste dit « erreur », « invention » ou « amélioré », et demande une VT.
+AGREEMENT_ANALYSES: frozenset[str] = frozenset({"document_texts", "document_lines"})
+
 #: Valeur de spec réclamant le **mode détaillé** — toutes les analyses.
 TOUTES_LES_ANALYSES = "toutes"
 
@@ -117,8 +121,6 @@ def _analyses_actives(evaluation: EvaluationSpec) -> frozenset[str] | None:
             + f" — connues : {', '.join(sorted(ANALYSES_CONNUES))}."
         )
     return voulues
-
-
 
 
 def evaluate_run(
@@ -178,7 +180,13 @@ def evaluate_run(
     for view in evaluation.views:
         series: _Series = {name: {} for name in view.metric_names}
         operational: _Operational = {name: {} for name in view.metric_names}
-        collectors = ViewCollectors(view, actives)
+        agreement = view.against_ocr_reference
+        wanted = actives
+        if agreement:
+            wanted = AGREEMENT_ANALYSES & (
+                AGREEMENT_ANALYSES if actives is None else actives
+            )
+        collectors = ViewCollectors(view, wanted)
         #: La **famille** de la vue : les pipelines dont une étape déclare un type
         #: candidat. Un pipeline hors vue n'entre dans aucun agrégat, support,
         #: tri ni test de cette vue, et ses échecs ne changent le support de
@@ -283,7 +291,8 @@ def evaluate_run(
             operational,
             empty_page,
         )
-        observed.extend(metric_series)
+        if not agreement:  # un écart plus petit ne prouve rien : aucun test
+            observed.extend(metric_series)
         analyses.extend(
             _support_analyses(
                 view.name,
@@ -294,6 +303,7 @@ def evaluate_run(
                 clusters,
                 corpus.cluster_weighting,
                 probes,
+                agreement,
             )
         )
         analyses.extend(
@@ -306,7 +316,7 @@ def evaluate_run(
         # Analyses **autonomes** (≠ collecteurs) : elles lisent corpus /
         # pipeline_outputs / usage directement, hors du cycle observe→build.
         calibration = None
-        if actives is None or "calibration" in actives:
+        if wanted is None or "calibration" in wanted:
             # Les confiances de l'étape **notée** (D-285, D9) : celles d'un OCR
             # ne disent rien du texte qu'un LLM a corrigé derrière lui.
             calibration = calibration_analysis(
@@ -314,14 +324,14 @@ def evaluate_run(
             )
         if calibration is not None:
             analyses.append(calibration)
-        if "cer" in view.metric_names and (actives is None or "economics" in actives):
+        if "cer" in view.metric_names and (wanted is None or "economics" in wanted):
             economics = economics_analysis(
                 view.name, "cer", series["cer"], usage, manifest, scored=scored_ids
             )
             if economics is not None:
                 analyses.append(economics)
         correction = None
-        if actives is None or "correction" in actives:
+        if wanted is None or "correction" in wanted:
             correction = correction_analysis(
                 view,
                 corpus,
@@ -334,7 +344,7 @@ def evaluate_run(
         # Ce qu'un correcteur a **refusé** de changer : invisible dans le texte
         # de sortie, donc invisible partout ailleurs.
         decisions = None
-        if actives is None or "decisions" in actives:
+        if wanted is None or "decisions" in wanted:
             undeclared = frozenset(
                 name
                 for name in pipeline_order
@@ -530,6 +540,7 @@ def _support_analyses(
     clusters: list[ClusterKey],
     weighting: str,
     probes: Mapping[str, ReferenceProbe],
+    agreement: bool,
 ) -> list[Analysis]:
     """Supports apparié et global, et invention hors référence, par métrique
     (aucune p : ce sont des supports, pas de l'inférence)."""
@@ -561,7 +572,7 @@ def _support_analyses(
         invention = invention_payload(
             metric, viewed, stats, document_ids, without, applicable
         )
-        if invention is not None:
+        if invention is not None and not agreement:
             out.append(Analysis(scope="corpus", view=view, payload=invention))
     return out
 

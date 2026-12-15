@@ -42,6 +42,7 @@ from cinoc.app import spec_coherence as coherence
 from cinoc.app.models import check_spec_models
 from cinoc.app.modules import ModuleRegistry
 from cinoc.app.modules.registry import check_spec_settings
+from cinoc.app.ocr_reference import reference_notes
 from cinoc.app.orchestrator import ArtifactSink, ProgressCallback
 from cinoc.app.orchestrator import run as run_orchestrator
 from cinoc.app.qc_recipe import qc_check_notes
@@ -117,7 +118,7 @@ def check_run(
     maintenant), réglages déclarés. Refuse en levant ; rend les notes."""
     coherence.check(spec)
     notes = check_spec_models(spec, live=live_models) + qc_check_notes(spec)
-    notes += coherence.views_without_truth(spec)
+    notes += coherence.views_without_truth(spec) + reference_notes(spec)
     check_spec_settings(spec, registry)
     return notes
 

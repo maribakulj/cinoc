@@ -117,11 +117,14 @@ def check(spec: RunSpec) -> None:
     # Importé ici : ``alto_corpus`` tire le dépôt de corpus, qui n'a rien à faire
     # dans le chargement de ce module (et le cycle serait réel).
     from cinoc.app.alto_corpus import refuse_self_reference  # noqa: PLC0415
+    from cinoc.app.ocr_reference import refuse_reference_as_candidate  # noqa: PLC0415
 
     check_region_class_settings(spec)
     # Un ALTO lu contre la vérité extraite de lui-même : zéro par construction,
     # pour une spec écrite à la main comme pour une recette (D-307).
     refuse_self_reference(spec)
+    # Même piège, la référence étant la sortie d'un OCR (D-438).
+    refuse_reference_as_candidate(spec)
 
 
 def independence_note(spec: RunSpec) -> str | None:

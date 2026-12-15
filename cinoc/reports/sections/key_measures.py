@@ -52,7 +52,7 @@ from cinoc.reports.sections._inference_text import (
     support_label,
     test_unit_label,
 )
-from cinoc.reports.sections._profile_text import convention_html
+from cinoc.reports.sections._profile_text import agreement_html, convention_html
 from cinoc.reports.sections._tables import (
     coverage,
     global_ranking,
@@ -161,7 +161,7 @@ class KeyMeasuresSection:
             # sans sa normalisation.
             spec = specs.get(view)
             if spec is not None:
-                head += convention_html(spec, lang)
+                head += agreement_html(spec, lang) + convention_html(spec, lang)
             blocks.append(
                 head
                 + self._table(

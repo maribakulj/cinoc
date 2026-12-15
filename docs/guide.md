@@ -115,7 +115,8 @@ What Cinoc does not do, or does at a cost, written where a user will read it:
 - **Exact macro sign‑flip is not free.** The exact paired sign‑flip test on the macro (per‑unit) estimand enumerates in integers: about 1.3 s at 500 units, 6 s at 2,000 units.
 - **The history does not tell excluded characters apart.** A history series is (corpus, normalisation profile, failure policy, headline quality, pipeline, view): two runs that differ only by `--char-exclude` fall in the same series, and the jump between them can read as a trend or a change‑point. Keep one `--char-exclude` per corpus, or read `cinoc compare`, which names a view defined otherwise (D-425).
 - **The `entites` view does not normalise entities.** It is declared under the default profile (`flat_text`) like every view, but `ner_f1` and `ner_f1_exact` compare the entities as written: the profile is a label there, not a treatment.
-- **Correction and calibration analyses read the plain‑text ground truth.** The correction balance and the calibration read the corpus's `RAW_TEXT` ground truth directly, not the view's resolution: on a corpus that has both a manual transcription and an OCR reference, they are computed against the manual one, also under the OCR‑reference view; on a corpus whose only ground truth is a layout, they are absent.
+- **Correction and calibration analyses read the plain‑text ground truth.** The correction balance and the calibration read the corpus's `RAW_TEXT` ground truth directly, not the view's resolution: on a corpus whose only ground truth is a layout, they are absent. They are never computed under an OCR‑reference view.
+- **A designated OCR reference recognises its own chain by its settings.** `cinoc corpus reference` compares bricks and settings (the label aside): the same engine run again with one setting changed is a different chain, so neither the refusal nor the note fires, although its errors are likely shared with the reference. `cinoc errors` still names the differences of such a view “errors”.
 - **Integrity is not authenticity.** An archive's checks prove its **integrity** — the bag matches its manifests and nothing was added. They prove its **authenticity** only if the root fingerprint is compared to an anchor obtained elsewhere (verdict `confirmed`); without it the verdict is `integrity only`.
 
 ---
@@ -439,6 +440,17 @@ cinoc corpus standardize raw/ --dest dataset/ --name "Hofdiarium" --stratum de/1
   --language de --license cc-by-4.0 --image-rights "Public Domain Mark" --attribution "SLUB Dresden"
 python scripts/publish_dataset.py dataset/ owner/hofdiarium   # then: cinoc corpus import curated owner/hofdiarium
 ```
+
+**No transcription yet? Compare to one of your own outputs.** `cinoc corpus reference` takes a chain that has already run and makes its texts the corpus's *OCR reference* — read back from the run's cache, no engine is called:
+
+```bash
+cinoc run run.yaml --resume-dir cache/ -o run.html
+cinoc corpus reference run.yaml --pipeline pero --resume-dir cache/   # → run.reference.yaml, next to run.yaml
+```
+
+This is **not a ground truth**, and the report never reads it as one. The view opens with a warning, *Distance to an OCR reference, not an error*; CER and WER keep their formula but are called a distance; the analyses that say “error”, “invention” or “improved” are not computed, no test is run, and a declared hypothesis on that view is refused. The reference chain itself cannot be scored against its own output (zero by construction), and a chain that starts from it — a corrector behind the same OCR — is announced before the run: leaving the text unchanged scores zero there, and every good correction moves away. Existing ground truths are kept, so both views read side by side.
+
+Use it to find where systems disagree (the pages worth transcribing) or to watch what changes between two versions. Do not use it to pick the best one: on 14 newspaper pages of the BnL set, Tesseract reads words better than Mistral OCR against the transcription (WER 0.155 and 0.206), and worse against PERO taken as reference (0.157 and 0.140).
 
 The written `corpus.yaml` holds the `corpus:` key of a run config, with **paths relative to itself** — move or archive the folder and it still resolves. Complete it in place with `pipelines:` and `evaluation:`, then `cinoc run` it; pasted into a config that lives in another folder, its paths would no longer resolve. Document identifiers are always written quoted (`id: '0009'`), so no YAML reader turns them into numbers.
 

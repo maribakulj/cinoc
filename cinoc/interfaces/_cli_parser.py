@@ -30,6 +30,7 @@ from cinoc.interfaces._mcp_command import add_mcp_parser
 from cinoc.interfaces._notes_command import add_notes_parser
 from cinoc.interfaces._qc_corpus_command import add_qc_parser
 from cinoc.interfaces._query_command import add_query_parser
+from cinoc.interfaces._reference_command import add_reference_parser
 
 if TYPE_CHECKING:  # pragma: no cover
     # Type de l'objet rendu par ``add_subparsers`` : ``argparse`` n'en publie
@@ -231,6 +232,7 @@ def _add_corpus(subparsers: _SousCommandes) -> None:
 
     add_standardize_parser(verbes)
     add_qc_parser(verbes)
+    add_reference_parser(verbes)
     trouve = verbes.add_parser(
         "discover", help="Liste les datasets curés Cinoc d'un compte HuggingFace."
     )

@@ -22,6 +22,7 @@ from cinoc.reports.sections._tables import (
     col_max,
     format_value,
     group_header_row,
+    is_agreement_view,
     is_displayed,
     metric_short_label,
     nonempty_metric_indices,
@@ -340,8 +341,11 @@ def _table_for_view(
     return (
         f"{head}"
         '<div class="table-scroll">'
-        f'<table class="data">\n<thead>{group_header_row(metrics, lang, lead=1)}'
-        f"<tr><th>Pipeline</th>{header}</tr></thead>\n"
+        '<table class="data">\n<thead>'
+        + group_header_row(
+            metrics, lang, lead=1, agreement=is_agreement_view(result, view_name)
+        )
+        + f"<tr><th>Pipeline</th>{header}</tr></thead>\n"
         f"<tbody>{''.join(body_rows)}</tbody>\n</table></div>\n"
         f"{bar_legend(lang)}{category_legend(metrics, lang)}"
     )

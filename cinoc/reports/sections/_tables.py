@@ -301,8 +301,27 @@ _GROUP_OF: dict[str, tuple[str, tuple[str, str]]] = {
 }
 
 
+def is_agreement_view(result: RunResult, view: str) -> bool:
+    """La vue compare-t-elle à une référence OCR, d'après le manifeste (D-438) ?"""
+    return any(
+        v.name == view and v.against_ocr_reference for v in result.manifest.view_specs
+    )
+
+
+#: Les mêmes groupes contre une **référence OCR** : un écart, pas une erreur (D-438).
+_AGREEMENT_GROUPS: dict[str, tuple[str, str]] = {
+    "char": ("Écart · caractère", "Character distance"),
+    "word": ("Écart · mot", "Word distance"),
+}
+
+
 def group_header_row(
-    metrics: list[str], lang: str, *, lead: int = 0, trail: int = 0
+    metrics: list[str],
+    lang: str,
+    *,
+    lead: int = 0,
+    trail: int = 0,
+    agreement: bool = False,
 ) -> str:
     """Rangée de **super-en-têtes** thématiques au-dessus des colonnes de métriques.
 
@@ -327,6 +346,8 @@ def group_header_row(
             if nxt is None or nxt[0] != key:
                 break
             span += 1
+        if agreement:
+            label = _AGREEMENT_GROUPS.get(key, label)
         text = label[1] if lang == "en" else label[0]
         cells.append(
             f'<th class="grp-head" colspan="{span}">{escape(text)}</th>'

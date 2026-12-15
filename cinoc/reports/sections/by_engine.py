@@ -40,6 +40,7 @@ from cinoc.reports.sections._tables import (
     global_ranking,
     group_header_row,
     in_ranking_order,
+    is_agreement_view,
     metric_th,
     nonempty_metric_indices,
     ordered_unique,
@@ -131,6 +132,7 @@ class EngineSection:
         # La flèche suit le sens de la métrique triée, comme la légende des
         # mesures clés : ↓ pour un taux d'erreur, ↑ pour une exactitude (N8).
         arrow = "↑" if higher_is_better(sort_metric) else "↓"
+        agreement = is_agreement_view(result, view)
         body: list[str] = []
         # Lignes ordonnées selon le tri global (un **tri** lisible, pas un rang
         # ordinal attribué : aucune colonne « # », aucun gagnant désigné).
@@ -198,7 +200,9 @@ class EngineSection:
             + prose
             + '<div class="table-scroll"><table class="data sortable">\n'
             "<thead>"
-            + group_header_row(display_metrics, lang, lead=1, trail=1)
+            + group_header_row(
+                display_metrics, lang, lead=1, trail=1, agreement=agreement
+            )
             + f"<tr><th>{th_engine}</th>{header}"
             f'<th class="num-cell">{th_dispersion}</th></tr></thead>\n'
             f"<tbody>{''.join(body)}</tbody>\n</table></div>\n"

@@ -232,6 +232,16 @@ suivantes ne les répètent pas.
   refusé avant le premier appel de moteur, au lieu de compter en insertions le
   texte que la VT a écarté.
 
+- **Une sortie d'OCR peut servir de référence, sans passer pour une vérité terrain
+  (D-438).** `cinoc corpus reference SPEC --pipeline NOM --resume-dir CACHE` fait des
+  textes d'une chaîne déjà exécutée la référence OCR du corpus. Une vue contre une
+  référence OCR affiche un **écart**, plus une erreur ; elle ne calcule plus le bilan
+  de correction, les analyses d'erreurs et d'invention, ni aucun test, et une
+  hypothèse déclarée sur elle est refusée. La chaîne de référence n'est pas notée
+  contre elle-même ; une chaîne qui part d'elle est annoncée avant le run. **Chiffres
+  changés** : sur un corpus qui a aussi une transcription, cette vue comparait à la
+  transcription ; elle compare maintenant à la référence que son nom annonce.
+
 **Format**
 
 - **Enregistrement par étape** (refonte des contrats, tranche 2, D-313) :
