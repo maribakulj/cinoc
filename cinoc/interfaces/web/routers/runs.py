@@ -6,7 +6,11 @@ recette, ses briques, ses réglages et ses étapes facultatives ; OCR seul, OCR 
 LLM, VLM, segmentation puis lecture, correction d'un ALTO — tout ce que la page
 sait lancer passe par là, et par la fonction de ``cinoc run --recipe``
 (``plan_recipe_run``, D-298). Sans entrée → le run de **démonstration**
-(``precomputed``, local).
+(``precomputed``, local). À la place de la file, ``segmentation`` lance la campagne
+de ``cinoc run --qc-segmentation``.
+
+``POST /api/runs/plan`` répond à la même requête sans rien exécuter : pages,
+chaînes, appels payants, avertissements (``plan_run``, celui de ``--check``).
 
 Ordre de garde (``_garder``, le même pour une spec déposée) : brique réservée à
 la CLI → ``403`` ; montage incohérent → ``422`` ; cible hors liste blanche →
@@ -26,13 +30,16 @@ protégées **CSRF**. Le ``RunResult`` produit atterrit dans le dossier vitrine.
 from __future__ import annotations
 
 import json
+import re
 import time
+import unicodedata
 import uuid
 from collections.abc import Iterator
+from typing import Self
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from cinoc.adapters.storage import JobStore
 from cinoc.app.corpus_upload import CorpusStore
@@ -51,6 +58,14 @@ from cinoc.app.modules.registry import (
     check_replay_sources,
     check_spec_settings,
 )
+from cinoc.app.qc_recipe import (
+    QC_CHAINS,
+    QC_RECIPES_DIR,
+    QC_UNITS,
+    SegmentationCampaign,
+    declared_triage,
+    plan_qc_segmentation,
+)
 from cinoc.app.recipe_catalog import recipe_catalog
 from cinoc.app.recipe_queue import (
     RecipeEntry,
@@ -58,6 +73,7 @@ from cinoc.app.recipe_queue import (
     plan_recipe_run,
 )
 from cinoc.app.recipes import RecipeError, referenced_kinds, spec_for_corpus
+from cinoc.app.run_case import BudgetError, check_budget, estimate_cost, plan_run
 from cinoc.app.security import HostNotAllowedError, check_endpoint_settings
 from cinoc.app.spec_coherence import SpecCoherenceError
 from cinoc.app.spec_coherence import check as coherence_check
@@ -89,7 +105,8 @@ class ScoringFields(BaseModel):
 
 
 class LaunchRequest(ScoringFields):
-    """Corps (optionnel) : une file de recettes + un corpus, ou rien (démo).
+    """Corps (optionnel) : une file de recettes + un corpus, ou rien (démo) ; ou,
+    à la place de la file, la campagne de contrôle d'une segmentation.
 
     L'utilisateur choisit l'intention (« segmenter, puis lire chaque bloc ») et
     les briques ; la forme, elle, vient de la recette. C'est aussi le format de
@@ -100,6 +117,22 @@ class LaunchRequest(ScoringFields):
 
     corpus_id: str | None = None
     entries: tuple[RecipeEntry, ...] = Field(default=(), max_length=16)
+    #: ``cinoc run --qc-segmentation`` : ses chaînes remplacent ``entries``.
+    segmentation: SegmentationCampaign | None = None
+    #: Le nom sous lequel le run se lira ; absent, la liste montre son corpus.
+    name: str | None = Field(default=None, max_length=80)
+    #: ``--repeat`` et ``--budget`` de ``cinoc run``.
+    repeat: int = Field(default=1, ge=1, le=20)
+    budget: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def _one_question(self) -> Self:
+        if self.entries and self.segmentation is not None:
+            raise ValueError(
+                "une file de recettes ou le contrôle d'une segmentation, pas les "
+                "deux : ses chaînes sont fixées par le protocole."
+            )
+        return self
 
 
 class SpecRequest(BaseModel):
@@ -120,6 +153,16 @@ class SpecRequest(BaseModel):
     corpus_id: str
     #: Le document de spec, tel quel. YAML accepté (le JSON en est un sous-ensemble).
     spec: str = Field(min_length=1, max_length=200_000)
+
+
+def _run_id(name: str | None) -> str:
+    """L'identifiant d'un run lancé de la page : son nom réduit à ce qu'un fichier
+    accepte, et un suffixe tiré au hasard — un résultat n'en remplace jamais un
+    autre, deux runs du même nom se gardent tous les deux."""
+    ascii_name = unicodedata.normalize("NFKD", name or "").encode("ascii", "ignore")
+    slug = re.sub(r"[^A-Za-z0-9_-]+", "-", ascii_name.decode()).strip("-")
+    tag = uuid.uuid4().hex
+    return f"{slug}-{tag[:6]}" if slug else f"web-{tag[:12]}"
 
 
 def _parse_last_event_id(raw: str | None) -> int:
@@ -190,16 +233,57 @@ def build_runs_router(
     )
     def launch_run(payload: LaunchRequest | None = None) -> dict[str, str]:
         req = payload or LaunchRequest()
-        run_id = f"web-{uuid.uuid4().hex[:12]}"
-        # Démonstration : aucune entrée → precomputed (local, jamais cloud).
-        if not req.entries:
+        # Démonstration : rien à lancer → precomputed (local, jamais cloud).
+        if not req.entries and req.segmentation is None:
             if req.corpus_id is not None:
                 raise HTTPException(
                     status_code=422,
                     detail="démonstration : ne s'exécute pas sur un corpus "
                     "(ajoute au moins une recette à la file).",
                 )
-            return {"job_id": runner.launch(demo_spec_builder(run_id), target="demo")}
+            demo = demo_spec_builder(_run_id(None))
+            return {"job_id": runner.launch(demo, target="demo")}
+        spec = _spec_demandee(req)
+        try:
+            check_budget(estimate_cost(spec, repeat=req.repeat), req.budget)
+        except BudgetError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        job_id = runner.launch(
+            lambda _ws: spec,
+            target=spec.corpus.name,
+            budget=req.budget,
+            repeat=req.repeat,
+        )
+        return {"job_id": job_id}
+
+    @router.post("/api/runs/plan", dependencies=[Depends(csrf_protect)])
+    def plan(payload: LaunchRequest) -> dict[str, object]:
+        """Ce que ce lancement **ferait**, sans rien exécuter (``cinoc run
+        --check``) : les mêmes gardes que le lancement, et le même refus.
+
+        ``refusal`` : le plafond d'appels payants serait dépassé — dit à côté du
+        plan, pour que l'on voie de combien."""
+        spec = _spec_demandee(payload)
+        try:
+            planned = plan_run(spec, runner.registry, repeat=payload.repeat)
+        except CinocError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        refusal = None
+        try:
+            check_budget(planned.estimate, payload.budget)
+        except BudgetError as exc:
+            refusal = str(exc)
+        units = planned.documents * len(planned.pipelines) * payload.repeat
+        return {**planned.model_dump(mode="json"), "units": units, "refusal": refusal}
+
+    def _spec_demandee(req: LaunchRequest) -> RunSpec:
+        """La spec d'une requête, gardes passées : ce que lance ``POST /api/runs``
+        et ce que chiffre ``POST /api/runs/plan`` — une seule construction."""
+        if public_mode and req.repeat > 1:
+            raise HTTPException(
+                status_code=403,
+                detail="répétitions refusées en mode public : un run par lancement.",
+            )
         if req.corpus_id is None:
             raise HTTPException(
                 status_code=422,
@@ -207,14 +291,27 @@ def build_runs_router(
                 "choisis-en un.",
             )
         corpus = _corpus_du_depot(req.corpus_id)
+        run_id = _run_id(req.name)
+        campaign = req.segmentation
         try:
-            spec = plan_recipe_run(
-                corpus, req.entries, run_id=run_id, options=req.options()
-            )
+            if campaign is None:
+                spec = plan_recipe_run(
+                    corpus, req.entries, run_id=run_id, options=req.options()
+                )
+            else:
+                spec = plan_qc_segmentation(
+                    corpus,
+                    campaign.entries(),
+                    run_id=run_id,
+                    options=req.options(),
+                    triage=declared_triage(
+                        campaign.triage_threshold, campaign.triage_confidence
+                    ),
+                )
         except RecipeError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         _garder(spec)
-        return {"job_id": runner.launch(lambda _ws: spec, target=spec.corpus.name)}
+        return spec
 
     def _refuser_cli(kinds: set[str]) -> None:
         """Refuse toute brique de ``CLI_ONLY_KINDS``, **quel que soit le mode**.
@@ -329,11 +426,26 @@ def build_runs_router(
 
     @router.get("/api/recipes")
     def list_recipes(lang: str = "fr") -> dict[str, object]:
-        """Recettes livrées : forme, intention, et ce qu'il reste à choisir."""
-        return {
-            "recipes": recipe_catalog(
-                lang, statuses=statuses(), public_mode=public_mode
+        """Recettes livrées : forme, intention, et ce qu'il reste à choisir.
+
+        ``segmentation`` : les chaînes du contrôle de segmentation, par unité, et
+        les deux étapes qu'on y règle (celles de NN)."""
+        known = statuses()
+        chains = {
+            str(recipe["name"]): recipe
+            for recipe in recipe_catalog(
+                lang,
+                statuses=known,
+                public_mode=public_mode,
+                directory=QC_RECIPES_DIR,
             )
+        }
+        return {
+            "recipes": recipe_catalog(lang, statuses=known, public_mode=public_mode),
+            "segmentation": {
+                "units": QC_UNITS,
+                "steps": chains[QC_CHAINS["NN"]]["steps"],
+            },
         }
 
     @router.post(
@@ -386,9 +498,14 @@ def build_runs_router(
         """
         try:
             entries = exportable_entries(payload.entries)
+            campaign = payload.segmentation
+            if campaign is not None:
+                (campaign,) = exportable_entries((campaign,), QC_RECIPES_DIR)
         except RecipeError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        canonique = payload.model_copy(update={"entries": entries})
+        canonique = payload.model_copy(
+            update={"entries": entries, "segmentation": campaign}
+        )
         return {"config": canonique.model_dump(mode="json", exclude_none=True)}
 
     @router.get("/api/runs/{job_id}")

@@ -135,6 +135,9 @@ cinoc run corpus.yaml --qc-segmentation \
     --brick seg=doclayout_yolo --output qc.html
 ```
 
+Depuis l'app web : *Nouveau run*, « Contrôler une segmentation », sur un corpus déposé
+avec ses `<nom>.xml` et `<nom>.gt.xml` ; la page lance la même campagne (D-442).
+
 Cinq chaînes, comparées dans un seul run, **toutes lues par le même reconnaisseur R** :
 
 | Chaîne | Blocs | Lignes | Ce qu'elle mesure |

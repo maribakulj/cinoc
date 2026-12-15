@@ -18,7 +18,11 @@ from pathlib import Path
 from cinoc.app import load_run_spec
 from cinoc.app.evaluation_views import EvaluationOptions
 from cinoc.app.loader import load_corpus_spec
-from cinoc.app.qc_recipe import plan_qc_segmentation, qc_segmentation_entries
+from cinoc.app.qc_recipe import (
+    declared_triage,
+    plan_qc_segmentation,
+    qc_segmentation_entries,
+)
 from cinoc.app.recipe_queue import plan_recipe_run, recipe_entries
 from cinoc.domain.errors import CinocError
 from cinoc.domain.run_spec import RunSpec
@@ -108,13 +112,7 @@ def _qc_loader(
     entries = qc_segmentation_entries(
         unit=args.qc_unit, bricks=args.brick, settings=args.set
     )
-    threshold, confidence = args.triage_threshold, args.triage_confidence
-    if (threshold is None) != (confidence is None):
-        raise CinocError(
-            "--triage-threshold et --triage-confidence vont ensemble : une règle de "
-            "tri déclare son seuil et son niveau."
-        )
-    triage = None if threshold is None else (threshold / 100, confidence)
+    triage = declared_triage(args.triage_threshold, args.triage_confidence)
 
     def _campagne(path: str | Path) -> RunSpec:
         return plan_qc_segmentation(

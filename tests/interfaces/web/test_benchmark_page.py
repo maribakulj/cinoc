@@ -23,6 +23,9 @@ _JS = Path(__file__).resolve().parents[3] / (
 )
 #: Le composeur : le catalogue de recettes (D-298).
 _RECIPES_JS = _JS.with_name("recipes.js")
+#: Les étapes d'une chaîne et leurs réglages ; l'envoi et le suivi d'un run (D-442).
+_STEPS_JS = _JS.with_name("recipe_steps.js")
+_FOLLOW_JS = _JS.with_name("run_follow.js")
 
 
 def _catalog(tmp_path: Path) -> dict[str, dict[str, object]]:
@@ -47,15 +50,16 @@ def test_benchmark_page_renders_with_launcher(tmp_path: Path) -> None:
     body = resp.text
     assert 'id="launch"' in body  # le bouton de lancement
     assert 'src="/static/js/benchmark.js"' in body  # le JS est lié
-    assert "Lancer le benchmark" in body  # libellé du lanceur (FR par défaut)
+    assert "Ce qui sera lancé" in body  # le plan, à côté du bouton (FR par défaut)
 
 
 def test_benchmark_has_corpus_and_composer_controls(tmp_path: Path) -> None:
     # Le corpus est SÉLECTIONNÉ ici (préparé dans la Bibliothèque), pas téléversé.
     body = _client(tmp_path).get("/benchmark").text
-    assert 'id="corpus-select"' in body  # <select> de corpus existants
-    assert 'id="queue-list"' in body  # file de concurrents rendue côté client
-    assert 'id="queue-row-tpl"' in body  # gabarit de ligne de file
+    assert 'id="corpus-list"' in body  # les corpus préparés, un bouton radio chacun
+    assert 'id="ready-chains"' in body  # chaînes prêtes, une case chacune
+    assert 'id="queue-list"' in body  # chaînes composées, rendues côté client
+    assert 'id="queue-row-tpl"' in body  # leur gabarit de ligne
     # Le composeur est le catalogue de recettes ; plus d'onglets (D-298).
     assert 'id="recipe-picker"' in body
     assert "data-mode=" not in body
@@ -72,7 +76,7 @@ def test_ner_is_an_optional_step_the_page_can_retain(tmp_path: Path) -> None:
     ner = next(e for e in simple["steps"] if e["step"] == "ner")  # type: ignore[attr-defined]
     assert ner["optional"] is True
     assert any(p["name"] == "model" for p in ner["bricks"][0]["params"])
-    js = _RECIPES_JS.read_text(encoding="utf-8")
+    js = _STEPS_JS.read_text(encoding="utf-8")
     assert "data-optional" in js and "optional: optional" in js
 
 
@@ -135,7 +139,7 @@ def test_model_suggestions_come_from_the_provider(tmp_path: Path) -> None:
         if p["name"] == "model"
     )
     assert modele["models_url"] == "/api/models/ollama"
-    js = _RECIPES_JS.read_text(encoding="utf-8")
+    js = _STEPS_JS.read_text(encoding="utf-8")
     assert "models_url" in js and "datalist" in js
 
 
@@ -156,7 +160,7 @@ def test_free_and_curated_prompts_are_offered(tmp_path: Path) -> None:
     assert params["prompt"]["choices"] == []
     assert "zero_shot_medieval_french" in params["prompt_name"]["choices"]
     assert "correction_medieval_french" in params["prompt_name"]["choices"]
-    assert "textarea" in _RECIPES_JS.read_text(encoding="utf-8")
+    assert "textarea" in _STEPS_JS.read_text(encoding="utf-8")
 
 
 def test_tesseract_offers_its_alto_export(tmp_path: Path) -> None:
@@ -179,7 +183,7 @@ def test_an_unavailable_brick_is_greyed_with_its_reason(tmp_path: Path) -> None:
     simple = _catalog(tmp_path)["ocr_simple"]
     google = _brick(simple, "ocr", "google_vision")
     assert google["available"] is False and google["detail"]
-    assert "opt.disabled = !brick.available" in _RECIPES_JS.read_text(encoding="utf-8")
+    assert "opt.disabled = !brick.available" in _STEPS_JS.read_text(encoding="utf-8")
 
 
 def test_nav_links_benchmark_and_reports(tmp_path: Path) -> None:
@@ -194,7 +198,7 @@ def test_nav_links_benchmark_and_reports(tmp_path: Path) -> None:
 
 def test_benchmark_english(tmp_path: Path) -> None:
     body = _client(tmp_path).get("/benchmark?lang=en").text
-    assert "Run the benchmark" in body
+    assert "What will run" in body
 
 
 def test_skip_link_and_landmark_present(tmp_path: Path) -> None:
@@ -230,7 +234,9 @@ def test_csp_allows_self_script_and_connect(tmp_path: Path) -> None:
     assert "connect-src 'self'" in csp
 
 
-@pytest.mark.parametrize("script", [_JS, _RECIPES_JS], ids=lambda p: p.name)
+@pytest.mark.parametrize(
+    "script", [_JS, _RECIPES_JS, _STEPS_JS, _FOLLOW_JS], ids=lambda p: p.name
+)
 def test_benchmark_js_syntax_is_valid(script: Path) -> None:
     node = shutil.which("node")
     if node is None:
@@ -302,5 +308,6 @@ def test_benchmark_corpus_select_lists_corpora(tmp_path: Path) -> None:
         )
     )
     body = _benchmark_body(tmp_path, corpus_store=store)
-    assert 'id="corpus-select"' in body
-    assert "Mon corpus" in body  # rendu comme option du <select>
+    assert 'type="radio" name="corpus"' in body
+    assert "Mon corpus" in body
+    assert "sans vérité terrain" in body  # dit avant de lancer, pas après

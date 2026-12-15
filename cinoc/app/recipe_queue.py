@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, TypeVar
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
@@ -70,6 +70,10 @@ class RecipeEntry(BaseModel):
     #: Secrets **retirés** d'un export (``("seg.token",)``) : à ressaisir avant
     #: de lancer. Absent quand rien n'a été retiré (D-299).
     withheld_secrets: tuple[_Nom, ...] | None = Field(default=None, max_length=16)
+
+
+#: Une entrée de file, ou ce qui en a la forme (la campagne de segmentation).
+_Entry = TypeVar("_Entry", bound=RecipeEntry)
 
 
 def plan_recipe_run(
@@ -146,18 +150,21 @@ def _secrets_de(recette: Recipe, entree: RecipeEntry, etape: str) -> frozenset[s
     return SECRET_KWARGS | secret_names(socle_params(brique))
 
 
-def exportable_entries(entries: Sequence[RecipeEntry]) -> tuple[RecipeEntry, ...]:
+def exportable_entries(
+    entries: Sequence[_Entry], directory: Path | None = None
+) -> tuple[_Entry, ...]:
     """La file **sans ses secrets**, telle qu'elle peut sortir : l'export de
     configuration aujourd'hui, une recette enregistrée demain.
 
     Chaque secret retiré est nommé (``withheld_secrets``, ``"étape.réglage"``) :
     l'import le redemande, le lanceur refuse tant qu'il n'est pas ressaisi. Un
     marqueur déjà présent est gardé — une entrée importée puis réexportée sans
-    avoir été complétée reste incomplète.
+    avoir été complétée reste incomplète. ``directory`` : comme pour
+    :func:`plan_recipe_run`.
     """
-    sorties: list[RecipeEntry] = []
+    sorties: list[_Entry] = []
     for entree in entries:
-        recette = recipe_by_name(entree.recipe)
+        recette = recipe_by_name(entree.recipe, directory)
         retires = set(entree.withheld_secrets or ())
         params: dict[str, dict[str, object]] = {}
         for etape, reglages in entree.params.items():

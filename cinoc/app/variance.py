@@ -17,14 +17,18 @@ dispositif complet et non un composant.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Sequence
+from pathlib import Path
 from statistics import median
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from cinoc.domain.errors import CinocError
 from cinoc.domain.evaluation import FailurePolicy, PrincipalQuality, principal_quality
 from cinoc.evaluation.result import RunResult
+
+logger = logging.getLogger(__name__)
 
 
 class MetricSpread(BaseModel):
@@ -120,6 +124,29 @@ def summarize_runs(results: Sequence[RunResult]) -> VarianceSummary:
     )
 
 
+#: Ce que porte le nom de la fourchette d'un résultat servi.
+VARIANCE_SUFFIX = ".variance"
+
+
+def variance_path_for(result_path: Path) -> Path:
+    """La fourchette d'un ``RunResult`` répété : à côté de lui,
+    ``<nom>.variance.json``."""
+    return result_path.with_name(f"{result_path.stem}{VARIANCE_SUFFIX}.json")
+
+
+def read_variance(result_path: Path) -> VarianceSummary | None:
+    """La fourchette rangée à côté de ``result_path`` ; ``None`` : un seul passage,
+    ou un fichier qui ne se relit pas (dit au journal du serveur)."""
+    path = variance_path_for(result_path)
+    if not path.is_file():
+        return None
+    try:
+        return VarianceSummary.model_validate_json(path.read_bytes())
+    except (OSError, ValidationError) as exc:
+        logger.warning("[variance] %s illisible : %s", path.name, exc)
+        return None
+
+
 def run_repeatedly(
     execute: Callable[[int], RunResult], times: int
 ) -> tuple[tuple[RunResult, ...], VarianceSummary]:
@@ -136,4 +163,12 @@ def run_repeatedly(
     return results, summarize_runs(results)
 
 
-__all__ = ["MetricSpread", "VarianceSummary", "run_repeatedly", "summarize_runs"]
+__all__ = [
+    "VARIANCE_SUFFIX",
+    "MetricSpread",
+    "VarianceSummary",
+    "read_variance",
+    "run_repeatedly",
+    "summarize_runs",
+    "variance_path_for",
+]

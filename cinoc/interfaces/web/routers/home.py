@@ -34,6 +34,7 @@ from cinoc.adapters.storage.history_store import (
 )
 from cinoc.adapters.storage.job_store import Job
 from cinoc.app import resolve_code_version
+from cinoc.app.alto_corpus import carries_source_alto
 from cinoc.app.alto_store import AltoStore
 from cinoc.app.corpus_upload import CorpusStore, upload_zip_limit
 from cinoc.app.engines import StatusProvider
@@ -42,8 +43,10 @@ from cinoc.app.evaluation_views import metric_profile_catalog
 from cinoc.app.history import series_insight
 from cinoc.app.layered_page import Reading
 from cinoc.app.notebook import page_reviews
+from cinoc.app.qc_recipe import QC_CHAINS, QC_UNITS
 from cinoc.app.run_pages import PageOrder
 from cinoc.app.security import PathSecurityError
+from cinoc.domain.artifacts import ArtifactType
 from cinoc.formats.text import NORMALIZATION_PROFILES
 from cinoc.interfaces.web._cache import TTLCache
 from cinoc.interfaces.web.catalog import (
@@ -123,6 +126,10 @@ def _corpora_summaries(corpus_store: CorpusStore | None) -> list[dict[str, objec
                 "name": spec.name,
                 "n_documents": len(docs),
                 "n_ground_truth": sum(1 for doc in docs if doc.ground_truths),
+                # Ce que demandent « corriger un ALTO » et « contrôler une
+                # segmentation » : la page n'y propose pas un corpus sans lui.
+                "alto": carries_source_alto(spec),
+                "layout": any(doc.gt_for(ArtifactType.LAYOUT) for doc in docs),
                 "preview_ids": [doc.id for doc in docs[:3]],
                 "source": spec.metadata.get("source", ""),
                 "language": spec.metadata.get("language", ""),
@@ -332,6 +339,26 @@ def build_home_router(
         # Profils de métriques (colonnes de classement de la vue ``text``) :
         # même source que le plan (anti-vide) ; libellé self-documenté côté form.
         context["metric_profiles"] = metric_profile_catalog()
+        # Le contrôle d'une segmentation : ses chaînes, fixées par le protocole, et
+        # les unités où chacune sert. Elle lit un ALTO, comme la correction : deux
+        # questions que le socle public n'exécute pas, et que sa page ne pose pas.
+        t = strings_for(lang)
+        context["questions"] = (
+            [] if public_mode else ["compare", "segmentation", "alto"]
+        )
+        context["question_labels"] = {
+            q: (t[f"launch_ask_{q}"], t[f"launch_ask_{q}_hint"])
+            for q in ("compare", "segmentation", "alto")
+        }
+        context["campaign_chains"] = [
+            (
+                chain,
+                t[f"launch_chain_{chain}"],
+                t[f"launch_why_{chain}"],
+                " ".join(unit for unit, chains in QC_UNITS.items() if chain in chains),
+            )
+            for chain in QC_CHAINS
+        ]
         return templates.TemplateResponse(request, "benchmark.html", context)
 
     @router.get("/library", response_class=HTMLResponse)

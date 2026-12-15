@@ -29,6 +29,7 @@ from cinoc.app.portable_paths import confine_image_refs
 from cinoc.app.report_images import image_ref_for
 from cinoc.app.results import RunResultError, load_run_result
 from cinoc.app.run_pages import RunPages, run_pages
+from cinoc.app.variance import read_variance
 from cinoc.evaluation.result import MetricScore, RunResult
 from cinoc.interfaces.web.i18n import strings_for
 from cinoc.interfaces.web.routers._runs_page import run_title
@@ -120,6 +121,7 @@ def summary_page_context(
         "metric": listed.metric,
         "pages_href": f"{base}/pages?" + urlencode({"order": "worst", "lang": lang}),
         **_chains(result, listed, chosen, lang),
+        "spread": _spread(origin, chosen, listed.metric, lang),
         "units": Counter(u.outcome for u in result.usage),
         "pending": sum(1 for r in page_reviews(origin).values() if r.pending),
         "worst": [
@@ -242,6 +244,39 @@ def _chains(
         if listed.metric
         else [],
         "resumed": any(d.resumed for d in durations.values()),
+    }
+
+
+def _spread(
+    origin: Path, view: str | None, main: str | None, lang: str
+) -> dict[str, object] | None:
+    """Un run répété : par chaîne, la plus basse et la plus haute valeur de la mesure
+    principale — de chaque mesure publiée, dans une vue qui n'a pas de taux par page
+    (``app.variance``). ``None`` : un seul passage."""
+    summary = read_variance(origin)
+    if summary is None:
+        return None
+    return {
+        "runs": summary.runs,
+        "rows": [
+            (
+                s.pipeline,
+                established_label(s.metric)
+                if is_established(s.metric)
+                else s.metric.replace("_", " "),
+                fmt_pct(s.minimum, lang, decimals=2)
+                if main
+                else fmt(s.minimum, lang, ".3f"),
+                fmt_pct(s.maximum, lang, decimals=2)
+                if main
+                else fmt(s.maximum, lang, ".3f"),
+            )
+            for s in summary.spreads
+            if s.view == view
+            and s.metric == (main or s.metric)
+            and s.minimum is not None
+            and s.maximum is not None
+        ],
     }
 
 

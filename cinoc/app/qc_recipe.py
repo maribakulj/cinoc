@@ -41,11 +41,12 @@ import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import Literal
 
 from cinoc.app.evaluation_views import STRUCTURE_VIEW, EvaluationOptions
 from cinoc.app.qc_corpus import recheck_documents
 from cinoc.app.recipe_queue import RecipeEntry, plan_recipe_run, recipe_entries
-from cinoc.app.recipes import RECIPES_DIR, RecipeError, roles
+from cinoc.app.recipes import RECIPES_DIR, RecipeError, recipe_by_name, roles
 from cinoc.domain.artifacts import ArtifactType
 from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.errors import CinocError
@@ -118,6 +119,64 @@ def qc_segmentation_entries(
         directory=QC_RECIPES_DIR,
     )
     return tuple(_at_line_unit(entry) for entry in entries)
+
+
+class SegmentationCampaign(RecipeEntry):
+    """La campagne telle que la page la demande : une unité, **un** reconnaisseur,
+    un segmenteur (ceux de NN, la seule chaîne qui ait les deux étapes), et la règle
+    de tri si l'on en déclare une. Les chaînes ne se choisissent pas."""
+
+    recipe: Literal["qc_nn"] = "qc_nn"
+    unit: Literal["line", "region"] = "line"
+    #: Seuil du tri en points de CER (2 = 2 points) et niveau de ses bornes.
+    triage_threshold: float | None = None
+    triage_confidence: float | None = None
+
+    def entries(self) -> tuple[RecipeEntry, ...]:
+        """La file des chaînes de l'unité : chacune prend, des briques et des
+        réglages de la campagne, ceux des étapes qu'elle a."""
+        known = {step.id for step in recipe_by_name(self.recipe, QC_RECIPES_DIR).steps}
+        unknown = sorted({*self.choices, *self.params, *self.optional} - known)
+        if unknown:
+            raise RecipeError(
+                f"contrôle de segmentation : étape inconnue {', '.join(unknown)} "
+                f"(connues : {', '.join(sorted(known))})."
+            )
+        queue: list[RecipeEntry] = []
+        for chain in QC_UNITS[self.unit]:
+            recipe = recipe_by_name(QC_CHAINS[chain], QC_RECIPES_DIR)
+            steps = {step.id for step in recipe.steps}
+            withheld = tuple(
+                mark
+                for mark in self.withheld_secrets or ()
+                if mark.partition(".")[0] in steps
+            )
+            queue.append(
+                _at_line_unit(
+                    RecipeEntry(
+                        recipe=recipe.name,
+                        choices={k: v for k, v in self.choices.items() if k in steps},
+                        params={k: v for k, v in self.params.items() if k in steps},
+                        withheld_secrets=withheld or None,
+                    )
+                )
+            )
+        return tuple(queue)
+
+
+def declared_triage(
+    threshold: float | None, confidence: float | None
+) -> tuple[float, float] | None:
+    """La règle de tri d'une campagne (seuil en points de CER), pour
+    :func:`plan_qc_segmentation` ; ``None`` quand aucune n'est déclarée."""
+    if threshold is None and confidence is None:
+        return None
+    if threshold is None or confidence is None:
+        raise RecipeError(
+            "--triage-threshold et --triage-confidence vont ensemble : une règle de "
+            "tri déclare son seuil et son niveau."
+        )
+    return threshold / 100, confidence
 
 
 def _at_line_unit(entry: RecipeEntry) -> RecipeEntry:
@@ -405,7 +464,9 @@ __all__ = [
     "QC_RECIPES_DIR",
     "QC_UNITS",
     "RECOGNIZER_STEP",
+    "SegmentationCampaign",
     "check_constant_recognizer",
+    "declared_triage",
     "qc_check_notes",
     "plan_qc_segmentation",
     "qc_segmentation_entries",

@@ -1,62 +1,66 @@
 {% extends "base.html" %}
 {% block title %}{{ t.bench_title }}{% endblock %}
+{% macro step(n, title, hint) %}
+<div class="launch-step"><span class="launch-number" aria-hidden="true">{{ n }}</span><div><h2>{{ title }}</h2>{% if hint %}<p class="hint">{{ hint }}</p>{% endif %}</div></div>
+{% endmacro %}
 {% block main %}
-<section class="view-hero">
-  <div class="view-hero-title">
-    <div class="view-hero-eyebrow">{{ t.bench_eyebrow }}</div>
-    <div class="view-hero-name">{{ t.bench_title }}</div>
-    <div class="view-hero-desc">{{ t.bench_desc }}</div>
-  </div>
-  <div class="view-hero-stats">
-    <div class="hero-stat"><div class="v">{{ corpora|length }}</div><div class="k">{{ t.bench_corpus }}</div></div>
-    <div class="hero-stat"><div class="v">{{ profiles|length }}</div><div class="k">{{ t.bench_options }}</div></div>
-  </div>
-</section>
+<header class="page-head"><h1 class="page-title">{{ t.bench_title }}</h1></header>
 
-<section class="sec">
-  <div class="sec-head">
-    <div class="sec-copy">
-      <div class="sec-title">{{ t.bench_corpus }}</div>
-      <div class="sec-sub">{{ t.bench_corpus_select_hint }}</div>
-    </div>
-  </div>
-  <div class="sec-body">
-    <div class="panel corpus-select-card">
-      <div class="stack-head">
-        <div class="stack-title">{{ t.bench_corpus_selected }}</div>
-        <div class="stack-sub">{{ t.bench_corpus_select_hint }}</div>
-      </div>
-      <label class="label" for="corpus-select">{{ t.bench_corpus }}</label>
-      <div class="corpus-select-row">
-        <select id="corpus-select" class="select">
-          <option value="">{{ t.bench_corpus_none }}</option>
-          {% for c in corpora %}
-          <option value="{{ c.id }}">{{ c.name }} · {{ c.n_documents }} {{ t.library_doc_preview }}</option>
-          {% endfor %}
-        </select>
-        <a class="btn btn-sm" href="/library?lang={{ lang }}#corpora">{{ t.bench_corpus_prepare }}</a>
-      </div>
-    </div>
-  </div>
-</section>
+{# Une question d'abord : elle dit ce que le corpus doit porter et quelles chaînes
+   y répondent. La page remplit un seul LaunchRequest, quelle que soit la question. #}
+{% if questions %}
+<div class="launch-questions" role="group" aria-label="{{ t.launch_question }}">
+  {% for q in questions %}
+  <button type="button" data-question="{{ q }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">
+    <span class="launch-ask">{{ question_labels[q][0] }}</span><span>{{ question_labels[q][1] }}</span>
+  </button>
+  {% endfor %}
+</div>
+{% endif %}
 
-<section class="sec">
-  <div class="sec-head">
-    <div class="sec-copy">
-      <div class="sec-title">{{ t.bench_competitors }}</div>
-      <div class="sec-sub">{{ t.bench_queue_hint }}</div>
-    </div>
-  </div>
-  <div class="sec-body">
-    <div class="panel composer-shell">
-      {# Le composeur **est** le catalogue de recettes (D-298) : une forme
-         nommée, ses étapes, ses briques, leurs réglages déclarés et ses étapes
-         facultatives. Peuplé par recipes.js depuis GET /api/recipes ; l'entrée
-         choisie rejoint la file, lancée par POST /api/runs. #}
-      <div class="composer-draft">
+<div class="launch-grid">
+<div id="launch-form" class="launch-form">
+  <section class="sec">
+    {{ step(1, t.bench_corpus, t.launch_corpus_hint) }}
+    {% if corpora|length > 8 %}
+    <label class="launch-field" for="corpus-filter"><span>{{ t.launch_corpus_filter }}</span>
+      <input id="corpus-filter" class="input" type="search" autocomplete="off"></label>
+    {% endif %}
+    <fieldset id="corpus-list" class="launch-corpora">
+      <legend class="visually-hidden">{{ t.bench_corpus }}</legend>
+      {% for c in corpora %}
+      <label class="corpus-row" for="corpus-{{ c.id }}" data-corpus data-alto="{{ '1' if c.alto else '0' }}" data-layout="{{ '1' if c.layout else '0' }}">
+        <input id="corpus-{{ c.id }}" type="radio" name="corpus" value="{{ c.id }}" data-plan>
+        <span class="chain-text">
+          <span class="chain-title">{{ c.name }}</span>
+          <span class="hint">{% if c.n_ground_truth == c.n_documents %}{{ t.launch_truth_all }}{% elif c.n_ground_truth %}{{ t.launch_truth_some.format(n=c.n_ground_truth) }}{% else %}{{ t.launch_truth_none }}{% endif %}{% if c.layout %} · {{ t.launch_layout }}{% endif %}{% if c.alto %} · {{ t.launch_alto }}{% endif %}{% if c.language %} · {{ c.language }}{% endif %}</span>
+        </span>
+        <span class="mono">{{ (t.launch_pages_one if c.n_documents == 1 else t.launch_pages).replace("{n}", c.n_documents|string) }}</span>
+      </label>
+      {% endfor %}
+    </fieldset>
+    <p class="empty" data-corpus-none="compare" {% if corpora %}hidden{% endif %}>{{ t.launch_none_compare }}</p>
+    {% if questions %}
+    <p class="empty" data-corpus-none="alto" hidden>{{ t.launch_none_alto }}</p>
+    <p class="empty" data-corpus-none="segmentation" hidden>{{ t.launch_none_segmentation }}</p>
+    {% endif %}
+    <div><a class="btn btn-sm" href="/library?lang={{ lang }}#corpora">{{ t.launch_import }}</a></div>
+  </section>
+
+  <section class="sec" data-for="compare alto">
+    {{ step(2, t.launch_chains_title, t.launch_chains_hint) }}
+    {# Les chaînes prêtes ici, puis celles qu'on a composées. #}
+    <div id="ready-chains"></div>
+    <div id="queue-list" class="queue-list" data-secret-label="{{ t.bench_secret_label }}"></div>
+    {# Le composeur **est** le catalogue de recettes (D-298) : une forme nommée,
+       ses étapes, leurs briques et réglages déclarés. Peuplé par recipes.js depuis
+       GET /api/recipes. #}
+    <details id="composer" class="launch-composer">
+      <summary>{{ t.launch_compose }}</summary>
       <div id="recipe-picker" class="recipe-picker">
+        <p class="hint">{{ t.bench_recipe_hint }}</p>
         <fieldset class="recipe-fieldset">
-          <legend class="comp-label">{{ t.bench_recipe_pick }}</legend>
+          <legend class="visually-hidden">{{ t.bench_recipe_pick }}</legend>
           <div id="recipe-cards" class="recipe-cards"></div>
         </fieldset>
         <div id="recipe-steps" class="recipe-steps"
@@ -68,194 +72,200 @@
              data-models="{{ t.bench_recipe_models }}"
              data-models-none="{{ t.bench_recipe_models_none }}"></div>
         <div id="seg-preview-box" class="comp-field" hidden>
-          <span class="comp-label">{{ t.bench_seg_preview }}</span>
-          <div class="seg-preview-actions">
+          <div class="row">
             <button id="seg-preview-btn" class="btn btn-sm" type="button"
-                    data-no-corpus="{{ t.bench_seg_preview_no_corpus }}">{{ t.bench_seg_preview_btn }}</button>
-            <span id="seg-preview-status" class="run-status" role="status"
-                  data-running="{{ t.seg_run_running }}"></span>
+                    data-no-corpus="{{ t.launch_no_corpus }}">{{ t.bench_seg_preview_btn }}</button>
+            <span id="seg-preview-status" role="status" data-running="{{ t.seg_run_running }}"></span>
           </div>
           <div id="seg-preview" class="seg-canvas" aria-live="polite"></div>
-          <span class="dropzone-meta">{{ t.bench_seg_preview_hint }}</span>
+          <span class="hint">{{ t.bench_seg_preview_hint }}</span>
         </div>
-        <p id="recipe-status" class="dropzone-meta" role="status" aria-live="polite"
+        <p id="recipe-status" class="hint" role="status" aria-live="polite"
            data-loading="{{ t.bench_recipe_loading }}"
            data-error="{{ t.bench_recipe_error }}"
            data-missing="{{ t.bench_recipe_missing }}"
            data-unrunnable="{{ t.bench_recipe_unrunnable }}"
            data-added="{{ t.bench_recipe_added }}"></p>
-        <span class="dropzone-meta">{{ t.bench_recipe_hint }}</span>
-        <button id="recipe-add" class="btn btn-primary" type="button" disabled>+ {{ t.bench_recipe_add }}</button>
+        <div><button id="recipe-add" class="btn" type="button" disabled>{{ t.bench_recipe_add }}</button></div>
       </div>
-      </div>
-    </div>
+    </details>
+  </section>
 
-    <div class="panel queue-panel">
-      <div class="stack-head">
-        <div class="stack-title">{{ t.bench_queue_title }}</div>
-        <div class="stack-sub">{{ t.bench_queue_hint }}</div>
+  {% if questions %}
+  {# Le contrôle d'une segmentation (`cinoc run --qc-segmentation`) : les chaînes
+     sont celles du protocole, seul le reconnaisseur et le segmenteur se choisissent. #}
+  <section class="sec" data-for="segmentation" hidden>
+    {{ step(2, t.launch_chains_title, t.launch_campaign_hint) }}
+    <label class="launch-field" for="campaign-unit"><span>{{ t.launch_unit }}</span>
+      <select id="campaign-unit" class="select" data-plan>
+        <option value="line">{{ t.launch_unit_line }}</option>
+        <option value="region">{{ t.launch_unit_region }}</option>
+      </select></label>
+    <div id="campaign-steps" class="recipe-steps"></div>
+    <ul class="launch-campaign">
+      {% for chain, title, why, units in campaign_chains %}
+      <li data-in-units="{{ units }}"><span class="chain-text"><span class="chain-title">{{ title }}</span><span class="hint">{{ why }}</span></span><span class="mono">{{ chain }}</span></li>
+      {% endfor %}
+    </ul>
+    <div class="launch-inset">
+      <label class="launch-check" for="triage"><input id="triage" type="checkbox" data-plan><span class="chain-text"><span class="chain-title">{{ t.launch_triage }}</span><span class="hint">{{ t.launch_triage_hint }}</span></span></label>
+      <div id="triage-fields" class="launch-fields" hidden>
+        <label class="launch-field" for="triage-threshold"><span>{{ t.launch_triage_threshold }}</span><input id="triage-threshold" class="input" type="number" min="0" step="0.5" data-plan></label>
+        <label class="launch-field" for="triage-confidence"><span>{{ t.launch_triage_confidence }}</span><input id="triage-confidence" class="input" type="number" min="0.5" max="0.999" step="0.01" placeholder="0.95" data-plan></label>
       </div>
-      <div id="queue-list" class="queue-list"
-           data-no-corpus="{{ t.bench_recipe_no_corpus }}"
-           data-secret-label="{{ t.bench_secret_label }}"
-           data-secret-missing="{{ t.bench_secret_missing }}"></div>
-      <p id="queue-empty" class="empty">{{ t.bench_queue_empty }}</p>
     </div>
-  </div>
-</section>
+  </section>
+  {% endif %}
 
-<section class="sec">
-  <div class="sec-head">
-    <div class="sec-copy">
-      <div class="sec-title">{{ t.bench_options }}</div>
-      <div class="sec-sub">{{ t.bench_normalization }}</div>
-    </div>
-  </div>
-  <div class="sec-body">
-    <div class="panel stack-panel">
-      <label class="label" for="normalization">{{ t.bench_normalization }}</label>
-      <select id="normalization" class="select">
-        <option value="">{{ t.bench_norm_none }}</option>
-        {% for p in profiles %}
-        <option value="{{ p.name }}">{{ p.name }} — {{ p.description }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <div class="panel stack-panel">
-      <label class="label" for="norm-sample">{{ t.bench_norm_preview }}</label>
-      <textarea id="norm-sample" class="input" rows="2"
-                placeholder="{{ t.bench_norm_sample_ph }}"></textarea>
-      <details class="norm-custom">
-        <summary class="dropzone-meta">{{ t.bench_norm_custom }}</summary>
-        <textarea id="norm-config" class="input" rows="3"
-                  placeholder="{{ t.bench_norm_config_ph }}"></textarea>
-      </details>
-      <button id="norm-preview-btn" class="btn" type="button">{{ t.bench_norm_preview_btn }}</button>
-      <pre id="norm-result" class="norm-result" aria-live="polite"></pre>
-    </div>
-    <div class="panel stack-panel">
-      <label class="label" for="char-exclude">{{ t.bench_char_exclude }}</label>
-      <input id="char-exclude" class="input" type="text"
-             placeholder="{{ t.bench_char_exclude_ph }}">
-      <span class="dropzone-meta">{{ t.bench_char_exclude_hint }}</span>
-    </div>
-    <div class="panel stack-panel">
-      <label class="label" for="metric-profile">{{ t.bench_metric_profile }}</label>
-      <select id="metric-profile" class="select">
-        {% for mp in metric_profiles %}
-        <option value="{{ mp.name }}"{% if mp.name == 'standard' %} selected{% endif %}>
-          {{ mp.name }} — {{ mp.metrics|join(' · ') }}
-        </option>
-        {% endfor %}
-      </select>
-      <span class="dropzone-meta">{{ t.bench_metric_profile_hint }}</span>
-    </div>
-    <div class="panel stack-panel">
-      <label class="label" for="detailed-analyses">
-        <input id="detailed-analyses" name="detailed_analyses" type="checkbox">
-        {{ t.bench_detailed }}
-      </label>
-      <span class="dropzone-meta">{{ t.bench_detailed_hint }}</span>
-    </div>
-    <div class="panel stack-panel">
-      <label class="label">{{ t.bench_config_io }}</label>
-      <div class="config-io">
-        <button id="config-export" class="btn btn-sm" type="button">{{ t.bench_config_export }}</button>
-        <label class="btn btn-sm" for="config-import">{{ t.bench_config_import }}</label>
-        <input id="config-import" type="file" accept="application/json,.json" hidden>
+  <section class="sec">
+    {{ step(3, t.launch_measure, t.launch_measure_hint) }}
+    <label class="launch-check" for="detailed-analyses"><input id="detailed-analyses" name="detailed_analyses" type="checkbox" data-plan><span class="chain-text"><span class="chain-title">{{ t.bench_detailed }}</span><span class="hint">{{ t.bench_detailed_hint }}</span></span></label>
+    <details class="launch-advanced">
+      <summary>{{ t.launch_advanced }}</summary>
+      <div class="launch-fields">
+        <label class="launch-field" for="metric-profile"><span>{{ t.bench_metric_profile }}</span>
+          <select id="metric-profile" class="select" data-plan>
+            {% for mp in metric_profiles %}
+            <option value="{{ mp.name }}"{% if mp.name == 'standard' %} selected{% endif %}>{{ mp.name }} — {{ mp.metrics|join(' · ') }}</option>
+            {% endfor %}
+          </select></label>
+        <label class="launch-field" for="normalization"><span>{{ t.bench_normalization }}</span>
+          <select id="normalization" class="select" data-plan>
+            <option value="">{{ t.bench_norm_none }}</option>
+            {% for p in profiles %}
+            <option value="{{ p.name }}">{{ p.name }} — {{ p.description }}</option>
+            {% endfor %}
+          </select></label>
+        {% if not public_mode %}
+        <label class="launch-field" for="repeat"><span>{{ t.launch_repeat }}</span><input id="repeat" class="input" type="number" min="1" max="20" value="1" data-plan></label>
+        <label class="launch-field" for="budget"><span>{{ t.launch_budget }}</span><input id="budget" class="input" type="number" min="0" value="0" data-plan></label>
+        {% endif %}
+        <label class="launch-field" for="char-exclude"><span>{{ t.bench_char_exclude }}</span><input id="char-exclude" class="input" type="text" placeholder="{{ t.bench_char_exclude_ph }}" data-plan></label>
       </div>
-      <span id="config-feedback" class="dropzone-meta" aria-live="polite"
-            data-loaded="{{ t.bench_config_loaded }}"
-            data-invalid="{{ t.bench_config_invalid }}"
-            data-secrets="{{ t.bench_config_secrets }}"></span>
-      <span class="dropzone-meta">{{ t.bench_config_hint }}</span>
-    </div>
-    {% if not public_mode %}
-    {# La porte « spec complète » (POST /api/runs/spec) : tout le graphe que la
-       CLI lit en YAML, sur le corpus choisi ci-dessus — fermée en mode public
-       (D-299), d'où l'absence de la zone. #}
-    <div class="panel stack-panel">
-      <label class="label" for="spec-file">{{ t.bench_spec }}</label>
-      <div class="config-io">
-        <label class="btn btn-sm" for="spec-file">{{ t.bench_spec_pick }}</label>
-        <input id="spec-file" type="file" accept=".yaml,.yml,.json,application/json,text/yaml" hidden>
-      </div>
-      <span class="dropzone-meta">{{ t.bench_spec_hint }}</span>
-    </div>
-    {% endif %}
-  </div>
-</section>
-
-<section class="sec">
-  <div class="sec-head">
-    <div class="sec-copy">
-      <div class="sec-title">{{ t.bench_run }}</div>
-      <div class="sec-sub">{{ t.bench_execute_desc }}</div>
-    </div>
-  </div>
-  <div class="sec-body">
-    <div class="panel run-panel">
-      <div class="run-line">
-        <button id="launch" class="btn btn-primary"
-                data-launching="{{ t.bench_launching }}">{{ t.bench_run }}</button>
-        {# Arrêt : visible le temps d'un run ; POST /api/runs/{id}/cancel
-           (annulation coopérative). #}
-        <button id="run-stop" class="btn" type="button" hidden
-                data-stopping="{{ t.bench_stopping }}"
-                data-late="{{ t.bench_stop_late }}">{{ t.bench_stop }}</button>
-        <span class="label">{{ t.bench_status }}</span>
-        <span id="run-status" class="run-status" role="status" aria-live="polite"
-              data-state-pending="{{ t.bench_state_pending }}"
-              data-state-running="{{ t.bench_state_running }}"
-              data-state-done="{{ t.bench_state_done }}"
-              data-state-failed="{{ t.bench_state_failed }}"
-              data-state-cancelled="{{ t.bench_state_cancelled }}">{{ t.bench_idle }}</span>
-      </div>
-
-      <div id="run-progress" class="run-progress" hidden role="status" aria-live="polite">
-        <div id="run-progress-rail" class="progress" role="progressbar"
-             aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"
-             aria-label="{{ t.bench_progress_label }}">
-          <div id="run-progress-bar" class="progress-bar"></div>
+      <details class="launch-advanced">
+        <summary>{{ t.bench_norm_preview }}</summary>
+        <div class="launch-fields launch-wide">
+          <label class="launch-field" for="norm-sample"><span>{{ t.launch_norm_sample }}</span><textarea id="norm-sample" class="input" rows="2"></textarea></label>
+          <label class="launch-field" for="norm-config"><span>{{ t.bench_norm_custom }}</span><textarea id="norm-config" class="input" rows="3" placeholder="{{ t.bench_norm_config_ph }}"></textarea></label>
+          <div><button id="norm-preview-btn" class="btn btn-sm" type="button">{{ t.bench_norm_preview_btn }}</button></div>
+          <pre id="norm-result" class="norm-result" aria-live="polite"></pre>
         </div>
-        <span id="run-progress-text" class="run-progress-text mono"></span>
-      </div>
-
-      <div id="run-result" class="run-result"
-           data-open="{{ t.open_report_full }}"
-           data-cancelled="{{ t.bench_cancelled_result }}"
-           data-neterror="{{ t.bench_net_error }}"
-           data-error-403="{{ t.bench_error_403 }}"
-           data-error-404="{{ t.bench_error_404 }}"
-           data-error-409="{{ t.bench_error_409 }}"
-           data-error-422="{{ t.bench_error_422 }}"
-           data-error-fallback="{{ t.bench_error_fallback }}"></div>
-
-      <details class="run-log-shell" id="run-log-shell" hidden>
-        <summary>{{ t.bench_log }}</summary>
-        <pre id="run-log" class="run-log" aria-live="polite"
-             data-outcome-ok="{{ t.bench_outcome_ok }}"
-             data-outcome-truncated="{{ t.bench_outcome_truncated }}"
-             data-outcome-partial="{{ t.bench_outcome_partial }}"
-             data-outcome-failed="{{ t.bench_outcome_failed }}"
-             data-outcome-resumed="{{ t.bench_outcome_resumed }}"></pre>
       </details>
-    </div>
+      <details class="launch-advanced">
+        <summary>{{ t.launch_files }}</summary>
+        <div class="launch-fields launch-wide">
+          <p class="hint">{{ t.bench_config_hint }}</p>
+          <div class="row">
+            <button id="config-export" class="btn btn-sm" type="button">{{ t.bench_config_export }}</button>
+            <label class="btn btn-sm" for="config-import">{{ t.bench_config_import }}</label>
+            <input id="config-import" type="file" accept="application/json,.json" class="visually-hidden">
+          </div>
+          <span id="config-feedback" class="hint" role="status" aria-live="polite"
+                data-loaded="{{ t.bench_config_loaded }}"
+                data-invalid="{{ t.bench_config_invalid }}"
+                data-secrets="{{ t.bench_config_secrets }}"></span>
+          {% if not public_mode %}
+          {# La porte « spec complète » (POST /api/runs/spec) : tout le graphe que la
+             CLI lit en YAML, sur le corpus choisi plus haut — fermée en mode public
+             (D-299), d'où l'absence de la zone. #}
+          <p class="hint">{{ t.bench_spec_hint }}</p>
+          <div class="row">
+            <label class="btn btn-sm" for="spec-file">{{ t.bench_spec_pick }}</label>
+            <input id="spec-file" type="file" accept=".yaml,.yml,.json,application/json,text/yaml" class="visually-hidden">
+          </div>
+          {% endif %}
+        </div>
+      </details>
+    </details>
+  </section>
+</div>
+
+<section id="launch-plan" class="launch-plan" aria-labelledby="launch-plan-title"
+         data-no-corpus="{{ t.launch_no_corpus }}"
+         data-no-chain="{{ t.launch_no_chain }}"
+         data-triage="{{ t.launch_triage_missing }}"
+         data-invalid="{{ t.bench_error_422 }}"
+         data-neterror="{{ t.bench_net_error }}"
+         data-units="{{ t.launch_units }}" data-units-one="{{ t.launch_units_one }}"
+         data-chains="{{ t.launch_chains }}" data-chains-one="{{ t.launch_chains_one }}"
+         data-pages="{{ t.launch_pages }}" data-pages-one="{{ t.launch_pages_one }}"
+         data-passes="{{ t.launch_passes }}"
+         data-free="{{ t.launch_free }}"
+         data-at-least="{{ t.launch_at_least }}"
+         data-eur="{{ t.launch_eur }}"
+         data-independence="{{ t.launch_independence }}">
+  <h2 id="launch-plan-title">{{ t.launch_plan }}</h2>
+  <p id="plan-empty">{{ t.launch_plan_empty }}</p>
+  <div id="plan-facts" hidden>
+    <p class="plan-units" id="plan-units"></p>
+    <p id="plan-product"></p>
+    <dl>
+      <dt>{{ t.bench_corpus }}</dt><dd id="plan-corpus"></dd>
+      <dt>{{ t.launch_paid }}</dt><dd id="plan-paid"></dd>
+    </dl>
   </div>
+  <ul id="plan-notes" class="plan-notes"></ul>
+  <label class="launch-field" for="run-name"><span>{{ t.launch_name }}</span><input id="run-name" class="input" type="text" maxlength="80" autocomplete="off" placeholder="{{ t.launch_name_ph }}"></label>
+  <p id="plan-blocked" class="plan-blocked" role="status" aria-live="polite"></p>
+  <button id="launch" class="btn btn-primary" type="button" disabled
+          data-launching="{{ t.bench_launching }}">{{ t.bench_run }}</button>
+  <div id="run-box" class="run-box" hidden>
+    <div class="row">
+      <span id="run-status" class="run-status" role="status" aria-live="polite"
+            data-state-pending="{{ t.bench_state_pending }}"
+            data-state-running="{{ t.bench_state_running }}"
+            data-state-done="{{ t.bench_state_done }}"
+            data-state-failed="{{ t.bench_state_failed }}"
+            data-state-cancelled="{{ t.bench_state_cancelled }}"></span>
+      {# Arrêt : visible le temps d'un run ; POST /api/runs/{id}/cancel
+         (annulation coopérative). #}
+      <button id="run-stop" class="btn btn-sm" type="button" hidden
+              data-stopping="{{ t.bench_stopping }}"
+              data-late="{{ t.bench_stop_late }}">{{ t.bench_stop }}</button>
+    </div>
+    <div id="run-progress" class="run-progress" hidden role="status" aria-live="polite">
+      <div id="run-progress-rail" class="progress" role="progressbar"
+           aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"
+           aria-label="{{ t.bench_progress_label }}">
+        <div id="run-progress-bar" class="progress-bar"></div>
+      </div>
+      <span id="run-progress-text" class="run-progress-text mono"></span>
+    </div>
+    <div id="run-result" class="run-result"
+         data-open="{{ t.launch_open }}"
+         data-cancelled="{{ t.bench_cancelled_result }}"
+         data-neterror="{{ t.bench_net_error }}"
+         data-error-403="{{ t.bench_error_403 }}"
+         data-error-404="{{ t.bench_error_404 }}"
+         data-error-409="{{ t.bench_error_409 }}"
+         data-error-422="{{ t.bench_error_422 }}"
+         data-error-fallback="{{ t.bench_error_fallback }}"></div>
+    <details class="run-log-shell" id="run-log-shell" hidden>
+      <summary>{{ t.bench_log }}</summary>
+      <pre id="run-log" class="run-log" aria-live="polite"
+           data-outcome-ok="{{ t.bench_outcome_ok }}"
+           data-outcome-truncated="{{ t.bench_outcome_truncated }}"
+           data-outcome-partial="{{ t.bench_outcome_partial }}"
+           data-outcome-failed="{{ t.bench_outcome_failed }}"
+           data-outcome-resumed="{{ t.bench_outcome_resumed }}"></pre>
+    </details>
+  </div>
+  <p class="plan-demo">{{ t.launch_demo_hint }} <button id="demo-run" type="button">{{ t.launch_demo }}</button></p>
 </section>
+</div>
 
 <template id="queue-row-tpl">
-  <article class="queue-row">
-    <div class="queue-id mono"></div>
-    <div class="queue-main">
-      <div class="queue-label"></div>
-      <div class="queue-meta"></div>
+  <article class="chain-row">
+    <div class="chain-text">
+      <div class="chain-title queue-label"></div>
+      <div class="chain-bricks queue-meta"></div>
       <div class="queue-secrets"></div>
     </div>
-    <button class="c-del queue-remove" type="button"
-            title="{{ t.bench_remove }}" aria-label="{{ t.bench_remove }}">{{ t.bench_remove }}</button>
+    <button class="btn btn-sm queue-remove" type="button">{{ t.bench_remove }}</button>
   </article>
 </template>
 {% endblock %}
-{% block body_end %}<script src="/static/js/benchmark.js"></script>
-<script src="/static/js/recipes.js"></script>{% endblock %}
+{% block body_end %}<script src="/static/js/run_follow.js"></script>
+<script src="/static/js/recipe_steps.js"></script>
+<script src="/static/js/recipes.js"></script>
+<script src="/static/js/benchmark.js"></script>{% endblock %}
