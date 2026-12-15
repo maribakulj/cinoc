@@ -12,6 +12,8 @@ jamais une boîte approchée.
 from __future__ import annotations
 
 import json
+from bisect import bisect_left
+from collections.abc import Sequence
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
@@ -37,6 +39,26 @@ class LineBox(BaseModel):
     height: float
 
 
+class ReadPiece(BaseModel):
+    """Une portion d'une ligne : ce que porte la VT et ce que porte la sortie.
+    ``rank`` : l'occurrence que c'est, ``None`` si les deux sont identiques."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    reference: str
+    hypothesis: str
+    rank: int | None = None
+
+
+class ReadLine(BaseModel):
+    """Une ligne de VT et ce que la sortie y lit, portion par portion."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    line: int
+    pieces: tuple[ReadPiece, ...]
+
+
 class UnitErrors(BaseModel):
     """Une unité (pipeline × document, sous une vue) : ses deux textes et ses
     occurrences, comptées puis tolérées."""
@@ -54,6 +76,9 @@ class UnitErrors(BaseModel):
     occurrences: tuple[OccurrenceRow, ...]
     tolerated: tuple[OccurrenceRow, ...]
     truncated: bool
+    #: Les lignes de la VT, chacune face à ce qui y est lu ; vide quand l'index ne
+    #: les localise pas, ou quand des occurrences manquent (``truncated``).
+    lines: tuple[ReadLine, ...] = ()
 
 
 class DocumentErrors(BaseModel):
@@ -121,6 +146,15 @@ def document_errors(
                 occurrences=found["occurrences"],
                 tolerated=found["tolerated"],
                 truncated=total > MAX_UNIT_OCCURRENCES,
+                lines=(
+                    ()
+                    if total > MAX_UNIT_OCCURRENCES
+                    else read_lines(
+                        compared.reference,
+                        json.loads(compared.spans),
+                        found["occurrences"],
+                    )
+                ),
             )
         )
     drawn = any(u.lines_on_image for u in shown)
@@ -133,6 +167,66 @@ def document_errors(
         lines=_line_boxes(store, document) if drawn else (),
         units=tuple(rows),
     )
+
+
+def read_lines(
+    reference: str,
+    spans: Sequence[tuple[int, int, int]],
+    found: Sequence[OccurrenceRow],
+) -> tuple[ReadLine, ...]:
+    """Chaque ligne ``(numéro, début, fin)`` de ``reference``, découpée aux
+    occurrences que l'index a rangées.
+
+    Entre deux occurrences les deux textes sont identiques : ce que la sortie lit
+    d'une ligne se relit donc sans la réaligner. Une occurrence est à **sa** ligne
+    (celle que l'index lui donne) ; si elle mord sur les suivantes, sa part de VT y
+    est marquée, sans texte lu — celui-ci n'est écrit qu'une fois."""
+    homes: dict[int, list[OccurrenceRow]] = {}
+    for row in found:
+        if row.line is not None:
+            homes.setdefault(row.line, []).append(row)
+    wide = [o for o in found if o.ref_end > o.ref_start]
+    starts = [o.ref_start for o in wide]
+    out: list[ReadLine] = []
+    nexts = [*(start for _, start, _ in spans[1:]), len(reference)]
+    for (number, start, end), following in zip(spans, nexts, strict=True):
+        at_home = homes.get(number, [])
+        mine = {o.rank for o in at_home}
+        # Disjointes et ordonnées : seules celles qui commencent avant la fin de la
+        # ligne, et finissent après son début, la recouvrent.
+        crossing: list[OccurrenceRow] = []
+        k = bisect_left(starts, end) - 1
+        while k >= 0 and wide[k].ref_end > start:
+            if wide[k].rank not in mine:
+                crossing.append(wide[k])
+            k -= 1
+        pieces: list[ReadPiece] = []
+        cursor = start
+        for row in sorted((*at_home, *crossing), key=lambda o: o.rank):
+            if row.ref_start > cursor:
+                same = reference[cursor : min(row.ref_start, end)]
+                if same:
+                    pieces.append(ReadPiece(reference=same, hypothesis=same))
+            home = row.rank in mine
+            # À sa ligne, l'occurrence garde le saut de ligne qu'elle porte.
+            low, high = (
+                (row.ref_start, min(row.ref_end, following))
+                if home
+                else (max(row.ref_start, start), min(row.ref_end, end))
+            )
+            pieces.append(
+                ReadPiece(
+                    reference=reference[low:high],
+                    hypothesis=row.hypothesis if home else "",
+                    rank=row.rank,
+                )
+            )
+            cursor = max(cursor, row.ref_end)
+        if cursor < end:
+            rest = reference[cursor:end]
+            pieces.append(ReadPiece(reference=rest, hypothesis=rest))
+        out.append(ReadLine(line=number, pieces=tuple(pieces)))
+    return tuple(out)
 
 
 def line_box(
@@ -186,8 +280,11 @@ __all__ = [
     "MAX_UNIT_OCCURRENCES",
     "DocumentErrors",
     "LineBox",
+    "ReadLine",
+    "ReadPiece",
     "UnitErrors",
     "document_errors",
     "line_box",
+    "read_lines",
     "units_on_image",
 ]

@@ -67,6 +67,8 @@ STATUSES: tuple[Status, ...] = (*RUN_STATUSES, "decoupage_bon")
 #: Ce qu'un agent ne pose jamais : ils tranchent sur la VT ou sur l'erreur (G7).
 #: Valider un découpage, c'est en faire la base d'une VT : une personne le fait.
 PERSON_ONLY: frozenset[str] = frozenset({"confirme", "vt_fausse", "decoupage_bon"})
+#: Les statuts qui demandent une suite : regarder, trancher la VT, redécouper.
+TO_DO: frozenset[str] = frozenset({"a_voir", "vt_suspecte", "a_resegmenter"})
 Verdict = Literal["juste", "faux"]
 AuthorKind = Literal["person", "agent"]
 
@@ -188,6 +190,51 @@ def list_notes(result_path: Path, document: str | None = None) -> tuple[Note, ..
     return tuple(_note(number, record, current) for number, record in notes)
 
 
+@dataclass(frozen=True)
+class PageReview:
+    """Où en est la relecture d'un document : le dernier avis posé sur la page, et
+    ce qui y attend encore une personne."""
+
+    #: Le dernier statut porté sur la page entière : celui d'une personne, sinon
+    #: celui qu'un agent propose.
+    status: Status | None
+    #: Endroits dont le dernier statut demande une suite, et constats d'agent que
+    #: personne n'a tranchés.
+    pending: int
+
+
+def page_reviews(result_path: Path) -> dict[str, PageReview]:
+    """L'état de relecture de chaque document noté, lu sur les notes qui portent
+    sur **ce** résultat ; un document sans note n'y est pas."""
+    by_document: dict[str, list[Note]] = {}
+    for note in list_notes(result_path):
+        if not note.stale:
+            by_document.setdefault(note.document, []).append(note)
+    return {d: _review(notes) for d, notes in by_document.items()}
+
+
+def _review(notes: list[Note]) -> PageReview:
+    judged = {note.answers for note in notes if note.answers is not None}
+    proposed: Status | None = None
+    places: dict[tuple[object, ...], Status] = {}
+    findings = 0
+    for note in notes:
+        if note.answers is not None:
+            continue
+        whole = note.line is None and note.rank is None
+        if note.author_kind == "agent":
+            findings += note.id not in judged
+            if whole and note.status is not None:
+                proposed = note.status
+        elif note.status is not None:
+            place = () if whole else (note.view, note.pipeline, note.line, note.rank)
+            places[place] = note.status
+    return PageReview(
+        status=places.get((), proposed),
+        pending=findings + sum(status in TO_DO for status in places.values()),
+    )
+
+
 def _check(result_path: Path, note: NoteInput, author_kind: AuthorKind) -> None:
     if not (note.status or note.text.strip() or note.verdict):
         raise NotebookError(
@@ -254,14 +301,17 @@ __all__ = [
     "PERSON_ONLY",
     "RUN_STATUSES",
     "STATUSES",
+    "TO_DO",
     "AuthorKind",
     "Evidence",
     "Note",
     "NoteInput",
     "NotebookError",
+    "PageReview",
     "Status",
     "Verdict",
     "add_note",
     "list_notes",
     "notebook_path_for",
+    "page_reviews",
 ]

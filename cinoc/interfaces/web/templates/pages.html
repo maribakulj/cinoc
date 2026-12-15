@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}{{ t.pages_title }} · {{ run_title }}{% endblock %}
+{% block main %}
+<header class="page-head">
+  <div>
+    <h1 class="page-title">{{ t.pages_title }}</h1>
+    <p class="hint"><a href="{{ report_href }}">{{ run_title }}</a> · <a href="{{ errors_href }}">{{ t.open_errors }}</a></p>
+  </div>
+</header>
+<section class="sec">
+  {% if problem %}
+  <p class="empty">{{ problem }}</p>
+  {% else %}
+  <div class="doc-views">
+    {% if pending %}<a href="{{ all_href }}">{{ t.pages_all }}</a><span aria-current="true">{{ t.pages_pending }} ({{ n_pending }})</span>
+    {% else %}<span aria-current="true">{{ t.pages_all }}</span><a href="{{ pending_href }}">{{ t.pages_pending }} ({{ n_pending }})</a>{% endif %}
+  </div>
+  <div class="doc-views"><span>{{ t.pages_order }}</span>
+    {% for o, (label, href) in orders.items() %}{% if o == order %}<span aria-current="true">{{ label }}</span>{% else %}<a href="{{ href }}">{{ label }}</a>{% endif %}{% endfor %}
+  </div>
+  {% if views|length > 1 %}
+  <div class="doc-views"><span>{{ t.errors_filter_view }}</span>
+    {% for v, href in views.items() %}{% if v == listed.view %}<span aria-current="true">{{ v }}</span>{% else %}<a href="{{ href }}">{{ v }}</a>{% endif %}{% endfor %}
+  </div>
+  {% endif %}
+  {% if rows %}
+  <div class="table-wrap">
+    <table class="data pages-table">
+      {% if listed.metric %}<caption class="hint">{{ t.pages_caption.format(metric=listed.metric) }}</caption>{% endif %}
+      <thead><tr>
+        <th scope="col">{{ t.errors_col_page }}</th>
+        {% for p in listed.pipelines %}<th scope="col" class="num">{{ p }}</th>{% endfor %}
+        <th scope="col">{{ t.notes_title }}</th>
+      </tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <th scope="row"><a href="{{ r.href }}">{{ r.document }}</a></th>
+          {% for value in r["values"] %}<td class="num">{{ value }}</td>{% endfor %}
+          <td>{{ r.status or "" }}{% if r.pending %}{% if r.status %} · {% endif %}<span class="run-flag">{{ t.pages_n_pending.format(n=r.pending) }}</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="runs-actions">
+    {% if prev_href %}<a class="btn" href="{{ prev_href }}">{{ t.doc_prev }}</a>{% endif %}
+    <span class="hint">{{ range[0] }}–{{ range[1] }} / {{ range[2] }}</span>
+    {% if next_href %}<a class="btn" href="{{ next_href }}">{{ t.doc_next }}</a>{% endif %}
+  </div>
+  {% else %}
+  <p class="empty">{{ t.pages_none }}</p>
+  {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

@@ -119,7 +119,7 @@ def errors_page_context(
             total, shown, following = page.total, len(page.rows), page.next_offset
             drawn = units_on_image(origin)
             context["row_links"] = [
-                document_href(base, row.document, row.view, lang, anchor(row))
+                document_href(base, row, lang)
                 for row in page.rows
             ]
             context["line_images"] = [
@@ -148,10 +148,10 @@ def errors_page_context(
     return context
 
 
-def document_href(base: str, document: str, view: str, lang: str, at: str) -> str:
-    """Le lien vers la page d'un document sous une vue, à l'ancre ``at``."""
-    query = urlencode({"view": view, "lang": lang})
-    return f"{base}/document/{quote(document, safe='')}?{query}#{at}"
+def document_href(base: str, row: OccurrenceRow, lang: str) -> str:
+    """Le lien vers la page d'un document, sur la chaîne et à l'occurrence."""
+    query = urlencode({"view": row.view, "pipeline": row.pipeline, "lang": lang})
+    return f"{base}/document/{quote(row.document, safe='')}?{query}#{anchor(row)}"
 
 
 def anchor(row: OccurrenceRow) -> str:

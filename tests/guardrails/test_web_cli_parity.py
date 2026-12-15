@@ -75,6 +75,9 @@ PARITE: dict[str, str] = {
     # Deux runs servis côte à côte : `cinoc compare`, par la même fonction
     # (`reports.compare.compare_runs`).
     "GET /compare": "cli:compare",
+    # Les pages d'un run et leur taux : les observations que trie
+    # `cinoc query --order` ; leurs avis, `cinoc notes list`.
+    "GET /reports/{name}/pages": "cli:query",
     # --- Acquisition de corpus. ----------------------------------------------
     # `cinoc corpus import <source>` appelle **les mêmes** builders que ces
     # routes ; seule la destination change (dossier + `corpus.yaml` au lieu d'un
@@ -460,6 +463,7 @@ FRONT: dict[str, str] = {
     "GET /library": "vue",
     "GET /history": "vue",
     "GET /compare": "vue",
+    "GET /reports/{name}/pages": "vue",
     "GET /engines": "vue",
     "GET /reports/{name}": "vue",
     # --- Sonde de déploiement. -----------------------------------------------

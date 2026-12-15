@@ -17,6 +17,7 @@ refusée (``EvaluationError``).
 
 from __future__ import annotations
 
+import json
 from bisect import bisect_right
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
@@ -104,7 +105,21 @@ def text_unit(
             starts is not None,
             on_image,
         ),
-        text=TextRecord(*key, scored.reference, scored.hypothesis),
+        text=TextRecord(
+            *key,
+            scored.reference,
+            scored.hypothesis,
+            json.dumps(
+                []
+                if starts is None or raw_reference is None
+                else [
+                    (k, start, start + len(fold(line)))
+                    for k, (start, line) in enumerate(
+                        zip(starts, raw_reference.split("\n"), strict=True), start=1
+                    )
+                ]
+            ),
+        ),
         found=[
             _record(
                 key,
@@ -196,6 +211,7 @@ def region_unit(
             *key,
             REGION_SEPARATOR.join(pair.reference for pair in pairs.scored),
             REGION_SEPARATOR.join(pair.hypothesis for pair in pairs.scored),
+            json.dumps(_region_spans(pairs.scored, numbers) if located else []),
         ),
         found=[
             _record(key, o, line=line, rule=None, types=types)
@@ -203,6 +219,24 @@ def region_unit(
         ],
         folded=folded,
     )
+
+
+def _region_spans(
+    pairs: tuple[RegionPair, ...], numbers: dict[tuple[Box, str], int]
+) -> list[tuple[int, int, int]]:
+    """``(ligne de VT, début, fin)`` de chaque ligne non vide des paires, dans les
+    textes mis bout à bout : les mêmes rangs que ceux de :func:`_placed`."""
+    spans: list[tuple[int, int, int]] = []
+    ref_at = 0
+    for pair in pairs:
+        at = ref_at
+        for line in pair.lines:
+            number = _number(line, numbers)
+            if line.text and number is not None:
+                spans.append((number, at, at + len(line.text)))
+            at += len(line.text) + 1
+        ref_at += len(pair.reference) + len(REGION_SEPARATOR)
+    return spans
 
 
 def _placed(

@@ -139,16 +139,19 @@ def test_the_document_page_draws_the_lines_and_places_the_occurrences(
 ) -> None:
     _indexed(tmp_path, TRUTH)
     client = TestClient(create_app(reports_dir=tmp_path))
-    page = client.get("/reports/run/document/p1", params={"view": "texte"})
+    page = client.get(
+        "/reports/run/document/p1", params={"view": "texte", "pipeline": "tesseract"}
+    )
     assert page.status_code == 200
     assert 'class="doc-line flagged" id="l2"' in page.text
     assert 'class="doc-line" id="l1"' in page.text
-    # L'occurrence est marquée dans les deux textes et liée à sa ligne.
-    assert page.text.count('class="err-ref" href="#o-') == 1
-    assert '<a href="#l2">2</a>' in page.text
+    # L'occurrence est marquée à sa ligne, face à la VT, et liée à l'image.
+    assert page.text.count('<mark title="VT : « u »">v</mark>') == 1
+    assert 'id="o-' in page.text and '<a href="#l2">2</a>' in page.text
     errors = client.get("/reports/run/errors", params={"view": "texte"}).text
     assert '<img class="err-line"' in errors
-    assert "/reports/run/document/p1?view=texte" in errors
+    # Le lien ouvre la chaîne de l'erreur, pas la première venue.
+    assert "/reports/run/document/p1?view=texte&amp;pipeline=tesseract" in errors
     line = client.get(
         "/reports/run/line/p1",
         params={"view": "texte", "pipeline": "tesseract", "line": 2},

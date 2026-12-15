@@ -66,6 +66,8 @@
             <td class="num">{{ r.date }}</td>
             <td class="run-links">
               {% if not r.problem %}
+              <a href="{{ r.pages_href }}">{{ t.pages_title }}</a>
+              {% if r.pending_href %}<a class="run-flag" href="{{ r.pending_href }}">{{ t.pages_pending }}</a>{% endif %}
               {% if r.errors_href %}<a href="{{ r.errors_href }}">{{ t.open_errors }}</a>{% endif %}
               <a href="{{ r.zip_href }}" download title="{{ t.download_zip }}">ZIP</a>
               {% if r.alto_href %}<a href="{{ r.alto_href }}" download title="{{ t.download_alto }}">ALTO</a>{% endif %}
