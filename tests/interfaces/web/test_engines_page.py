@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -30,13 +31,11 @@ def test_engines_page_nav_active_and_no_script(tmp_path: Path) -> None:
     assert "<script" not in body  # 100 % rendu serveur, aucun JS
 
 
-def test_engines_reachable_via_system_details_not_nav(tmp_path: Path) -> None:
+def test_engines_are_in_the_menu_with_how_many_are_ready(tmp_path: Path) -> None:
     home = _client(tmp_path).get("/").text
-    # Comme Picarones : « Moteurs » n'est pas une pastille de nav, mais est
-    # accessible via le bouton « Système · détails → » du rail.
-    assert 'class="system-trigger" href="/engines?lang=fr"' in home
-    assert 'nav-item" href="/engines' not in home
-    assert 'nav-item active" href="/engines' not in home
+    entry = home[home.index('href="/engines?lang=fr"'):]
+    entry = entry[: entry.index("</a>")]
+    assert re.search(r'class="nav-meta">\d+/\d+<', entry)
 
 
 def test_cloud_engine_unavailable_without_key(tmp_path: Path) -> None:

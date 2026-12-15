@@ -155,7 +155,7 @@ def test_library_links_corpus_js_and_active_nav(
 
 def test_library_english(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     body = _client(tmp_path, monkeypatch).get("/library?lang=en").text
-    assert "Library" in body and "Search" in body
+    assert "Corpus library" in body and "Search" in body
 
 
 def test_library_is_live_nav_link_from_home(tmp_path: Path) -> None:

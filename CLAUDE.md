@@ -298,7 +298,8 @@ les sens ». Ils étaient absents de Picarones.
   7.1`…), aucune référence à `BACKLOG_POST_LIVRAISON.md`.
 - **Bibliothèque = hub de préparation des corpus** (D-065, décision produit) :
   upload ZIP (glisser-déposer) + imports distants vivent en **`/library`**
-  (renverse D-059) ; le Banc d'essai **sélectionne** un corpus existant ; la
+  (renverse D-059), nommée « Corpus » dans le menu (D-439) ; la page « Nouveau
+  run » (`/benchmark`) **sélectionne** un corpus existant ; la
   construction de specs vit en `app/recipe_queue` (un seul constructeur, D-298 ;
   couche 8 = transport mince,
   garde-fou `test_interfaces_thin`) ; stockage runtime via `app/data_dir`

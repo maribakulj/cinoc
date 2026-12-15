@@ -744,6 +744,11 @@ suivantes ne les répètent pas.
 
 ### Ajouté
 
+- **Page Runs de l'app web** (D-439) : chaque run servi avec son corpus, ses
+  chaînes, ses pages, l'étendue de ses CER et ce qui lui manque ; une recherche ;
+  deux runs côte à côte (`/compare`, les chiffres de `cinoc compare`) ; le run en
+  cours, son avancement et son arrêt — hors mode public.
+
 **Le banc**
 
 - **Profil `faithful_copy` (D-436)** : les conventions d'une vérité terrain en
@@ -1184,6 +1189,9 @@ suivantes ne les répètent pas.
 
 ### Corrigé
 
+- **Les formulaires de l'app web ne faisaient rien** (D-439) : la CSP
+  `form-action 'none'` bloquait sans message le filtre de la page Erreurs et la
+  recherche de corpus ; elle autorise désormais la même origine.
 - **Archives fermées sur leurs entrées (D-404).** Une image distante (IIIF,
   Gallica) lue par un run est gardée dans le cache, par son empreinte, et copiée
   dans le sac : l'archive se relit et se reproduit sans réseau, même si le serveur

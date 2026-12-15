@@ -1,72 +1,102 @@
 {% extends "base.html" %}
-{% block title %}{{ t.reports_title }}{% endblock %}
+{% block title %}{{ t.runs_title }}{% endblock %}
 {% block main %}
-<section class="view-hero">
-  <div class="view-hero-title">
-    <div class="view-hero-eyebrow">{{ t.hero_eyebrow }}</div>
-    <div class="view-hero-name">{{ t.reports_title }}</div>
-    <div class="view-hero-desc">{{ t.hero_desc }}</div>
-  </div>
-  <div class="view-hero-stats">
-    <div class="hero-stat">
-      <div class="v">{{ n_reports }}</div>
-      <div class="k">{{ t.stat_reports }}</div>
-    </div>
-  </div>
-</section>
+<header class="page-head">
+  <h1 class="page-title">{{ t.runs_title }}</h1>
+  <form class="page-tools" method="get" action="/" role="search">
+    <input type="hidden" name="lang" value="{{ lang }}">
+    <label class="visually-hidden" for="runs-q">{{ t.runs_search }}</label>
+    <input class="input" id="runs-q" type="search" name="q" value="{{ query }}" placeholder="{{ t.runs_search_ph }}">
+    <button class="btn" type="submit">{{ t.runs_search }}</button>
+    <a class="btn btn-primary" href="/benchmark?lang={{ lang }}">{{ t.nav_benchmark }}</a>
+  </form>
+</header>
 
-<section class="sec">
-  <div class="sec-head">
-    <div class="sec-copy">
-      <div class="sec-title">{{ t.reports_title }}</div>
-      <div class="sec-sub">{{ t.reports_desc }}</div>
-    </div>
-  </div>
-  <div class="sec-body">
-    {% if reports %}
-    <div class="report-list">
-      {% for r in reports %}
-      <div class="panel report-row">
-        <a class="r-main" href="{{ r.href }}">
-          <span class="r-name">{{ r.name }}</span>
-          <span class="r-open">{{ t.open_report }} →</span>
-        </a>
-        <a class="r-zip" href="{{ r.zip_href }}" download
-           title="{{ t.download_zip }}">⬇ {{ t.download_zip }}</a>
-        {% if r.errors_href %}
-        <a class="r-zip" href="{{ r.errors_href }}">{{ t.open_errors }}</a>
-        {% endif %}
-        {% if r.alto_href %}
-        <a class="r-zip" href="{{ r.alto_href }}" download
-           title="{{ t.download_alto }}">⬇ {{ t.download_alto }}</a>
-        {% endif %}
-      </div>
-      {% endfor %}
-    </div>
+{% for job in jobs %}
+<section class="job-strip" data-job="{{ job.id }}" data-state="{{ job.state.value }}"
+         data-progress="{{ t.runs_job_progress }}" data-stopping="{{ t.bench_stopping }}">
+  <div class="job-state">{{ t["bench_state_" ~ job.state.value] }}</div>
+  <div class="job-body">
+    {% if job.error %}
+    <span>{{ job.error }}</span>
     {% else %}
-    <p class="empty">{{ t.reports_empty }}</p>
+    <progress class="job-bar" max="{{ job.total or 1 }}" value="{{ job.done }}" aria-label="{{ t.bench_progress_label }}"></progress>
+    <span class="job-text">{% if job.total %}{{ t.runs_job_progress.format(done=job.done, total=job.total) }}{% endif %}</span>
     {% endif %}
   </div>
+  {% if not job.state.is_terminal %}<button class="btn" type="button" data-job-stop hidden>{{ t.bench_stop }}</button>{% endif %}
 </section>
+{% endfor %}
+
+<section class="sec">
+  {% if runs %}
+  <form method="get" action="/compare">
+    <input type="hidden" name="lang" value="{{ lang }}">
+    <div class="table-wrap">
+      <table class="data runs-table">
+        <thead>
+          <tr>
+            <th scope="col"><span class="visually-hidden">{{ t.runs_col_pick }}</span></th>
+            <th scope="col">{{ t.runs_col_run }}</th>
+            <th scope="col">{{ t.runs_col_corpus }}</th>
+            <th scope="col" class="num">{{ t.runs_col_pages }}</th>
+            <th scope="col" class="num">{{ t.runs_col_cer }}</th>
+            <th scope="col">{{ t.runs_col_state }}</th>
+            <th scope="col">{{ t.runs_col_date }}</th>
+            <th scope="col">{{ t.runs_col_open }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in runs %}
+          <tr>
+            <td>{% if not r.problem %}<label class="pick"><input type="checkbox" name="run" value="{{ r.name }}" aria-label="{{ t.runs_pick.format(run=r.title) }}"></label>{% endif %}</td>
+            <th scope="row">
+              {% if r.problem %}{{ r.title }}{% else %}<a href="{{ r.href }}">{{ r.title }}</a>{% endif %}
+              {% if r.title != r.name %}<div class="run-chains">{{ r.name }}</div>{% endif %}
+              {% if r.pipelines %}<div class="run-chains">{{ r.pipelines[:3]|join(" / ") }}{% if r.pipelines|length > 3 %} + {{ r.pipelines|length - 3 }}{% endif %}</div>{% endif %}
+            </th>
+            <td>{{ r.corpus }}</td>
+            <td class="num">{{ r.n_documents if not r.problem else "—" }}</td>
+            <td class="num">{{ r.cer }}</td>
+            <td>
+              {% if r.problem %}<span class="run-flag" title="{{ r.problem }}">{{ t.runs_unreadable }}</span>
+              {% elif r.notes %}{% for note in r.notes %}<div class="run-flag">{{ note }}</div>{% endfor %}
+              {% else %}{{ t.bench_state_done }}{% endif %}
+            </td>
+            <td class="num">{{ r.date }}</td>
+            <td class="run-links">
+              {% if not r.problem %}
+              {% if r.errors_href %}<a href="{{ r.errors_href }}">{{ t.open_errors }}</a>{% endif %}
+              <a href="{{ r.zip_href }}" download title="{{ t.download_zip }}">ZIP</a>
+              {% if r.alto_href %}<a href="{{ r.alto_href }}" download title="{{ t.download_alto }}">ALTO</a>{% endif %}
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="runs-actions">
+      <button class="btn btn-primary" type="submit" data-compare>{{ t.runs_compare }}</button>
+      <span class="hint">{{ t.runs_compare_hint }}</span>
+      <a class="runs-history" href="/history?lang={{ lang }}">{{ t.runs_history }}</a>
+    </div>
+  </form>
+  {% else %}
+  <p class="empty">{{ t.runs_no_match.format(query=query) if query else t.reports_empty }}</p>
+  <a href="/history?lang={{ lang }}">{{ t.runs_history }}</a>
+  {% endif %}
+</section>
+
 {% if inspections %}
 <section class="sec">
-  <div class="sec-head">
-    <div class="sec-copy">
-      <div class="sec-title">{{ t.inspections_title }}</div>
-    </div>
-  </div>
-  <div class="sec-body">
-    <div class="report-list">
-      {% for r in inspections %}
-      <div class="panel report-row">
-        <a class="r-main" href="{{ r.href }}">
-          <span class="r-name">{{ r.name }}</span>
-          <span class="r-open">{{ t.open_report }} →</span>
-        </a>
-      </div>
-      {% endfor %}
-    </div>
-  </div>
+  <div class="sec-title">{{ t.inspections_title }}</div>
+  <ul class="plain-list">
+    {% for r in inspections %}
+    <li><a href="{{ r.href }}">{{ r.name }}</a></li>
+    {% endfor %}
+  </ul>
 </section>
 {% endif %}
 {% endblock %}
+{% block body_end %}<script src="/static/js/runs.js"></script>{% endblock %}

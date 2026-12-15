@@ -7,8 +7,9 @@ n'ouvre que le strict nécessaire, **toujours en `self`** (aucun CDN). Le
 auto-hébergées (``style-src``/``font-src 'self'``) ; depuis le lanceur
 interactif, elle sert aussi un **JS auto-hébergé** (``script-src
 'self'`` — jamais ``'unsafe-inline'``, jamais d'externe) qui parle aux API et
-s'abonne au SSE (``connect-src 'self'``). ``form-action 'none'`` (on pilote en
-``fetch``, pas en soumission de formulaire). Tout le reste tombe sur
+s'abonne au SSE (``connect-src 'self'``). ``form-action 'self'`` : la recherche
+et les filtres sont des formulaires ``GET`` vers la page elle-même — ``'none'``
+les bloquait tous, en silence (D-439). Tout le reste tombe sur
 ``default-src 'none'`` — un script inline ou une origine tierce serait bloqué,
 c'est volontaire : la CSP est un contrat.
 
@@ -42,7 +43,7 @@ _CSP_BASE = (
     "img-src 'self' data:; "
     "connect-src 'self'; "
     "base-uri 'none'; "
-    "form-action 'none'"
+    "form-action 'self'"
 )
 
 #: Origines autorisées à embarquer la vitrine quand on tourne dans un HF Space.

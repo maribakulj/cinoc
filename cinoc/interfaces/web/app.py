@@ -315,6 +315,7 @@ def create_app(
             deposit_dir=catalog_dir,
             uploads_dir=uploads_root,
             inspections_dir=catalog_dir / INSPECTIONS,
+            jobs=runner.store.all_jobs,
         )
     )
     app.include_router(

@@ -20,7 +20,7 @@ from cinoc.interfaces.web import i18n
 from cinoc.interfaces.web.app import create_app
 
 WEB = Path(i18n.__file__).resolve().parent
-PAGES = ("/", "/benchmark", "/library", "/history", "/engines")
+PAGES = ("/", "/compare", "/benchmark", "/library", "/history", "/engines")
 
 
 def _client(tmp_path: Path) -> TestClient:
@@ -61,9 +61,9 @@ def test_every_page_renders_under_strict_undefined(
 def test_a_missing_key_raises_instead_of_rendering_empty(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    amputee = {k: v for k, v in i18n._STRINGS["fr"].items() if k != "reports_title"}
+    amputee = {k: v for k, v in i18n._STRINGS["fr"].items() if k != "runs_title"}
     monkeypatch.setitem(i18n._STRINGS, "fr", amputee)
-    with pytest.raises(UndefinedError, match="reports_title"):
+    with pytest.raises(UndefinedError, match="runs_title"):
         _client(tmp_path).get("/")
 
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Cinoc — {% block title %}{{ t.reports_title }}{% endblock %}</title>
+  <title>Cinoc — {% block title %}{{ t.runs_title }}{% endblock %}</title>
   <link rel="stylesheet" href="/static/css/shell.css">
 </head>
 <body>
@@ -17,8 +17,6 @@
 <circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><path d="M12 12l4-4"/><path d="M5 12h2M17 12h2M12 5v2"/>
 {%- elif name == 'reports' -%}
 <path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 12h7M9 15h7M9 18h5"/>
-{%- elif name == 'history' -%}
-<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>
 {%- elif name == 'engines' -%}
 <circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/>
 {%- endif -%}
@@ -44,27 +42,13 @@
       </nav>
     </div>
 
-    <div class="rail-system">
-      <div class="sys-card">
-        <div class="sys-card-title"><span>{{ t.sys_details }}</span><span class="dot on"></span></div>
-        <div class="sys-row"><span class="k">{{ t.sys_version }}</span><span class="v">{{ version }}</span></div>
-        <div class="sys-row"><span class="k">{{ t.sys_mode }}</span><span class="v">{{ t.sys_mode_value }}</span></div>
-        <div class="sys-row"><span class="k">{{ t.sys_active_job }}</span><span class="v">{{ t.sys_idle }}</span></div>
-      </div>
-      <div class="sys-card">
-        <div class="sys-card-title"><span>{{ t.sys_pipeline }}</span><span class="dot on"></span></div>
-        <div class="sys-row"><span class="k">{{ t.sys_pipeline_ready }}</span><span class="v">{{ system_pipeline.ready }} / {{ system_pipeline.total }}</span></div>
-        {% if system_pipeline.labels %}
-        <div class="pipeline-tags">
-          {% for label in system_pipeline.labels %}<span class="preview-chip">{{ label }}</span>{% endfor %}
-        </div>
-        {% endif %}
-      </div>
-      <a class="system-trigger" href="/engines?lang={{ lang }}">
-        <span>{{ t.sys_open }}</span>
-        <span class="system-trigger-arrow" aria-hidden="true">→</span>
-      </a>
-    </div>
+    <dl class="rail-system">
+      <div class="sys-row"><dt>{{ t.sys_version }}</dt><dd>{{ version }}</dd></div>
+      <div class="sys-row"><dt>{{ t.sys_mode }}</dt><dd>{{ t.sys_mode_public if public_mode else t.sys_mode_local }}</dd></div>
+      {% if not public_mode %}
+      <div class="sys-row"><dt>{{ t.sys_active_job }}</dt><dd>{% if active_job %}<a href="/?lang={{ lang }}">{% if active_job.total %}{{ active_job.done }}/{{ active_job.total }}{% else %}{{ t["bench_state_" ~ active_job.state.value] }}{% endif %}</a>{% else %}{{ t.sys_idle }}{% endif %}</dd></div>
+      {% endif %}
+    </dl>
 
     <div class="rail-foot">
       <span class="foot-meta">{{ t.lang_label }}</span>

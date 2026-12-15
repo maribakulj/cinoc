@@ -1,20 +1,21 @@
-"""Routeur des **vues de la coquille** (couche 8) : accueil · Banc d'essai · Moteurs.
+"""Routeur des **vues de la coquille** (couche 8) : Runs · Nouveau run · Moteurs.
 
-Rendu **serveur** (Jinja2 + tokens/polices du design) ; le Banc d'essai ajoute
+Rendu **serveur** (Jinja2 + tokens/polices du design) ; « Nouveau run » ajoute
 un **JS léger auto-hébergé** (EventSource pour le SSE) — toujours pas de SPA. La
 page « Moteurs » est, elle, **100 % rendue serveur** (aucun JS) : elle lit l'état
-des moteurs (`app.engines`) côté serveur. Le rail réserve **tous** les
-emplacements de nav ; les vivants sont liés, les autres restent « à venir ».
+des moteurs (`app.engines`) côté serveur. L'historique se lit depuis les Runs.
 """
 
 from __future__ import annotations
 
 import logging
 import sqlite3
+from collections.abc import Callable
 from pathlib import Path
+from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
@@ -31,6 +32,7 @@ from cinoc.adapters.storage.history_store import (
     HistoryStore,
     SeriesKey,
 )
+from cinoc.adapters.storage.job_store import Job
 from cinoc.app import resolve_code_version
 from cinoc.app.alto_store import AltoStore
 from cinoc.app.corpus_upload import CorpusStore, upload_zip_limit
@@ -53,6 +55,11 @@ from cinoc.interfaces.web.routers._errors_page import (
     ErrorFilters,
     errors_page_context,
 )
+from cinoc.interfaces.web.routers._runs_page import (
+    RunSummaries,
+    comparison_context,
+    runs_page_context,
+)
 from cinoc.interfaces.web.sparkline import sparkline_svg
 
 logger = logging.getLogger(__name__)
@@ -62,7 +69,7 @@ logger = logging.getLogger(__name__)
 _CATALOGUE_TTL_SECONDS = 300.0
 
 #: Vues **vivantes** : id de nav → chemin. (La segmentation n'a plus de page
-#: dédiée : elle se compose comme un concurrent *hybride* du Banc d'essai.)
+#: dédiée : elle se compose comme une chaîne du lanceur.)
 _VIEW_PATHS = {
     "library": "/library",
     "reports": "/",
@@ -70,20 +77,19 @@ _VIEW_PATHS = {
     "history": "/history",
     "engines": "/engines",
 }
-_PRIMARY_NAV_IDS = ("library", "benchmark", "reports", "history")
-_SECONDARY_NAV_IDS = ("engines",)
+#: Le menu : lancer, lire, puis ce dont les deux ont besoin.
+_NAV_IDS = ("benchmark", "reports", "library", "engines")
 
 
 def _nav_items(
-    ids: tuple[str, ...],
     t: dict[str, str],
     lang: str,
     active: str,
     metas: dict[str, str],
 ) -> list[dict[str, str]]:
-    """Construit les entrées de navigation pour un groupe d'identifiants."""
+    """Construit les entrées du menu."""
     items: list[dict[str, str]] = []
-    for nav_id in ids:
+    for nav_id in _NAV_IDS:
         items.append(
             {
                 "id": nav_id,
@@ -198,13 +204,18 @@ def build_home_router(
     deposit_dir: Path | None = None,
     uploads_dir: Path | None = None,
     inspections_dir: Path | None = None,
+    jobs: Callable[[], tuple[Job, ...]] = tuple,
 ) -> APIRouter:
     """Construit le routeur des vues de la coquille (monté par ``create_app``).
 
     ``deposit_dir`` et ``uploads_dir`` : ceux du routeur des rapports — de
     quoi retrouver l'original d'un rapport déposé (``report_origin``) ;
-    ``inspections_dir`` : les inspections à juger, listées sous les rapports."""
+    ``inspections_dir`` : les inspections à juger, listées sous les runs ;
+    ``jobs`` : les runs lancés depuis cette instance, du plus récent au plus
+    ancien. **Jamais montrés en mode public** : l'identifiant d'un job suffit à
+    l'arrêter, un visiteur n'a pas à recevoir celui d'un autre."""
     router = APIRouter()
+    summaries = RunSummaries(reports_dir)
     app_version = resolve_code_version()
     zip_cap_mb = upload_zip_limit(public_mode=public_mode) // 2**20
     # Caches TTL partagés par toutes les requêtes /library (F1) : fin du fetch
@@ -226,56 +237,68 @@ def build_home_router(
         t = strings_for(lang)
         engine_list = tuple(statuses())
         n_ready = sum(1 for status in engine_list if status.available)
-        engine_labels = [status.label for status in engine_list if status.available][:3]
+        metas = {"engines": f"{n_ready}/{len(engine_list)}", **metas}
+        active_job = next((j for j in _jobs() if not j.state.is_terminal), None)
         return {
             "lang": lang,
             "t": t,
-            "primary_nav": _nav_items(_PRIMARY_NAV_IDS, t, lang, active, metas),
-            "secondary_nav": _nav_items(_SECONDARY_NAV_IDS, t, lang, active, metas),
+            "primary_nav": _nav_items(t, lang, active, metas),
             "version": app_version,
             "view_path": _VIEW_PATHS[active],
-            "system_pipeline": {
-                "ready": n_ready,
-                "total": len(engine_list),
-                "labels": engine_labels,
-            },
+            "active_job": active_job,
             # Les imports distants fetchent côté serveur → masqués en mode public
             # (l'endpoint les refuse de toute façon : 403).
             "public_mode": public_mode,
         }
 
+    def _jobs() -> tuple[Job, ...]:
+        return () if public_mode else jobs()
+
+    def _shown_jobs() -> list[Job]:
+        """Les runs en cours ; à défaut, le dernier s'il n'a pas abouti — un run
+        fini est dans la liste, un run échoué n'y sera jamais."""
+        launched = _jobs()
+        running = [j for j in launched if not j.state.is_terminal]
+        return running or [j for j in launched[:1] if j.report_name is None]
+
     @router.get("/", response_class=HTMLResponse)
-    def home(request: Request, lang: str = "fr") -> HTMLResponse:
+    def home(request: Request, lang: str = "fr", q: str = "") -> HTMLResponse:
+        """Les runs servis, résumés ; ``q`` filtre côté serveur."""
         lang = normalize_lang(lang)
-        names = available_reports(reports_dir)
-        context = _base_context(lang, "reports", {"reports": str(len(names))})
-        context["reports"] = [
-            {
-                "name": name,
-                "href": f"/reports/{quote(name, safe='')}",
-                "zip_href": f"/reports/{quote(name, safe='')}/bundle.zip",
-                # Lien ALTO présent seulement si le run a produit un export (sinon
-                # l'endpoint répondrait 404) → pas de bouton mort dans la liste.
-                "alto_href": (
-                    f"/reports/{quote(name, safe='')}/alto.zip"
-                    if alto_store is not None and alto_store.has(name)
-                    else None
-                ),
-                # Lien « Erreurs » seulement si l'index existe (D-408).
-                "errors_href": (
-                    f"/reports/{quote(name, safe='')}/errors?lang={lang}"
-                    if index_path_for(_origin(name)).is_file()
-                    else None
-                ),
+        known = summaries.all()
+
+        def links(name: str) -> dict[str, str | None]:
+            """Les liens qui n'existent que si leur fichier existe : pas de lien
+            mort dans la liste (ALTO produit, index des erreurs, D-408)."""
+            base = f"/reports/{quote(name, safe='')}"
+            has_alto = alto_store is not None and alto_store.has(name)
+            has_index = index_path_for(_origin(name)).is_file()
+            return {
+                "alto_href": f"{base}/alto.zip" if has_alto else None,
+                "errors_href": f"{base}/errors?lang={lang}" if has_index else None,
             }
-            for name in names
-        ]
-        context["n_reports"] = len(names)
+
+        context = _base_context(lang, "reports", {"reports": str(len(known))})
+        context.update(runs_page_context(known, q.strip(), lang, links))
+        context["jobs"] = _shown_jobs()
         context["inspections"] = [
             {"name": name, "href": f"/inspections/{quote(name, safe='')}?lang={lang}"}
             for name in (available_reports(inspections_dir) if inspections_dir else [])
         ]
         return templates.TemplateResponse(request, "home.html", context)
+
+    @router.get("/compare", response_class=HTMLResponse)
+    def compare(
+        request: Request,
+        run: Annotated[list[str] | None, Query()] = None,
+        lang: str = "fr",
+    ) -> HTMLResponse:
+        """Deux runs servis côte à côte : la comparaison de ``cinoc compare``."""
+        lang = normalize_lang(lang)
+        context = _base_context(lang, "reports", {})
+        context.update(comparison_context(reports_dir, run or (), lang))
+        context["view_path"] = "/compare"
+        return templates.TemplateResponse(request, "compare.html", context)
 
     @router.get("/benchmark", response_class=HTMLResponse)
     def benchmark(request: Request, lang: str = "fr") -> HTMLResponse:
@@ -426,7 +449,8 @@ def build_home_router(
             logger.warning("[history] %s", exc)
             records, regressions, trends, legacy = (), [], [], True
         t = strings_for(lang)
-        context = _base_context(lang, "history", {"history": str(len(records))})
+        context = _base_context(lang, "reports", {})
+        context["view_path"] = "/history"
         context["legacy"] = legacy
         context["quality_names"] = {
             "conditional": t["history_quality_conditional"],
@@ -442,7 +466,7 @@ def build_home_router(
         lang = normalize_lang(lang)
         engine_list = statuses()
         n_ready = sum(1 for s in engine_list if s.available)
-        context = _base_context(lang, "engines", {"engines": str(n_ready)})
+        context = _base_context(lang, "engines", {})
         context["engines"] = engine_list
         context["n_ready"] = n_ready
         context["n_engines"] = len(engine_list)
