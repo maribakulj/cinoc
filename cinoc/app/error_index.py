@@ -83,7 +83,7 @@ INDEXED_METRIC = "cer"
 #: comme erreurs la taille des blocs d'un moteur (D-338).
 REGION_METRICS = {"reference_group_cer": True, "reference_region_cer": False}
 #: Version du schéma de l'index ; un index d'une autre version est reconstruit.
-INDEX_SCHEMA = "8"
+INDEX_SCHEMA = "9"
 
 
 class ErrorIndexError(CinocError):

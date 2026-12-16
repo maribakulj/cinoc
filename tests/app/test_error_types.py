@@ -26,7 +26,8 @@ from cinoc.app.error_types import (
 from cinoc.app.modules import ModuleRegistry, register_default_modules
 from cinoc.app.results import dump_run_result
 from cinoc.app.resume import ResumeStore
-from cinoc.evaluation.occurrences import occurrences
+from cinoc.evaluation.occurrences import Occurrence, occurrences
+from cinoc.evaluation.word_shape import WordPair
 
 
 def _rule(**changes: object) -> dict[str, object]:
@@ -41,6 +42,10 @@ def _rule(**changes: object) -> dict[str, object]:
         },
     }
     return {**rule, **changes}
+
+
+def _classify(o: Occurrence, truth: str = "", read: str = "") -> str:
+    return load_error_types().classify(o, WordPair(truth, read, known=True))
 
 
 def _parse(*rules: dict[str, object]) -> object:
@@ -113,9 +118,9 @@ def test_reserved_or_duplicated_ids_and_missing_labels_are_refused() -> None:
 def test_an_occurrence_no_rule_knows_is_other() -> None:
     types = load_error_types()
     (o,) = occurrences("le 12 mai", "le ab mai")
-    assert types.classify(o) == "digit_letter"
+    assert _classify(o) == "digit_letter"
     (o,) = occurrences("le 2e, mai", "le 2° mai")
-    assert types.classify(o) == OTHER
+    assert _classify(o) == OTHER
     assert types.nature(OTHER) == "error"
 
 
@@ -144,7 +149,7 @@ def test_a_convention_is_told_from_a_reading_error(
 ) -> None:
     types = load_error_types()
     (o,) = occurrences(reference, hypothesis)
-    assert types.classify(o) == expected
+    assert _classify(o) == expected
     assert types.nature(expected) == nature
     assert expected in types.of_nature(nature)  # type: ignore[arg-type]
 

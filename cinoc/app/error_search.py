@@ -20,6 +20,7 @@ from cinoc.adapters.storage.error_index_store import (
     ErrorIndexStore,
     GroupBy,
     OccurrenceFilter,
+    OccurrenceOrder,
     Table,
 )
 from cinoc.app.error_index import ErrorIndexError, open_index
@@ -58,6 +59,8 @@ class OccurrenceQuery(BaseModel):
     #: deux lectures indépendantes la rendent suspecte. ``unlike`` : aucune d'elles.
     same_as: tuple[str, ...] = ()
     unlike: tuple[str, ...] = ()
+    #: Au moins une de ces chaînes lit la VT à cet endroit : elle la confirme.
+    confirmed_by: tuple[str, ...] = ()
     #: Le mot lu existe (ou non) dans la VT du run : un mot faux mais plausible, ou
     #: une suite de lettres qui se repère à l'œil.
     attested: bool | None = None
@@ -65,8 +68,9 @@ class OccurrenceQuery(BaseModel):
     #: un avis. Un avis vaut pour toute chaîne qui lit pareil au même endroit.
     statuses: tuple[Status, ...] = ()
     unjudged: bool = False
-    #: ``edits`` : les plus lourds d'abord, occurrences ou groupes.
-    order: Literal["text", "edits"] = "text"
+    #: ``edits`` : les plus lourds d'abord, occurrences ou groupes ; ``distance`` : les
+    #: mots lus les plus éloignés de celui de la VT.
+    order: OccurrenceOrder = "text"
     limit: int = Field(default=50, ge=1, le=MAX_LIMIT)
     offset: int = Field(default=0, ge=0)
 
@@ -104,6 +108,9 @@ class OccurrenceRow(BaseModel):
     truth_word: str
     read_word: str
     attested: bool | None
+    #: Les lettres que la forme n'explique pas entre ces deux mots ; ``None`` : ce ne
+    #: sont pas deux mots seuls.
+    word_distance: float | None
 
 
 class TypeShare(BaseModel):
@@ -193,7 +200,7 @@ def describe_index(result_path: Path) -> IndexDescription:
 def search_occurrences(result_path: Path, query: OccurrenceQuery) -> OccurrencePage:
     """Les occurrences de l'index de ``result_path`` qui répondent à ``query``."""
     store, meta = open_index(
-        result_path, query.view, (*query.pipelines, *query.same_as, *query.unlike)
+        result_path, query.view, _named(query)
     )
     chosen = _selection(result_path, query)
     total, records = store.search(
@@ -223,9 +230,10 @@ def group_occurrences(
 ) -> GroupPage:
     """Les occurrences sélectionnées, groupées par ``by`` (confusion
     référence → sortie, mot de la VT → mot lu, type, page ou pipeline), les plus
-    fréquentes d'abord — ou les plus lourdes en éditions (``order="edits"``)."""
+    fréquentes d'abord — ou les plus lourdes en éditions (``order="edits"``), ou les
+    mots les plus éloignés (``order="distance"``)."""
     store, meta = open_index(
-        result_path, query.view, (*query.pipelines, *query.same_as, *query.unlike)
+        result_path, query.view, _named(query)
     )
     chosen = _selection(result_path, query)
     total, groups = store.group(
@@ -265,6 +273,11 @@ def group_occurrences(
         ),
         next_offset=following if following < total else None,
     )
+
+
+def _named(query: OccurrenceQuery) -> tuple[str, ...]:
+    """Toutes les chaînes que nomme une recherche : l'index doit les connaître."""
+    return (*query.pipelines, *query.same_as, *query.unlike, *query.confirmed_by)
 
 
 def every_occurrence(
@@ -324,6 +337,7 @@ def _selection(result_path: Path, query: OccurrenceQuery) -> OccurrenceFilter:
         contains=query.contains,
         same_as=query.same_as,
         unlike=query.unlike,
+        confirmed_by=query.confirmed_by,
         attested=query.attested,
         among=judged_occurrences(result_path, query.statuses)
         if query.statuses

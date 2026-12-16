@@ -29,6 +29,7 @@ def _lines(reference: str, hypothesis: str) -> tuple[ReadLine, ...]:
             truth_word="",
             read_word="",
             attested=None,
+            word_distance=None,
         )
         for o in occurrences(reference, hypothesis)
     ]

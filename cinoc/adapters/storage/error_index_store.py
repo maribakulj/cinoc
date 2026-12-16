@@ -79,6 +79,7 @@ _OCCURRENCE_TABLE = """
     before TEXT NOT NULL, after TEXT NOT NULL,
     line INTEGER, rule TEXT, error_type TEXT NOT NULL,
     truth_word TEXT NOT NULL, read_word TEXT NOT NULL, attested INTEGER,
+    word_distance REAL,
     PRIMARY KEY (view, pipeline, document, rank)
 """
 
@@ -93,8 +94,9 @@ _GROUP_COLUMNS: dict[str, tuple[str, ...]] = {
     "pipeline": ("pipeline",),
 }
 
-#: Ordre des occurrences : celui du texte, ou les plus longues d'abord.
-OccurrenceOrder = Literal["text", "edits"]
+#: Ordre des occurrences : celui du texte, les plus longues d'abord, ou les mots lus
+#: les plus éloignés de celui de la VT d'abord.
+OccurrenceOrder = Literal["text", "edits", "distance"]
 
 
 class ErrorIndexStoreError(CinocError):
@@ -189,6 +191,9 @@ class OccurrenceRecord:
     read_word: str = ""
     #: Le mot lu existe-t-il dans la VT du run ? ``None`` : il n'a aucune lettre.
     attested: bool | None = None
+    #: Les lettres que la forme n'explique pas entre ces deux mots
+    #: (``evaluation.word_shape``) ; ``None`` : ce ne sont pas deux mots seuls.
+    word_distance: float | None = None
 
 
 #: Les deux tables d'occurrences : comptées (elles fondent la statistique) et
@@ -217,6 +222,8 @@ class OccurrenceFilter:
     same_as: tuple[str, ...] = ()
     #: … ou aucune d'elles.
     unlike: tuple[str, ...] = ()
+    #: Au moins une de ces chaînes lit la VT à cet endroit.
+    confirmed_by: tuple[str, ...] = ()
     attested: bool | None = None
     #: Parmi les occurrences jugées nommées ici, ou hors d'elles.
     among: tuple[JudgedPlace, ...] | None = None
@@ -378,11 +385,9 @@ class ErrorIndexStore:
     ) -> tuple[int, tuple[OccurrenceRecord, ...]]:
         """``(total, page)`` des occurrences sélectionnées."""
         where, params = _where(selection, table)
-        ordering = (
-            "view, pipeline, document, rank"
-            if order == "text"
-            else f"{_EDITS} DESC, view, pipeline, document, rank"
-        )
+        first = {"text": "", "edits": f"{_EDITS} DESC, "}
+        first["distance"] = "word_distance DESC, "
+        ordering = f"{first[order]}view, pipeline, document, rank"
         with closing(self.connect()) as connection:
             (total,) = connection.execute(
                 f"SELECT COUNT(*) FROM {_table(table)} AS o {where}", params
@@ -417,10 +422,15 @@ class ErrorIndexStore:
         table: Table = "occurrences",
     ) -> tuple[int, tuple[GroupRecord, ...]]:
         """``(nombre de groupes, page)`` : les groupes les plus fréquents d'abord
-        (``order="edits"`` : les plus lourds en éditions), puis par clé (ordre
+        (``order="edits"`` : les plus lourds en éditions ; ``"distance"`` : les
+        mots les plus éloignés), puis par clé (ordre
         total, donc déterministe)."""
-        heaviest = ("COUNT(*)", f"SUM({_EDITS})")
-        first, then = heaviest if order == "text" else heaviest[::-1]
+        count, edits = "COUNT(*)", f"SUM({_EDITS})"
+        first, then = {
+            "text": (count, edits),
+            "edits": (edits, count),
+            "distance": ("MAX(word_distance)", count),
+        }[order]
         columns = ", ".join(_GROUP_COLUMNS[by])
         where, params = _where(selection, table)
         with closing(self.connect()) as connection:
@@ -549,6 +559,18 @@ def _where(
                 f"AND p.pipeline <> o.pipeline AND p.pipeline IN ({_marks(chosen)}))"
             )
             params.extend(chosen)
+    if selection.confirmed_by:
+        # Une chaîne notée là, sans édition qui touche l'occurrence, y lit la VT.
+        peers = _marks(selection.confirmed_by)
+        clauses.append(
+            "EXISTS (SELECT 1 FROM units AS u WHERE u.view = o.view "
+            "AND u.document = o.document AND u.pipeline <> o.pipeline "
+            f"AND u.pipeline IN ({peers}) AND NOT EXISTS (SELECT 1 "
+            "FROM occurrences AS c WHERE c.view = u.view "
+            "AND c.document = u.document AND c.pipeline = u.pipeline "
+            "AND c.ref_start <= o.ref_end AND c.ref_end >= o.ref_start))"
+        )
+        params.extend(selection.confirmed_by)
     if selection.among is not None:
         clauses.append(_JUDGED)
         params.append(json.dumps(selection.among))
