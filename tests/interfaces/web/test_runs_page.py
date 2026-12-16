@@ -95,17 +95,18 @@ def _row(page: str, href: str) -> str:
 
 def test_a_run_says_its_corpus_chains_pages_and_cer_range(tmp_path: Path) -> None:
     _write(tmp_path / "r", "essai", (("tesseract", 0.0584, 10), ("vlm", 0.0341, 10)))
-    row = _row(_client(tmp_path).get("/").text, 'href="/reports/essai?')
+    row = _row(_client(tmp_path).get("/").text, 'href="/reports/essai/summary?')
     assert "gazette" in row and "tesseract / vlm" in row
     assert "3,4 % – 5,8 %" in row
     assert "Terminé" in row
-    english = _row(_client(tmp_path).get("/?lang=en").text, 'href="/reports/essai?')
+    page = _client(tmp_path).get("/?lang=en").text
+    english = _row(page, 'href="/reports/essai/summary?')
     assert "3.4 % – 5.8 %" in english
 
 
 def test_what_a_finished_run_lacks_is_said(tmp_path: Path) -> None:
     _write(tmp_path / "r", "essai", (("vlm", 0.56, 3),), extra_view=True)
-    row = _row(_client(tmp_path).get("/").text, 'href="/reports/essai?')
+    row = _row(_client(tmp_path).get("/").text, 'href="/reports/essai/summary?')
     assert "vlm : 3 pages notées sur 10" in row
     assert "Vue « structure » sans mesure" in row
     assert "Terminé" not in row
@@ -114,7 +115,8 @@ def test_what_a_finished_run_lacks_is_said(tmp_path: Path) -> None:
 def test_a_generated_name_gives_way_to_the_corpus(tmp_path: Path) -> None:
     _write(tmp_path / "r", "web-0123456789ab", (("tesseract", 0.1, 10),))
     page = _client(tmp_path).get("/").text
-    assert re.search(r'href="/reports/web-0123456789ab\?lang=fr">gazette<', page)
+    href = r"/reports/web-0123456789ab/summary\?lang=fr"
+    assert re.search(rf'href="{href}">gazette<', page)
     # Deux runs du même corpus resteraient sans cela indiscernables.
     assert '<div class="run-chains">web-0123456789ab</div>' in page
 
@@ -126,7 +128,7 @@ def test_an_unreadable_run_stays_listed_without_a_link(tmp_path: Path) -> None:
     assert "Fichier illisible" in page
     assert 'href="/reports/casse' not in page
     assert 'value="casse"' not in page
-    assert 'href="/reports/bon?lang=fr"' in page
+    assert 'href="/reports/bon/summary?lang=fr"' in page
 
 
 def test_newest_first_and_every_searched_word_must_match(tmp_path: Path) -> None:
@@ -134,9 +136,9 @@ def test_newest_first_and_every_searched_word_must_match(tmp_path: Path) -> None
     _write(tmp_path / "r", "neuf", (("vlm", 0.1, 10),), day=2)
     client = _client(tmp_path)
     page = client.get("/").text
-    assert page.index("/reports/neuf?") < page.index("/reports/ancien?")
+    assert page.index("/reports/neuf/summary?") < page.index("/reports/ancien/summary?")
     found = client.get("/", params={"q": "GAZETTE vlm"}).text
-    assert "/reports/neuf?" in found and "/reports/ancien?" not in found
+    assert "/reports/neuf/summary?" in found and "/reports/ancien/summary?" not in found
     nothing = client.get("/", params={"q": "<b>kraken"}).text
     assert "Aucun run ne correspond à « &lt;b&gt;kraken »" in nothing
 
@@ -168,7 +170,7 @@ def test_two_runs_side_by_side_oldest_first(tmp_path: Path) -> None:
     _write(tmp_path / "r", "apres", (("tesseract", 0.05, 10), ("vlm", 0.2, 4)), day=2)
     _write(tmp_path / "r", "avant", (("tesseract", 0.06, 10),), day=1)
     page = _client(tmp_path).get("/compare?run=apres&run=avant").text
-    assert page.index("/reports/avant?") < page.index("/reports/apres?")
+    assert page.index("/reports/avant/summary?") < page.index("/reports/apres/summary?")
     headline = page[: page.index("<details")]
     cells = re.findall(r'<td class="num">(.*?)</td>', headline)
     assert cells == ["6,00 %", "5,00 %", "<strong>−1,00</strong>", "10/10", "10/10"]
@@ -260,4 +262,5 @@ def test_create_app_gives_the_page_its_launched_jobs(tmp_path: Path) -> None:
         assert job["state"] in {"pending", "running"}
         assert time.time() < deadline
         time.sleep(0.02)
-    assert f'/reports/{job["report_name"]}?lang=fr">demo<' in client.get("/").text
+    href = f'/reports/{job["report_name"]}/summary?lang=fr'
+    assert f'{href}">demo<' in client.get("/").text

@@ -165,7 +165,7 @@ def runs_page_context(
             "date": (
                 s.completed_at.strftime("%Y-%m-%d %H:%M") if s.completed_at else "—"
             ),
-            "href": f"/reports/{quote(s.name, safe='')}?lang={lang}",
+            "href": f"/reports/{quote(s.name, safe='')}/summary?lang={lang}",
             "zip_href": f"/reports/{quote(s.name, safe='')}/bundle.zip",
             **links(s.name),
         }
@@ -238,7 +238,7 @@ def _side(label: str, name: str, result: RunResult, lang: str) -> dict[str, str]
         "title": run_title(name, manifest.corpus_name),
         "corpus": manifest.corpus_name,
         "date": manifest.started_at.strftime("%Y-%m-%d %H:%M"),
-        "href": f"/reports/{quote(name, safe='')}?lang={lang}",
+        "href": f"/reports/{quote(name, safe='')}/summary?lang={lang}",
     }
 
 

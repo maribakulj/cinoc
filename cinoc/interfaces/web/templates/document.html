@@ -11,7 +11,7 @@
 <header class="page-head">
   <div>
     <h1 class="page-title">{{ t.doc_page.format(document=document) }}</h1>
-    <p class="hint"><a href="{{ report_href }}">{{ run_title }}</a></p>
+    <p class="hint">{{ run_title }}</p>
   </div>
   {% if not unknown %}
   <nav class="page-tools" aria-label="{{ t.pages_title }}">
@@ -21,6 +21,7 @@
   </nav>
   {% endif %}
 </header>
+{% include "_run_tabs.html" %}
 
 {% if unknown %}
 <section class="sec"><p class="empty">{{ unknown }}</p></section>

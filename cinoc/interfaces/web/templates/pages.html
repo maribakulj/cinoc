@@ -4,9 +4,10 @@
 <header class="page-head">
   <div>
     <h1 class="page-title">{{ t.pages_title }}</h1>
-    <p class="hint"><a href="{{ report_href }}">{{ run_title }}</a> · <a href="{{ errors_href }}">{{ t.open_errors }}</a></p>
+    <p class="hint">{{ run_title }}</p>
   </div>
 </header>
+{% include "_run_tabs.html" %}
 <section class="sec">
   {% if problem %}
   <p class="empty">{{ problem }}</p>

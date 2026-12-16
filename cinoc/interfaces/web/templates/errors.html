@@ -4,7 +4,7 @@
 <section class="view-hero">
   <div class="view-hero-title">
     <div class="view-hero-eyebrow">{{ t.errors_eyebrow }}</div>
-    <div class="view-hero-name"><a href="{{ report_href }}">{{ report_name }}</a></div>
+    <div class="view-hero-name">{{ report_name }}</div>
     <div class="view-hero-desc">{{ t.errors_desc }}</div>
   </div>
   {% if index is defined %}
@@ -20,6 +20,8 @@
   </div>
   {% endif %}
 </section>
+
+{% include "_run_tabs.html" %}
 
 {% if missing %}
 <section class="sec">

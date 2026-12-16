@@ -78,6 +78,9 @@ PARITE: dict[str, str] = {
     # Les pages d'un run et leur taux : les observations que trie
     # `cinoc query --order` ; leurs avis, `cinoc notes list`.
     "GET /reports/{name}/pages": "cli:query",
+    # La synthèse d'un run : les agrégats publiés, choisis pour la première
+    # lecture ; `cinoc query` les rend tous, `cinoc report` le rapport entier.
+    "GET /reports/{name}/summary": "cli:query",
     # --- Acquisition de corpus. ----------------------------------------------
     # `cinoc corpus import <source>` appelle **les mêmes** builders que ces
     # routes ; seule la destination change (dossier + `corpus.yaml` au lieu d'un
@@ -464,6 +467,7 @@ FRONT: dict[str, str] = {
     "GET /history": "vue",
     "GET /compare": "vue",
     "GET /reports/{name}/pages": "vue",
+    "GET /reports/{name}/summary": "vue",
     "GET /engines": "vue",
     "GET /reports/{name}": "vue",
     # --- Sonde de déploiement. -----------------------------------------------

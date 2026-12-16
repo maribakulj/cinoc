@@ -48,6 +48,7 @@ from cinoc.formats.text import NORMALIZATION_PROFILES
 from cinoc.interfaces.web._cache import TTLCache
 from cinoc.interfaces.web.catalog import (
     available_reports,
+    report_image_root,
     report_origin,
     resolve_report,
 )
@@ -66,6 +67,7 @@ from cinoc.interfaces.web.routers._runs_page import (
     comparison_context,
     runs_page_context,
 )
+from cinoc.interfaces.web.routers._summary_page import summary_page_context
 from cinoc.interfaces.web.sparkline import sparkline_svg
 
 logger = logging.getLogger(__name__)
@@ -376,6 +378,43 @@ def build_home_router(
             uploads_dir=uploads_dir,
         )
 
+    def _run_context(name: str, lang: str, tab: str) -> dict[str, object]:
+        """Ce que partagent les pages d'un run : ses onglets, celui qui est
+        ouvert, et la page que rouvre le choix de langue."""
+        base = f"/reports/{quote(name, safe='')}"
+        return {
+            **_base_context(lang, "reports", {}),
+            "run_base": base,
+            "run_tab": tab,
+            "view_path": f"{base}/{tab}",
+        }
+
+    @router.get("/reports/{name}/summary", response_class=HTMLResponse)
+    def report_summary(
+        request: Request, name: str, lang: str = "fr", view: str | None = None
+    ) -> HTMLResponse:
+        """Ce qu'on cherche d'abord dans un run, et ce qu'il ne montre pas
+        (D-441) ; le rapport complet reste à ``/reports/{name}``."""
+        lang = normalize_lang(lang)
+        try:
+            origin = _origin(name)
+        except PathSecurityError as exc:
+            raise HTTPException(status_code=404, detail="rapport introuvable") from exc
+        context = _run_context(name, lang, "summary")
+        image_root = uploads_dir
+        if deposit_dir is not None and uploads_dir is not None:
+            image_root = report_image_root(
+                resolve_report(reports_dir, name),
+                deposit_dir=deposit_dir,
+                uploads_dir=uploads_dir,
+            )
+        context.update(
+            summary_page_context(
+                name, origin, lang, view=view or None, image_root=image_root
+            )
+        )
+        return templates.TemplateResponse(request, "summary.html", context)
+
     @router.get("/reports/{name}/errors", response_class=HTMLResponse)
     def report_errors_page(
         request: Request,
@@ -403,9 +442,8 @@ def build_home_router(
             view, pipeline, document, kind, error_type, reference, hypothesis,
             contains, tolerated, group_by, offset,
         )
-        context = _base_context(lang, "reports", {})
+        context = _run_context(name, lang, "errors")
         context.update(errors_page_context(name, origin, filters, lang))
-        context["view_path"] = f"/reports/{quote(name, safe='')}/errors"
         return templates.TemplateResponse(request, "errors.html", context)
 
     @router.get("/reports/{name}/pages", response_class=HTMLResponse)
@@ -424,7 +462,7 @@ def build_home_router(
             origin = _origin(name)
         except PathSecurityError as exc:
             raise HTTPException(status_code=404, detail="rapport introuvable") from exc
-        context = _base_context(lang, "reports", {})
+        context = _run_context(name, lang, "pages")
         context.update(
             pages_page_context(
                 name,
@@ -436,7 +474,6 @@ def build_home_router(
                 offset=offset,
             )
         )
-        context["view_path"] = f"/reports/{quote(name, safe='')}/pages"
         return templates.TemplateResponse(request, "pages.html", context)
 
     @router.get("/reports/{name}/document/{document_id}", response_class=HTMLResponse)
@@ -458,7 +495,7 @@ def build_home_router(
             origin = _origin(name)
         except PathSecurityError as exc:
             raise HTTPException(status_code=404, detail="rapport introuvable") from exc
-        context = _base_context(lang, "reports", {})
+        context = _run_context(name, lang, "pages")
         context.update(
             document_page_context(
                 name,

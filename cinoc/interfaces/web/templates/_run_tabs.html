@@ -1,0 +1,6 @@
+<nav class="run-tabs" aria-label="{{ t.run_tabs }}">
+  {% for id, label in (("summary", t.summary_title), ("pages", t.pages_title), ("errors", t.open_errors)) %}
+  <a href="{{ run_base }}/{{ id }}?lang={{ lang }}"{% if run_tab == id %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+  <a href="{{ run_base }}?lang={{ lang }}">{{ t.run_full_report }}</a>
+</nav>
