@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from cinoc.app import run
 from cinoc.app.demo import demo_run_spec, write_demo_corpus
-from cinoc.app.error_index import OccurrenceQuery, search_occurrences
+from cinoc.app.error_search import OccurrenceQuery, search_occurrences
 from cinoc.app.modules import ModuleRegistry, register_default_modules
 from cinoc.app.results import dump_run_result
 from cinoc.app.resume import ResumeStore

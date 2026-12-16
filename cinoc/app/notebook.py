@@ -30,6 +30,7 @@ Les règles, une seule fois ici, pour tous les transports (CLI, web, MCP) :
 from __future__ import annotations
 
 import json
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -160,25 +161,70 @@ def _subject(path: Path) -> _Subject:
 
 def add_note(result_path: Path, note: NoteInput, *, author_kind: AuthorKind) -> Note:
     """Ajoute ``note`` au carnet du run, après en avoir vérifié les règles."""
-    _check(result_path, note, author_kind)
-    record = NoteRecord(
-        at=utcnow().isoformat(timespec="seconds"),
-        author_kind=author_kind,
-        author=note.author,
-        document=note.document,
-        view=note.view,
-        pipeline=note.pipeline,
-        rank=note.rank,
-        line=note.line,
-        status=note.status,
-        text=note.text,
-        evidence=json.dumps([e.model_dump() for e in note.evidence]),
-        answers=note.answers,
-        verdict=note.verdict,
-        result=result_digest(result_path),
+    return add_notes(result_path, (note,), author_kind=author_kind)[0]
+
+
+def add_notes(
+    result_path: Path, notes: Sequence[NoteInput], *, author_kind: AuthorKind
+) -> tuple[Note, ...]:
+    """Ajoute ``notes`` d'un seul geste : une seule refusée, aucune n'est écrite."""
+    subject = _subject(result_path)
+    for note in notes:
+        _check(result_path, note, author_kind, subject)
+    at, digest = utcnow().isoformat(timespec="seconds"), result_digest(result_path)
+    records = [
+        NoteRecord(
+            at=at,
+            author_kind=author_kind,
+            author=note.author,
+            document=note.document,
+            view=note.view,
+            pipeline=note.pipeline,
+            rank=note.rank,
+            line=note.line,
+            status=note.status,
+            text=note.text,
+            evidence=json.dumps([e.model_dump() for e in note.evidence]),
+            answers=note.answers,
+            verdict=note.verdict,
+            result=digest,
+        )
+        for note in notes
+    ]
+    numbers = NotebookStore(notebook_path_for(result_path)).extend(records)
+    return tuple(
+        _note(number, record, digest)
+        for number, record in zip(numbers, records, strict=True)
     )
-    number = NotebookStore(notebook_path_for(result_path)).append(record)
-    return _note(number, record, record.result)
+
+
+def judged_occurrences(
+    result_path: Path, statuses: Collection[Status]
+) -> tuple[tuple[str, str, str, int], ...]:
+    """Les occurrences (vue, pipeline, document, rang) dont le dernier statut est
+    l'un de ``statuses``."""
+    return tuple(
+        place
+        for place, status in occurrence_statuses(result_path).items()
+        if status in statuses
+    )
+
+
+def occurrence_statuses(result_path: Path) -> dict[tuple[str, str, str, int], Status]:
+    """Occurrence (vue, pipeline, document, rang) → le dernier statut posé par une
+    **personne**, sur **ce** résultat."""
+    last: dict[tuple[str, str, str, int], Status] = {}
+    for note in list_notes(result_path):
+        if (
+            note.author_kind == "person"
+            and not note.stale
+            and note.view is not None
+            and note.pipeline is not None
+            and note.rank is not None
+            and note.status is not None
+        ):
+            last[(note.view, note.pipeline, note.document, note.rank)] = note.status
+    return last
 
 
 def list_notes(result_path: Path, document: str | None = None) -> tuple[Note, ...]:
@@ -235,7 +281,9 @@ def _review(notes: list[Note]) -> PageReview:
     )
 
 
-def _check(result_path: Path, note: NoteInput, author_kind: AuthorKind) -> None:
+def _check(
+    result_path: Path, note: NoteInput, author_kind: AuthorKind, subject: _Subject
+) -> None:
     if not (note.status or note.text.strip() or note.verdict):
         raise NotebookError(
             "une note dit quelque chose : un statut, un texte ou un verdict."
@@ -274,7 +322,6 @@ def _check(result_path: Path, note: NoteInput, author_kind: AuthorKind) -> None:
                 f"la note {note.answers} porte sur un autre résultat : le run a été "
                 "remplacé depuis."
             )
-    subject = _subject(result_path)
     if note.status is not None and note.status not in subject.statuses:
         raise NotebookError(
             f"le statut {note.status!r} n'est pas un statut {subject.kind} : "
@@ -311,6 +358,9 @@ __all__ = [
     "Status",
     "Verdict",
     "add_note",
+    "add_notes",
+    "judged_occurrences",
+    "occurrence_statuses",
     "list_notes",
     "notebook_path_for",
     "page_reviews",

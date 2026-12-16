@@ -29,15 +29,15 @@ from cinoc.adapters.images import crop_bytes, thumbnail_bytes
 from cinoc.adapters.storage.error_index_store import GroupBy
 from cinoc.app.alto_store import AltoStore
 from cinoc.app.document_errors import line_box
-from cinoc.app.error_index import (
-    ErrorIndexError,
+from cinoc.app.error_index import ErrorIndexError, index_path_for
+from cinoc.app.error_search import (
     OccurrenceQuery,
     group_occurrences,
-    index_path_for,
     search_occurrences,
 )
+from cinoc.app.error_types import Nature
 from cinoc.app.layered_page import LayerQuery, Reading, layered_page
-from cinoc.app.notebook import NotebookError, NoteInput, add_note
+from cinoc.app.notebook import NotebookError, NoteInput, Status, add_note
 from cinoc.app.portable_paths import confine_image_refs
 from cinoc.app.report_images import (
     build_report_zip,
@@ -170,9 +170,17 @@ def build_reports_router(
         document: Annotated[list[str] | None, Query()] = None,
         kind: Annotated[list[OccurrenceKind] | None, Query()] = None,
         error_type: Annotated[list[str] | None, Query()] = None,
+        nature: Annotated[list[Nature] | None, Query()] = None,
         reference: str | None = None,
         hypothesis: str | None = None,
+        truth_word: str | None = None,
+        read_word: str | None = None,
         contains: str | None = None,
+        same_as: Annotated[list[str] | None, Query()] = None,
+        unlike: Annotated[list[str] | None, Query()] = None,
+        attested: bool | None = None,
+        status: Annotated[list[Status] | None, Query()] = None,
+        unjudged: bool = False,
         tolerated: bool = False,
         group_by: GroupBy | None = None,
         order: Literal["text", "edits"] = "text",
@@ -195,8 +203,16 @@ def build_reports_router(
             documents=tuple(document or ()),
             kinds=tuple(kind or ()),
             error_types=tuple(error_type or ()),
+            natures=tuple(nature or ()),
+            same_as=tuple(same_as or ()),
+            unlike=tuple(unlike or ()),
+            attested=attested,
+            statuses=tuple(status or ()),
+            unjudged=unjudged,
             reference=reference,
             hypothesis=hypothesis,
+            truth_word=truth_word,
+            read_word=read_word,
             contains=contains,
             tolerated=tolerated,
             order=order,

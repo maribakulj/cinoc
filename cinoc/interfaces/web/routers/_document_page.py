@@ -17,7 +17,8 @@ from pathlib import Path
 from urllib.parse import quote, urlencode
 
 from cinoc.app.document_errors import DocumentErrors, UnitErrors, document_errors
-from cinoc.app.error_index import ErrorIndexError, OccurrenceRow, index_path_for
+from cinoc.app.error_index import ErrorIndexError, index_path_for
+from cinoc.app.error_search import OccurrenceRow
 from cinoc.app.layered_page import LayerQuery, Reading, layer_plan
 from cinoc.app.notebook import RUN_STATUSES, Note, list_notes
 from cinoc.app.results import RunResultError, load_run_result

@@ -10,7 +10,8 @@ from pathlib import Path
 import pytest
 
 from cinoc.app import run
-from cinoc.app.error_index import ErrorIndexError, build_error_index, describe_index
+from cinoc.app.error_index import ErrorIndexError, build_error_index
+from cinoc.app.error_search import describe_index
 from cinoc.app.qc_corpus import qc_corpus
 from cinoc.app.qc_recipe import QC_RECIPES_DIR
 from cinoc.app.recipe_queue import plan_recipe_run, recipe_entries

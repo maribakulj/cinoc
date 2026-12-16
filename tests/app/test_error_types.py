@@ -11,9 +11,9 @@ import yaml
 
 from cinoc.app import run
 from cinoc.app.demo import demo_run_spec, write_demo_corpus
-from cinoc.app.error_index import (
+from cinoc.app.error_index import build_error_index
+from cinoc.app.error_search import (
     OccurrenceQuery,
-    build_error_index,
     group_occurrences,
     search_occurrences,
 )
@@ -32,6 +32,7 @@ from cinoc.evaluation.occurrences import occurrences
 def _rule(**changes: object) -> dict[str, object]:
     rule: dict[str, object] = {
         "id": "long_s",
+        "nature": "convention",
         "labels": {"fr": "s long", "en": "long s"},
         "shapes": [{"reference": "ſ", "hypothesis": "[fs]"}],
         "examples": {
@@ -48,7 +49,11 @@ def _parse(*rules: dict[str, object]) -> object:
 
 def test_the_shipped_rules_load_and_each_one_has_both_kinds_of_example() -> None:
     types = load_error_types()
-    assert [r.id for r in types.rules][:2] == ["ligature", "long_s"]
+    assert [r.id for r in types.rules][:3] == [
+        "unreadable_truth",
+        "ligature",
+        "long_s",
+    ]
     for rule in types.rules:
         assert rule.examples.positive and rule.examples.negative
     assert types.labels("fr")[OTHER] and types.labels("en")[OTHER]
@@ -107,8 +112,50 @@ def test_reserved_or_duplicated_ids_and_missing_labels_are_refused() -> None:
 
 def test_an_occurrence_no_rule_knows_is_other() -> None:
     types = load_error_types()
-    (o,) = occurrences("maison", "rnaison")
+    (o,) = occurrences("le 12 mai", "le ab mai")
+    assert types.classify(o) == "digit_letter"
+    (o,) = occurrences("le 2e, mai", "le 2° mai")
     assert types.classify(o) == OTHER
+    assert types.nature(OTHER) == "error"
+
+
+@pytest.mark.parametrize(
+    ("reference", "hypothesis", "expected", "nature"),
+    [
+        # Le même signe écrit autrement : une convention, pas une lecture fausse.
+        ("Paris - Lyon", "Paris — Lyon", "dash", "convention"),
+        ("habile? dit", "habile ? dit", "punctuation_space", "convention"),
+        ("exem- ple", "exemple", "line_end_hyphen", "convention"),
+        ("le 3e prix", "le 3° prix", "superscript", "convention"),
+        # Des lectures fausses.
+        ("les renseignements", "les renseignemens", "old_spelling", "error"),
+        ("le jour mais", "le jour mois", "letter", "error"),
+        ("cette ville", "cetteville", "word_boundary", "error"),
+        ("en 1843", "en 1848", "digit", "error"),
+        ("la dépêche", "la dépeche", "diacritic", "error"),
+        ("le Roi", "le roi", "case", "error"),
+        ("dans la ville", "dans ville", "words_lost", "error"),
+        # La VT dit elle-même qu'elle n'a pas su lire.
+        ("Val�chie", "Valachie", "unreadable_truth", "truth"),
+    ],
+)
+def test_a_convention_is_told_from_a_reading_error(
+    reference: str, hypothesis: str, expected: str, nature: str
+) -> None:
+    types = load_error_types()
+    (o,) = occurrences(reference, hypothesis)
+    assert types.classify(o) == expected
+    assert types.nature(expected) == nature
+    assert expected in types.of_nature(nature)  # type: ignore[arg-type]
+
+
+def test_a_rule_says_its_nature_and_at_least_one_shape() -> None:
+    rule = _rule()
+    del rule["nature"]
+    with pytest.raises(ErrorTypeError, match="nature"):
+        _parse(rule)
+    with pytest.raises(ErrorTypeError, match="equal_ignoring"):
+        _parse(_rule(shapes=[{"before": "a"}]))
 
 
 def test_the_index_types_each_occurrence_and_states_the_unclassified_share(

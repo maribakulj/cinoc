@@ -757,6 +757,15 @@ suivantes ne les répètent pas.
   point par page, ses pages les plus fautives et cinq questions à déplier ; la
   page dit aussi quelles analyses manquent et comment les obtenir. Le rapport
   complet reste à un onglet de là.
+- **Trier, recalculer, juger les erreurs d'un run** (D-443) : vingt-sept types
+  d'erreurs au lieu de sept, chacun dit convention d'écriture, défaut de la VT ou
+  erreur de lecture ; `cinoc errors search` filtre aussi par mot entier, par mot
+  connu ou non de la VT, par ce qu'une autre chaîne lit au même endroit, et écrit un
+  CSV ; `cinoc errors rates` et la page *Taux par type* décomposent le taux de
+  chaque chaîne et le rendent sans ce qu'on écarte (lecture exploratoire, pas un
+  score publié) ; `cinoc errors judge` et les cases de la page *Erreurs* donnent le
+  même avis à plusieurs erreurs ; outil MCP `errors_rates`. L'index des erreurs
+  passe au schéma 8 : un index existant est à reconstruire.
 - **Nouveau run** (D-442) : la page part d'une question — comparer des chaînes,
   contrôler une segmentation (`--qc-segmentation`, jusque-là en ligne de commande
   seulement), corriger un ALTO —, n'offre que les corpus qui peuvent y répondre et

@@ -1,4 +1,6 @@
-"""L'index des erreurs d'un run (couche 6) : le construire, le chercher.
+"""L'index des erreurs d'un run (couche 6) : le construire et l'ouvrir.
+
+Le chercher est ``error_search`` ; en tirer des taux par type, ``error_rates``.
 
 Un ``RunResult`` dit **combien** d'éditions chaque moteur fait sur chaque page ;
 l'index dit **lesquelles et où**, sans plafond, pour qu'une personne ou un agent
@@ -25,27 +27,22 @@ par région. Un run où rien de cela n'est noté est refusé, jamais rangé vide
 chaque construction des mêmes entrées.
 
 Ce module ne mesure rien de neuf et n'invente aucune lecture : il range les
-éditions d'une statistique publiée, et les rend filtrées, triées ou groupées.
+éditions d'une statistique publiée.
 """
 
 from __future__ import annotations
 
 import json
 from collections.abc import Iterator
-from dataclasses import replace
 from pathlib import Path
-from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 from cinoc.adapters.storage.error_index_store import (
     ErrorIndexStore,
     ErrorIndexStoreError,
-    GroupBy,
     LineRecord,
-    OccurrenceFilter,
     PageRecord,
-    Table,
 )
 from cinoc.app import _indexed_unit as region_units
 from cinoc.app._index_fingerprint import index_fingerprint
@@ -54,8 +51,14 @@ from cinoc.app._index_identity import (
     published_repetition,
     same_observations,
 )
-from cinoc.app._indexed_unit import IndexedUnit, UnitKey, region_unit, text_unit
-from cinoc.app.error_types import OTHER, load_error_types
+from cinoc.app._indexed_unit import (
+    IndexedUnit,
+    UnitKey,
+    region_unit,
+    text_unit,
+    truth_words,
+)
+from cinoc.app.error_types import load_error_types
 from cinoc.app.ground_truth_lines import ground_truth_lines
 from cinoc.app.modules import ModuleRegistry
 from cinoc.app.orchestrator import run
@@ -80,9 +83,7 @@ INDEXED_METRIC = "cer"
 #: comme erreurs la taille des blocs d'un moteur (D-338).
 REGION_METRICS = {"reference_group_cer": True, "reference_region_cer": False}
 #: Version du schéma de l'index ; un index d'une autre version est reconstruit.
-INDEX_SCHEMA = "7"
-#: Lignes rendues au plus par page de recherche.
-MAX_LIMIT = 500
+INDEX_SCHEMA = "8"
 
 
 class ErrorIndexError(CinocError):
@@ -103,106 +104,6 @@ class IndexSummary(BaseModel):
     zones: int = 0
     line_events: int = 0
     fingerprint: str
-
-
-class OccurrenceQuery(BaseModel):
-    """Une recherche d'occurrences ; tout est facultatif."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    view: str | None = None
-    pipelines: tuple[str, ...] = ()
-    documents: tuple[str, ...] = ()
-    kinds: tuple[Literal["substitution", "deletion", "insertion", "mixed"], ...] = ()
-    #: Types d'erreurs (``app.error_types``, ``other`` compris).
-    error_types: tuple[str, ...] = ()
-    reference: str | None = None
-    hypothesis: str | None = None
-    contains: str | None = None
-    #: Les différences **tolérées** par le profil de la vue (G4) au lieu des
-    #: occurrences comptées.
-    tolerated: bool = False
-    order: Literal["text", "edits"] = "text"
-    limit: int = Field(default=50, ge=1, le=MAX_LIMIT)
-    offset: int = Field(default=0, ge=0)
-
-
-class OccurrenceRow(BaseModel):
-    """Une occurrence et sa provenance (run, vue, métrique, pipeline, page)."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    view: str
-    metric: str
-    pipeline: str
-    document: str
-    rank: int
-    kind: str
-    substitutions: int
-    deletions: int
-    insertions: int
-    ref_start: int
-    ref_end: int
-    hyp_start: int
-    hyp_end: int
-    reference: str
-    hypothesis: str
-    before: str
-    after: str
-    #: Ligne de la référence (à partir de 1), ``None`` si non localisée.
-    line: int | None
-    #: ``None`` : occurrence **comptée** ; sinon la règle qui la replie (G4).
-    rule: str | None
-    #: Le type d'erreur ; ``other`` : aucune règle ne la reconnaît.
-    error_type: str
-
-
-class TypeShare(BaseModel):
-    """La part non classée (``other``) d'une sélection, quel que soit le type
-    demandé : montrée partout où les types le sont (E5)."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    unclassified: int
-    occurrences: int
-
-
-class OccurrencePage(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    run_id: str
-    #: ``True`` : ces lignes sont des différences tolérées, hors de tout compte.
-    tolerated: bool
-    share: TypeShare
-    total: int
-    rows: tuple[OccurrenceRow, ...]
-    next_offset: int | None
-
-
-class GroupRow(BaseModel):
-    """Un groupe d'occurrences : sa clé, combien, et combien d'éditions."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    key: dict[str, str]
-    occurrences: int
-    edits: int
-
-
-class GroupPage(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    run_id: str
-    view: str | None
-    #: Les métriques des vues groupées ensemble (plusieurs si ``view`` est absente
-    #: et que les vues n'ont pas la même).
-    metrics: tuple[str, ...]
-    tolerated: bool
-    by: str
-    share: TypeShare
-    total_groups: int
-    rows: tuple[GroupRow, ...]
-    next_offset: int | None
 
 
 def index_path_for(result_path: Path) -> Path:
@@ -274,6 +175,7 @@ def build_error_index(
         if (lines := ground_truth_lines(document)) is not None
     }
     indexed: list[IndexedUnit] = []
+    words = truth_words(texts, regions)
     for key, stat, observation_id in _published_counts(published, metrics):
         if again.get(key) != stat:
             raise ErrorIndexError(
@@ -286,12 +188,12 @@ def build_error_index(
             if isinstance(stat, EditCounts) and key in texts:
                 unit = text_unit(
                     key, observation_id, stat, texts[key],
-                    view=views[key[0]], types=types, page=page,
+                    view=views[key[0]], types=types, page=page, words=words[key[0]],
                 )  # fmt: skip
             elif isinstance(stat, ErrorCounts) and key in regions:
                 unit = region_unit(
                     key, observation_id, stat, regions[key],
-                    view=views[key[0]], types=types, page=page,
+                    view=views[key[0]], types=types, page=page, words=words[key[0]],
                 )  # fmt: skip
             else:
                 raise ErrorIndexError(
@@ -366,109 +268,6 @@ def build_error_index(
         zones=len(zones),
         line_events=len(events),
         fingerprint=fingerprint,
-    )
-
-
-class IndexDescription(BaseModel):
-    """Ce qu'un index contient : de quoi construire une recherche."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    run_id: str
-    #: Vue → la métrique dont ses occurrences sont les éditions.
-    metrics: dict[str, str]
-    views: tuple[str, ...]
-    pipelines: tuple[str, ...]
-    occurrences: int
-    tolerated: int
-    #: Les vues dont la structure est rangée, et ce qu'elles rangent (D-427).
-    structure_views: tuple[str, ...] = ()
-    zones: int = 0
-    line_events: int = 0
-    fingerprint: str
-
-
-def describe_index(result_path: Path) -> IndexDescription:
-    """Les vues, pipelines et totaux de l'index de ``result_path``."""
-    _, meta = open_index(result_path, None, ())
-    return IndexDescription(
-        run_id=meta["run_id"],
-        metrics=json.loads(meta["metrics"]),
-        views=tuple(json.loads(meta["views"])),
-        pipelines=tuple(json.loads(meta["pipelines"])),
-        occurrences=int(meta["occurrences"]),
-        tolerated=int(meta["tolerated"]),
-        structure_views=tuple(json.loads(meta["structure_views"])),
-        zones=int(meta["zones"]),
-        line_events=int(meta["line_events"]),
-        fingerprint=meta["fingerprint"],
-    )
-
-
-def search_occurrences(result_path: Path, query: OccurrenceQuery) -> OccurrencePage:
-    """Les occurrences de l'index de ``result_path`` qui répondent à ``query``."""
-    store, meta = open_index(result_path, query.view, query.pipelines)
-    total, records = store.search(
-        _selection(query),
-        order=query.order,
-        limit=query.limit,
-        offset=query.offset,
-        table="tolerated" if query.tolerated else "occurrences",
-    )
-    following = query.offset + len(records)
-    metrics: dict[str, str] = json.loads(meta["metrics"])
-    return OccurrencePage(
-        run_id=meta["run_id"],
-        tolerated=query.tolerated,
-        share=_share(store, query),
-        total=total,
-        rows=tuple(
-            OccurrenceRow(metric=metrics[record.view], **record.__dict__)
-            for record in records
-        ),
-        next_offset=following if following < total else None,
-    )
-
-
-def group_occurrences(
-    result_path: Path, query: OccurrenceQuery, by: GroupBy
-) -> GroupPage:
-    """Les occurrences sélectionnées, groupées par ``by`` (confusion
-    référence → sortie, type, page ou pipeline), les plus fréquentes d'abord."""
-    store, meta = open_index(result_path, query.view, query.pipelines)
-    total, groups = store.group(
-        _selection(query),
-        by,
-        limit=query.limit,
-        offset=query.offset,
-        table="tolerated" if query.tolerated else "occurrences",
-    )
-    names = {"confusion": ("reference", "hypothesis"), "type": ("error_type",)}.get(
-        by, (by,)
-    )
-    following = query.offset + len(groups)
-    metrics: dict[str, str] = json.loads(meta["metrics"])
-    return GroupPage(
-        run_id=meta["run_id"],
-        view=query.view,
-        metrics=tuple(
-            sorted(
-                {m for v, m in metrics.items() if query.view is None or v == query.view}
-            )
-        ),
-        tolerated=query.tolerated,
-        by=by,
-        share=_share(store, query),
-        total_groups=total,
-        rows=tuple(
-            GroupRow(
-                key=dict(zip(names, g.key, strict=True)),
-                occurrences=g.occurrences,
-                edits=g.edits,
-            )
-            for g in groups
-        ),
-        next_offset=following if following < total else None,
     )
 
 
@@ -550,48 +349,13 @@ def open_index(
     return store, meta
 
 
-def _share(store: ErrorIndexStore, query: OccurrenceQuery) -> TypeShare:
-    """Combien d'occurrences de la sélection, hors filtre de type, sont
-    ``other`` — et sur combien."""
-    selection = replace(_selection(query), error_types=())
-    table: Table = "tolerated" if query.tolerated else "occurrences"
-    return TypeShare(
-        unclassified=store.count(replace(selection, error_types=(OTHER,)), table=table),
-        occurrences=store.count(selection, table=table),
-    )
-
-
-def _selection(query: OccurrenceQuery) -> OccurrenceFilter:
-    return OccurrenceFilter(
-        view=query.view,
-        pipelines=query.pipelines,
-        documents=query.documents,
-        kinds=query.kinds,
-        error_types=query.error_types,
-        reference=query.reference,
-        hypothesis=query.hypothesis,
-        contains=query.contains,
-    )
-
-
 __all__ = [
     "INDEXED_METRIC",
-    "MAX_LIMIT",
     "REGION_METRICS",
     "ErrorIndexError",
-    "GroupPage",
-    "GroupRow",
-    "IndexDescription",
     "IndexSummary",
-    "OccurrencePage",
-    "OccurrenceQuery",
-    "OccurrenceRow",
-    "TypeShare",
     "build_error_index",
-    "describe_index",
-    "group_occurrences",
     "index_path_for",
     "indexed_metrics",
     "open_index",
-    "search_occurrences",
 ]

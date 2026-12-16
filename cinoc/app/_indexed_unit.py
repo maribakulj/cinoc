@@ -18,8 +18,9 @@ refusée (``EvaluationError``).
 from __future__ import annotations
 
 import json
+import re
 from bisect import bisect_right
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import partial
 
@@ -49,6 +50,9 @@ from cinoc.formats._geometry import Box, geometry_box
 #: toute paire comparée, donc de toute occurrence.
 REGION_SEPARATOR = "\n\n"
 
+#: Une suite de lettres : ce qui fait un mot, sans chiffre ni ponctuation.
+_LETTERS = re.compile(r"[^\W\d_]+")
+
 UnitKey = tuple[str, str, str]
 
 
@@ -71,6 +75,7 @@ def text_unit(
     view: EvaluationView,
     types: ErrorTypes,
     page: GroundTruthLines | None,
+    words: frozenset[str],
 ) -> IndexedUnit:
     """L'unité notée au CER : les éditions des deux textes entiers."""
     blocks = occurrences(scored.reference, scored.hypothesis)
@@ -91,6 +96,8 @@ def text_unit(
                 line=_line_of(raw_starts, o),
                 rule=_rule(view),
                 types=types,
+                texts=(raw_reference, scored.raw_hypothesis),
+                words=words,
             )
             for o in tolerated(raw_reference, scored.raw_hypothesis, fold)
         ]
@@ -127,6 +134,8 @@ def text_unit(
                 line=None if starts is None else _line_of(starts, o),
                 rule=None,
                 types=types,
+                texts=(scored.reference, scored.hypothesis),
+                words=words,
             )
             for o in blocks
         ],
@@ -168,6 +177,7 @@ def region_unit(
     view: EvaluationView,
     types: ErrorTypes,
     page: GroundTruthLines | None,
+    words: frozenset[str],
 ) -> IndexedUnit:
     """L'unité notée au CER par région : les éditions de chaque paire, à leur
     place dans les textes mis bout à bout. La métrique compare les textes de la
@@ -185,6 +195,7 @@ def region_unit(
     )
     blocks, lines = _placed(pairs.scored, numbers if located else None, occurrences)
     check_counts(blocks, stat)
+    joined = _joined(pairs.scored)
     folded: list[OccurrenceRecord] = []
     if pairs.raw is not None:
         found, at = _placed(
@@ -193,7 +204,15 @@ def region_unit(
             lambda reference, hypothesis: tolerated(reference, hypothesis, fold),
         )
         folded = [
-            _record(key, o, line=line, rule=_rule(view), types=types)
+            _record(
+                key,
+                o,
+                line=line,
+                rule=_rule(view),
+                types=types,
+                texts=_joined(pairs.raw),
+                words=words,
+            )
             for o, line in zip(found, at, strict=True)
         ]
     return IndexedUnit(
@@ -209,16 +228,52 @@ def region_unit(
         ),
         text=TextRecord(
             *key,
-            REGION_SEPARATOR.join(pair.reference for pair in pairs.scored),
-            REGION_SEPARATOR.join(pair.hypothesis for pair in pairs.scored),
+            *joined,
             json.dumps(_region_spans(pairs.scored, numbers) if located else []),
         ),
         found=[
-            _record(key, o, line=line, rule=None, types=types)
+            _record(
+                key, o, line=line, rule=None, types=types, texts=joined, words=words
+            )
             for o, line in zip(blocks, lines, strict=True)
         ],
         folded=folded,
     )
+
+
+def _joined(pairs: tuple[RegionPair, ...]) -> tuple[str, str]:
+    """Les textes des paires mis bout à bout : VT, sortie."""
+    return (
+        REGION_SEPARATOR.join(pair.reference for pair in pairs),
+        REGION_SEPARATOR.join(pair.hypothesis for pair in pairs),
+    )
+
+
+def truth_words(
+    texts: Mapping[UnitKey, ScoredTexts], regions: Mapping[UnitKey, RegionPairs]
+) -> dict[str, frozenset[str]]:
+    """Vue → les mots de sa VT, sans casse : ce à quoi se compare un mot lu. Le
+    lexique est celui du run, jamais un dictionnaire extérieur."""
+    found: dict[str, set[str]] = {}
+    for (view, _, _), scored in texts.items():
+        found.setdefault(view, set()).update(_letters(scored.reference))
+    for (view, _, _), pairs in regions.items():
+        for pair in pairs.scored:
+            found.setdefault(view, set()).update(_letters(pair.reference))
+    return {view: frozenset(words) for view, words in found.items()}
+
+
+def _letters(text: str) -> list[str]:
+    return _LETTERS.findall(text.casefold())
+
+
+def _whole_words(text: str, start: int, end: int) -> str:
+    """``text[start:end]`` étendu, de chaque côté, jusqu'au blanc."""
+    while start > 0 and not text[start - 1].isspace():
+        start -= 1
+    while end < len(text) and not text[end].isspace():
+        end += 1
+    return text[start:end]
 
 
 def _region_spans(
@@ -316,13 +371,21 @@ def _record(
     line: int | None,
     rule: str | None,
     types: ErrorTypes,
+    texts: tuple[str, str],
+    words: frozenset[str],
 ) -> OccurrenceRecord:
+    reference, hypothesis = texts
+    read = _whole_words(hypothesis, occurrence.hyp_start, occurrence.hyp_end)
+    letters = _letters(read)
     return OccurrenceRecord(
         *key,
         **occurrence.model_dump(),
         line=line,
         rule=rule,
         error_type=types.classify(occurrence),
+        truth_word=_whole_words(reference, occurrence.ref_start, occurrence.ref_end),
+        read_word=read,
+        attested=all(word in words for word in letters) if letters else None,
     )
 
 
@@ -345,4 +408,5 @@ __all__ = [
     "region_pairs_of",
     "region_unit",
     "text_unit",
+    "truth_words",
 ]

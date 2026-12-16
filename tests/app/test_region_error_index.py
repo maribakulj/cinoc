@@ -15,12 +15,14 @@ from cinoc.app._indexed_unit import REGION_SEPARATOR
 from cinoc.app.document_errors import document_errors, line_box
 from cinoc.app.error_index import (
     ErrorIndexError,
-    OccurrenceQuery,
     build_error_index,
-    describe_index,
-    group_occurrences,
     index_path_for,
     indexed_metrics,
+)
+from cinoc.app.error_search import (
+    OccurrenceQuery,
+    describe_index,
+    group_occurrences,
     search_occurrences,
 )
 from cinoc.app.modules import ModuleRegistry, register_default_modules

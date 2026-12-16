@@ -19,7 +19,8 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict
 
 from cinoc.adapters.storage.error_index_store import ErrorIndexStore, OccurrenceFilter
-from cinoc.app.error_index import ErrorIndexError, OccurrenceRow, open_index
+from cinoc.app.error_index import ErrorIndexError, open_index
+from cinoc.app.error_search import OccurrenceRow
 
 #: Occurrences rendues au plus par unité : une sortie vide sur une page longue
 #: en compte des milliers ; au-delà, la page le dit (``truncated``).

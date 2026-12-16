@@ -1208,6 +1208,15 @@ table.data a { color: var(--fern-deep); font-weight: 500; }
 .errors-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
 .errors-filters label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
 .errors-filters .errors-check { flex-direction: row; align-items: center; }
+.errors-filters fieldset { border: 0; display: flex; flex-direction: column; gap: 4px; }
+.errors-filters legend { font-size: 12px; padding-bottom: 4px; }
+.judge-form { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 12px 0; }
+.judge-form[hidden] { display: none; }
+.judge-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.rates-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.rates-out { color: var(--g-400); text-decoration: line-through; }
+.rates-table { margin-bottom: 12px; }
+.rates-table caption { text-align: left; padding-bottom: 8px; }
 .errors-command { white-space: pre-wrap; padding: 8px; }
 .err-context, .err-text { white-space: pre-wrap; }
 .err-ref { color: var(--bad, #b42318); text-decoration: line-through; }

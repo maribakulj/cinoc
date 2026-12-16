@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}{{ t.rates_title }} · {{ report_name }}{% endblock %}
+{% block main %}
+<section class="view-hero">
+  <div class="view-hero-title">
+    <div class="view-hero-eyebrow">{{ t.errors_eyebrow }}</div>
+    <div class="view-hero-name">{{ t.rates_title }}</div>
+    <div class="view-hero-desc">{{ t.rates_desc }}</div>
+  </div>
+</section>
+
+{% include "_run_tabs.html" %}
+
+{% if missing %}
+<section class="sec">
+  <div class="sec-body">
+    <p class="empty">{{ t.errors_missing }}</p>
+    <pre class="mono errors-command">{{ build_command }}</pre>
+  </div>
+</section>
+{% elif problem %}
+<section class="sec">
+  <div class="sec-body"><p class="empty">{{ problem }}</p></div>
+</section>
+{% else %}
+<form class="rates-form" method="get" action="{{ base }}/error-rates">
+<input type="hidden" name="lang" value="{{ lang }}">
+{% for p in query.pipelines %}<input type="hidden" name="pipeline" value="{{ p }}">{% endfor %}
+{% for d in query.documents %}<input type="hidden" name="document" value="{{ d }}">{% endfor %}
+<section class="sec">
+  <div class="sec-body">
+    <div class="errors-filters">
+      <label>{{ t.errors_filter_view }}
+        <select class="input" name="view">
+          {% for v in views %}<option value="{{ v }}"{% if v == page.view %} selected{% endif %}>{{ v }}</option>{% endfor %}
+        </select>
+      </label>
+      <fieldset>
+        <legend>{{ t.rates_without }}</legend>
+        {% for n, label in natures.items() %}
+        <label class="errors-check"><input type="checkbox" name="without_nature" value="{{ n }}"{% if n in query.without_natures %} checked{% endif %}> {{ label }}</label>
+        {% endfor %}
+        {% for s, label in statuses.items() %}
+        <label class="errors-check"><input type="checkbox" name="without_status" value="{{ s }}"{% if s in query.without_statuses %} checked{% endif %}> {{ t.rates_judged.format(status=label) }}</label>
+        {% endfor %}
+      </fieldset>
+      {% if all_pipelines|length > 1 %}
+      <fieldset>
+        <legend>{{ t.rates_same_as }}</legend>
+        {% for p in all_pipelines %}
+        <label class="errors-check"><input type="checkbox" name="without_same_as" value="{{ p }}"{% if p in query.without_same_as %} checked{% endif %}> {{ p }}</label>
+        {% endfor %}
+      </fieldset>
+      {% endif %}
+      <button class="btn btn-primary" type="submit">{{ t.rates_apply }}</button>
+      {% if page.reduced %}<a href="{{ base }}/error-rates?view={{ page.view|urlencode }}&amp;lang={{ lang }}">{{ t.rates_reset }}</a>{% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="sec">
+  <div class="sec-body">
+    <div class="table-wrap">
+      <table class="data">
+        <thead><tr>
+          <th>{{ t.errors_filter_pipeline }}</th>
+          <th>{{ t.rates_published }} ({{ page.metric }})</th>
+          {% if page.reduced %}<th>{{ t.rates_kept }}</th>{% endif %}
+          <th>{{ t.rates_clean }}</th>
+        </tr></thead>
+        <tbody>
+          {% for c in chains %}
+          <tr>
+            <td>{{ c.name }}</td>
+            <td class="mono">{{ c.rate }}</td>
+            {% if page.reduced %}<td class="mono"><strong>{{ c.kept }}</strong></td>{% endif %}
+            <td class="mono">{{ c.clean }}{% if page.reduced %} → {{ c.kept_clean }}{% endif %} / {{ c.documents }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if page.reduced %}<p class="sec-sub">{{ t.rates_note }}</p>{% endif %}
+  </div>
+</section>
+
+<section class="sec">
+  <div class="sec-body">
+    {% if rows %}
+    <div class="table-wrap">
+      <table class="data rates-table">
+        <caption>{{ t.rates_caption }}</caption>
+        <thead><tr>
+          <th>{{ t.rates_drop }}</th>
+          <th>{{ t.errors_filter_type }}</th>
+          {% for c in chains %}<th>{{ c.name }}</th>{% endfor %}
+        </tr></thead>
+        <tbody>
+          {% for row in rows %}
+          <tr>
+            <td><input type="checkbox" name="without_type" value="{{ row.id }}" aria-label="{{ t.rates_drop }} : {{ row.label }}"{% if row.id in query.without_types %} checked{% endif %}></td>
+            <td>{{ row.label }}{% if row.nature in natures %} <span class="badge">{{ natures[row.nature] }}</span>{% endif %}</td>
+            {% for cell in row.cells %}
+            <td class="mono{% if cell and cell.out %} rates-out{% endif %}">{% if cell %}{{ cell.share }} <a href="{{ cell.href }}">({{ cell.occurrences }})</a>{% if cell.partly %} <span class="badge">{{ t.rates_partly }}</span>{% endif %}{% else %}—{% endif %}</td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <button class="btn btn-primary" type="submit">{{ t.rates_apply }}</button>
+    {% else %}
+    <p class="empty">{{ t.errors_empty }}</p>
+    {% endif %}
+  </div>
+</section>
+</form>
+{% endif %}
+{% endblock %}
