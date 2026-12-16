@@ -25,6 +25,7 @@ import re
 from pathlib import Path
 
 from cinoc.adapters.layout.alto_source import (
+    AltoLayoutSource,
     alto_candidates,
     alto_file_name,
     file_component,
@@ -196,6 +197,20 @@ def ground_truth_is_its_own_source(corpus: CorpusSpec) -> bool:
     )
 
 
+def carries_source_alto(corpus: CorpusSpec) -> bool:
+    """Une page du corpus a-t-elle, près de son image, un ALTO **autre** que celui
+    dont sa vérité terrain est tirée ? Ce qu'il faut pour le corriger, ou pour
+    contrôler sa segmentation."""
+    if ground_truth_is_its_own_source(corpus):
+        return False
+    source = AltoLayoutSource()
+    return any(
+        source.files_read(document)
+        for document in corpus.documents
+        if document.image_uri is not None and "://" not in document.image_uri
+    )
+
+
 def refuse_self_reference(spec: RunSpec) -> None:
     """Refuse de lire un ALTO **dont la vérité terrain est extraite**.
 
@@ -226,6 +241,7 @@ __all__ = [
     # Ré-exportés pour les transports : une interface lit la capacité en couche
     # `app`, jamais en couche `adapters` — et surtout jamais en la recopiant.
     "PRODUCERS",
+    "carries_source_alto",
     "corpus_from_alto",
     "ground_truth_is_its_own_source",
     "refuse_self_reference",

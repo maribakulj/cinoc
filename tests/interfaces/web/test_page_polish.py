@@ -100,7 +100,7 @@ def test_the_run_log_names_each_document(tmp_path: Path) -> None:
     assert unites, "aucun événement ne nomme son document"
     assert all(d["pipeline"] and d["outcome"] for d in unites)
     assert not datas[-1].get("document_id")  # l'état final n'est pas une unité
-    js = (WEB / "static" / "js" / "benchmark.js").read_text("utf-8")
+    js = (WEB / "static" / "js" / "run_follow.js").read_text("utf-8")
     assert "job.document_id" in js and "data-outcome-" in js
     page = client.get("/benchmark").text
     for issue in ("ok", "truncated", "failed", "resumed"):
@@ -110,7 +110,7 @@ def test_the_run_log_names_each_document(tmp_path: Path) -> None:
 def test_settings_fields_have_an_id_a_name_and_their_label() -> None:
     """Chrome signale tout champ sans ``id`` ni ``name`` ; un ``label for``
     les relie aussi pour un lecteur d'écran."""
-    js = (WEB / "static" / "js" / "recipes.js").read_text("utf-8")
+    js = (WEB / "static" / "js" / "recipe_steps.js").read_text("utf-8")
     corps = js[js.index("function renderParams"): js.index("function paramInput")]
     assert re.search(r"input\.id\s*=", corps)
     assert re.search(r"input\.name\s*=", corps)

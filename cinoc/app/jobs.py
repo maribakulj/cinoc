@@ -45,6 +45,7 @@ from cinoc.app.resume import ResumeStore
 from cinoc.app.run_case import execute_run
 from cinoc.app.run_indexing import IndexOutcome, index_run_errors
 from cinoc.app.segmentation import SegmentationStore
+from cinoc.app.variance import variance_path_for
 from cinoc.domain.artifacts import Artifact, ArtifactType, latest_by_type
 from cinoc.domain.errors import CinocError, RunCancelledError
 from cinoc.domain.layout import CanonicalLayout
@@ -114,12 +115,18 @@ class JobRunner:
         """Le ``JobStore`` lu par le web pour restituer l'état des jobs."""
         return self._store
 
+    @property
+    def registry(self) -> ModuleRegistry:
+        """Les briques avec lesquelles les jobs s'exécutent — et se planifient."""
+        return self._registry
+
     def launch(
         self,
         build_spec: SpecBuilder,
         *,
         budget: int | None = None,
         calls: CallBudget | None = None,
+        repeat: int = 1,
         actor: Actor = "person",
         transport: Transport = "web",
         target: str = "",
@@ -128,13 +135,15 @@ class JobRunner:
 
         ``budget`` : plafond d'appels facturés (``app.run_case``) ; dépassé, le
         job échoue avant tout appel. ``None`` : pas de plafond. ``calls`` : le
-        plafond tenu à l'exécution, quand plusieurs jobs le partagent. ``actor``,
+        plafond tenu à l'exécution, quand plusieurs jobs le partagent. ``repeat`` :
+        passages de la même spec ; le rapport porte le dernier, la fourchette est
+        écrite à côté (``app.variance``). ``actor``,
         ``transport`` et ``target`` (ce qui est lancé) vont au journal."""
         job = self._store.create()
         control = RunControl(calls=calls)
         thread = threading.Thread(
             target=self._execute,
-            args=(job.id, build_spec, control, budget),
+            args=(job.id, build_spec, control, budget, repeat),
             name=f"cinoc-job-{job.id[:8]}",
             daemon=True,
         )
@@ -200,17 +209,24 @@ class JobRunner:
         build_spec: SpecBuilder,
         control: RunControl,
         budget: int | None = None,
+        repeat: int = 1,
     ) -> None:
         self._store.update(job_id, state=JobState.RUNNING)
         try:
             with TemporaryDirectory(prefix="cinoc-job-") as workspace:
                 spec = build_spec(Path(workspace))
 
+                passage = 0
+
+                def _on_repetition(index: int) -> None:
+                    nonlocal passage
+                    passage = index
+
                 def _on_progress(unit: UnitProgress) -> None:
                     self._store.progress(
                         job_id,
-                        unit.done,
-                        unit.total,
+                        passage * unit.total + unit.done,
+                        repeat * unit.total,
                         pipeline=unit.pipeline,
                         document_id=unit.document_id,
                         outcome=unit.outcome,
@@ -218,7 +234,7 @@ class JobRunner:
 
                 # Le cas d'usage unique (D-411) : les contrôles et le budget
                 # de tout run, puis l'orchestrateur.
-                (result,), _ = execute_run(
+                results, variance = execute_run(
                     spec,
                     registry=self._registry,
                     code_version=self._code_version,
@@ -235,11 +251,18 @@ class JobRunner:
                     # tout s'exécute, l'archive est écrite et jamais relue.
                     mode="fresh",
                     paths_root=self._paths_root,
+                    repeat=repeat,
+                    on_repetition=_on_repetition,
                 )
+                result = results[-1]
                 self._reports_dir.mkdir(parents=True, exist_ok=True)
                 run_id = result.manifest.run_id
                 result_path = self._reports_dir / f"{run_id}.json"
                 write_new_run_result(result, result_path)
+                if repeat > 1:
+                    variance_path_for(result_path).write_text(
+                        variance.model_dump_json(indent=2), encoding="utf-8"
+                    )
                 # Dans le workspace : la spec y lit encore son corpus.
                 indexed = self._index_safe(job_id, spec, result_path)
                 published_url = self._publish_safe(run_id, result_path)

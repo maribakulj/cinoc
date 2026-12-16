@@ -757,6 +757,14 @@ suivantes ne les répètent pas.
   point par page, ses pages les plus fautives et cinq questions à déplier ; la
   page dit aussi quelles analyses manquent et comment les obtenir. Le rapport
   complet reste à un onglet de là.
+- **Nouveau run** (D-442) : la page part d'une question — comparer des chaînes,
+  contrôler une segmentation (`--qc-segmentation`, jusque-là en ligne de commande
+  seulement), corriger un ALTO —, n'offre que les corpus qui peuvent y répondre et
+  les chaînes prêtes ici, et dit avant de lancer ce qui partira : unités, appels
+  payants, avertissements, ou la raison d'un refus (`POST /api/runs/plan`). Un run
+  lancé de la page peut porter un nom, se répéter (sa dispersion est dans la
+  synthèse) et plafonner ses appels payants ; ce plafond est **0** par défaut dans
+  la page.
 
 **Le banc**
 

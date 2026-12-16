@@ -62,16 +62,10 @@ _STRINGS: dict[str, dict[str, str]] = {
         "download_zip": "Télécharger (ZIP)",
         "download_alto": "Télécharger l'ALTO (ZIP)",
         # Banc d'essai (lanceur interactif)
-        "bench_eyebrow": "Banc d'essai · comparer",
         "bench_title": "Nouveau run",
-        "bench_desc": "Choisis des formes de pipeline (OCR, OCR→LLM, VLM, "
-        "segmentation, correction d'ALTO) et compare-les sur un corpus, en un "
-        "seul run. File vide : démonstration.",
-        "bench_run": "Lancer le benchmark",
+        "bench_run": "Lancer",
         "bench_launching": "Lancement…",
-        "bench_status": "État",
         "bench_log": "Journal",
-        "bench_idle": "Prêt.",
         "bench_net_error": "Erreur réseau.",
         # Arrêt d'un run (annulation coopérative) et ses états lisibles.
         "bench_stop": "Arrêter",
@@ -92,79 +86,51 @@ _STRINGS: dict[str, dict[str, str]] = {
         "sont pas gardées.",
         # Un secret retiré de la configuration exportée (D-299).
         "bench_secret_label": "à ressaisir (retiré de l'export)",
-        "bench_secret_missing": "Un secret retiré de la configuration exportée "
-        "est à ressaisir dans la file avant de lancer.",
-        "bench_config_secrets": "Un ou plusieurs secrets sont à ressaisir "
-        "dans la file.",
+        "bench_config_secrets": "Des secrets sont à ressaisir : ils ne sortent "
+        "jamais d'un export.",
         # La porte « spec complète » (instance privée seulement, D-299).
-        "bench_spec": "Spec complète (YAML)",
-        "bench_spec_pick": "Déposer et lancer…",
-        "bench_spec_hint": "Un RunSpec écrit à la main, comme pour « cinoc run "
-        "spec.yaml » : tout le graphe, sur le corpus choisi plus haut (le corpus "
-        "de la spec est ignoré). Lancé aussitôt, mêmes gardes que la file.",
+        "bench_spec_pick": "Déposer une spec et la lancer…",
+        "bench_spec_hint": "Ou une spec complète, écrite pour « cinoc run » : elle "
+        "part aussitôt, sur le corpus choisi plus haut (celui de la spec est "
+        "ignoré).",
         "bench_corpus": "Corpus",
-        "bench_corpus_none": "aucun corpus (démo)",
-        "bench_corpus_prepare": "Choisir dans la Bibliothèque",
-        "bench_corpus_selected": "Corpus prêt à exécuter",
-        "bench_corpus_select_hint": "Sélectionne un corpus préparé, ou reste "
-        "en démonstration.",
-        "bench_competitors": "Concurrents",
-        "bench_queue_empty": "Aucune recette dans la file pour l'instant.",
-        "bench_queue_title": "File prête à exécuter",
-        "bench_queue_hint": "Chaque ligne résume un pipeline réellement lancé.",
         "bench_remove": "Retirer",
-        "bench_recipe_pick": "Choisir une forme",
-        "bench_recipe_add": "Ajouter à la file",
+        "bench_recipe_pick": "Forme de la chaîne",
+        "bench_recipe_add": "Ajouter cette chaîne",
         "bench_recipe_fanout": "↳ une fois par bloc détecté",
         "bench_recipe_loading": "Chargement des recettes…",
         "bench_recipe_error": "Catalogue des recettes indisponible.",
         "bench_recipe_missing": "Réglage requis à remplir :",
         "bench_recipe_unrunnable": "Aucune brique disponible pour l'étape :",
-        "bench_recipe_added": "Ajoutée à la file.",
-        "bench_recipe_hint": "Une recette est une forme éprouvée, nommée par ce "
-        "qu'elle cherche à savoir ; tu choisis ses briques et, au besoin, leurs "
-        "réglages. Toutes les recettes de la file partent dans un seul run, "
-        "notées sous les options ci-dessous.",
+        "bench_recipe_added": "Chaîne ajoutée.",
+        "bench_recipe_hint": "Choisis une forme, puis ses moteurs et, au besoin, "
+        "leurs réglages.",
         "bench_recipe_settings": "Réglages",
         "bench_recipe_optional": "Ajouter :",
         "bench_recipe_default": "défaut :",
         "bench_recipe_models": "modèle(s) disponible(s) — clique pour choisir",
         "bench_recipe_models_none": "Liste des modèles indisponible.",
-        "bench_recipe_no_corpus": "Une recette s'exécute sur un corpus : "
-        "choisis-en un.",
-        "bench_seg_preview": "Aperçu des régions",
         "bench_seg_preview_btn": "Prévisualiser la segmentation",
-        "bench_seg_preview_hint": "Lance le segmenteur sur le corpus choisi et "
-        "affiche les régions détectées (avant de lancer le benchmark).",
-        "bench_seg_preview_no_corpus": "Choisis d'abord un corpus.",
+        "bench_seg_preview_hint": "Segmente le corpus choisi et montre les régions "
+        "trouvées.",
         "bench_normalization": "Normalisation",
         "bench_norm_preview": "Aperçu de normalisation",
-        "bench_norm_sample_ph": "Colle un échantillon de texte pour voir l'effet…",
         "bench_norm_custom": "Profil personnalisé (YAML) — prioritaire si rempli",
         "bench_norm_config_ph": "caseless: true\nexclude_chars: \",.;:\"",
         "bench_norm_preview_btn": "Aperçu",
-        "bench_char_exclude": "Caractères à exclure",
-        "bench_char_exclude_ph": "ex : ,.;:!? — exclus des deux côtés",
-        "bench_char_exclude_hint": "Filtrés de la GT ET de l'hypothèse avant le "
-        "calcul (ne mesure plus ces caractères).",
-        "bench_detailed": "Mode détaillé (toutes les analyses)",
-        "bench_detailed_hint": "Calcule aussi les analyses : bilan de "
-        "correction, décisions du correcteur, intervalles, taxonomie… Plus "
-        "lent ; le mode rapide ne calcule que les métriques.",
-        "bench_metric_profile": "Profil de métriques",
-        "bench_metric_profile_hint": "Choisit les colonnes de classement du "
-        "rapport ; n'allège pas la donnée collectée (sections inchangées).",
-        "bench_config_io": "Configuration",
+        "bench_char_exclude": "Caractères à ignorer, des deux côtés",
+        "bench_char_exclude_ph": "ex. ,.;:!?",
+        "bench_detailed": "Analyses détaillées",
+        "bench_detailed_hint": "Confusions, dates et montants, calibration, "
+        "décisions du correcteur, intervalles. Plus long à calculer, aucun appel "
+        "de moteur en plus.",
+        "bench_metric_profile": "Profil de mesures",
         "bench_config_export": "Exporter (JSON)",
         "bench_config_import": "Importer…",
         "bench_config_loaded": "Configuration chargée.",
         "bench_config_invalid": "Fichier de configuration invalide.",
-        "bench_config_hint": "Sauvegarde l'état du formulaire (file de recettes "
-        "+ options) en JSON ; rechargeable plus tard. Aucune persistance serveur. "
-        "Un secret (jeton) n'y est jamais écrit : il est redemandé à l'import.",
-        "bench_options": "Options",
-        "bench_execute_desc": "Lance le run puis ouvre le rapport final ou la "
-        "vue de segmentation.",
+        "bench_config_hint": "La demande affichée, dans un fichier JSON à "
+        "recharger plus tard. Aucun secret n'y est écrit.",
         "bench_norm_none": "(défaut : flat_text, blancs écrasés, "
         "+ vue « texte (lignes) »)",
         "bench_error_422": "Configuration incomplète ou invalide.",
@@ -172,6 +138,90 @@ _STRINGS: dict[str, dict[str, str]] = {
         "bench_error_409": "Un moteur requis est indisponible.",
         "bench_error_403": "Action refusée dans ce mode.",
         "bench_error_fallback": "Erreur de lancement.",
+        # Nouveau run (D-442) : la question, les chaînes, ce qui sera lancé.
+        "launch_question": "Question",
+        "launch_ask_compare": "Comparer des chaînes",
+        "launch_ask_compare_hint": "Que donne chaque chaîne sur ce corpus ?",
+        "launch_ask_segmentation": "Contrôler une segmentation",
+        "launch_ask_segmentation_hint": "Les erreurs viennent-elles du découpage ?",
+        "launch_ask_alto": "Corriger un ALTO",
+        "launch_ask_alto_hint": "Que gagne-t-on à corriger un OCR existant ?",
+        "launch_corpus_hint": "Des images et, pour mesurer, leur vérité terrain.",
+        "launch_corpus_filter": "Filtrer les corpus",
+        "launch_truth_all": "vérité terrain complète",
+        "launch_truth_some": "vérité terrain de {n} pages seulement",
+        "launch_truth_none": "sans vérité terrain : rien à mesurer",
+        "launch_layout": "mise en page de référence",
+        "launch_alto": "ALTO d'origine",
+        "launch_none_compare": "Aucun corpus ici pour l'instant.",
+        "launch_none_alto": "Aucun corpus n'a d'ALTO à corriger. Il en faut un par "
+        "page, « page.xml » à côté de « page.png », et une transcription « "
+        "page.gt.txt » ou « page.gt.xml ».",
+        "launch_none_segmentation": "Aucun corpus n'a à la fois l'ALTO d'origine "
+        "et une mise en page de référence. Il faut, à côté de « page.png », « "
+        "page.xml » et « page.gt.xml ».",
+        "launch_import": "Importer un corpus",
+        "launch_chains_title": "Chaînes",
+        "launch_chains_hint": "Celles dont les moteurs sont prêts ici ; une case "
+        "suffit.",
+        "launch_compose": "Composer une autre chaîne",
+        "launch_campaign_hint": "Fixées par le protocole : le même moteur lit "
+        "partout, seule la segmentation change.",
+        "launch_unit": "La vérité terrain porte",
+        "launch_unit_line": "des lignes",
+        "launch_unit_region": "des blocs seulement",
+        "launch_chain_G0": "Texte d'origine",
+        "launch_why_G0": "le point de départ, rien n'est relu",
+        "launch_chain_GG": "Lignes d'origine, relues",
+        "launch_why_GG": "que vaut la relecture seule ?",
+        "launch_chain_GN": "Blocs d'origine, lignes refaites",
+        "launch_why_GN": "faut-il refaire les lignes ?",
+        "launch_chain_NN": "Tout resegmenté",
+        "launch_why_NN": "faut-il tout refaire ?",
+        "launch_chain_VV": "Lignes de la vérité terrain",
+        "launch_why_VV": "la lecture, à segmentation idéale",
+        "launch_chain_VB": "Blocs de la vérité terrain",
+        "launch_why_VB": "la lecture, à segmentation idéale",
+        "launch_triage": "Trier les pages à resegmenter",
+        "launch_triage_hint": "Selon l'écart entre la segmentation d'origine et "
+        "celle de la vérité terrain. Aucun seuil n'est proposé : c'est à toi de le "
+        "déclarer.",
+        "launch_triage_threshold": "Seuil, en points de CER",
+        "launch_triage_confidence": "Niveau de confiance",
+        "launch_triage_missing": "Le tri demande un seuil et un niveau de confiance.",
+        "launch_measure": "Mesure",
+        "launch_measure_hint": "Les réglages courants suffisent le plus souvent.",
+        "launch_advanced": "Réglages avancés",
+        "launch_repeat": "Passages (5 au moins pour mesurer la dispersion)",
+        "launch_budget": "Plafond d'appels payants (vide : aucun plafond)",
+        "launch_norm_sample": "Échantillon de texte",
+        "launch_files": "Enregistrer ou charger une demande",
+        "launch_plan": "Ce qui sera lancé",
+        "launch_plan_empty": "Rien encore.",
+        "launch_units": "{n} unités",
+        "launch_units_one": "1 unité",
+        "launch_chains": "{n} chaînes",
+        "launch_chains_one": "1 chaîne",
+        "launch_pages": "{n} pages",
+        "launch_pages_one": "1 page",
+        "launch_passes": "{n} passages",
+        "launch_paid": "Appels payants",
+        "launch_free": "aucun",
+        "launch_at_least": "au moins",
+        "launch_eur": "au plus {n} {currency}, hors texte d'entrée",
+        "launch_independence": "Chaque page compte comme indépendante, car le corpus "
+        "ne déclare aucun regroupement. Si plusieurs viennent d'un même journal ou "
+        "manuscrit, les tests seront trop optimistes.",
+        "launch_name": "Nom du run",
+        "launch_name_ph": "facultatif, sinon celui du corpus",
+        "launch_no_corpus": "Choisis d'abord un corpus.",
+        "launch_no_chain": "Choisis au moins une chaîne.",
+        "launch_open": "Ouvrir la synthèse",
+        "launch_demo_hint": "Pour voir un résultat sans rien préparer :",
+        "launch_demo": "lancer la démonstration",
+        "summary_spread": "Dispersion sur {n} passages",
+        "summary_spread_hint": "Les valeurs de cette page sont celles du dernier "
+        "passage ; voici la plus basse et la plus haute de tous.",
         # Import de corpus distant
         "imp_btn": "Importer",
         "imp_manifest": "URL du manifeste IIIF",
@@ -192,7 +242,6 @@ _STRINGS: dict[str, dict[str, str]] = {
         # Aperçu de mise en page (panneau du lanceur) + reconnaisseur hybride :
         # vestiges utiles de l'ancienne page /segmentation, repris par le composeur.
         "seg_run_running": "Segmentation en cours…",
-        "open_report_full": "Ouvrir le rapport",
         "sys_version": "Version",
         "sys_mode": "Mode",
         "sys_mode_local": "local",
@@ -511,16 +560,10 @@ _STRINGS: dict[str, dict[str, str]] = {
         "reports_empty": "no report available yet: launch a first run.",
         "download_zip": "Download (ZIP)",
         "download_alto": "Download ALTO (ZIP)",
-        "bench_eyebrow": "Benchmark · compare",
         "bench_title": "New run",
-        "bench_desc": "Pick pipeline shapes (OCR, OCR→LLM, VLM, segmentation, "
-        "ALTO correction) and compare them on a corpus, in a single run. Empty "
-        "queue: demonstration.",
-        "bench_run": "Run the benchmark",
+        "bench_run": "Launch",
         "bench_launching": "Launching…",
-        "bench_status": "Status",
         "bench_log": "Log",
-        "bench_idle": "Ready.",
         "bench_net_error": "Network error.",
         "bench_stop": "Stop",
         "bench_stopping": "Stop requested…",
@@ -539,76 +582,48 @@ _STRINGS: dict[str, dict[str, str]] = {
         "interrupted run writes no partial one, and pages already read are not "
         "kept.",
         "bench_secret_label": "re-enter (removed from the export)",
-        "bench_secret_missing": "A secret removed from the exported configuration "
-        "must be re-entered in the queue before launching.",
-        "bench_config_secrets": "One or more secrets must be re-entered in the "
-        "queue.",
-        "bench_spec": "Full spec (YAML)",
-        "bench_spec_pick": "Drop and run…",
-        "bench_spec_hint": "A hand-written RunSpec, as for “cinoc run spec.yaml”: "
-        "the whole graph, on the corpus chosen above (the spec's own corpus is "
-        "ignored). Launched at once, under the queue's guards.",
+        "bench_config_secrets": "Some secrets must be re-entered: they never leave "
+        "in an export.",
+        "bench_spec_pick": "Drop a spec and run it…",
+        "bench_spec_hint": "Or a full spec, written for “cinoc run”: it starts at "
+        "once, on the corpus chosen above (the spec's own corpus is ignored).",
         "bench_corpus": "Corpus",
-        "bench_corpus_none": "no corpus (demo)",
-        "bench_corpus_prepare": "Choose in the Library",
-        "bench_corpus_selected": "Corpus ready to run",
-        "bench_corpus_select_hint": "Select a prepared corpus, or stay in "
-        "demonstration mode.",
-        "bench_competitors": "Competitors",
-        "bench_queue_empty": "No recipe in the queue yet.",
-        "bench_queue_title": "Queue ready to run",
-        "bench_queue_hint": "Each row summarizes one pipeline that will actually run.",
         "bench_remove": "Remove",
-        "bench_recipe_pick": "Pick a shape",
-        "bench_recipe_add": "Add to the queue",
+        "bench_recipe_pick": "Shape of the chain",
+        "bench_recipe_add": "Add this chain",
         "bench_recipe_fanout": "↳ once per detected block",
         "bench_recipe_loading": "Loading recipes…",
         "bench_recipe_error": "Recipe catalogue unavailable.",
         "bench_recipe_missing": "Required setting to fill in:",
         "bench_recipe_unrunnable": "No brick available for the step:",
-        "bench_recipe_added": "Added to the queue.",
-        "bench_recipe_hint": "A recipe is a proven shape, named by what it asks; "
-        "you pick its bricks and, if needed, their settings. Every recipe in the "
-        "queue runs in a single run, scored under the options below.",
+        "bench_recipe_added": "Chain added.",
+        "bench_recipe_hint": "Pick a shape, then its engines and, if needed, their "
+        "settings.",
         "bench_recipe_settings": "Settings",
         "bench_recipe_optional": "Add:",
         "bench_recipe_default": "default:",
         "bench_recipe_models": "model(s) available — click to pick",
         "bench_recipe_models_none": "Model list unavailable.",
-        "bench_recipe_no_corpus": "A recipe runs on a corpus: pick one.",
-        "bench_seg_preview": "Region preview",
         "bench_seg_preview_btn": "Preview segmentation",
-        "bench_seg_preview_hint": "Runs the segmenter on the chosen corpus and shows "
-        "the detected regions (before launching the benchmark).",
-        "bench_seg_preview_no_corpus": "Pick a corpus first.",
+        "bench_seg_preview_hint": "Segments the chosen corpus and shows the "
+        "regions found.",
         "bench_normalization": "Normalization",
         "bench_norm_preview": "Normalization preview",
-        "bench_norm_sample_ph": "Paste a text sample to see the effect…",
         "bench_norm_custom": "Custom profile (YAML) — takes precedence if filled",
         "bench_norm_config_ph": "caseless: true\nexclude_chars: \",.;:\"",
         "bench_norm_preview_btn": "Preview",
-        "bench_char_exclude": "Characters to exclude",
-        "bench_char_exclude_ph": "e.g. ,.;:!? — excluded on both sides",
-        "bench_char_exclude_hint": "Filtered from GT AND hypothesis before scoring "
-        "(those characters are no longer measured).",
-        "bench_config_io": "Configuration",
+        "bench_char_exclude": "Characters to ignore, on both sides",
+        "bench_char_exclude_ph": "e.g. ,.;:!?",
         "bench_config_export": "Export (JSON)",
         "bench_config_import": "Import…",
         "bench_config_loaded": "Configuration loaded.",
         "bench_config_invalid": "Invalid configuration file.",
-        "bench_config_hint": "Saves the form state (recipe queue + options) as "
-        "JSON; reloadable later. No server persistence. A secret (token) is "
-        "never written to it: it is asked again on import.",
-        "bench_detailed": "Detailed mode (every analysis)",
-        "bench_detailed_hint": "Also computes the analyses: correction "
-        "balance, corrector decisions, intervals, taxonomy… Slower; the fast "
-        "mode computes the metrics only.",
+        "bench_config_hint": "The request shown here, as a JSON file to reload "
+        "later. No secret is written to it.",
+        "bench_detailed": "Detailed analyses",
+        "bench_detailed_hint": "Confusions, dates and amounts, calibration, "
+        "corrector decisions, intervals. Slower to compute, no extra engine call.",
         "bench_metric_profile": "Metric profile",
-        "bench_metric_profile_hint": "Picks the report's ranking columns; does not "
-        "drop collected data (sections unchanged).",
-        "bench_options": "Options",
-        "bench_execute_desc": "Launch the run, then open the final report or "
-        "segmentation view.",
         "bench_norm_none": "(default: flat_text, whitespace collapsed, "
         "+ “text (lines)” view)",
         "bench_error_422": "Incomplete or invalid configuration.",
@@ -616,6 +631,89 @@ _STRINGS: dict[str, dict[str, str]] = {
         "bench_error_409": "A required engine is unavailable.",
         "bench_error_403": "Action denied in this mode.",
         "bench_error_fallback": "Launch failed.",
+        # Nouveau run (D-442) : la question, les chaînes, ce qui sera lancé.
+        "launch_question": "Question",
+        "launch_ask_compare": "Compare chains",
+        "launch_ask_compare_hint": "What does each chain give on this corpus?",
+        "launch_ask_segmentation": "Check a segmentation",
+        "launch_ask_segmentation_hint": "Do the errors come from the segmentation?",
+        "launch_ask_alto": "Correct an ALTO",
+        "launch_ask_alto_hint": "What does correcting an existing OCR bring?",
+        "launch_corpus_hint": "Images and, to measure, their ground truth.",
+        "launch_corpus_filter": "Filter the corpora",
+        "launch_truth_all": "full ground truth",
+        "launch_truth_some": "ground truth for only {n} pages",
+        "launch_truth_none": "no ground truth: nothing to measure",
+        "launch_layout": "reference layout",
+        "launch_alto": "original ALTO",
+        "launch_none_compare": "No corpus here yet.",
+        "launch_none_alto": "No corpus has an ALTO to correct. It takes one per "
+        "page, “page.xml” next to “page.png”, and a transcription “page.gt.txt” or "
+        "“page.gt.xml”.",
+        "launch_none_segmentation": "No corpus has both the original ALTO and a "
+        "reference layout. It takes, next to “page.png”, “page.xml” and "
+        "“page.gt.xml”.",
+        "launch_import": "Import a corpus",
+        "launch_chains_title": "Chains",
+        "launch_chains_hint": "Those whose engines are ready here; ticking one is "
+        "enough.",
+        "launch_compose": "Compose another chain",
+        "launch_campaign_hint": "Set by the protocol: the same engine reads "
+        "everywhere, only the segmentation changes.",
+        "launch_unit": "The ground truth carries",
+        "launch_unit_line": "lines",
+        "launch_unit_region": "blocks only",
+        "launch_chain_G0": "Original text",
+        "launch_why_G0": "the starting point, nothing is re-read",
+        "launch_chain_GG": "Original lines, re-read",
+        "launch_why_GG": "what is re-reading alone worth?",
+        "launch_chain_GN": "Original blocks, new lines",
+        "launch_why_GN": "should the lines be redone?",
+        "launch_chain_NN": "Everything re-segmented",
+        "launch_why_NN": "should everything be redone?",
+        "launch_chain_VV": "Ground-truth lines",
+        "launch_why_VV": "the reading, with an ideal segmentation",
+        "launch_chain_VB": "Ground-truth blocks",
+        "launch_why_VB": "the reading, with an ideal segmentation",
+        "launch_triage": "Sort out the pages to re-segment",
+        "launch_triage_hint": "By the gap between the original segmentation and "
+        "the ground-truth one. No threshold is suggested: it is yours to declare.",
+        "launch_triage_threshold": "Threshold, in CER points",
+        "launch_triage_confidence": "Confidence level",
+        "launch_triage_missing": "Sorting takes a threshold and a confidence level.",
+        "launch_measure": "Measurement",
+        "launch_measure_hint": "The usual settings are enough most of the time.",
+        "launch_advanced": "Advanced settings",
+        "launch_repeat": "Passes (5 at least to measure the spread)",
+        "launch_budget": "Cap on paid calls (empty: no cap)",
+        "launch_norm_sample": "Text sample",
+        "launch_files": "Save or load a request",
+        "launch_plan": "What will run",
+        "launch_plan_empty": "Nothing yet.",
+        "launch_units": "{n} units",
+        "launch_units_one": "1 unit",
+        "launch_chains": "{n} chains",
+        "launch_chains_one": "1 chain",
+        "launch_pages": "{n} pages",
+        "launch_pages_one": "1 page",
+        "launch_passes": "{n} passes",
+        "launch_paid": "Paid calls",
+        "launch_free": "none",
+        "launch_at_least": "at least",
+        "launch_eur": "at most {n} {currency}, input text not counted",
+        "launch_independence": "Every page counts as independent, because the corpus "
+        "declares no grouping. If several come from one newspaper or manuscript, the "
+        "tests will be too optimistic.",
+        "launch_name": "Name of the run",
+        "launch_name_ph": "optional, else that of the corpus",
+        "launch_no_corpus": "Pick a corpus first.",
+        "launch_no_chain": "Pick at least one chain.",
+        "launch_open": "Open the summary",
+        "launch_demo_hint": "To see a result without preparing anything:",
+        "launch_demo": "run the demonstration",
+        "summary_spread": "Spread over {n} passes",
+        "summary_spread_hint": "The values on this page are those of the last "
+        "pass; here are the lowest and the highest of all.",
         # Remote corpus import
         "imp_btn": "Import",
         "imp_manifest": "IIIF manifest URL",
@@ -636,7 +734,6 @@ _STRINGS: dict[str, dict[str, str]] = {
         # Layout preview (launcher panel) + hybrid recognizer: useful remnants of
         # the old /segmentation page, reused by the benchmark composer.
         "seg_run_running": "Segmenting…",
-        "open_report_full": "Open the report",
         "sys_version": "Version",
         "sys_mode": "Mode",
         "sys_mode_local": "local",

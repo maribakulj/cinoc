@@ -142,9 +142,9 @@ pip install -e ".[dev]" && make check-fast   # contributing: ruff + mypy + the w
 ## Screenshots
 
 <details>
-<summary><strong>The benchmark composer</strong> — queue recipes, choose their bricks and settings, launch one compared run.</summary>
+<summary><strong>New run</strong> — pick a question, a corpus and the chains; see what will run before launching it.</summary>
 
-![Cinoc benchmark composer](https://raw.githubusercontent.com/maribakulj/cinoc/main/docs/screenshots/launcher.png)
+![Cinoc new-run page](https://raw.githubusercontent.com/maribakulj/cinoc/main/docs/screenshots/launcher.png)
 </details>
 
 <details>

@@ -112,6 +112,7 @@ PARITE: dict[str, str] = {
     # le plan et n'exécute rien — une spec de benchmark engage des appels
     # facturés.
     "POST /api/runs/config": "cli:run",
+    "POST /api/runs/plan": "cli:run",
     # Le catalogue de recettes (`cinoc list recipes`), et la porte « spec
     # complète » qui donne au web le graphe entier, que la CLI avait déjà par
     # son YAML — sur une instance privée : fermée en mode public (D-299), où
@@ -486,15 +487,17 @@ FRONT: dict[str, str] = {
     "POST /api/corpus/import/huggingface": "page:static/js/corpus.js",
     "POST /api/corpus/import/curated": "page:static/js/corpus.js",
     "DELETE /api/corpus/{corpus_id}": "page:static/js/corpus.js",
-    "GET /api/models/{model_provider}": "page:static/js/benchmark.js",
+    "GET /api/models/{model_provider}": "page:static/js/recipe_steps.js",
     "POST /api/normalization/preview": "page:static/js/benchmark.js",
     "POST /api/runs": "page:static/js/benchmark.js",
     "POST /api/runs/config": "page:static/js/benchmark.js",
     # Le catalogue de recettes : `recipes.js` le lit et pose l'entrée choisie
     # dans la file ; `benchmark.js` lance la file par `POST /api/runs`.
     "GET /api/recipes": "page:static/js/recipes.js",
-    "GET /api/runs/{job_id}": "page:static/js/benchmark.js",
-    "GET /api/runs/{job_id}/events": "page:static/js/benchmark.js",
+    # « Ce qui sera lancé », recalculé à chaque changement de la demande.
+    "POST /api/runs/plan": "page:static/js/benchmark.js",
+    "GET /api/runs/{job_id}": "page:static/js/recipes.js",
+    "GET /api/runs/{job_id}/events": "page:static/js/run_follow.js",
     # L'aperçu des régions lit les champs de l'étape de segmentation, que
     # `recipes.js` rend : il vit avec eux (D-299).
     "GET /api/segmentation/preview": "page:static/js/recipes.js",
@@ -502,7 +505,7 @@ FRONT: dict[str, str] = {
     # « Arrêter » sur le suivi de run (annulation coopérative, `RunControl`),
     # et la zone de dépôt d'une spec complète — instance privée seulement :
     # la route est fermée en mode public, la page n'y montre pas la zone.
-    "POST /api/runs/{job_id}/cancel": "page:static/js/benchmark.js",
+    "POST /api/runs/{job_id}/cancel": "page:static/js/run_follow.js",
     "POST /api/runs/spec": "page:static/js/benchmark.js",
     # --- URL fabriquées côté serveur, dans le HTML qu'on envoie. -------------
     # Ce sont des appels du front tout autant que les précédents : seul change

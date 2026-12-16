@@ -21,6 +21,7 @@ indisponible, le lanceur refuse en ``409`` la même chose.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from pathlib import Path
 
 from cinoc.app.engines import (
     CLI_ONLY_KINDS,
@@ -161,15 +162,17 @@ def recipe_catalog(
     *,
     statuses: Iterable[EngineStatus] = (),
     public_mode: bool = False,
+    directory: Path | None = None,
 ) -> list[dict[str, object]]:
     """Catalogue des recettes, prêt à afficher : intention, forme, et pour
     chaque étape le rôle nommé, la brique par défaut et celles qu'on peut lui
-    substituer (indisponibles comprises, avec leur raison)."""
+    substituer (indisponibles comprises, avec leur raison). ``directory`` : où
+    lire les recettes (celles du contrôle de segmentation vivent à part)."""
     table = roles()
     langue = "en" if lang == "en" else "fr"
     par_kind = {s.kind: s for s in brick_statuses(statuses)}
     sorties: list[dict[str, object]] = []
-    for recette in load_recipes():
+    for recette in load_recipes(directory):
         pipeline, _ = plan_from_recipe(recette)
         etapes: list[dict[str, object]] = []
         for step in recette.steps:

@@ -114,7 +114,7 @@ def test_the_stop_button_calls_the_cancel_route(tmp_path: Path) -> None:
     """La page porte le bouton (FR/EN) et son script appelle la route."""
     script = (
         Path(__file__).resolve().parents[3]
-        / "cinoc/interfaces/web/static/js/benchmark.js"
+        / "cinoc/interfaces/web/static/js/run_follow.js"
     ).read_text(encoding="utf-8")
     assert '"/cancel"' in script
     client = _client(tmp_path)

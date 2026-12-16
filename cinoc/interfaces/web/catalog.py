@@ -17,16 +17,19 @@ import shutil
 from pathlib import Path
 
 from cinoc.app.security import validated_path
+from cinoc.app.variance import VARIANCE_SUFFIX
 
 
 def available_reports(reports_dir: Path) -> list[str]:
     """Identifiants (stems ``.json``) des rapports disponibles, **triés**.
 
     Dossier absent → ``[]`` (le Space peut démarrer avant qu'un rapport existe).
+    La fourchette d'un run répété (``<nom>.variance.json``) n'est pas un rapport.
     """
     if not reports_dir.is_dir():
         return []
-    return sorted(path.stem for path in reports_dir.glob("*.json"))
+    stems = (path.stem for path in reports_dir.glob("*.json"))
+    return sorted(stem for stem in stems if not stem.endswith(VARIANCE_SUFFIX))
 
 
 def resolve_report(reports_dir: Path, name: str) -> Path:

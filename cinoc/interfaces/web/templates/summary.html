@@ -48,6 +48,13 @@
   {% else %}
   <p class="empty">{{ t.summary_nothing }}</p>
   {% endif %}
+  {% if spread and spread.rows %}
+  <div class="sum-spread">
+    <h3>{{ t.summary_spread.format(n=spread.runs) }}</h3>
+    <p class="hint">{{ t.summary_spread_hint }}</p>
+    <ul class="sum-facts">{% for chain, metric, low, high in spread.rows %}<li>{{ chain }} · {{ metric }} <span class="num">{{ low }} – {{ high }}</span></li>{% endfor %}</ul>
+  </div>
+  {% endif %}
   <p class="sum-facts">
     {% if units %}<span>{{ t.summary_units.format(done=units.total() - units["failed"], total=units.total()) }}</span>{% endif %}
     {% if units["failed"] %}<span class="run-flag">{{ t.summary_failed.format(n=units["failed"]) }}</span>{% endif %}
