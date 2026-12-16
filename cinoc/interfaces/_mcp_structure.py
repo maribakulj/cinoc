@@ -8,7 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from cinoc.app.error_index import MAX_LIMIT
+from cinoc.app.error_search import MAX_LIMIT
 from cinoc.app.structure_search import (
     StructureKind,
     StructureQuery,

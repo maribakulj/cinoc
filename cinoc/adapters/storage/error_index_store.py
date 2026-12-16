@@ -19,13 +19,14 @@ index à moitié écrit qu'on lirait comme complet.
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 from collections.abc import Iterable, Mapping
 from contextlib import closing
 from dataclasses import astuple, dataclass, fields, replace
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from cinoc.adapters.storage.structure_index_store import (
     STRUCTURE_SCHEMA,
@@ -63,6 +64,7 @@ CREATE TABLE occurrences ({occurrence});
 CREATE INDEX occurrences_pair ON occurrences (view, reference, hypothesis);
 CREATE INDEX occurrences_kind ON occurrences (view, kind);
 CREATE INDEX occurrences_type ON occurrences (view, error_type);
+CREATE INDEX occurrences_place ON occurrences (view, document, ref_start, ref_end);
 CREATE TABLE tolerated ({occurrence});
 CREATE INDEX tolerated_pair ON tolerated (view, reference, hypothesis);
 """
@@ -76,13 +78,15 @@ _OCCURRENCE_TABLE = """
     reference TEXT NOT NULL, hypothesis TEXT NOT NULL,
     before TEXT NOT NULL, after TEXT NOT NULL,
     line INTEGER, rule TEXT, error_type TEXT NOT NULL,
+    truth_word TEXT NOT NULL, read_word TEXT NOT NULL, attested INTEGER,
     PRIMARY KEY (view, pipeline, document, rank)
 """
 
 #: Les regroupements offerts, et les colonnes qui font la clé de chacun.
-GroupBy = Literal["confusion", "kind", "type", "document", "pipeline"]
+GroupBy = Literal["confusion", "word", "kind", "type", "document", "pipeline"]
 _GROUP_COLUMNS: dict[str, tuple[str, ...]] = {
     "confusion": ("reference", "hypothesis"),
+    "word": ("truth_word", "read_word"),
     "kind": ("kind",),
     "type": ("error_type",),
     "document": ("document",),
@@ -179,11 +183,19 @@ class OccurrenceRecord:
     rule: str | None
     #: Le type d'erreur (``app.error_types``) ; ``other`` si aucune règle.
     error_type: str = "other"
+    #: Les mots entiers (de blanc à blanc) où tombe l'occurrence, dans la VT et
+    #: dans la sortie : « règlements », « règlemens ».
+    truth_word: str = ""
+    read_word: str = ""
+    #: Le mot lu existe-t-il dans la VT du run ? ``None`` : il n'a aucune lettre.
+    attested: bool | None = None
 
 
 #: Les deux tables d'occurrences : comptées (elles fondent la statistique) et
 #: tolérées (repliées par le profil, jamais comptées — G4).
 Table = Literal["occurrences", "tolerated"]
+#: Une occurrence jugée au carnet : vue, pipeline, document, rang.
+JudgedPlace = tuple[str, str, str, int]
 
 
 @dataclass(frozen=True)
@@ -197,8 +209,32 @@ class OccurrenceFilter:
     error_types: tuple[str, ...] = ()
     reference: str | None = None
     hypothesis: str | None = None
+    truth_word: str | None = None
+    read_word: str | None = None
     #: Sous-chaîne cherchée dans le texte de la référence **ou** de la sortie.
     contains: str | None = None
+    #: Au moins une de ces chaînes lit le **même** texte au même endroit…
+    same_as: tuple[str, ...] = ()
+    #: … ou aucune d'elles.
+    unlike: tuple[str, ...] = ()
+    attested: bool | None = None
+    #: Parmi les occurrences jugées nommées ici, ou hors d'elles.
+    among: tuple[JudgedPlace, ...] | None = None
+    outside: tuple[JudgedPlace, ...] = ()
+
+
+@dataclass(frozen=True)
+class TallyRecord:
+    """Les éditions d'un type dans une unité, séparées selon qu'une autre chaîne
+    les lit aussi et qu'une personne les a jugées."""
+
+    pipeline: str
+    document: str
+    error_type: str
+    shared: bool
+    judged: bool
+    occurrences: int
+    edits: int
 
 
 @dataclass(frozen=True)
@@ -213,6 +249,27 @@ class GroupRecord:
 _OCCURRENCE_COLUMNS = tuple(f.name for f in fields(OccurrenceRecord))
 _UNIT_COLUMNS = tuple(f.name for f in fields(UnitRecord))
 _EDITS = "(substitutions + deletions + insertions)"
+
+
+def _same_reading(table: str, peer: str) -> str:
+    """``peer`` est l'occurrence ``o`` telle qu'une chaîne la lit : le même texte, au
+    même endroit de la même VT."""
+    return (
+        f"FROM {table} AS {peer} WHERE {peer}.view = o.view "
+        f"AND {peer}.document = o.document AND {peer}.ref_start = o.ref_start "
+        f"AND {peer}.ref_end = o.ref_end AND {peer}.hypothesis = o.hypothesis"
+    )
+
+
+#: ``o`` est-elle jugée ? Un avis porte sur la VT et le texte lu : il vaut donc pour
+#: toute chaîne qui lit la même chose au même endroit. Un paramètre : les places, en
+#: JSON.
+_JUDGED = (
+    f"EXISTS (SELECT 1 {_same_reading('occurrences', 'j')} "
+    "AND (j.view, j.pipeline, j.document, j.rank) IN (SELECT "
+    + ", ".join(f"json_extract(value, '$[{i}]')" for i in range(4))
+    + " FROM json_each(?)))"
+)
 
 
 class ErrorIndexStore:
@@ -320,7 +377,7 @@ class ErrorIndexStore:
         table: Table = "occurrences",
     ) -> tuple[int, tuple[OccurrenceRecord, ...]]:
         """``(total, page)`` des occurrences sélectionnées."""
-        where, params = _where(selection)
+        where, params = _where(selection, table)
         ordering = (
             "view, pipeline, document, rank"
             if order == "text"
@@ -328,23 +385,24 @@ class ErrorIndexStore:
         )
         with closing(self.connect()) as connection:
             (total,) = connection.execute(
-                f"SELECT COUNT(*) FROM {_table(table)} {where}", params
+                f"SELECT COUNT(*) FROM {_table(table)} AS o {where}", params
             ).fetchone()
             rows = connection.execute(
-                f"SELECT {', '.join(_OCCURRENCE_COLUMNS)} FROM {_table(table)} {where} "
+                f"SELECT {', '.join(_OCCURRENCE_COLUMNS)} "
+                f"FROM {_table(table)} AS o {where} "
                 f"ORDER BY {ordering} LIMIT ? OFFSET ?",
                 (*params, limit, offset),
             ).fetchall()
-        return int(total), tuple(OccurrenceRecord(*row) for row in rows)
+        return int(total), tuple(_occurrence(row) for row in rows)
 
     def count(
         self, selection: OccurrenceFilter, *, table: Table = "occurrences"
     ) -> int:
         """Le nombre d'occurrences sélectionnées."""
-        where, params = _where(selection)
+        where, params = _where(selection, table)
         with closing(self.connect()) as connection:
             (total,) = connection.execute(
-                f"SELECT COUNT(*) FROM {_table(table)} {where}", params
+                f"SELECT COUNT(*) FROM {_table(table)} AS o {where}", params
             ).fetchone()
         return int(total)
 
@@ -353,24 +411,28 @@ class ErrorIndexStore:
         selection: OccurrenceFilter,
         by: GroupBy,
         *,
+        order: OccurrenceOrder = "text",
         limit: int,
         offset: int = 0,
         table: Table = "occurrences",
     ) -> tuple[int, tuple[GroupRecord, ...]]:
-        """``(nombre de groupes, page)`` : les groupes les plus fréquents
-        d'abord, puis par clé (ordre total, donc déterministe)."""
+        """``(nombre de groupes, page)`` : les groupes les plus fréquents d'abord
+        (``order="edits"`` : les plus lourds en éditions), puis par clé (ordre
+        total, donc déterministe)."""
+        heaviest = ("COUNT(*)", f"SUM({_EDITS})")
+        first, then = heaviest if order == "text" else heaviest[::-1]
         columns = ", ".join(_GROUP_COLUMNS[by])
-        where, params = _where(selection)
+        where, params = _where(selection, table)
         with closing(self.connect()) as connection:
             (total,) = connection.execute(
-                f"SELECT COUNT(*) FROM (SELECT 1 FROM {_table(table)} {where} "
+                f"SELECT COUNT(*) FROM (SELECT 1 FROM {_table(table)} AS o {where} "
                 f"GROUP BY {columns})",
                 params,
             ).fetchone()
             rows = connection.execute(
-                f"SELECT {columns}, COUNT(*), SUM({_EDITS}) FROM {_table(table)} "
+                f"SELECT {columns}, COUNT(*), SUM({_EDITS}) FROM {_table(table)} AS o "
                 f"{where} GROUP BY {columns} "
-                f"ORDER BY COUNT(*) DESC, SUM({_EDITS}) DESC, {columns} "
+                f"ORDER BY {first} DESC, {then} DESC, {columns} "
                 "LIMIT ? OFFSET ?",
                 (*params, limit, offset),
             ).fetchall()
@@ -378,6 +440,39 @@ class ErrorIndexStore:
         return int(total), tuple(
             GroupRecord(tuple(row[:width]), int(row[width]), int(row[width + 1]))
             for row in rows
+        )
+
+    def tally(
+        self,
+        view: str,
+        *,
+        same_as: tuple[str, ...] = (),
+        judged: tuple[JudgedPlace, ...] = (),
+    ) -> tuple[TallyRecord, ...]:
+        """Les éditions comptées de ``view``, par chaîne, document et type ; celles
+        qu'une chaîne de ``same_as`` (une autre) lit aussi, et celles jugées sont
+        comptées à part."""
+        peers = _marks(same_as)
+        alike = (
+            f"EXISTS (SELECT 1 {_same_reading('occurrences', 'p')} "
+            f"AND p.pipeline <> o.pipeline AND p.pipeline IN ({peers}))"
+            if same_as
+            else "0"
+        )
+        with closing(self.connect()) as connection:
+            rows = connection.execute(
+                f"SELECT o.pipeline, o.document, o.error_type, {alike} AS shared, "
+                f"{_JUDGED} AS seen, COUNT(*), SUM({_EDITS}) "
+                "FROM occurrences AS o WHERE o.view = ? "
+                "GROUP BY o.pipeline, o.document, o.error_type, shared, seen "
+                "ORDER BY o.pipeline, o.document, o.error_type, shared, seen",
+                (*same_as, json.dumps(judged), view),
+            ).fetchall()
+        return tuple(
+            TallyRecord(
+                pipeline, document, error_type, bool(shared), bool(seen), count, edits
+            )
+            for pipeline, document, error_type, shared, seen, count, edits in rows
         )
 
     def connect(self) -> sqlite3.Connection:
@@ -408,7 +503,16 @@ def _marks(columns: tuple[str, ...]) -> str:
     return ", ".join("?" for _ in columns)
 
 
-def _where(selection: OccurrenceFilter) -> tuple[str, tuple[object, ...]]:
+def _occurrence(row: tuple[Any, ...]) -> OccurrenceRecord:
+    record = OccurrenceRecord(*row)
+    # SQLite n'a pas de booléen : 0 ou 1 en sort.
+    seen = record.attested
+    return replace(record, attested=None if seen is None else bool(seen))
+
+
+def _where(
+    selection: OccurrenceFilter, table: Table
+) -> tuple[str, tuple[object, ...]]:
     """La clause ``WHERE`` d'un filtre, **paramétrée** : aucune valeur n'entre
     dans le texte de la requête."""
     clauses: list[str] = []
@@ -417,6 +521,8 @@ def _where(selection: OccurrenceFilter) -> tuple[str, tuple[object, ...]]:
         ("view", selection.view),
         ("reference", selection.reference),
         ("hypothesis", selection.hypothesis),
+        ("truth_word", selection.truth_word),
+        ("read_word", selection.read_word),
     ):
         if value is not None:
             clauses.append(f"{column} = ?")
@@ -433,6 +539,22 @@ def _where(selection: OccurrenceFilter) -> tuple[str, tuple[object, ...]]:
     if selection.contains is not None:
         clauses.append("(instr(reference, ?) > 0 OR instr(hypothesis, ?) > 0)")
         params.extend((selection.contains, selection.contains))
+    if selection.attested is not None:
+        clauses.append("attested = ?")
+        params.append(selection.attested)
+    for chosen, negation in ((selection.same_as, ""), (selection.unlike, "NOT ")):
+        if chosen:
+            clauses.append(
+                f"{negation}EXISTS (SELECT 1 {_same_reading(_table(table), 'p')} "
+                f"AND p.pipeline <> o.pipeline AND p.pipeline IN ({_marks(chosen)}))"
+            )
+            params.extend(chosen)
+    if selection.among is not None:
+        clauses.append(_JUDGED)
+        params.append(json.dumps(selection.among))
+    if selection.outside:
+        clauses.append(f"NOT {_JUDGED}")
+        params.append(json.dumps(selection.outside))
     where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
     return where, tuple(params)
 
@@ -442,12 +564,14 @@ __all__ = [
     "ErrorIndexStoreError",
     "GroupBy",
     "GroupRecord",
+    "JudgedPlace",
     "LineRecord",
     "OccurrenceFilter",
     "OccurrenceOrder",
     "OccurrenceRecord",
     "PageRecord",
     "Table",
+    "TallyRecord",
     "TextRecord",
     "UnitRecord",
 ]

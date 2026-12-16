@@ -12,20 +12,21 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import get_args
 from urllib.parse import quote, urlencode
 
 from cinoc.adapters.storage.error_index_store import GroupBy
 from cinoc.app.document_errors import units_on_image
-from cinoc.app.error_index import (
-    ErrorIndexError,
+from cinoc.app.error_index import ErrorIndexError, index_path_for
+from cinoc.app.error_search import (
     OccurrenceQuery,
     OccurrenceRow,
     describe_index,
     group_occurrences,
-    index_path_for,
     search_occurrences,
 )
-from cinoc.app.error_types import load_error_types
+from cinoc.app.error_types import NATURES, load_error_types
+from cinoc.app.notebook import RUN_STATUSES, occurrence_statuses
 from cinoc.evaluation.occurrences import OccurrenceKind
 from cinoc.interfaces.web.i18n import strings_for
 
@@ -33,23 +34,34 @@ from cinoc.interfaces.web.i18n import strings_for
 PAGE_SIZE = 100
 
 _KINDS: tuple[OccurrenceKind, ...] = ("substitution", "deletion", "insertion", "mixed")
-_GROUPS: tuple[GroupBy, ...] = ("confusion", "kind", "type", "document", "pipeline")
+_GROUPS: tuple[GroupBy, ...] = get_args(GroupBy)
+_ATTESTED = {"yes": True, "no": False}
 
 
 @dataclass(frozen=True)
 class ErrorFilters:
-    """Les filtres reçus de la page (champs vides = pas de filtre)."""
+    """Les filtres reçus de la page (champs vides = pas de filtre) : chaque champ
+    est un paramètre de son URL."""
 
     view: str | None = None
     pipeline: str | None = None
     document: str | None = None
     kind: str | None = None
     error_type: str | None = None
+    nature: str | None = None
     reference: str | None = None
     hypothesis: str | None = None
     contains: str | None = None
+    same_as: str | None = None
+    unlike: str | None = None
+    truth_word: str | None = None
+    read_word: str | None = None
+    attested: str | None = None
+    #: Un statut du carnet, ou ``none`` : sans avis.
+    judged: str | None = None
     tolerated: bool = False
     group_by: str | None = None
+    order: str | None = None
     offset: int = 0
 
     def params(self, lang: str, **changes: object) -> dict[str, str]:
@@ -61,6 +73,33 @@ class ErrorFilters:
             for key, value in values.items()
             if value not in (None, "", False, 0)
         }
+
+
+def errors_query(filters: ErrorFilters) -> OccurrenceQuery:
+    """La sélection que disent les filtres ; une valeur inconnue ne filtre pas."""
+    types = load_error_types().labels("fr")
+    return OccurrenceQuery(
+        view=filters.view or None,
+        pipelines=(filters.pipeline,) if filters.pipeline else (),
+        documents=(filters.document,) if filters.document else (),
+        kinds=(filters.kind,) if filters.kind in _KINDS else (),  # type: ignore[arg-type]
+        error_types=(filters.error_type,) if filters.error_type in types else (),
+        natures=(filters.nature,) if filters.nature in NATURES else (),  # type: ignore[arg-type]
+        reference=filters.reference,
+        hypothesis=filters.hypothesis,
+        contains=filters.contains or None,
+        same_as=(filters.same_as,) if filters.same_as else (),
+        unlike=(filters.unlike,) if filters.unlike else (),
+        truth_word=filters.truth_word,
+        read_word=filters.read_word,
+        attested=_ATTESTED.get(filters.attested or ""),
+        statuses=(filters.judged,) if filters.judged in RUN_STATUSES else (),  # type: ignore[arg-type]
+        unjudged=filters.judged == "none",
+        tolerated=filters.tolerated,
+        order="edits" if filters.order == "edits" else "text",
+        limit=PAGE_SIZE,
+        offset=max(filters.offset, 0),
+    )
 
 
 def errors_page_context(
@@ -75,7 +114,10 @@ def errors_page_context(
         "base": base,
         "filters": filters,
         "kinds": {kind: t[f"errors_kind_{kind}"] for kind in _KINDS},
-        "types": (types := load_error_types().labels(lang)),
+        "types": load_error_types().labels(lang),
+        "natures": {nature: t[f"errors_nature_{nature}"] for nature in NATURES},
+        "statuses": {k: t[f"note_status_{k}"] for k in RUN_STATUSES},
+        "attested": {yes: t[f"errors_attested_{yes}"] for yes in _ATTESTED},
         "groups": {group: t[f"errors_by_{group}"] for group in _GROUPS},
         "missing": False,
         "problem": None,
@@ -87,19 +129,7 @@ def errors_page_context(
         return context
     try:
         context["index"] = description = describe_index(origin)
-        query = OccurrenceQuery(
-            view=filters.view or None,
-            pipelines=(filters.pipeline,) if filters.pipeline else (),
-            documents=(filters.document,) if filters.document else (),
-            kinds=(filters.kind,) if filters.kind in _KINDS else (),  # type: ignore[arg-type]
-            error_types=(filters.error_type,) if filters.error_type in types else (),
-            reference=filters.reference,
-            hypothesis=filters.hypothesis,
-            contains=filters.contains or None,
-            tolerated=filters.tolerated,
-            limit=PAGE_SIZE,
-            offset=max(filters.offset, 0),
-        )
+        query = errors_query(filters)
         if filters.group_by in _GROUPS:
             groups = group_occurrences(origin, query, filters.group_by)  # type: ignore[arg-type]
             context["groups_page"] = groups
@@ -117,6 +147,12 @@ def errors_page_context(
             context["page"] = page
             total, shown, following = page.total, len(page.rows), page.next_offset
             drawn = units_on_image(origin)
+            given = occurrence_statuses(origin)
+            context["judged"] = [
+                given.get((row.view, row.pipeline, row.document, row.rank))
+                for row in page.rows
+            ]
+            context["judge_endpoint"] = f"/api{base}/judgements"
             context["row_links"] = [
                 document_href(base, row, lang)
                 for row in page.rows
@@ -142,6 +178,9 @@ def errors_page_context(
 
     context["prev_href"] = link(offset=max(offset - PAGE_SIZE, 0)) if offset else None
     context["next_href"] = None if following is None else link(offset=following)
+    context["csv_href"] = (
+        f"{base}/errors.csv?{urlencode(filters.params(lang, group_by=None, offset=0))}"
+    )
     context["views"] = description.views
     context["pipelines"] = description.pipelines
     return context
@@ -176,4 +215,5 @@ __all__ = [
     "occurrence_anchor",
     "document_href",
     "errors_page_context",
+    "errors_query",
 ]

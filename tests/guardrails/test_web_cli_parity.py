@@ -159,6 +159,12 @@ PARITE: dict[str, str] = {
     "POST /api/reports/{name}/notes": "cli:notes",
     # La page Erreurs (D-408) lit le même index, par la même fonction.
     "GET /reports/{name}/errors": "cli:errors",
+    # Trier, recalculer, juger (D-443) : la même sélection en entier (`cinoc errors
+    # search --csv`), les taux par type (`rates`), un avis sur plusieurs (`judge`).
+    "GET /reports/{name}/errors.csv": "cli:errors",
+    "GET /reports/{name}/error-rates": "cli:errors",
+    "GET /api/reports/{name}/error-rates": "cli:errors",
+    "POST /api/reports/{name}/judgements": "cli:errors",
     # Un document sous une vue (D-409) : `cinoc errors search --document`.
     "GET /reports/{name}/document/{document_id}": "cli:errors",
     # L'image d'une ligne découpée dans la page, comme le fac-similé.
@@ -336,6 +342,7 @@ MCP: dict[str, str] = {
     "profile_preview": "cli:list",
     "errors_search": "cli:errors",
     "errors_group": "cli:errors",
+    "errors_rates": "cli:errors",
     "structure_search": "cli:errors",
     "structure_group": "cli:errors",
     # Les inspections (I7, D-430) : la page servie d'une inspection — ses
@@ -531,6 +538,12 @@ FRONT: dict[str, str] = {
     "(GET /reports/{name}/errors) lit la même fonction côté serveur, sans "
     "script ; la route JSON sert les agents et les scripts",
     "GET /reports/{name}/errors": "vue",
+    "GET /reports/{name}/error-rates": "vue",
+    "GET /reports/{name}/errors.csv": "page:routers/_errors_page.py",
+    "POST /api/reports/{name}/judgements": "page:static/js/judgements.js",
+    "GET /api/reports/{name}/error-rates": "front-absent: la page des taux "
+    "(GET /reports/{name}/error-rates) lit la même fonction côté serveur ; la "
+    "route JSON sert les agents et les scripts",
 }
 
 #: Racine du front, pour vérifier qu'un fichier déclaré existe.

@@ -2,12 +2,30 @@
 # occurrence lui donne son type ; aucune : « other ». Chaque règle porte des
 # exemples positifs et négatifs, rejoués au chargement et par les tests : une
 # règle sans exemple, ou dont un exemple échoue, ne se charge pas.
+# nature : « convention » (le même signe écrit autrement, un tiret long pour un tiret
+# court), « truth » (un défaut de la VT) ou « error » (une lecture fausse). Elle sert à recalculer un taux sans les
+# écarts de convention ; elle ne change aucun chiffre publié.
 # Une forme : des expressions régulières sur le texte entier de chaque côté de
 # l'occurrence (reference = ce que la VT attend, hypothesis = ce qui est lu),
 # et au besoin sur la fin du contexte qui précède (before) ou le début de celui
-# qui suit (after).
+# qui suit (after) ; equal_ignoring: case | diacritics = les deux côtés sont le même
+# texte une fois la casse ou les accents ignorés.
+
+- id: unreadable_truth
+  nature: truth
+  labels:
+    fr: caractère illisible dans la VT (�)
+    en: character unreadable in the ground truth (�)
+  shapes:
+    - {reference: "�+", hypothesis: ".*"}
+  examples:
+    positive:
+      - ["Val�chie", "Valachie"]
+    negative:
+      - ["Valachie", "Val�chie"]
 
 - id: ligature
+  nature: convention
   labels:
     fr: ligature (ﬁ, ﬃ, ﬅ, œ…) lue décomposée, ou l'inverse
     en: ligature (ﬁ, ﬃ, ﬅ, œ…) read decomposed, or the reverse
@@ -44,6 +62,7 @@
       - ["oﬃce", "oﬄce"]
 
 - id: long_s
+  nature: convention
   labels:
     fr: s long (ſ) lu f ou s, ou l'inverse
     en: long s (ſ) read as f or s, or the reverse
@@ -60,6 +79,7 @@
       - ["ainsi", "ainfi"]
 
 - id: u_v
+  nature: convention
   labels:
     fr: u et v confondus
     en: u and v confused
@@ -75,6 +95,7 @@
       - ["une", "Une"]
 
 - id: i_j
+  nature: convention
   labels:
     fr: i et j confondus
     en: i and j confused
@@ -89,6 +110,7 @@
       - ["iour", "lour"]
 
 - id: apostrophe
+  nature: convention
   labels:
     fr: apostrophe d'une autre forme (' ’ ʼ ‘)
     en: apostrophe of another form (' ’ ʼ ‘)
@@ -101,6 +123,7 @@
       - ["l'homme", "l homme"]
 
 - id: line_end_hyphen
+  nature: convention
   labels:
     fr: trait d'union de fin de ligne perdu ou ajouté
     en: line-end hyphen lost or added
@@ -109,35 +132,128 @@
     - {reference: "", hypothesis: "[-¬⸗]\n"}
     - {reference: "\n", hypothesis: "", before: "[-¬⸗]"}
     - {reference: "[-¬⸗]", hypothesis: "", after: "\n"}
+    # Sous un profil qui remplace les sauts de ligne par des espaces : « exem- ple »
+    # lu « exemple », ou « exem-ple ».
+    - {reference: "[-¬⸗] ", hypothesis: "", before: "[^\\W\\d_]", after: "[^\\W\\d_]"}
+    - {reference: " ", hypothesis: "", before: "[^\\W\\d_][-¬⸗]", after: "[^\\W\\d_]"}
+    - {reference: "", hypothesis: "[-¬⸗] ", before: "[^\\W\\d_]", after: "[^\\W\\d_]"}
+    - {reference: "", hypothesis: " ", before: "[^\\W\\d_][-¬⸗]", after: "[^\\W\\d_]"}
   examples:
     positive:
       - ["exem-\nple", "exemple"]
       - ["exemple", "exem-\nple"]
       - ["exem-\nple", "exem-ple"]
       - ["exem¬\nple", "exem\nple"]
+      - ["exem- ple", "exemple"]
+      - ["exem- ple", "exem-ple"]
     negative:
       - ["ab\ncd", "abcd"]
       - ["porte-plume", "porteplume"]
 
+- id: dash
+  nature: convention
+  labels:
+    fr: tiret d'une autre forme (- – — ⸗ ¬)
+    en: dash of another form (- – — ⸗ ¬)
+  shapes:
+    - {reference: "[-‐‑‒–—―−⸗=¬]+", hypothesis: "[-‐‑‒–—―−⸗=¬]+"}
+  examples:
+    positive:
+      - ["Paris - Lyon", "Paris — Lyon"]
+      - ["hu⸗", "hu-"]
+    negative:
+      - ["Paris - Lyon", "Paris Lyon"]
+
+- id: quote
+  nature: convention
+  labels:
+    fr: guillemet d'une autre forme (« » „ “ ”)
+    en: quotation mark of another form (« » „ “ ”)
+  shapes:
+    - {reference: "[«»„“”‟‹›\"]|''|,,", hypothesis: "[«»„“”‟‹›\"]|''|,,"}
+  examples:
+    positive:
+      - ["„Quart“", "»Quart«"]
+    negative:
+      - ["„Quart“", "Quart"]
+
+- id: leader_dots
+  nature: convention
+  labels:
+    fr: points de conduite ou de suspension en autre nombre
+    en: leader or ellipsis dots in another number
+  shapes:
+    - {reference: "[. …·]*[.…·][. …·]*", hypothesis: "[. …·]*", after: "[ .…·]"}
+    - {reference: "[. …·]*[.…·][. …·]*", hypothesis: "[. …·]*", before: "[.…·] ?"}
+    - {reference: "[. …·]*", hypothesis: "[. …·]*[.…·][. …·]*", before: "[.…·] ?"}
+    - {reference: "[. …·]*", hypothesis: "[. …·]*[.…·][. …·]*", after: " ?[.…·]"}
+    - {reference: "\\.{2,}|…", hypothesis: "\\.{2,}|…"}
+  examples:
+    positive:
+      - ["Janvier ...... 206", "Janvier ... 206"]
+      - ["Oh!...", "Oh!…"]
+    negative:
+      - ["Paris, hier", "Paris hier"]
+
+- id: superscript
+  nature: convention
+  labels:
+    fr: exposant ou fraction écrits autrement (² → 2, e → °, ½ → 1/2)
+    en: superscript or fraction written otherwise (² → 2, e → °, ½ → 1/2)
+  shapes:
+    - {reference: "[0-9]+", hypothesis: "[⁰¹²³⁴⁵⁶⁷⁸⁹]+"}
+    - {reference: "[⁰¹²³⁴⁵⁶⁷⁸⁹]+", hypothesis: "[0-9]+"}
+    - {reference: "[eo°ºª]", hypothesis: "[°ºªᵉᵒ]", before: "[0-9IVXNn]"}
+    - {reference: "[°ºªᵉᵒ]", hypothesis: "[eo°ºª]", before: "[0-9IVXNn]"}
+    - {reference: "[⁄/]", hypothesis: "[⁄/]"}
+    - {reference: "[¼½¾⅓⅔⅛⅜⅝⅞]", hypothesis: "[0-9][⁄/][0-9]"}
+    - {reference: "[0-9][⁄/][0-9]", hypothesis: "[¼½¾⅓⅔⅛⅜⅝⅞]"}
+  examples:
+    positive:
+      - ["7h 15m", "7h ¹⁵m"]
+      - ["le 3e régiment", "le 3° régiment"]
+      - ["4½ pour cent", "41/2 pour cent"]
+    negative:
+      - ["le 3e régiment", "le 5e régiment"]
+      - ["Rome", "Romo"]
+
+- id: punctuation_space
+  nature: convention
+  labels:
+    fr: espace devant ou derrière un signe de ponctuation
+    en: space before or after a punctuation mark
+  shapes:
+    - {reference: " ?", hypothesis: " ?", after: "[^\\w\\s]"}
+    - {reference: " ?", hypothesis: " ?", before: "[^\\w\\s]"}
+  examples:
+    positive:
+      - ["trois; puis", "trois ; puis"]
+      - ["« Allons", "«Allons"]
+    negative:
+      - ["pour que", "pourque"]
+
+- id: word_boundary
+  nature: error
+  labels:
+    fr: mots collés ou mot coupé (espace ou trait d'union)
+    en: words run together or word split (space or hyphen)
+  shapes:
+    - {reference: "[ \n]?", hypothesis: "[ \n]?"}
+    - {reference: "[- ]{0,2}", hypothesis: "[- ]{0,2}", before: "\\w", after: "\\w"}
+  examples:
+    positive:
+      - ["entière blancheur", "entièreblancheur"]
+      - ["très bien", "très-bien"]
+    negative:
+      - ["trois; puis", "trois ; puis"]
+
 - id: diacritic
+  nature: error
   labels:
     fr: accent ou cédille perdu, ajouté ou changé (é → e, ç → c)
     en: accent or cedilla lost, added or changed (é → e, ç → c)
   shapes:
-    - {reference: "[aàáâäã]", hypothesis: "[aàáâäã]"}
-    - {reference: "[eéèêë]", hypothesis: "[eéèêë]"}
-    - {reference: "[iíìîï]", hypothesis: "[iíìîï]"}
-    - {reference: "[oóòôö]", hypothesis: "[oóòôö]"}
-    - {reference: "[uúùûü]", hypothesis: "[uúùûü]"}
-    - {reference: "[cç]", hypothesis: "[cç]"}
-    - {reference: "[yÿ]", hypothesis: "[yÿ]"}
-    - {reference: "[nñ]", hypothesis: "[nñ]"}
-    - {reference: "[AÀÁÂÄÃ]", hypothesis: "[AÀÁÂÄÃ]"}
-    - {reference: "[EÉÈÊË]", hypothesis: "[EÉÈÊË]"}
-    - {reference: "[IÍÌÎÏ]", hypothesis: "[IÍÌÎÏ]"}
-    - {reference: "[OÓÒÔÖ]", hypothesis: "[OÓÒÔÖ]"}
-    - {reference: "[UÚÙÛÜ]", hypothesis: "[UÚÙÛÜ]"}
-    - {reference: "[CÇ]", hypothesis: "[CÇ]"}
+    - {equal_ignoring: diacritics}
   examples:
     positive:
       - ["Imprimé à Paris", "Imprime a Paris"]
@@ -147,3 +263,196 @@
     negative:
       - ["maison", "rnaison"]
       - ["été", "Été"]
+
+- id: case
+  nature: error
+  labels:
+    fr: majuscule lue minuscule, ou l'inverse
+    en: capital read as lower case, or the reverse
+  shapes:
+    - {equal_ignoring: case}
+  examples:
+    positive:
+      - ["le Roi", "le roi"]
+      - ["WILLMAR", "Willmar"]
+    negative:
+      - ["le Roi", "le Foi"]
+
+- id: old_spelling
+  nature: error
+  labels:
+    fr: orthographe vieillie ou modernisée (règlements ↔ règlemens, avait ↔ avoit)
+    en: spelling aged or modernised (règlements ↔ règlemens, avait ↔ avoit)
+  shapes:
+    - {reference: "t", hypothesis: "", before: "[ae]n", after: "s(?!\\w)"}
+    - {reference: "", hypothesis: "t", before: "[ae]n", after: "s(?!\\w)"}
+    - {reference: "a", hypothesis: "o", before: "\\w{2}", after: "i(?:t|s|ent|ss\\w+|tre)(?!\\w)"}
+    - {reference: "o", hypothesis: "a", before: "\\w{2}", after: "i(?:t|s|ent|ss\\w+|tre)(?!\\w)"}
+  examples:
+    positive:
+      - ["les règlements du", "les règlemens du"]
+      - ["il avoit dit", "il avait dit"]
+      - ["la reconnaissance du", "la reconnoissance du"]
+    negative:
+      - ["les vents", "les verts"]
+      - ["la mais", "la mois"]
+
+- id: digit
+  nature: error
+  labels:
+    fr: chiffre faux, perdu ou ajouté
+    en: digit wrong, lost or added
+  shapes:
+    - {reference: "[0-9]+", hypothesis: "[0-9]*"}
+    - {reference: "", hypothesis: "[0-9]+"}
+    - {reference: "[0-9][0-9 .,]*", hypothesis: "[0-9][0-9 .,]*"}
+  examples:
+    positive:
+      - ["en 1843", "en 1848"]
+      - ["en 1843", "en 184"]
+    negative:
+      - ["en 1843", "en 1B43"]
+
+- id: digit_letter
+  nature: error
+  labels:
+    fr: chiffre et lettre confondus (1 ↔ l, 0 ↔ O)
+    en: digit and letter confused (1 ↔ l, 0 ↔ O)
+  shapes:
+    - {reference: "[0-9]{1,2}", hypothesis: "[^\\W\\d_]{1,2}"}
+    - {reference: "[^\\W\\d_]{1,2}", hypothesis: "[0-9]{1,2}"}
+  examples:
+    positive:
+      - ["1er prix", "ler prix"]
+      - ["Orange", "0range"]
+    negative:
+      - ["1er prix", "2er prix"]
+
+- id: punctuation
+  nature: error
+  labels:
+    fr: ponctuation fausse, perdue ou ajoutée
+    en: punctuation wrong, lost or added
+  shapes:
+    - {reference: "[\\W_]*", hypothesis: "[\\W_]*"}
+  examples:
+    positive:
+      - ["Paris, hier", "Paris hier"]
+      - ["Paris. Hier", "Paris, Hier"]
+    negative:
+      - ["trois; puis", "trois ; puis"]
+      - ["Paris - Lyon", "Paris — Lyon"]
+
+- id: letter
+  nature: error
+  labels:
+    fr: lettre fausse (u lu n, l lu t)
+    en: wrong letter (u read as n, l read as t)
+  shapes:
+    - {reference: "[^\\W\\d_]{1,3}", hypothesis: "[^\\W\\d_]{1,3}"}
+  examples:
+    positive:
+      - ["journal", "jonrnal"]
+      - ["maison", "rnaison"]
+    negative:
+      - ["été", "ete"]
+      - ["journal", "jounal"]
+
+- id: letter_sign
+  nature: error
+  labels:
+    fr: lettre et signe confondus (l lu « ! », ch lu « d) »)
+    en: letter and sign confused (l read “!”, ch read “d)”)
+  shapes:
+    - {reference: "[^\\W\\d_]{1,3}", hypothesis: "\\w?[^\\w\\s]\\w?"}
+    - {reference: "\\w?[^\\w\\s]\\w?", hypothesis: "[^\\W\\d_]{1,3}"}
+  examples:
+    positive:
+      - ["tel", "te!"]
+      - ["nicht", "nid)t"]
+    negative:
+      - ["tel", "tet"]
+
+- id: letter_count
+  nature: error
+  labels:
+    fr: lettre perdue ou ajoutée dans un mot
+    en: letter lost or added in a word
+  shapes:
+    - {reference: "[^\\W\\d_]{1,3}", hypothesis: ""}
+    - {reference: "", hypothesis: "[^\\W\\d_]{1,3}"}
+  examples:
+    positive:
+      - ["journal", "jounal"]
+      - ["sommaire", "sommmaire"]
+    negative:
+      - ["journal", "jonrnal"]
+      - ["dans la ville", "dans ville"]
+
+- id: passage_lost
+  nature: error
+  labels:
+    fr: passage perdu (quatre mots ou plus)
+    en: passage lost (four words or more)
+  shapes:
+    - {reference: "\\s*(?:\\S+\\s+){3,}\\S*", hypothesis: ""}
+  examples:
+    positive:
+      - ["Zut! nous avons couru ensemble", "Zut!"]
+    negative:
+      - ["Il prend la route", "Il prend route"]
+
+- id: passage_added
+  nature: error
+  labels:
+    fr: passage ajouté (quatre mots ou plus)
+    en: passage added (four words or more)
+  shapes:
+    - {reference: "", hypothesis: "\\s*(?:\\S+\\s+){3,}\\S*"}
+  examples:
+    positive:
+      - ["Zut!", "Zut! nous avons couru ensemble"]
+    negative:
+      - ["Il prend route", "Il prend la route"]
+
+- id: words_lost
+  nature: error
+  labels:
+    fr: mot ou fin de mot perdu
+    en: word or end of word lost
+  shapes:
+    - {reference: "(?s).*\\w.*", hypothesis: ""}
+  examples:
+    positive:
+      - ["dans la ville", "dans ville"]
+    negative:
+      - ["journal", "jounal"]
+      - ["Zut! nous avons couru ensemble", "Zut!"]
+
+- id: words_added
+  nature: error
+  labels:
+    fr: mot ou fin de mot ajouté
+    en: word or end of word added
+  shapes:
+    - {reference: "", hypothesis: "(?s).*\\w.*"}
+  examples:
+    positive:
+      - ["dans ville", "dans la ville"]
+    negative:
+      - ["jounal", "journal"]
+
+- id: text_replaced
+  nature: error
+  labels:
+    fr: mot ou passage remplacé par un autre texte
+    en: word or passage replaced by another text
+  shapes:
+    - {reference: "(?s).{4,}", hypothesis: "(?s).+"}
+    - {reference: "(?s).+", hypothesis: "(?s).{4,}"}
+  examples:
+    positive:
+      - ["un cri grave", "un cri xyxyx"]
+    negative:
+      - ["journal", "jonrnal"]
+      - ["dans ville", "dans la ville"]

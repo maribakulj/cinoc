@@ -488,7 +488,8 @@ def _indexing_runner(tmp_path: Path) -> JobRunner:
 def test_a_finished_job_has_its_error_index(tmp_path: Path) -> None:
     """D-426 : un run lancé par le web ou par l'agent est indexé à sa fin, depuis
     l'archive du job, par la fonction de ``cinoc errors build``."""
-    from cinoc.app.error_index import describe_index, index_path_for
+    from cinoc.app.error_index import index_path_for
+    from cinoc.app.error_search import describe_index
 
     runner = _indexing_runner(tmp_path)
     job_id = runner.launch(

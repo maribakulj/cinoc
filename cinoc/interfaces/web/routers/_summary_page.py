@@ -17,13 +17,8 @@ from collections import Counter
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
-from cinoc.app.error_index import (
-    ErrorIndexError,
-    OccurrenceQuery,
-    describe_index,
-    group_occurrences,
-    index_path_for,
-)
+from cinoc.app.error_index import ErrorIndexError, index_path_for
+from cinoc.app.error_search import OccurrenceQuery, describe_index, group_occurrences
 from cinoc.app.notebook import page_reviews
 from cinoc.app.portable_paths import confine_image_refs
 from cinoc.app.report_images import image_ref_for

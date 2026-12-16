@@ -14,6 +14,7 @@ d'un run ; il ne change aucun de ses chiffres.
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Sequence
 from contextlib import closing
 from dataclasses import astuple, dataclass, fields
 from pathlib import Path
@@ -66,16 +67,18 @@ class NotebookStore:
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
 
-    def append(self, record: NoteRecord) -> int:
-        """Ajoute ``record`` et rend son numéro (croissant, jamais réutilisé)."""
-        with closing(self._connect()) as connection:
-            cursor = connection.execute(
-                f"INSERT INTO notes ({', '.join(_COLUMNS)}) "
-                f"VALUES ({', '.join('?' for _ in _COLUMNS)})",
-                astuple(record),
+    def extend(self, records: Sequence[NoteRecord]) -> tuple[int, ...]:
+        """Ajoute ``records`` d'un seul geste (toutes, ou aucune) et rend leurs
+        numéros (croissants, jamais réutilisés)."""
+        statement = (
+            f"INSERT INTO notes ({', '.join(_COLUMNS)}) "
+            f"VALUES ({', '.join('?' for _ in _COLUMNS)})"
+        )
+        with closing(self._connect()) as connection, connection:
+            return tuple(
+                int(connection.execute(statement, astuple(record)).lastrowid or 0)
+                for record in records
             )
-            connection.commit()
-            return int(cursor.lastrowid or 0)
 
     def notes(self, document: str | None = None) -> tuple[tuple[int, NoteRecord], ...]:
         """Les notes (toutes, ou d'un document), dans l'ordre où elles ont été

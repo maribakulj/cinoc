@@ -42,6 +42,8 @@
       {% if filters.document %}<input type="hidden" name="document" value="{{ filters.document }}">{% endif %}
       {% if filters.reference is not none %}<input type="hidden" name="reference" value="{{ filters.reference }}">{% endif %}
       {% if filters.hypothesis is not none %}<input type="hidden" name="hypothesis" value="{{ filters.hypothesis }}">{% endif %}
+      {% if filters.truth_word is not none %}<input type="hidden" name="truth_word" value="{{ filters.truth_word }}">{% endif %}
+      {% if filters.read_word is not none %}<input type="hidden" name="read_word" value="{{ filters.read_word }}">{% endif %}
       <label>{{ t.errors_filter_view }}
         <select class="input" name="view">
           <option value="">{{ t.errors_all }}</option>
@@ -66,6 +68,35 @@
           {% for k, label in types.items() %}<option value="{{ k }}"{% if k == filters.error_type %} selected{% endif %}>{{ label }}</option>{% endfor %}
         </select>
       </label>
+      <label>{{ t.errors_filter_nature }}
+        <select class="input" name="nature">
+          <option value="">{{ t.errors_all }}</option>
+          {% for k, label in natures.items() %}<option value="{{ k }}"{% if k == filters.nature %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      {% if pipelines|length > 1 %}
+      {% for field, label in (("same_as", t.errors_filter_same_as), ("unlike", t.errors_filter_unlike)) %}
+      <label>{{ label }}
+        <select class="input" name="{{ field }}">
+          <option value="">—</option>
+          {% for p in pipelines %}<option value="{{ p }}"{% if p == filters[field] %} selected{% endif %}>{{ p }}</option>{% endfor %}
+        </select>
+      </label>
+      {% endfor %}
+      {% endif %}
+      <label>{{ t.errors_filter_attested }}
+        <select class="input" name="attested">
+          <option value="">{{ t.errors_all }}</option>
+          {% for k, label in attested.items() %}<option value="{{ k }}"{% if k == filters.attested %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>{{ t.judge_column }}
+        <select class="input" name="judged">
+          <option value="">{{ t.errors_all }}</option>
+          <option value="none"{% if filters.judged == 'none' %} selected{% endif %}>{{ t.errors_unjudged }}</option>
+          {% for k, label in statuses.items() %}<option value="{{ k }}"{% if k == filters.judged %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
       <label>{{ t.errors_filter_contains }}
         <input class="input" type="search" name="contains" value="{{ filters.contains or '' }}">
       </label>
@@ -73,6 +104,12 @@
         <select class="input" name="group_by">
           <option value="">{{ t.errors_none }}</option>
           {% for g, label in groups.items() %}<option value="{{ g }}"{% if g == filters.group_by %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>{{ t.errors_filter_order }}
+        <select class="input" name="order">
+          <option value="">{{ t.errors_order_text }}</option>
+          <option value="edits"{% if filters.order == 'edits' %} selected{% endif %}>{{ t.errors_order_edits }}</option>
         </select>
       </label>
       <label class="errors-check">
@@ -89,6 +126,7 @@
   <div class="sec-body">
     {% set share = groups_page.share if groups_page is defined else page.share %}
     {% set part = ('%.1f %%'|format(100 * share.unclassified / share.occurrences)) if share.occurrences else '—' %}
+    <p><a href="{{ csv_href }}">{{ t.errors_csv }}</a></p>
     <p class="sec-sub errors-share">{{ t.errors_unclassified.format(other=share.unclassified, total=share.occurrences, part=part.replace('.', ',') if lang == 'fr' else part) }}</p>
     {% if groups_page is defined %}
       {% if groups_page.rows %}
@@ -103,7 +141,7 @@
           <tbody>
             {% for row in groups_page.rows %}
             <tr>
-              <td class="mono">{% for k, v in row.key.items() %}{% if k == 'reference' or k == 'hypothesis' %}<span class="err-text">{{ v }}</span>{% if k == 'reference' %} → {% endif %}{% elif k == 'error_type' %}{{ types.get(v, v) }}{% else %}{{ v }} {% endif %}{% endfor %}</td>
+              <td class="mono">{% for k, v in row.key.items() %}{% if k in ('reference', 'hypothesis', 'truth_word', 'read_word') %}<span class="err-text">{{ v }}</span>{% if k in ('reference', 'truth_word') %} → {% endif %}{% elif k == 'error_type' %}{{ types.get(v, v) }}{% else %}{{ v }} {% endif %}{% endfor %}</td>
               <td class="mono">{{ row.occurrences }}</td>
               <td class="mono">{{ row.edits }}</td>
               <td><a href="{{ group_links[loop.index0] }}">{{ t.errors_see }}</a></td>
@@ -116,9 +154,20 @@
       <p class="empty">{{ t.errors_empty }}</p>
       {% endif %}
     {% elif page.rows %}
+    {% set judging = not public_mode and not page.tolerated %}
+    {% if judging %}
+    <form class="judge-form" data-judge data-endpoint="{{ judge_endpoint }}" hidden>
+      <span><strong data-judge-count>0</strong> {{ t.judge_chosen }}</span>
+      <div class="note-buttons">{% for k, label in statuses.items() %}<button class="btn btn-sm" type="submit" name="status" value="{{ k }}">{{ label }}</button>{% endfor %}</div>
+      <label>{{ t.note_text }} <input class="input" type="text" name="text" maxlength="4000"></label>
+      <label>{{ t.note_author }} <input class="input" type="text" name="author" maxlength="80" required value="{{ t.note_by_person }}"></label>
+      <p class="note-error sec-sub" role="alert"></p>
+    </form>
+    {% endif %}
     <div class="table-wrap">
       <table class="data">
         <thead><tr>
+          {% if judging %}<th data-judge hidden><input type="checkbox" data-judge-all aria-label="{{ t.judge_all }}"></th>{% endif %}
           <th>{{ t.errors_filter_pipeline }}</th>
           <th>{{ t.errors_col_page }}</th>
           <th>{{ t.errors_col_line }}</th>
@@ -126,12 +175,14 @@
           <th>{{ t.errors_filter_type }}</th>
           <th>{{ t.errors_col_reading }}</th>
           {% if page.tolerated %}<th>{{ t.errors_col_rule }}</th>{% endif %}
+          <th>{{ t.judge_column }}</th>
           <th>{{ t.errors_col_image }}</th>
           <th></th>
         </tr></thead>
         <tbody>
           {% for row in page.rows %}
           <tr>
+            {% if judging %}<td data-judge hidden><input type="checkbox" aria-label="{{ row.document }} {{ row.rank }}" data-place='{{ {"view": row.view, "pipeline": row.pipeline, "document": row.document, "rank": row.rank}|tojson }}'></td>{% endif %}
             <td>{{ row.pipeline }} <span class="badge">{{ row.view }}</span></td>
             <td class="mono">{{ row.document }}</td>
             <td class="mono">{{ row.line if row.line is not none else '—' }}</td>
@@ -139,6 +190,7 @@
             <td>{{ types.get(row.error_type, row.error_type) }}</td>
             <td class="mono err-context">{{ row.before }}<del class="err-ref">{{ row.reference }}</del><ins class="err-hyp">{{ row.hypothesis }}</ins>{{ row.after }}</td>
             {% if page.tolerated %}<td class="mono">{{ row.rule }}</td>{% endif %}
+            <td>{{ statuses.get(judged[loop.index0], '') }}</td>
             <td>{% if line_images[loop.index0] %}<img class="err-line" loading="lazy" src="{{ line_images[loop.index0] }}" alt="{{ row.document }} · {{ t.errors_col_line }} {{ row.line }}">{% endif %}</td>
             <td><a href="{{ row_links[loop.index0] }}">{{ t.errors_see }}</a></td>
           </tr>
@@ -160,3 +212,4 @@
 </section>
 {% endif %}
 {% endblock %}
+{% block body_end %}<script src="/static/js/judgements.js"></script>{% endblock %}

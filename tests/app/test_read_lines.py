@@ -9,7 +9,7 @@ import pytest
 
 from cinoc.app._indexed_unit import _line_of
 from cinoc.app.document_errors import ReadLine, read_lines
-from cinoc.app.error_index import OccurrenceRow
+from cinoc.app.error_search import OccurrenceRow
 from cinoc.evaluation.occurrences import line_starts, occurrences
 
 
@@ -26,6 +26,9 @@ def _lines(reference: str, hypothesis: str) -> tuple[ReadLine, ...]:
             line=_line_of(starts, o),
             rule=None,
             error_type="other",
+            truth_word="",
+            read_word="",
+            attested=None,
         )
         for o in occurrences(reference, hypothesis)
     ]

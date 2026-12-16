@@ -22,7 +22,8 @@ from cinoc.adapters.storage.structure_index_store import (
     ZoneGroupBy,
 )
 from cinoc.app._structure_unit import LINE_EVENTS, ZONE_STATUSES
-from cinoc.app.error_index import MAX_LIMIT, ErrorIndexError, open_index
+from cinoc.app.error_index import ErrorIndexError, open_index
+from cinoc.app.error_search import MAX_LIMIT
 from cinoc.app.structure_index import LINE_EVENT_METRICS, ZONE_METRIC
 from cinoc.evaluation.region_types import CATEGORIES
 

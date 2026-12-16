@@ -32,15 +32,24 @@ import hashlib
 import re
 from functools import cache
 from importlib import resources
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from cinoc.domain.errors import CinocError
 from cinoc.evaluation.occurrences import Occurrence, occurrences
+from cinoc.formats.text.normalization import strip_diacritics
 
-#: Le type d'une occurrence qu'aucune règle ne reconnaît.
+#: Ce que dit un type : une autre façon d'écrire le même signe (un tiret long pour
+#: un tiret court), un défaut de la VT (un caractère qu'elle dit illisible), ou une
+#: lecture fausse. Le choix se lit dans le fichier de règles ; il sert à recalculer
+#: un taux sans les écarts de convention.
+Nature = Literal["convention", "truth", "error"]
+NATURES: tuple[Nature, ...] = ("convention", "truth", "error")
+
+#: Le type d'une occurrence qu'aucune règle ne reconnaît : une erreur, faute de
+#: preuve du contraire.
 OTHER = "other"
 OTHER_LABELS = {"fr": "autre (non classée)", "en": "other (unclassified)"}
 
@@ -55,7 +64,9 @@ class Shape(BaseModel):
     """Une forme reconnue : chaque motif présent doit tenir. ``reference`` et
     ``hypothesis`` s'appliquent au texte **entier** de chaque côté de
     l'occurrence ; ``before`` doit finir le contexte qui précède, ``after``
-    commencer celui qui suit."""
+    commencer celui qui suit. ``equal_ignoring`` : les deux côtés, non vides,
+    sont le même texte une fois la casse ou les accents ignorés — ce que deux
+    motifs, chacun sur son côté, ne savent pas dire."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -63,11 +74,14 @@ class Shape(BaseModel):
     hypothesis: str | None = None
     before: str | None = None
     after: str | None = None
+    equal_ignoring: Literal["case", "diacritics"] | None = None
 
     @model_validator(mode="after")
     def _compiles(self) -> Shape:
-        if self.reference is None and self.hypothesis is None:
-            raise ValueError("une forme dit au moins reference ou hypothesis")
+        if not any((self.reference, self.hypothesis, self.equal_ignoring)):
+            raise ValueError(
+                "une forme dit au moins reference, hypothesis ou equal_ignoring"
+            )
         for pattern in (self.reference, self.hypothesis, self.before, self.after):
             if pattern is not None:
                 re.compile(pattern)
@@ -84,6 +98,7 @@ class Shape(BaseModel):
             and (
                 self.after is None or re.match(self.after, occurrence.after) is not None
             )
+            and _same(self.equal_ignoring, occurrence)
         )
 
 
@@ -102,6 +117,7 @@ class ErrorType(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     id: str
+    nature: Nature
     labels: dict[str, str]
     shapes: tuple[Shape, ...] = Field(min_length=1)
     examples: Examples
@@ -145,6 +161,15 @@ class ErrorTypes(BaseModel):
         found = {rule.id: rule.labels[lang] for rule in self.rules}
         return {**found, OTHER: OTHER_LABELS[lang]}
 
+    def nature(self, error_type: str) -> Nature:
+        """La nature d'un type ; ``other`` est une erreur."""
+        return next((r.nature for r in self.rules if r.id == error_type), "error")
+
+    def of_nature(self, *natures: Nature) -> tuple[str, ...]:
+        """Les types de ces natures, dans l'ordre des règles, ``other`` à la fin."""
+        ids = (*(rule.id for rule in self.rules), OTHER)
+        return tuple(i for i in ids if self.nature(i) in natures)
+
 
 def parse_error_types(text: str) -> ErrorTypes:
     """Valide un jeu de règles et **rejoue** chaque exemple ; refuse en
@@ -187,15 +212,25 @@ def _types(rules: ErrorTypes, reference: str, hypothesis: str) -> set[str]:
     return {rules.classify(o) for o in occurrences(reference, hypothesis)}
 
 
+def _same(ignored: str | None, occurrence: Occurrence) -> bool:
+    if ignored is None:
+        return True
+    fold = str.casefold if ignored == "case" else strip_diacritics
+    reference, hypothesis = fold(occurrence.reference), fold(occurrence.hypothesis)
+    return reference == hypothesis != ""
+
+
 def _full(pattern: str | None, text: str) -> bool:
     return pattern is None or re.fullmatch(pattern, text) is not None
 
 
 __all__ = [
+    "NATURES",
     "OTHER",
     "ErrorType",
     "ErrorTypeError",
     "ErrorTypes",
+    "Nature",
     "load_error_types",
     "parse_error_types",
 ]

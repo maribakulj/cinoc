@@ -28,14 +28,16 @@ from typing import TYPE_CHECKING, Any, Literal
 from cinoc.adapters.images import crop_bytes, thumbnail_bytes
 from cinoc.adapters.storage.error_index_store import GroupBy
 from cinoc.app.document_errors import line_box
-from cinoc.app.error_index import MAX_LIMIT as ERRORS_MAX
-from cinoc.app.error_index import (
+from cinoc.app.error_rates import RatesQuery, error_rates
+from cinoc.app.error_search import MAX_LIMIT as ERRORS_MAX
+from cinoc.app.error_search import (
     OccurrenceQuery,
     group_occurrences,
     search_occurrences,
 )
+from cinoc.app.error_types import Nature
 from cinoc.app.layered_page import LayerQuery, Reading, layered_page
-from cinoc.app.notebook import Evidence, NoteInput, add_note, list_notes
+from cinoc.app.notebook import Evidence, NoteInput, Status, add_note, list_notes
 from cinoc.app.portable_paths import confine_image_refs
 from cinoc.app.report_images import image_ref_for
 from cinoc.app.results import RunResultCache
@@ -83,6 +85,7 @@ READ_TOOLS: tuple[str, ...] = (
     "inference",
     "errors_search",
     "errors_group",
+    "errors_rates",
     "line_image",
     "notes_list",
     "note_add",
@@ -125,12 +128,14 @@ _DIAGNOSE = """Diagnostiquer le run {run}.
 3. Pour trois à cinq de ces pages : document_detail (toutes ses observations et
    l'issue de chaque étape), puis page_image pour regarder la page avant d'en
    dire quoi que ce soit.
-4. Si le run a son index des erreurs : errors_group (by="type") par
-   pipeline, pour les types d'erreurs et la part non classée (share : dites-la,
-   un type ne couvre jamais tout) ; errors_group (by="confusion") pour les
-   confusions les plus fréquentes, puis errors_search sur
-   chacune pour en voir les occurrences en contexte et les pages où elles
-   tombent ; line_image pour regarder la ligne d'une occurrence. Sans index,
+4. Si le run a son index des erreurs : errors_rates, pour la part de chaque type
+   dans le taux de chaque pipeline (``other`` est la part non classée : dites-la),
+   et avec without_natures=["convention"] pour ce qui reste hors conventions
+   d'écriture ; errors_search (same_as : l'autre pipeline) pour les endroits où deux
+   lectures contredisent la VT ensemble, à vérifier sur l'image ; errors_group
+   (by="confusion", ou by="word") pour les confusions les plus fréquentes, puis
+   errors_search sur chacune pour en voir les occurrences en contexte et les pages
+   où elles tombent ; line_image pour regarder la ligne d'une occurrence. Sans index,
    l'outil le dit : ne concluez rien sur les erreurs.
    Si une vue note la mise en page : structure_group (kind="lines", by="event")
    puis (by="document") pour les pages les plus touchées ; structure_group
@@ -310,9 +315,17 @@ def build_server(
         documents: list[str] | None = None,
         kinds: list[OccurrenceKind] | None = None,
         error_types: list[str] | None = None,
+        natures: list[Nature] | None = None,
         reference: str | None = None,
         hypothesis: str | None = None,
+        truth_word: str | None = None,
+        read_word: str | None = None,
         contains: str | None = None,
+        same_as: list[str] | None = None,
+        unlike: list[str] | None = None,
+        attested: bool | None = None,
+        statuses: list[Status] | None = None,
+        unjudged: bool = False,
         tolerated: bool = False,
         order: Literal["text", "edits"] = "text",
         limit: int = 50,
@@ -321,11 +334,18 @@ def build_server(
         """Les occurrences d'erreurs de texte, chacune à sa place : texte de la
         VT et texte lu, contexte, page, pipeline, vue, et ``metric``, la métrique
         dont elles sont les éditions (le CER, ou un CER par région de la VT).
-        ``reference`` et ``hypothesis`` filtrent un texte exact ; ``contains``
+        ``reference`` et ``hypothesis`` filtrent un texte exact, ``truth_word`` et
+        ``read_word`` un mot entier ; ``contains``
         cherche dans l'un ou l'autre ; ``order="edits"`` met les plus longues d'abord ;
         ``tolerated`` rend les différences que le profil de la vue replie —
         jamais comptées. ``error_types`` : les types d'erreurs (``other`` = non
-        classée) ; ``share`` dit toujours la part non classée de la sélection.
+        classée) ; ``natures`` : convention d'écriture, défaut de la VT (``truth``) ou
+        erreur. ``same_as`` : ce qu'une de ces chaînes lit aussi au même endroit (la
+        VT est alors suspecte, à vérifier sur l'image) ; ``unlike`` : ce qu'aucune ne
+        lit ainsi. ``attested`` : le mot lu existe, ou non, dans la VT du run.
+        ``statuses`` : ce qu'une personne a jugé ainsi ; ``unjudged`` : ce qui attend
+        encore un avis.
+        ``share`` dit toujours la part non classée de la sélection.
         Exige l'index du run (``cinoc errors build``)."""
         return search_occurrences(
             indexed(run),
@@ -335,8 +355,16 @@ def build_server(
                 documents=documents,
                 kinds=kinds,
                 error_types=error_types,
+                natures=natures,
+                same_as=same_as,
+                unlike=unlike,
+                attested=attested,
+                statuses=statuses,
+                unjudged=unjudged,
                 reference=reference,
                 hypothesis=hypothesis,
+                truth_word=truth_word,
+                read_word=read_word,
                 contains=contains,
                 tolerated=tolerated,
                 order=order,
@@ -354,15 +382,24 @@ def build_server(
         documents: list[str] | None = None,
         kinds: list[OccurrenceKind] | None = None,
         error_types: list[str] | None = None,
+        natures: list[Nature] | None = None,
         contains: str | None = None,
+        same_as: list[str] | None = None,
+        unlike: list[str] | None = None,
+        attested: bool | None = None,
+        statuses: list[Status] | None = None,
+        unjudged: bool = False,
         tolerated: bool = False,
+        order: Literal["text", "edits"] = "text",
         limit: int = 50,
         offset: int = 0,
     ) -> dict[str, Any]:
-        """Les occurrences groupées — ``confusion`` (VT → lu), ``kind``,
+        """Les occurrences groupées — ``confusion`` (VT → lu), ``word`` (mot de la
+        VT → mot lu), ``kind``,
         ``type`` (d'erreur, ``other`` = non classée), ``document`` ou
-        ``pipeline`` —, les plus fréquentes d'abord, avec leur nombre et leurs
-        éditions, et la part non classée (``share``)."""
+        ``pipeline`` —, les plus fréquentes d'abord (``order="edits"`` : les plus
+        lourdes), avec leur nombre et leurs éditions, et la part non classée
+        (``share``). Mêmes filtres qu'errors_search."""
         return group_occurrences(
             indexed(run),
             _occurrence_query(
@@ -371,12 +408,49 @@ def build_server(
                 documents=documents,
                 kinds=kinds,
                 error_types=error_types,
+                natures=natures,
+                same_as=same_as,
+                unlike=unlike,
+                attested=attested,
+                statuses=statuses,
+                unjudged=unjudged,
                 contains=contains,
                 tolerated=tolerated,
+                order=order,
                 limit=limit,
                 offset=offset,
             ),
             by,
+        ).model_dump(mode="json")
+
+    @server.tool()
+    def errors_rates(
+        run: str,
+        view: str | None = None,
+        pipelines: list[str] | None = None,
+        documents: list[str] | None = None,
+        without_types: list[str] | None = None,
+        without_natures: list[Nature] | None = None,
+        without_same_as: list[str] | None = None,
+        without_statuses: list[Status] | None = None,
+    ) -> dict[str, Any]:
+        """La part de chaque type d'erreur dans le taux de chaque chaîne
+        (``share`` : ces parts somment à ``rate``), et ``kept_rate``, ce taux sans les
+        erreurs écartées : par type, par nature, parce qu'une autre chaîne lit la même
+        chose, ou parce qu'une personne les a jugées ainsi. ``kept_rate`` garde
+        l'alignement et le dénominateur publiés : une lecture exploratoire, à dire
+        comme telle — jamais un score publié ni un classement."""
+        return error_rates(
+            indexed(run),
+            RatesQuery(
+                view=view,
+                pipelines=tuple(pipelines or ()),
+                documents=tuple(documents or ()),
+                without_types=tuple(without_types or ()),
+                without_natures=tuple(without_natures or ()),
+                without_same_as=tuple(without_same_as or ()),
+                without_statuses=tuple(without_statuses or ()),
+            ),
         ).model_dump(mode="json")
 
     @server.tool()
@@ -475,6 +549,10 @@ def _occurrence_query(
     documents: list[str] | None,
     kinds: list[OccurrenceKind] | None,
     error_types: list[str] | None,
+    natures: list[Nature] | None,
+    same_as: list[str] | None,
+    unlike: list[str] | None,
+    statuses: list[Status] | None,
     limit: int,
     offset: int,
     **fields: Any,
@@ -485,6 +563,10 @@ def _occurrence_query(
         documents=tuple(documents or ()),
         kinds=tuple(kinds or ()),
         error_types=tuple(error_types or ()),
+        natures=tuple(natures or ()),
+        same_as=tuple(same_as or ()),
+        unlike=tuple(unlike or ()),
+        statuses=tuple(statuses or ()),
         limit=min(max(limit, 1), ERRORS_MAX),
         offset=max(offset, 0),
         **fields,

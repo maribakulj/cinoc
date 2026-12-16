@@ -13,12 +13,10 @@ from cinoc.adapters.storage.error_index_store import ErrorIndexStore
 from cinoc.app import error_index, run
 from cinoc.app._indexed_unit import _line_of
 from cinoc.app.demo import demo_run_spec, write_demo_corpus
-from cinoc.app.error_index import (
-    ErrorIndexError,
+from cinoc.app.error_index import ErrorIndexError, build_error_index, index_path_for
+from cinoc.app.error_search import (
     OccurrenceQuery,
-    build_error_index,
     group_occurrences,
-    index_path_for,
     search_occurrences,
 )
 from cinoc.app.error_types import load_error_types

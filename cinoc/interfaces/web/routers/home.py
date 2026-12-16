@@ -60,10 +60,6 @@ from cinoc.interfaces.web.routers._document_page import (
     PageChoice,
     document_page_context,
 )
-from cinoc.interfaces.web.routers._errors_page import (
-    ErrorFilters,
-    errors_page_context,
-)
 from cinoc.interfaces.web.routers._pages_page import pages_page_context
 from cinoc.interfaces.web.routers._runs_page import (
     RunSummaries,
@@ -71,6 +67,7 @@ from cinoc.interfaces.web.routers._runs_page import (
     runs_page_context,
 )
 from cinoc.interfaces.web.routers._summary_page import summary_page_context
+from cinoc.interfaces.web.routers.errors import build_errors_router
 from cinoc.interfaces.web.sparkline import sparkline_svg
 
 logger = logging.getLogger(__name__)
@@ -442,36 +439,11 @@ def build_home_router(
         )
         return templates.TemplateResponse(request, "summary.html", context)
 
-    @router.get("/reports/{name}/errors", response_class=HTMLResponse)
-    def report_errors_page(
-        request: Request,
-        name: str,
-        lang: str = "fr",
-        view: str | None = None,
-        pipeline: str | None = None,
-        document: str | None = None,
-        kind: str | None = None,
-        error_type: str | None = None,
-        reference: str | None = None,
-        hypothesis: str | None = None,
-        contains: str | None = None,
-        tolerated: bool = False,
-        group_by: str | None = None,
-        offset: int = 0,
-    ) -> HTMLResponse:
-        """L'index des erreurs d'un rapport, filtré côté serveur (D-408)."""
-        lang = normalize_lang(lang)
-        try:
-            origin = _origin(name)
-        except PathSecurityError as exc:
-            raise HTTPException(status_code=404, detail="rapport introuvable") from exc
-        filters = ErrorFilters(
-            view, pipeline, document, kind, error_type, reference, hypothesis,
-            contains, tolerated, group_by, offset,
+    router.include_router(
+        build_errors_router(
+            templates, _origin, _run_context, public_mode=public_mode
         )
-        context = _run_context(name, lang, "errors")
-        context.update(errors_page_context(name, origin, filters, lang))
-        return templates.TemplateResponse(request, "errors.html", context)
+    )
 
     @router.get("/reports/{name}/pages", response_class=HTMLResponse)
     def report_pages(
