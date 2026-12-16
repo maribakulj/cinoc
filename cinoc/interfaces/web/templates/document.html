@@ -1,130 +1,67 @@
 {% extends "base.html" %}
-{% block title %}{{ document }} · {{ report_name }}{% endblock %}
+{% block title %}{{ document }} · {{ run_title }}{% endblock %}
+{% macro marked(segments, kind) %}{% for text, at in segments %}{% if at %}<a class="{{ kind }}" href="#{{ at }}">{{ text or '‸' }}</a>{% else %}{{ text }}{% endif %}{% endfor %}{% endmacro %}
+{% macro read(pieces) %}{% for p, got, expected in pieces %}{% if p.rank is none %}{{ p.hypothesis }}{% else %}<mark title="{{ t.doc_expected.format(text=expected) if expected else t.doc_added }}">{{ got or '‸' }}</mark>{% endif %}{% endfor %}{% endmacro %}
+{% macro choices(label, links, current) %}
+{% if links|length > 1 %}<div class="doc-views"><span>{{ label }}</span>
+  {% for name, href in links.items() %}{% if name == current %}<span aria-current="true">{{ name }}</span>{% else %}<a href="{{ href }}">{{ name }}</a>{% endif %}{% endfor %}
+</div>{% endif %}
+{% endmacro %}
 {% block main %}
-<section class="view-hero">
-  <div class="view-hero-title">
-    <div class="view-hero-eyebrow"><a href="{{ report_href }}">{{ t.doc_eyebrow }} · {{ report_name }}</a></div>
-    <div class="view-hero-name">{{ document }}</div>
-    <div class="view-hero-desc">{{ t.doc_desc }} <a href="{{ errors_href }}">{{ t.doc_all_errors }}</a></div>
+<header class="page-head">
+  <div>
+    <h1 class="page-title">{{ t.doc_page.format(document=document) }}</h1>
+    <p class="hint"><a href="{{ report_href }}">{{ run_title }}</a></p>
   </div>
-</section>
+  {% if not unknown %}
+  <nav class="page-tools" aria-label="{{ t.pages_title }}">
+    {% if prev_href %}<a class="btn" href="{{ prev_href }}" data-prev rel="prev">{{ t.doc_prev }}</a>{% endif %}
+    <a class="doc-position" href="{{ pages_href }}" title="{{ t.doc_list }}">{{ position }}</a>
+    {% if next_href %}<a class="btn" href="{{ next_href }}" data-next rel="next">{{ t.doc_next }}</a>{% endif %}
+  </nav>
+  {% endif %}
+</header>
 
-{% if layers %}{% set plan = layers.plan %}
-<section class="sec">
-  <div class="sec-head">
-    <div class="sec-copy">
-      <div class="sec-title">{{ t.doc_layers_title }}</div>
-      <div class="sec-sub">{{ t.doc_layers_desc }} {{ t.doc_layers_seen_by }} <span class="mono">{{ plan.truth_seen_by }}</span> · {{ plan.view }}</div>
-    </div>
-  </div>
-  <div class="sec-body">
-    <div class="doc-views">
-      <span>{{ t.errors_filter_pipeline }}</span>
-      {% for p, href in layers.pipelines.items() %}
-      {% if p == layers.shown %}<span class="badge">{{ p }}</span>{% else %}<a href="{{ href }}">{{ p }}</a>{% endif %}
-      {% endfor %}
-      <span>{{ t.doc_layers_reading }}</span>
-      {% set reading_names = {"status": t.doc_layers_status, "category": t.doc_layers_category, "order": t.doc_layers_order} %}
-      {% for r, href in layers.readings.items() %}
-      {% if r == plan.reading %}<span class="badge">{{ reading_names[r] }}</span>{% else %}<a href="{{ href }}">{{ reading_names[r] }}</a>{% endif %}
-      {% endfor %}
-    </div>
-    <div class="doc-layout">
-      <figure class="doc-figure"><img src="{{ layers.src }}" alt="{{ document }}"></figure>
-      <div class="table-wrap">
-        <table class="data">
-          <tbody>
-            {% for e in plan.legend %}
-            <tr><td><span class="layer-swatch" style="border-color:{{ e.color }}"></span></td>
-              <td class="mono">{{ e.layer }}</td><td class="mono">{{ e.key }}</td><td class="mono">{{ e.count }}</td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
-        {% if plan.unplaced %}<p class="sec-sub">{{ t.doc_layers_unplaced }} {{ plan.unplaced }}</p>{% endif %}
-      </div>
-    </div>
-  </div>
-</section>
-{% endif %}
-
-{% if missing %}
-<section class="sec">
-  <div class="sec-body">
-    <p class="empty">{{ t.errors_missing }}</p>
-    <pre class="mono errors-command">{{ build_command }}</pre>
-  </div>
-</section>
-{% elif problem %}
-<section class="sec">
-  <div class="sec-body"><p class="empty">{{ problem }}</p></div>
-</section>
+{% if unknown %}
+<section class="sec"><p class="empty">{{ unknown }}</p></section>
 {% else %}
-<section class="sec">
-  <div class="sec-body">
-    <div class="doc-views">
-      <span>{{ t.errors_filter_view }}</span>
-      {% for v, href in view_links.items() %}
-      {% if v == seen.view %}<span class="badge">{{ v }}</span>{% else %}<a href="{{ href }}">{{ v }}</a>{% endif %}
-      {% endfor %}
+<div class="doc-layout">
+  <section class="sec doc-image">
+    <div class="doc-image-tools" data-zoom hidden>
+      <button class="btn btn-sm" type="button" data-zoom-by="-1" aria-label="{{ t.doc_zoom_out }}">−</button>
+      <output>100 %</output>
+      <button class="btn btn-sm" type="button" data-zoom-by="1" aria-label="{{ t.doc_zoom_in }}">+</button>
     </div>
-    <div class="doc-layout">
+    <div class="doc-scroll" tabindex="0">
       <figure class="doc-figure">
         <img src="{{ facsimile }}" alt="{{ document }}">
         {% for box in boxes %}
         <a class="doc-line{% if box.flagged %} flagged{% endif %}" id="l{{ box.line }}"
            href="#l{{ box.line }}" title="{{ t.errors_col_line }} {{ box.line }}" style="{{ box.style }}"></a>
         {% endfor %}
-        {% if not boxes %}<figcaption class="sec-sub">{{ t.doc_no_lines }}</figcaption>{% endif %}
       </figure>
-      <div class="doc-texts">
-        {% for u in units %}
-        <div class="panel doc-unit">
-          <div class="trend-head">
-            <span class="t-pipe">{{ u.unit.pipeline }}</span>
-            <span class="mono">{{ seen.metric }} · {{ u.counts }}</span>
-          </div>
-          <div class="sec-sub">{{ t.doc_reference }}</div>
-          <p class="mono err-context">{% for text, at in u.reference %}{% if at %}<a class="err-ref" href="#{{ at }}">{{ text or '‸' }}</a>{% else %}{{ text }}{% endif %}{% endfor %}</p>
-          <div class="sec-sub">{{ t.doc_hypothesis }}</div>
-          <p class="mono err-context">{% for text, at in u.hypothesis %}{% if at %}<a class="err-hyp" href="#{{ at }}">{{ text or '‸' }}</a>{% else %}{{ text }}{% endif %}{% endfor %}</p>
-          {% if u.unit.truncated %}<p class="sec-sub">{{ t.doc_truncated }}</p>{% endif %}
-          {% if u.rows %}
-          <div class="table-wrap">
-            <table class="data">
-              <thead><tr>
-                <th>{{ t.errors_col_line }}</th>
-                <th>{{ t.errors_filter_kind }}</th>
-                <th>{{ t.errors_col_reading }}</th>
-                <th>{{ t.errors_col_rule }}</th>
-              </tr></thead>
-              <tbody>
-                {% for row, at in u.rows %}
-                <tr id="{{ at }}">
-                  <td class="mono">{% if row.line is not none and u.unit.lines_on_image %}<a href="#l{{ row.line }}">{{ row.line }}</a>{% else %}{{ row.line if row.line is not none else '—' }}{% endif %}</td>
-                  <td>{{ kinds.get(row.kind, row.kind) }}</td>
-                  <td class="mono err-context">{{ row.before }}<del class="err-ref">{{ row.reference }}</del><ins class="err-hyp">{{ row.hypothesis }}</ins>{{ row.after }}</td>
-                  <td class="mono">{{ row.rule or '' }}</td>
-                </tr>
-                {% endfor %}
-              </tbody>
-            </table>
-          </div>
-          {% endif %}
-        </div>
-        {% endfor %}
-      </div>
     </div>
-  </div>
-</section>
+    {% if seen and not boxes %}<p class="hint">{{ t.doc_no_lines }}</p>{% endif %}
+  </section>
 
-<section class="sec">
-  <div class="sec-head">
-    <div class="sec-copy">
-      <div class="sec-title">{{ t.notes_title }}</div>
-      <div class="sec-sub">{{ t.notes_desc }}</div>
-    </div>
-  </div>
-  <div class="sec-body">
+  <div class="doc-side">
+    {% if lines %}
+    <section class="sec line-focus" data-focus hidden aria-live="polite">
+      <div class="line-focus-head">
+        <h2 class="sec-title">{{ t.errors_col_line }} <span data-focus-number></span></h2>
+        <div class="page-tools">
+          <button class="btn btn-sm" type="button" data-line-by="-1">{{ t.doc_line_up }}</button>
+          <button class="btn btn-sm" type="button" data-line-by="1">{{ t.doc_line_down }}</button>
+        </div>
+      </div>
+      <img alt="" hidden>
+      <div data-focus-rows></div>
+      <p class="hint">{{ t.doc_keys }}</p>
+    </section>
+    {% endif %}
+
+    <section class="sec">
+      <h2 class="sec-title">{{ t.notes_title }}</h2>
     {% if notes %}
     <ol class="notes">
       {% for item in notes %}{% set n = item.note %}
@@ -154,38 +91,141 @@
       {% endfor %}
     </ol>
     {% else %}
-    <p class="empty">{{ t.notes_empty }}</p>
+    <p class="hint">{{ t.notes_empty }}</p>
     {% endif %}
-    {% if not public_mode %}
-    <form class="note-form errors-filters" data-endpoint="{{ notes_endpoint }}"
-          data-document="{{ document }}" data-view="{{ seen.view }}" hidden>
-      <label>{{ t.errors_filter_pipeline }}
-        <select class="input" name="pipeline">
-          <option value="">—</option>
-          {% for u in units %}<option value="{{ u.unit.pipeline }}">{{ u.unit.pipeline }}</option>{% endfor %}
-        </select>
-      </label>
-      <label>{{ t.errors_col_line }}
-        <input class="input" type="number" name="line" min="1">
-      </label>
-      <label>{{ t.note_status }}
-        <select class="input" name="status">
-          <option value="">—</option>
-          {% for k, label in statuses.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}
-        </select>
-      </label>
-      <label>{{ t.note_text }}
-        <input class="input" type="text" name="text" maxlength="4000">
-      </label>
-      <label>{{ t.note_author }}
-        <input class="input" type="text" name="author" maxlength="80" value="{{ t.note_by_person }}">
-      </label>
-      <button class="btn btn-primary" type="submit">{{ t.note_add }}</button>
-      <p class="note-error sec-sub" role="alert"></p>
-    </form>
-    {% endif %}
+      {% if not public_mode %}
+      <form class="note-form" data-endpoint="{{ notes_endpoint }}"
+            data-document="{{ document }}" data-view="{{ view or '' }}" hidden>
+        <label>{{ t.note_text }}
+          <textarea class="input" name="text" rows="2" maxlength="4000"></textarea>
+        </label>
+        <div class="note-buttons">
+          <button class="btn btn-sm btn-primary" type="submit">{{ t.note_add }}</button>
+          {% for k, label in statuses.items() %}<button class="btn btn-sm" type="submit" name="status" value="{{ k }}">{{ label }}</button>{% endfor %}
+        </div>
+        {% if lines %}
+        <label class="note-line"><input type="checkbox" data-note-line> {{ t.note_on_line }} <span data-focus-number></span></label>
+        <input type="hidden" name="line" disabled>
+        {% endif %}
+        <label>{{ t.note_author }}
+          <input class="input" type="text" name="author" maxlength="80" value="{{ t.note_by_person }}">
+        </label>
+        <p class="note-error sec-sub" role="alert"></p>
+      </form>
+      {% endif %}
+    </section>
+  </div>
+</div>
+
+{% if missing %}
+<section class="sec">
+  <p class="empty">{{ t.errors_missing }}</p>
+  <pre class="mono errors-command">{{ build_command }}</pre>
+</section>
+{% elif problem %}
+<section class="sec"><p class="empty">{{ problem }}</p></section>
+{% else %}
+{% set chosen = units[0] %}
+<section class="sec">
+  <div class="sec-head">
+    <h2 class="sec-title">{{ t.doc_lines_title }}</h2>
+    <span class="mono">{{ seen.metric }} · {{ chosen.counts }}</span>
+  </div>
+  {{ choices(t.errors_filter_view, view_links, seen.view) }}
+  {{ choices(t.errors_filter_pipeline, pipeline_links, pipeline) }}
+  {% if lines %}
+  <ol class="read-lines">
+    {% for l in lines %}
+    <li class="read-line{% if l.flagged %} flagged{% endif %}" data-line="{{ l.line }}"{% if l.image %} data-image="{{ l.image }}"{% endif %}>
+      <a class="read-number" href="#l{{ l.line }}">{{ l.line }}</a>
+      <div class="read-rows">
+        <div class="read-row"><span class="read-who">{{ t.doc_truth }}</span><span class="mono read-text">{{ l.truth }}</span></div>
+        {% for r in l.readings %}
+        <div class="read-row"{% if not r.shown %} hidden{% endif %}><span class="read-who">{{ r.pipeline }}</span><span class="mono read-text">{% if r.pieces is none %}—{% else %}{{ read(r.pieces) }}{% endif %}</span></div>
+        {% if r.tolerated %}<div class="read-row tolerated" hidden><span class="read-who">{{ t.doc_tolerated }}</span><span class="read-text">{% for vt, got, rule in r.tolerated %}<span class="mono">{{ vt or '‸' }} → {{ got or '‸' }}</span> ({{ rule }}){% if not loop.last %} · {% endif %}{% endfor %}</span></div>{% endif %}
+        {% endfor %}
+      </div>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <div class="doc-unit">
+    <div class="sec-sub">{{ t.doc_reference }}</div>
+    <p class="mono err-context">{{ marked(chosen.reference, "err-ref") }}</p>
+    <div class="sec-sub">{{ t.doc_hypothesis }}</div>
+    <p class="mono err-context">{{ marked(chosen.hypothesis, "err-hyp") }}</p>
+  </div>
+  {% endif %}
+  {% if chosen.unit.truncated %}<p class="hint">{{ t.doc_truncated }}</p>{% endif %}
+</section>
+
+{% if chosen.rows %}
+<section class="sec">
+  <details class="compare-all"{% if not lines %} open{% endif %}>
+  <summary>{{ t.doc_differences }} ({{ chosen.rows|length }})</summary>
+  <div class="table-wrap">
+    <table class="data doc-unit">
+      <thead><tr>
+        <th scope="col">{{ t.errors_col_line }}</th>
+        <th scope="col">{{ t.errors_filter_kind }}</th>
+        <th scope="col">{{ t.errors_col_reading }}</th>
+        <th scope="col">{{ t.errors_col_rule }}</th>
+      </tr></thead>
+      <tbody>
+        {% for row, at in chosen.rows %}
+        <tr id="{{ at }}"{% if row.line is not none %} data-at-line="{{ row.line }}"{% endif %}>
+          <td class="mono">{% if row.line is not none and chosen.unit.lines_on_image %}<a href="#l{{ row.line }}">{{ row.line }}</a>{% else %}{{ row.line if row.line is not none else '—' }}{% endif %}</td>
+          <td>{{ kinds.get(row.kind, row.kind) }}</td>
+          <td class="mono err-context">{{ row.before }}<del class="err-ref">{{ row.reference }}</del><ins class="err-hyp">{{ row.hypothesis }}</ins>{{ row.after }}</td>
+          <td class="mono">{{ row.rule or '' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <a href="{{ errors_href }}">{{ t.doc_all_errors }}</a>
+  </details>
+</section>
+{% endif %}
+{% endif %}
+
+{% if layers %}{% set plan = layers.plan %}
+<section class="sec">
+  <div class="sec-head">
+    <div class="sec-copy">
+      <div class="sec-title">{{ t.doc_layers_title }}</div>
+      <div class="sec-sub">{{ t.doc_layers_desc }} {{ t.doc_layers_seen_by }} <span class="mono">{{ plan.truth_seen_by }}</span> · {{ plan.view }}</div>
+    </div>
+  </div>
+  <div class="sec-body">
+    <div class="doc-views">
+      <span>{{ t.errors_filter_pipeline }}</span>
+      {% for p, href in layers.pipelines.items() %}
+      {% if p == layers.shown %}<span aria-current="true">{{ p }}</span>{% else %}<a href="{{ href }}">{{ p }}</a>{% endif %}
+      {% endfor %}
+      <span>{{ t.doc_layers_reading }}</span>
+      {% set reading_names = {"status": t.doc_layers_status, "category": t.doc_layers_category, "order": t.doc_layers_order} %}
+      {% for r, href in layers.readings.items() %}
+      {% if r == plan.reading %}<span aria-current="true">{{ reading_names[r] }}</span>{% else %}<a href="{{ href }}">{{ reading_names[r] }}</a>{% endif %}
+      {% endfor %}
+    </div>
+    <div class="doc-layers">
+      <figure class="doc-figure"><img src="{{ layers.src }}" alt="{{ document }}"></figure>
+      <div class="table-wrap">
+        <table class="data">
+          <tbody>
+            {% for e in plan.legend %}
+            <tr><td><span class="layer-swatch" style="border-color:{{ e.color }}"></span></td>
+              <td class="mono">{{ e.layer }}</td><td class="mono">{{ e.key }}</td><td class="mono">{{ e.count }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% if plan.unplaced %}<p class="sec-sub">{{ t.doc_layers_unplaced }} {{ plan.unplaced }}</p>{% endif %}
+      </div>
+    </div>
   </div>
 </section>
 {% endif %}
+{% endif %}
 {% endblock %}
-{% block body_end %}<script src="/static/js/notebook.js"></script>{% endblock %}
+{% block body_end %}<script src="/static/js/notebook.js"></script><script src="/static/js/page.js"></script>{% endblock %}

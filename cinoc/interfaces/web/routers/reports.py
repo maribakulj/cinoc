@@ -62,6 +62,8 @@ from cinoc.reports import default_report_renderer
 #: définition quelle que soit la façon dont elle arrive au rapport.
 _THUMBNAIL_PX = 280
 _FACSIMILE_PX = 1100
+#: La page agrandie par le lecteur : assez pour lire une petite écriture.
+_LARGE_PX = 2600
 
 
 def build_reports_router(
@@ -247,9 +249,14 @@ def build_reports_router(
         return _document_image(name, document_id, _THUMBNAIL_PX)
 
     @router.get("/reports/{name}/facsimile/{document_id}")
-    def get_document_facsimile(name: str, document_id: str) -> Response:
-        """Fac-similé de détail (plus grand) — le drill-in d'un document."""
-        return _document_image(name, document_id, _FACSIMILE_PX)
+    def get_document_facsimile(
+        name: str, document_id: str, large: bool = False
+    ) -> Response:
+        """Fac-similé de détail (plus grand) — le drill-in d'un document ;
+        ``large`` : la page agrandie à l'écran."""
+        return _document_image(
+            name, document_id, _LARGE_PX if large else _FACSIMILE_PX
+        )
 
     @router.post(
         "/api/reports/{name}/notes",

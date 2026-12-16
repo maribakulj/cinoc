@@ -41,6 +41,8 @@ from cinoc.app.error_index import index_path_for
 from cinoc.app.evaluation_views import metric_profile_catalog
 from cinoc.app.history import series_insight
 from cinoc.app.layered_page import Reading
+from cinoc.app.notebook import page_reviews
+from cinoc.app.run_pages import PageOrder
 from cinoc.app.security import PathSecurityError
 from cinoc.formats.text import NORMALIZATION_PROFILES
 from cinoc.interfaces.web._cache import TTLCache
@@ -50,11 +52,15 @@ from cinoc.interfaces.web.catalog import (
     resolve_report,
 )
 from cinoc.interfaces.web.i18n import normalize_lang, strings_for
-from cinoc.interfaces.web.routers._document_page import document_page_context
+from cinoc.interfaces.web.routers._document_page import (
+    PageChoice,
+    document_page_context,
+)
 from cinoc.interfaces.web.routers._errors_page import (
     ErrorFilters,
     errors_page_context,
 )
+from cinoc.interfaces.web.routers._pages_page import pages_page_context
 from cinoc.interfaces.web.routers._runs_page import (
     RunSummaries,
     comparison_context,
@@ -272,8 +278,14 @@ def build_home_router(
             mort dans la liste (ALTO produit, index des erreurs, D-408)."""
             base = f"/reports/{quote(name, safe='')}"
             has_alto = alto_store is not None and alto_store.has(name)
-            has_index = index_path_for(_origin(name)).is_file()
+            origin = _origin(name)
+            has_index = index_path_for(origin).is_file()
+            waiting = sum(1 for r in page_reviews(origin).values() if r.pending)
             return {
+                "pages_href": f"{base}/pages?lang={lang}",
+                "pending_href": (
+                    f"{base}/pages?pending=1&lang={lang}" if waiting else None
+                ),
                 "alto_href": f"{base}/alto.zip" if has_alto else None,
                 "errors_href": f"{base}/errors?lang={lang}" if has_index else None,
             }
@@ -396,6 +408,37 @@ def build_home_router(
         context["view_path"] = f"/reports/{quote(name, safe='')}/errors"
         return templates.TemplateResponse(request, "errors.html", context)
 
+    @router.get("/reports/{name}/pages", response_class=HTMLResponse)
+    def report_pages(
+        request: Request,
+        name: str,
+        lang: str = "fr",
+        view: str | None = None,
+        order: PageOrder = "page",
+        pending: bool = False,
+        offset: int = 0,
+    ) -> HTMLResponse:
+        """Les pages d'un run, leur taux d'erreur par chaîne et leur avis."""
+        lang = normalize_lang(lang)
+        try:
+            origin = _origin(name)
+        except PathSecurityError as exc:
+            raise HTTPException(status_code=404, detail="rapport introuvable") from exc
+        context = _base_context(lang, "reports", {})
+        context.update(
+            pages_page_context(
+                name,
+                origin,
+                lang,
+                view=view or None,
+                order=order,
+                pending=pending,
+                offset=offset,
+            )
+        )
+        context["view_path"] = f"/reports/{quote(name, safe='')}/pages"
+        return templates.TemplateResponse(request, "pages.html", context)
+
     @router.get("/reports/{name}/document/{document_id}", response_class=HTMLResponse)
     def report_document_page(
         request: Request,
@@ -403,11 +446,13 @@ def build_home_router(
         document_id: str,
         lang: str = "fr",
         view: str | None = None,
+        pipeline: str | None = None,
+        order: PageOrder = "page",
         layer: str | None = None,
         reading: Reading = "status",
     ) -> HTMLResponse:
-        """Un document sous une vue : l'image, ses lignes, les textes comparés,
-        les occurrences à leur place (D-409) ; ses zones en calques (D-429)."""
+        """Un document sous une vue : l'image, ses lignes face à ce qui y est lu
+        (D-409, D-440), son carnet ; ses zones en calques (D-429)."""
         lang = normalize_lang(lang)
         try:
             origin = _origin(name)
@@ -416,7 +461,11 @@ def build_home_router(
         context = _base_context(lang, "reports", {})
         context.update(
             document_page_context(
-                name, origin, document_id, view, lang, (layer, reading)
+                name,
+                origin,
+                document_id,
+                PageChoice(view, pipeline, order, layer, reading),
+                lang,
             )
         )
         context["view_path"] = (

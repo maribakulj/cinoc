@@ -748,6 +748,11 @@ suivantes ne les répètent pas.
   chaînes, ses pages, l'étendue de ses CER et ce qui lui manque ; une recherche ;
   deux runs côte à côte (`/compare`, les chiffres de `cinoc compare`) ; le run en
   cours, son avancement et son arrêt — hors mode public.
+- **Relecture page par page** (D-440) : la liste des pages d'un run
+  (`/reports/{nom}/pages`), les plus fautives d'abord si on veut, et celles qui
+  restent à relire ; sur chaque page, la ligne choisie agrandie, la VT face à ce
+  que lit chaque chaîne, l'avis à côté, la page suivante au clavier. L'index des
+  erreurs passe au schéma 7 : un index existant est à reconstruire.
 
 **Le banc**
 

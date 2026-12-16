@@ -6,8 +6,8 @@ Fenêtre fixe par IP cliente : au-delà de ``max_requests`` requêtes sur
 (état par process) → en multi-worker chaque worker compte séparément ; pour un
 vrai cluster il faudrait un store partagé.
 
-Ce qu'une page charge d'elle-même — fichiers statiques, images de ligne — a son
-propre compteur, plus large : la page Erreurs montre cent images, et épuisait à
+Ce qu'une page charge d'elle-même — fichiers statiques, images de page et de ligne — a
+son propre compteur, plus large : la page Erreurs montre cent images, et épuisait à
 elle seule la limite qu'elle subit (D-420).
 
 Dette corrigée au portage (cf. analyse couche 8, constat H) : les compteurs
@@ -32,7 +32,9 @@ _TOO_MANY = {
 
 
 #: Ce qu'une page charge d'elle-même, et de combien sa limite est plus large.
-_EMBEDDED = re.compile(r"/static/|/(?:api/)?reports/[^/]+/line/")
+_EMBEDDED = re.compile(
+    r"/static/|/(?:api/)?reports/[^/]+/(?:line|facsimile|image|layers)/"
+)
 _EMBEDDED_FACTOR = 10
 
 

@@ -47,7 +47,7 @@ CREATE TABLE units (
 );
 CREATE TABLE texts (
     view TEXT NOT NULL, pipeline TEXT NOT NULL, document TEXT NOT NULL,
-    reference TEXT NOT NULL, hypothesis TEXT NOT NULL,
+    reference TEXT NOT NULL, hypothesis TEXT NOT NULL, spans TEXT NOT NULL,
     PRIMARY KEY (view, pipeline, document)
 );
 CREATE TABLE pages (
@@ -126,6 +126,9 @@ class TextRecord:
     document: str
     reference: str
     hypothesis: str
+    #: JSON : ``[ligne de VT, début, fin]`` de chaque ligne dans ``reference``,
+    #: dans l'ordre du texte ; ``[]`` quand les lignes ne sont pas localisées.
+    spans: str = "[]"
 
 
 @dataclass(frozen=True)
@@ -253,7 +256,7 @@ class ErrorIndexStore:
                     (astuple(o) for o in records),
                 )
             for name, rows, width in (
-                ("texts", texts, 5),
+                ("texts", texts, 6),
                 ("pages", pages, 3),
                 ("lines", lines, 6),
             ):

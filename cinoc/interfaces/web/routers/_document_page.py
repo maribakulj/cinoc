@@ -1,16 +1,18 @@
 """La page « Document » d'un rapport servi (couche 8) : l'image, les lignes de
-VT où tombent des occurrences, les deux textes comparés par moteur, chaque
-occurrence à sa place — sans script.
+VT où tombent des occurrences, chaque ligne face à ce que les chaînes y lisent, et
+l'avis qu'on en donne. Tout est rendu par le serveur ; ``page.js`` n'ajoute que le
+clavier, l'agrandissement et la ligne choisie.
 
-Transport mince de ``cinoc.app.document_errors`` (D-409) : ce module découpe
-les textes aux positions que l'index a rangées et pose les boîtes que l'index a
-vérifiées ; il ne calcule ni ne devine rien. Une différence **tolérée** a ses
+Transport mince de ``cinoc.app.document_errors`` (D-409, D-440) : ce module
+découpe les textes aux positions que l'index a rangées et pose les boîtes que
+l'index a vérifiées ; il ne calcule ni ne devine rien. Une différence **tolérée** a ses
 positions dans les textes **avant** le profil : elle est listée à part, jamais
 marquée dans le texte comparé.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
@@ -18,8 +20,11 @@ from cinoc.app.document_errors import DocumentErrors, UnitErrors, document_error
 from cinoc.app.error_index import ErrorIndexError, OccurrenceRow, index_path_for
 from cinoc.app.layered_page import LayerQuery, Reading, layer_plan
 from cinoc.app.notebook import RUN_STATUSES, Note, list_notes
+from cinoc.app.results import RunResultError, load_run_result
+from cinoc.app.run_pages import PageOrder, run_pages
 from cinoc.interfaces.web.i18n import strings_for
 from cinoc.interfaces.web.routers._errors_page import anchor, occurrence_anchor
+from cinoc.interfaces.web.routers._runs_page import run_title
 
 #: Une portion d'un texte : son texte, et l'ancre de l'occurrence qu'elle est
 #: (``None`` : texte juste). Une portion vide marque une occurrence sans
@@ -27,21 +32,29 @@ from cinoc.interfaces.web.routers._errors_page import anchor, occurrence_anchor
 Segment = tuple[str, str | None]
 
 
+@dataclass(frozen=True)
+class PageChoice:
+    """Ce que l'URL choisit : la vue, la chaîne lue, l'ordre des pages, et pour
+    les calques le pipeline dessiné et sa lecture (D-429)."""
+
+    view: str | None = None
+    pipeline: str | None = None
+    order: PageOrder = "page"
+    layer: str | None = None
+    reading: Reading = "status"
+
+
 def document_page_context(
-    name: str,
-    origin: Path,
-    document: str,
-    view: str | None,
-    lang: str,
-    layers: tuple[str | None, Reading] = (None, "status"),
+    name: str, origin: Path, document: str, choice: PageChoice, lang: str
 ) -> dict[str, object]:
-    """Le contexte de ``document.html`` ; ``layers`` : le pipeline dont dessiner
-    les zones sur la page (le premier si ``None``) et la lecture (D-429)."""
+    """Le contexte de ``document.html`` : la page et ses voisines, son carnet, et
+    ce que l'index sait de ses lignes — sans index, l'image et le carnet restent."""
     t = strings_for(lang)
     base = f"/reports/{quote(name, safe='')}"
-    quoted = quote(document, safe="")
+    page = f"{base}/document/{quote(document, safe='')}"
     context: dict[str, object] = {
         "report_name": name,
+        "run_title": name,
         "report_href": f"{base}?lang={lang}",
         "document": document,
         "errors_href": f"{base}/errors?"
@@ -51,41 +64,146 @@ def document_page_context(
         "missing": not index_path_for(origin).is_file(),
         "build_command": f"cinoc errors build {origin.name} "
         "--spec <config.yaml> --resume-dir <cache>",
+        "units": [],
+        "lines": [],
+        "boxes": [],
+        "view_links": {},
+        "pipeline_links": {},
+        "view": choice.view,
+        "unknown": None,
+        "seen": None,
+        "layers": None,
     }
+    try:
+        result = load_run_result(origin)
+    except RunResultError as exc:
+        return {**context, "unknown": str(exc)}
+    context["run_title"] = run_title(name, result.manifest.corpus_name)
+    listed = run_pages(result, {}, view=choice.view, order=choice.order)
+    at, before, after = listed.around(document)
+    if at is None:
+        return {**context, "unknown": t["doc_unknown"].format(document=document)}
+
+    def link(target: str | None, **changes: str | None) -> str | None:
+        """L'URL d'une page avec les choix en cours, ``changes`` appliqués."""
+        if target is None:
+            return None
+        kept = {
+            "view": choice.view,
+            "pipeline": choice.pipeline,
+            "order": choice.order if choice.order != "page" else None,
+            "lang": lang,
+            **changes,
+        }
+        return f"{base}/document/{quote(target, safe='')}?" + urlencode(
+            {k: v for k, v in kept.items() if v}
+        )
+
+    context.update(
+        position=t["doc_position"].format(at=at, total=len(listed.pages)),
+        prev_href=link(before),
+        next_href=link(after),
+        pages_href=f"{base}/pages?"
+        + urlencode({"order": choice.order, "lang": lang}),
+        facsimile=f"{base}/facsimile/{quote(document, safe='')}",
+        notes=_notes(origin, document, page, lang),
+        statuses={k: t[f"note_status_{k}"] for k in RUN_STATUSES},
+        notes_endpoint=f"/api/reports/{quote(name, safe='')}/notes",
+    )
     if context["missing"]:
         return context
-    context["layers"] = _layers(base, origin, document, lang, layers)
+    context["layers"] = _layers(
+        base, origin, document, lang, (choice.layer, choice.reading)
+    )
     try:
-        seen = document_errors(origin, document, view or None)
+        # Sans choix, la vue de la liste des pages : les deux montrent les mêmes
+        # taux. Elle peut ne pas être indexée pour ce document.
+        indexed = document_errors(origin, document, choice.view or None)
+        seen = (
+            document_errors(origin, document, listed.view)
+            if not choice.view and listed.view in indexed.views
+            else indexed
+        )
     except ErrorIndexError as exc:
         context["problem"] = str(exc)
         return context
-    page = f"{base}/document/{quoted}"
-    context["notes"] = _notes(origin, document, page, lang)
-    context["statuses"] = {k: t[f"note_status_{k}"] for k in RUN_STATUSES}
-    context["notes_endpoint"] = f"/api/reports/{quote(name, safe='')}/notes"
-    context["seen"] = seen
-    context["view_links"] = {
-        v: f"{page}?{urlencode({'view': v, 'lang': lang})}" for v in seen.views
-    }
-    context["facsimile"] = f"{base}/facsimile/{quoted}"
-    context["boxes"] = _boxes(seen)
-    context["units"] = [
-        {
-            "unit": unit,
-            "counts": _counts(unit),
-            "reference": _segments(
-                unit.reference, [(o.ref_start, o.ref_end, o) for o in unit.occurrences]
-            ),
-            "hypothesis": _segments(
-                unit.hypothesis,
-                [(o.hyp_start, o.hyp_end, o) for o in unit.occurrences],
-            ),
-            "rows": [(o, anchor(o)) for o in (*unit.occurrences, *unit.tolerated)],
-        }
-        for unit in seen.units
-    ]
+    names = [unit.pipeline for unit in seen.units]
+    chosen = choice.pipeline if choice.pipeline in names else names[0]
+    context.update(
+        seen=seen,
+        view=seen.view,
+        pipeline=chosen,
+        view_links={v: link(document, view=v, pipeline=None) for v in seen.views},
+        pipeline_links={p: link(document, pipeline=p) for p in names},
+        boxes=_boxes(seen),
+        lines=_lines(base, seen, chosen),
+        units=[_unit(unit) for unit in seen.units if unit.pipeline == chosen],
+    )
     return context
+
+
+def _unit(unit: UnitErrors) -> dict[str, object]:
+    """La chaîne lue : ses comptes, ses deux textes entiers, ses différences."""
+    return {
+        "unit": unit,
+        "counts": _counts(unit),
+        "reference": _segments(
+            unit.reference, [(o.ref_start, o.ref_end, o) for o in unit.occurrences]
+        ),
+        "hypothesis": _segments(
+            unit.hypothesis, [(o.hyp_start, o.hyp_end, o) for o in unit.occurrences]
+        ),
+        "rows": [(o, anchor(o)) for o in (*unit.occurrences, *unit.tolerated)],
+    }
+
+
+def _lines(base: str, seen: DocumentErrors, chosen: str) -> list[dict[str, object]]:
+    """Chaque ligne de la VT, et ce que chaque chaîne y lit. Seule ``chosen`` se
+    montre dans la liste ; les autres se montrent sur la ligne choisie."""
+    read = {u.pipeline: {row.line: row for row in u.lines} for u in seen.units}
+    drawn = {u.pipeline for u in seen.units if u.lines_on_image}
+    numbers = sorted({line for rows in read.values() for line in rows})
+    out: list[dict[str, object]] = []
+    for number in numbers:
+        truth = next(rows[number] for rows in read.values() if number in rows)
+        image = chosen if chosen in drawn else next(iter(sorted(drawn)), None)
+        out.append(
+            {
+                "line": number,
+                "truth": "".join(p.reference for p in truth.pieces).strip("\n"),
+                "flagged": number in read[chosen]
+                and any(p.rank is not None for p in read[chosen][number].pieces),
+                "image": None
+                if image is None
+                else f"{base}/line/{quote(seen.document, safe='')}?"
+                + urlencode({"view": seen.view, "pipeline": image, "line": number}),
+                "readings": [
+                    {
+                        "pipeline": unit.pipeline,
+                        "shown": unit.pipeline == chosen,
+                        "pieces": [
+                            (p, _visible(p.hypothesis), _visible(p.reference))
+                            for p in read[unit.pipeline][number].pieces
+                        ]
+                        if number in read[unit.pipeline]
+                        else None,
+                        "tolerated": [
+                            (_visible(o.reference), _visible(o.hypothesis), o.rule)
+                            for o in unit.tolerated
+                            if o.line == number
+                        ],
+                    }
+                    for unit in seen.units
+                ],
+            }
+        )
+    return out
+
+
+def _visible(text: str) -> str:
+    """Un texte fait de blancs, montré : une espace ou un saut de ligne marqués
+    comme erreur ne se verraient pas."""
+    return text if text.strip() else text.replace(" ", "␣").replace("\n", "↵")
 
 
 _KINDS = ("substitution", "deletion", "insertion", "mixed")
@@ -213,4 +331,4 @@ def _counts(unit: UnitErrors) -> str:
     )
 
 
-__all__ = ["document_page_context"]
+__all__ = ["PageChoice", "document_page_context"]
