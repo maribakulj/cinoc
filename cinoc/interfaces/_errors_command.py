@@ -23,7 +23,7 @@ import argparse
 from pathlib import Path
 from typing import TYPE_CHECKING, get_args
 
-from cinoc.adapters.storage.error_index_store import GroupBy
+from cinoc.adapters.storage.error_index_store import GroupBy, OccurrenceOrder
 from cinoc.app.error_index import build_error_index
 from cinoc.app.error_judgement import judge_selection
 from cinoc.app.error_rates import RatesQuery, error_rates
@@ -82,7 +82,7 @@ def add_errors_parser(subparsers: _SousCommandes) -> None:
         help="Les différences que le profil de la vue replie (jamais comptées).",
     )
     search.add_argument("--group-by", choices=get_args(GroupBy))
-    search.add_argument("--order", choices=("text", "edits"), default="text")
+    search.add_argument("--order", choices=get_args(OccurrenceOrder), default="text")
     search.add_argument("--limit", type=int, default=50, help=f"1 à {MAX_LIMIT}.")
     search.add_argument("--offset", type=int, default=0)
     search.add_argument("--json", action="store_true")
@@ -136,6 +136,13 @@ def _add_selection(parser: argparse.ArgumentParser) -> None:
         help="Ce que cette chaîne ne lit pas ainsi.",
     )
     parser.add_argument(
+        "--confirmed-by",
+        action="append",
+        default=[],
+        metavar="PIPELINE",
+        help="Là où cette chaîne lit la VT : elle la confirme.",
+    )
+    parser.add_argument(
         "--attested",
         choices=("yes", "no"),
         default=None,
@@ -166,6 +173,7 @@ def _selection(args: argparse.Namespace) -> OccurrenceQuery:
         contains=args.contains,
         same_as=tuple(args.same_as),
         unlike=tuple(args.unlike),
+        confirmed_by=tuple(args.confirmed_by),
         truth_word=args.truth_word,
         read_word=args.read_word,
         attested=None if args.attested is None else args.attested == "yes",

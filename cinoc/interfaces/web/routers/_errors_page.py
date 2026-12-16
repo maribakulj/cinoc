@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import get_args
 from urllib.parse import quote, urlencode
 
-from cinoc.adapters.storage.error_index_store import GroupBy
+from cinoc.adapters.storage.error_index_store import GroupBy, OccurrenceOrder
 from cinoc.app.document_errors import units_on_image
 from cinoc.app.error_index import ErrorIndexError, index_path_for
 from cinoc.app.error_search import (
@@ -35,6 +35,7 @@ PAGE_SIZE = 100
 
 _KINDS: tuple[OccurrenceKind, ...] = ("substitution", "deletion", "insertion", "mixed")
 _GROUPS: tuple[GroupBy, ...] = get_args(GroupBy)
+_ORDERS: tuple[OccurrenceOrder, ...] = get_args(OccurrenceOrder)
 _ATTESTED = {"yes": True, "no": False}
 
 
@@ -54,6 +55,7 @@ class ErrorFilters:
     contains: str | None = None
     same_as: str | None = None
     unlike: str | None = None
+    confirmed_by: str | None = None
     truth_word: str | None = None
     read_word: str | None = None
     attested: str | None = None
@@ -90,13 +92,14 @@ def errors_query(filters: ErrorFilters) -> OccurrenceQuery:
         contains=filters.contains or None,
         same_as=(filters.same_as,) if filters.same_as else (),
         unlike=(filters.unlike,) if filters.unlike else (),
+        confirmed_by=(filters.confirmed_by,) if filters.confirmed_by else (),
         truth_word=filters.truth_word,
         read_word=filters.read_word,
         attested=_ATTESTED.get(filters.attested or ""),
         statuses=(filters.judged,) if filters.judged in RUN_STATUSES else (),  # type: ignore[arg-type]
         unjudged=filters.judged == "none",
         tolerated=filters.tolerated,
-        order="edits" if filters.order == "edits" else "text",
+        order=filters.order if filters.order in _ORDERS else "text",  # type: ignore[arg-type]
         limit=PAGE_SIZE,
         offset=max(filters.offset, 0),
     )

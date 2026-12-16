@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from cinoc.adapters.images import crop_bytes, thumbnail_bytes
-from cinoc.adapters.storage.error_index_store import GroupBy
+from cinoc.adapters.storage.error_index_store import GroupBy, OccurrenceOrder
 from cinoc.app.document_errors import line_box
 from cinoc.app.error_rates import RatesQuery, error_rates
 from cinoc.app.error_search import MAX_LIMIT as ERRORS_MAX
@@ -323,11 +323,12 @@ def build_server(
         contains: str | None = None,
         same_as: list[str] | None = None,
         unlike: list[str] | None = None,
+        confirmed_by: list[str] | None = None,
         attested: bool | None = None,
         statuses: list[Status] | None = None,
         unjudged: bool = False,
         tolerated: bool = False,
-        order: Literal["text", "edits"] = "text",
+        order: OccurrenceOrder = "text",
         limit: int = 50,
         offset: int = 0,
     ) -> dict[str, Any]:
@@ -336,13 +337,15 @@ def build_server(
         dont elles sont les éditions (le CER, ou un CER par région de la VT).
         ``reference`` et ``hypothesis`` filtrent un texte exact, ``truth_word`` et
         ``read_word`` un mot entier ; ``contains``
-        cherche dans l'un ou l'autre ; ``order="edits"`` met les plus longues d'abord ;
+        cherche dans l'un ou l'autre ; ``order="edits"`` met les plus longues d'abord,
+        ``"distance"`` les mots lus les plus éloignés de celui de la VT ;
         ``tolerated`` rend les différences que le profil de la vue replie —
         jamais comptées. ``error_types`` : les types d'erreurs (``other`` = non
         classée) ; ``natures`` : convention d'écriture, défaut de la VT (``truth``) ou
         erreur. ``same_as`` : ce qu'une de ces chaînes lit aussi au même endroit (la
         VT est alors suspecte, à vérifier sur l'image) ; ``unlike`` : ce qu'aucune ne
-        lit ainsi. ``attested`` : le mot lu existe, ou non, dans la VT du run.
+        lit ainsi. ``confirmed_by`` : là où une de ces chaînes lit la VT.
+        ``attested`` : le mot lu existe, ou non, dans la VT du run.
         ``statuses`` : ce qu'une personne a jugé ainsi ; ``unjudged`` : ce qui attend
         encore un avis.
         ``share`` dit toujours la part non classée de la sélection.
@@ -358,6 +361,7 @@ def build_server(
                 natures=natures,
                 same_as=same_as,
                 unlike=unlike,
+                confirmed_by=confirmed_by,
                 attested=attested,
                 statuses=statuses,
                 unjudged=unjudged,
@@ -386,11 +390,12 @@ def build_server(
         contains: str | None = None,
         same_as: list[str] | None = None,
         unlike: list[str] | None = None,
+        confirmed_by: list[str] | None = None,
         attested: bool | None = None,
         statuses: list[Status] | None = None,
         unjudged: bool = False,
         tolerated: bool = False,
-        order: Literal["text", "edits"] = "text",
+        order: OccurrenceOrder = "text",
         limit: int = 50,
         offset: int = 0,
     ) -> dict[str, Any]:
@@ -411,6 +416,7 @@ def build_server(
                 natures=natures,
                 same_as=same_as,
                 unlike=unlike,
+                confirmed_by=confirmed_by,
                 attested=attested,
                 statuses=statuses,
                 unjudged=unjudged,
@@ -552,6 +558,7 @@ def _occurrence_query(
     natures: list[Nature] | None,
     same_as: list[str] | None,
     unlike: list[str] | None,
+    confirmed_by: list[str] | None,
     statuses: list[Status] | None,
     limit: int,
     offset: int,
@@ -566,6 +573,7 @@ def _occurrence_query(
         natures=tuple(natures or ()),
         same_as=tuple(same_as or ()),
         unlike=tuple(unlike or ()),
+        confirmed_by=tuple(confirmed_by or ()),
         statuses=tuple(statuses or ()),
         limit=min(max(limit, 1), ERRORS_MAX),
         offset=max(offset, 0),

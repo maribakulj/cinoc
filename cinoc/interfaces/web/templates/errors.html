@@ -75,7 +75,7 @@
         </select>
       </label>
       {% if pipelines|length > 1 %}
-      {% for field, label in (("same_as", t.errors_filter_same_as), ("unlike", t.errors_filter_unlike)) %}
+      {% for field, label in (("same_as", t.errors_filter_same_as), ("unlike", t.errors_filter_unlike), ("confirmed_by", t.errors_filter_confirmed_by)) %}
       <label>{{ label }}
         <select class="input" name="{{ field }}">
           <option value="">—</option>
@@ -110,6 +110,7 @@
         <select class="input" name="order">
           <option value="">{{ t.errors_order_text }}</option>
           <option value="edits"{% if filters.order == 'edits' %} selected{% endif %}>{{ t.errors_order_edits }}</option>
+          <option value="distance"{% if filters.order == 'distance' %} selected{% endif %}>{{ t.errors_order_distance }}</option>
         </select>
       </label>
       <label class="errors-check">
@@ -187,7 +188,7 @@
             <td class="mono">{{ row.document }}</td>
             <td class="mono">{{ row.line if row.line is not none else '—' }}</td>
             <td>{{ kinds.get(row.kind, row.kind) }}</td>
-            <td>{{ types.get(row.error_type, row.error_type) }}</td>
+            <td>{{ types.get(row.error_type, row.error_type) }}{% if filters.order == 'distance' and row.word_distance is not none %} <span class="badge">{{ row.word_distance }}</span>{% endif %}</td>
             <td class="mono err-context">{{ row.before }}<del class="err-ref">{{ row.reference }}</del><ins class="err-hyp">{{ row.hypothesis }}</ins>{{ row.after }}</td>
             {% if page.tolerated %}<td class="mono">{{ row.rule }}</td>{% endif %}
             <td>{{ statuses.get(judged[loop.index0], '') }}</td>

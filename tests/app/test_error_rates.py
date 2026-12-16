@@ -42,12 +42,19 @@ READ = {
 
 @pytest.fixture
 def result(tmp_path: Path) -> Path:
+    return _indexed(tmp_path, TRUTH, READ)
+
+
+def _indexed(
+    tmp_path: Path, truth: dict[str, str], read: dict[str, dict[str, str]]
+) -> Path:
+    """Un run des chaînes de ``read`` sur ``truth``, et son index."""
     documents = []
-    for name, text in TRUTH.items():
+    for name, text in truth.items():
         (tmp_path / f"{name}.png").write_bytes(b"")
         (tmp_path / f"{name}.gt.txt").write_text(text, encoding="utf-8")
-        for label, read in READ.items():
-            (tmp_path / f"{name}.{label}.txt").write_text(read[name], encoding="utf-8")
+        for label, texts in read.items():
+            (tmp_path / f"{name}.{label}.txt").write_text(texts[name], encoding="utf-8")
         documents.append(
             {
                 "id": name,
@@ -76,7 +83,7 @@ def result(tmp_path: Path) -> Path:
                         }
                     ],
                 }
-                for label in READ
+                for label in read
             ],
             "evaluation": {
                 "views": [
@@ -89,7 +96,7 @@ def result(tmp_path: Path) -> Path:
                 ]
             },
             "adapter_kwargs": {
-                f"precomputed:{label}": {"source_label": label} for label in READ
+                f"precomputed:{label}": {"source_label": label} for label in read
             },
         }
     )
@@ -266,3 +273,40 @@ def test_a_judgement_never_lands_by_accident(result: Path) -> None:
             Judgement(status="vt_fausse", author="Ada", places=(known, unknown)),
         )
     assert list_notes(result) == ()  # toutes, ou aucune
+
+
+def test_a_word_replaced_by_another_real_word(tmp_path: Path) -> None:
+    """Deux écarts pareils au compte des éditions : l'un est un mot mal lu, l'autre un
+    autre mot de la langue. L'autre chaîne, qui lit la VT, la confirme."""
+    result = _indexed(
+        tmp_path,
+        {"a": "dit Monseigneur au roi", "b": "bon jour Monsieur"},
+        {
+            "alpha": {"a": "dit Monsieur au roi", "b": "bon jonr Monsieur"},
+            "beta": {"a": "dit Monseigneur au roi", "b": "bon jour Monsieur"},
+        },
+    )
+    replaced = search_occurrences(
+        result, OccurrenceQuery(error_types=("replaced_word",))
+    )
+    assert {(r.truth_word, r.read_word) for r in replaced.rows} == {
+        ("Monseigneur", "Monsieur")
+    }
+    farthest = search_occurrences(result, OccurrenceQuery(order="distance"))
+    assert farthest.rows[0].read_word == "Monsieur"
+    assert farthest.rows[-1].read_word == "jonr"
+    assert farthest.rows[-1].word_distance == pytest.approx(0.4)
+    confirmed = OccurrenceQuery(pipelines=("alpha",), confirmed_by=("beta",))
+    assert search_occurrences(result, confirmed).total == farthest.total
+    # Une chaîne ne se confirme pas elle-même.
+    alone = OccurrenceQuery(pipelines=("alpha",), confirmed_by=("alpha",))
+    assert search_occurrences(result, alone).total == 0
+    rates = _rates(result, without_types=("replaced_word",))
+    assert rates["alpha"].kept_edits == 1
+
+
+def test_a_pipeline_that_errs_there_confirms_nothing(result: Path) -> None:
+    """« ou » : les deux lisent « on », aucune ne confirme la VT."""
+    query = OccurrenceQuery(pipelines=("alpha",), confirmed_by=("beta",))
+    confirmed = search_occurrences(result, query).rows
+    assert {r.error_type for r in confirmed} == {"dash", "old_spelling"}

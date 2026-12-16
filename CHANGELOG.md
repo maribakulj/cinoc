@@ -766,6 +766,11 @@ suivantes ne les répètent pas.
   score publié) ; `cinoc errors judge` et les cases de la page *Erreurs* donnent le
   même avis à plusieurs erreurs ; outil MCP `errors_rates`. L'index des erreurs
   passe au schéma 8 : un index existant est à reconstruire.
+- **Mots remplacés** (D-444) : un type d'erreur `replaced_word` reconnaît un mot lu
+  comme un autre mot réel que sa forme n'explique pas (« Monseigneur » lu
+  « Monsieur »), par une distance entre lettres ; tri par distance
+  (`--order distance`) et filtre « VT confirmée par » une autre chaîne
+  (`--confirmed-by`). L'index des erreurs passe au schéma 9 : à reconstruire.
 - **Nouveau run** (D-442) : la page part d'une question — comparer des chaînes,
   contrôler une segmentation (`--qc-segmentation`, jusque-là en ligne de commande
   seulement), corriger un ALTO —, n'offre que les corpus qui peuvent y répondre et

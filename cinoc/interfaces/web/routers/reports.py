@@ -26,7 +26,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import HTMLResponse, Response
 
 from cinoc.adapters.images import crop_bytes, thumbnail_bytes
-from cinoc.adapters.storage.error_index_store import GroupBy
+from cinoc.adapters.storage.error_index_store import GroupBy, OccurrenceOrder
 from cinoc.app.alto_store import AltoStore
 from cinoc.app.document_errors import line_box
 from cinoc.app.error_index import ErrorIndexError, index_path_for
@@ -178,12 +178,13 @@ def build_reports_router(
         contains: str | None = None,
         same_as: Annotated[list[str] | None, Query()] = None,
         unlike: Annotated[list[str] | None, Query()] = None,
+        confirmed_by: Annotated[list[str] | None, Query()] = None,
         attested: bool | None = None,
         status: Annotated[list[Status] | None, Query()] = None,
         unjudged: bool = False,
         tolerated: bool = False,
         group_by: GroupBy | None = None,
-        order: Literal["text", "edits"] = "text",
+        order: OccurrenceOrder = "text",
         limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = 50,
         offset: Annotated[int, Query(ge=0)] = 0,
     ) -> dict[str, object]:
@@ -206,6 +207,7 @@ def build_reports_router(
             natures=tuple(nature or ()),
             same_as=tuple(same_as or ()),
             unlike=tuple(unlike or ()),
+            confirmed_by=tuple(confirmed_by or ()),
             attested=attested,
             statuses=tuple(status or ()),
             unjudged=unjudged,

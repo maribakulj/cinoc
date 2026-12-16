@@ -39,6 +39,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from cinoc.domain.errors import CinocError
 from cinoc.evaluation.occurrences import Occurrence, occurrences
+from cinoc.evaluation.word_shape import WordPair, whole_words
 from cinoc.formats.text.normalization import strip_diacritics
 
 #: Ce que dit un type : une autre façon d'écrire le même signe (un tiret long pour
@@ -66,7 +67,9 @@ class Shape(BaseModel):
     l'occurrence ; ``before`` doit finir le contexte qui précède, ``after``
     commencer celui qui suit. ``equal_ignoring`` : les deux côtés, non vides,
     sont le même texte une fois la casse ou les accents ignorés — ce que deux
-    motifs, chacun sur son côté, ne savent pas dire."""
+    motifs, chacun sur son côté, ne savent pas dire. ``replaced_word`` : le mot entier
+    où tombe l'occurrence est lu comme un autre mot réel, que sa forme n'explique pas
+    (``evaluation.word_shape``)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -75,19 +78,23 @@ class Shape(BaseModel):
     before: str | None = None
     after: str | None = None
     equal_ignoring: Literal["case", "diacritics"] | None = None
+    replaced_word: Literal[True] | None = None
 
     @model_validator(mode="after")
     def _compiles(self) -> Shape:
-        if not any((self.reference, self.hypothesis, self.equal_ignoring)):
+        if not any(
+            (self.reference, self.hypothesis, self.equal_ignoring, self.replaced_word)
+        ):
             raise ValueError(
-                "une forme dit au moins reference, hypothesis ou equal_ignoring"
+                "une forme dit au moins reference, hypothesis, equal_ignoring ou "
+                "replaced_word"
             )
         for pattern in (self.reference, self.hypothesis, self.before, self.after):
             if pattern is not None:
                 re.compile(pattern)
         return self
 
-    def matches(self, occurrence: Occurrence) -> bool:
+    def matches(self, occurrence: Occurrence, words: WordPair) -> bool:
         return (
             _full(self.reference, occurrence.reference)
             and _full(self.hypothesis, occurrence.hypothesis)
@@ -99,6 +106,7 @@ class Shape(BaseModel):
                 self.after is None or re.match(self.after, occurrence.after) is not None
             )
             and _same(self.equal_ignoring, occurrence)
+            and (self.replaced_word is None or words.replaced)
         )
 
 
@@ -136,8 +144,8 @@ class ErrorType(BaseModel):
             raise ValueError("libellés attendus : fr et en, non vides")
         return value
 
-    def matches(self, occurrence: Occurrence) -> bool:
-        return any(shape.matches(occurrence) for shape in self.shapes)
+    def matches(self, occurrence: Occurrence, words: WordPair) -> bool:
+        return any(shape.matches(occurrence, words) for shape in self.shapes)
 
 
 class ErrorTypes(BaseModel):
@@ -149,10 +157,11 @@ class ErrorTypes(BaseModel):
     #: SHA-256 du fichier : l'index la garde, un autre jeu le fait reconstruire.
     digest: str
 
-    def classify(self, occurrence: Occurrence) -> str:
-        """Le type de ``occurrence`` : la première règle qui la reconnaît."""
+    def classify(self, occurrence: Occurrence, words: WordPair) -> str:
+        """Le type de ``occurrence``, qui tombe dans les mots ``words`` : la première
+        règle qui la reconnaît."""
         for rule in self.rules:
-            if rule.matches(occurrence):
+            if rule.matches(occurrence, words):
                 return rule.id
         return OTHER
 
@@ -209,7 +218,18 @@ def load_error_types() -> ErrorTypes:
 
 
 def _types(rules: ErrorTypes, reference: str, hypothesis: str) -> set[str]:
-    return {rules.classify(o) for o in occurrences(reference, hypothesis)}
+    """Les types d'une paire d'exemple, dont tout mot lu est tenu pour un mot réel."""
+    return {
+        rules.classify(
+            o,
+            WordPair(
+                truth=whole_words(reference, o.ref_start, o.ref_end),
+                read=whole_words(hypothesis, o.hyp_start, o.hyp_end),
+                known=True,
+            ),
+        )
+        for o in occurrences(reference, hypothesis)
+    }
 
 
 def _same(ignored: str | None, occurrence: Occurrence) -> bool:

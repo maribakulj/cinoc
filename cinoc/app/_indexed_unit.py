@@ -44,6 +44,7 @@ from cinoc.evaluation.occurrences import (
 from cinoc.evaluation.region_attribution import RegionPair, layout_pairs
 from cinoc.evaluation.representations import prepare_text, text_folder
 from cinoc.evaluation.statistics import EditCounts, ErrorCounts
+from cinoc.evaluation.word_shape import WordPair, whole_words
 from cinoc.formats._geometry import Box, geometry_box
 
 #: Ce qui sépare, dans les textes rangés, une région de la suivante : hors de
@@ -267,15 +268,6 @@ def _letters(text: str) -> list[str]:
     return _LETTERS.findall(text.casefold())
 
 
-def _whole_words(text: str, start: int, end: int) -> str:
-    """``text[start:end]`` étendu, de chaque côté, jusqu'au blanc."""
-    while start > 0 and not text[start - 1].isspace():
-        start -= 1
-    while end < len(text) and not text[end].isspace():
-        end += 1
-    return text[start:end]
-
-
 def _region_spans(
     pairs: tuple[RegionPair, ...], numbers: dict[tuple[Box, str], int]
 ) -> list[tuple[int, int, int]]:
@@ -375,17 +367,23 @@ def _record(
     words: frozenset[str],
 ) -> OccurrenceRecord:
     reference, hypothesis = texts
-    read = _whole_words(hypothesis, occurrence.hyp_start, occurrence.hyp_end)
+    read = whole_words(hypothesis, occurrence.hyp_start, occurrence.hyp_end)
     letters = _letters(read)
+    pair = WordPair(
+        truth=whole_words(reference, occurrence.ref_start, occurrence.ref_end),
+        read=read,
+        known=all(word in words for word in letters) if letters else None,
+    )
     return OccurrenceRecord(
         *key,
         **occurrence.model_dump(),
         line=line,
         rule=rule,
-        error_type=types.classify(occurrence),
-        truth_word=_whole_words(reference, occurrence.ref_start, occurrence.ref_end),
-        read_word=read,
-        attested=all(word in words for word in letters) if letters else None,
+        error_type=types.classify(occurrence, pair),
+        truth_word=pair.truth,
+        read_word=pair.read,
+        attested=pair.known,
+        word_distance=pair.distance,
     )
 
 

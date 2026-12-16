@@ -9,7 +9,8 @@
 # l'occurrence (reference = ce que la VT attend, hypothesis = ce qui est lu),
 # et au besoin sur la fin du contexte qui précède (before) ou le début de celui
 # qui suit (after) ; equal_ignoring: case | diacritics = les deux côtés sont le même
-# texte une fois la casse ou les accents ignorés.
+# texte une fois la casse ou les accents ignorés ; replaced_word: true = le mot entier est
+# lu comme un autre mot de la VT, que sa forme n'explique pas (evaluation/word_shape.py).
 
 - id: unreadable_truth
   nature: truth
@@ -328,6 +329,22 @@
     negative:
       - ["1er prix", "2er prix"]
 
+- id: replaced_word
+  nature: error
+  labels:
+    fr: mot remplacé par un autre mot réel (Monseigneur → Monsieur)
+    en: word replaced by another real word (Monseigneur → Monsieur)
+  shapes:
+    - {replaced_word: true}
+  examples:
+    positive:
+      - ["dit Monseigneur alors", "dit Monsieur alors"]
+      - ["ils ont encloué le canon", "ils ont enlevé le canon"]
+    negative:
+      - ["le jour mais", "le jour mois"]
+      - ["il avait sommeil", "il avait somme"]
+      - ["la maison", "la rnaison"]
+
 - id: punctuation
   nature: error
   labels:
@@ -452,7 +469,7 @@
     - {reference: "(?s).+", hypothesis: "(?s).{4,}"}
   examples:
     positive:
-      - ["un cri grave", "un cri xyxyx"]
+      - ["un cri grave", "un cri xy zxy"]
     negative:
       - ["journal", "jonrnal"]
       - ["dans ville", "dans la ville"]
