@@ -38,7 +38,8 @@ def test_csp_is_strict() -> None:
     assert "script-src 'self';" in CONTENT_SECURITY_POLICY
     assert "script-src 'self' " not in CONTENT_SECURITY_POLICY
     assert "connect-src 'self'" in CONTENT_SECURITY_POLICY
-    assert "form-action 'none'" in CONTENT_SECURITY_POLICY
+    # Les filtres et la recherche sont des formulaires GET vers notre origine.
+    assert "form-action 'self'" in CONTENT_SECURITY_POLICY
 
 
 def test_is_huggingface_space_reads_space_id(monkeypatch: pytest.MonkeyPatch) -> None:

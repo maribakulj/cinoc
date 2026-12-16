@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}{{ t.compare_title }}{% endblock %}
+{% macro rows(items, detailed) %}
+{% for d in items %}
+<tr>
+  <th scope="row">{{ d.pipeline }}</th>
+  {% if detailed %}<td>{{ d.view }}</td>{% endif %}
+  <td>{{ d.metric if detailed else d.metric|upper }}</td>
+  <td class="num">{{ d.a }}</td><td class="num">{{ d.b }}</td><td class="num"><strong>{{ d.delta }}</strong></td>
+  <td class="num">{{ d.support_a }}</td><td class="num">{{ d.support_b }}</td>
+</tr>
+{% endfor %}
+{% endmacro %}
+{% macro head(detailed) %}
+<thead><tr>
+  <th scope="col">{{ t.history_col_pipeline }}</th>
+  {% if detailed %}<th scope="col">{{ t.history_col_view }}</th>{% endif %}
+  <th scope="col">{{ t.history_col_metric }}</th>
+  <th scope="col" class="num">A</th><th scope="col" class="num">B</th>
+  <th scope="col" class="num">{{ t.compare_col_delta if detailed else t.compare_col_points }}</th>
+  <th scope="col" class="num">{{ t.compare_col_support }} A</th><th scope="col" class="num">{{ t.compare_col_support }} B</th>
+</tr></thead>
+{% endmacro %}
+{% block main %}
+<header class="page-head">
+  <h1 class="page-title">{{ t.compare_title }}</h1>
+  <a class="btn" href="/?lang={{ lang }}">{{ t.compare_back }}</a>
+</header>
+{% if problem %}
+<section class="sec"><p class="empty">{{ problem }}</p></section>
+{% else %}
+<section class="sec">
+  <dl class="compare-sides">
+    {% for s in sides %}
+    <div><dt>{{ s.label }}</dt><dd><a href="{{ s.href }}">{{ s.title }}</a><br>{{ s.corpus }}, {{ s.date }}</dd></div>
+    {% endfor %}
+  </dl>
+  {% if issues or compositions %}
+  <div class="compare-issues">
+    {% for issue in issues %}<p>{{ issue|safe }}</p>{% endfor %}
+    {% for pair in compositions %}
+    <p><strong>{{ pair.pipeline }}</strong> : {% for d in pair.differences %}<span class="mono">{{ d.label() }}</span> {{ d.value_a or "—" }} → {{ d.value_b or "—" }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+<section class="sec">
+  {% if headline %}
+  <div class="sec-title">{{ t.compare_headline.format(view=view) }}</div>
+  <p class="hint">{{ t.compare_reading }}</p>
+  <div class="table-wrap"><table class="data">{{ head(false) }}<tbody>{{ rows(headline, false) }}</tbody></table></div>
+  {% else %}
+  <p class="empty">{{ t.compare_no_common }}</p>
+  {% endif %}
+  <details class="compare-all">
+    <summary>{{ t.compare_all.format(n=deltas|length) }}</summary>
+    <div class="table-wrap"><table class="data">{{ head(true) }}<tbody>{{ rows(deltas, true) }}</tbody></table></div>
+  </details>
+</section>
+{% endif %}
+{% endblock %}

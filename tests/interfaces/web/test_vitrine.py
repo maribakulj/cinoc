@@ -161,7 +161,7 @@ def test_home_lists_and_links_reports(tmp_path: Path) -> None:
     resp = _client(tmp_path).get("/")
     assert resp.status_code == 200
     assert "text/html" in resp.headers["content-type"]
-    assert 'href="/reports/run1"' in resp.text
+    assert 'href="/reports/run1?lang=fr"' in resp.text
     # lien de téléchargement ZIP (saveur dossier) à côté de chaque rapport
     assert 'href="/reports/run1/bundle.zip"' in resp.text
     # pas d'export ALTO pour ce run → pas de lien ALTO mort
