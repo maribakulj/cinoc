@@ -25,7 +25,10 @@ cer:
     invisible characters removed, every whitespace run reduced to one
     space). 0 = perfect transcription; above 1 if the output gets
     longer. The per-line CER applies the same formula to each line,
-    capped at 1.
+    capped at 1. If the view declares character_unit: grapheme, the
+    character is the grapheme (a letter and its combining marks count as
+    one, as in OCR-D and dinglehopper); on NFC French the figure is the
+    same.
   measures: >-
     Character-by-character fidelity between the engine output and the ground
     truth, under the view's convention.

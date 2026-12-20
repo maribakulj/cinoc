@@ -153,13 +153,15 @@ L'ordre suit les dépendances : K1, K2 et K6 sont indépendantes ; K4 s'appuie s
 - **Pourquoi différée :** elle lit le même typage des erreurs que K4b, que ni `RunResult` ni le rapport ne portent sans schéma 9 (voir K4b).
 - **Conception proposée :** l'analyse `error_shares` de K4b (vue × chaîne × nature et type : occurrences, éditions, calculées par `app` depuis le même `scored_sink`), dont la section tire les taux pour 10 000 caractères de VT (le `reference_length` du résultat) ; les documents tronqués se lisent déjà sur l'axe de validité publié. La chaîne de référence est déclarée dans la vue. À décider avec K4b, au mainteneur.
 
-### K6. Le graphème comme unité de caractère
+### K6. Le graphème comme unité de caractère (livrée, D-453)
 
-- **Livre :**
-  - un champ de vue `character_unit: codepoint | grapheme`. Le CER se calcule sur la suite des graphèmes, et les occurrences et les confusions suivent la même unité ;
-  - la segmentation est écrite avec la seule bibliothèque standard (marques combinantes, ZWJ, sélecteurs de variante, paires de régionaux), sinon par une bibliothèque ajoutée sur décision.
-- **Décision :** le défaut des nouvelles specs. Proposé : `grapheme`.
-- **Preuve :** identique au point de code sur du français NFC ; `uͤ` et `q̃` comptent pour un.
+- **Livré :**
+  - `formats/text/graphemes.py` : `graphemes(text)`, clusters de graphèmes étendus (UAX #29) en bibliothèque standard seule (`unicodedata`). Mis en œuvre : GB3 à GB5 (CR LF, contrôles), GB6 à GB8 (jamos hangul), GB9 et GB9a (marques Mn, Me, Mc, ZWNJ, ZWJ, sélecteurs de variante, U+034F, modificateurs d'émoji, étiquettes), GB11 (séquences d'émoji ZWJ, pictogrammes décrits par des plages), GB12 et GB13 (paires d'indicateurs régionaux). Pas mis en œuvre : GB9b (Prepend), GB9c (conjonctions indiques), les exceptions d'UAX à `Mc` ;
+  - un champ de vue `character_unit: codepoint | grapheme`, défaut `codepoint`, absent du JSON quand il vaut le défaut. Il entre dans le protocole avec la vue (`ProtocolDefinition.views`) ;
+  - suivent l'unité : `cer`, `cer_diplo`, `char_accuracy` (la longueur de référence est le nombre de graphèmes) et les confusions de caractères du diagnostic (mêmes alignement et unité que le CER) ;
+  - restent en points de code, et le rapport le dit : le CER par ligne et par région, `cmer`, `fca`, `diacritic_err`, `mufi_err`, `air` et `hcpr`, `punct_er`, la taxonomie, l'index des erreurs (positions dans le texte), le diff surligné, `rewrite_rate`.
+- **Décision A-C6, au mainteneur :** le défaut des nouvelles specs. Proposé : `grapheme`. Il est resté `codepoint` : changer le défaut change les chiffres publiés, les empreintes de protocole et les instantanés. Sur `corpus/37-GT-BNL` (37 pages, 22 138 points de code, tous en NFC) il y a 22 138 graphèmes : le CER est le même dans les deux unités, donc passer au défaut `grapheme` ne change aucun chiffre sur du français NFC ; l'écart ne vient que des marques combinantes sans forme précomposée.
+- **Preuve :** `tests/formats/text/test_graphemes.py`, `tests/evaluation/test_character_unit.py` (`uͤ` et `q̃` comptent pour un, français NFC identique, protocole différent selon l'unité, unité inconnue refusée, corpus de référence).
 
 ## 5. Exécution
 
@@ -181,4 +183,4 @@ L'ordre suit les dépendances : K1, K2 et K6 sont indépendantes ; K4 s'appuie s
 | K4b (parts par type sans index) | différée : schéma, au mainteneur | — |
 | K5a (sondes de fidélité, `rewrite_rate` ; D-452) | en revue | — |
 | K5b (profil de risque) | différée avec K4b : schéma, au mainteneur | — |
-| K6 | à faire | — |
+| K6 (graphème, `character_unit` ; D-453) | en revue ; défaut `grapheme` = décision A-C6, en attente | — |

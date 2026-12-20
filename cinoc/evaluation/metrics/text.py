@@ -13,7 +13,9 @@ dépendance : ``rapidfuzz`` est dans la liste blanche de la couche 3 et déjà
 importé par ``evaluation.diagnostics``. Garder ici deux implémentations écrites
 à la main coûtait un facteur 13 sur la distance, et rendait l'alignement
 inutilisable sur une page entière (11 s et ~420 Mo de matrice Python).
-- CER = distance d'édition au **caractère** / longueur de référence ;
+- CER = distance d'édition au **caractère** / longueur de référence ; le
+  caractère est le point de code ou, si la vue le demande, le graphème
+  (``character_unit``, D-453 : ``cer``, ``cer_diplo``, ``char_accuracy``) ;
 - WER = distance d'édition au **mot** / nombre de mots de référence ;
 - MER (Match Error Rate) = erreurs / (erreurs + correspondances), au mot ;
 - ``wer_words`` = WER sur les mots sans ponctuation en bord (règle OCR-D) ;
@@ -42,7 +44,12 @@ from cinoc.evaluation.context import DocContext
 from cinoc.evaluation.errors import EvaluationError
 from cinoc.evaluation.metric import DocumentMetric, document_metric
 from cinoc.evaluation.statistics import EditCounts, ErrorCounts, canonical_edit_counts
-from cinoc.formats.text import get_builtin_profile, ocrd_words, punctuation_marks
+from cinoc.formats.text import (
+    get_builtin_profile,
+    graphemes,
+    ocrd_words,
+    punctuation_marks,
+)
 
 #: Repli diplomatique minimal (NFC + ſ long → s), appliqué symétriquement par
 #: ``cer_diplo``. L'écart ``cer − cer_diplo`` = part d'erreur **purement
@@ -86,6 +93,12 @@ def _text_pair(ctx: DocContext) -> tuple[str, str]:
     return ctx.reference, ctx.hypothesis
 
 
+def _chars(text: str, ctx: DocContext) -> Sequence[str]:
+    """Les « caractères » de ``text`` selon l'unité de la vue (D-453) : le texte
+    lui-même (points de code) ou la liste de ses graphèmes."""
+    return graphemes(text) if ctx.character_unit == "grapheme" else text
+
+
 def _word_counts(ctx: DocContext) -> EditCounts:
     """(S, D, I, n_réf) canoniques au mot — WER, MER, ``ins_rate``, ``del_rate``."""
     reference, hypothesis = _text_pair(ctx)
@@ -105,7 +118,7 @@ def _word_counts(ctx: DocContext) -> EditCounts:
 )
 def cer(ctx: DocContext) -> EditCounts:
     reference, hypothesis = _text_pair(ctx)
-    return canonical_edit_counts(reference, hypothesis)
+    return canonical_edit_counts(_chars(reference, ctx), _chars(hypothesis, ctx))
 
 
 @document_metric(
@@ -122,7 +135,8 @@ def cer(ctx: DocContext) -> EditCounts:
 def cer_diplomatic(ctx: DocContext) -> EditCounts:
     reference, hypothesis = _text_pair(ctx)
     return canonical_edit_counts(
-        _DIPLOMATIC.normalize(reference), _DIPLOMATIC.normalize(hypothesis)
+        _chars(_DIPLOMATIC.normalize(reference), ctx),
+        _chars(_DIPLOMATIC.normalize(hypothesis), ctx),
     )
 
 
@@ -240,8 +254,9 @@ def char_accuracy(ctx: DocContext) -> ErrorCounts:
     plancher s'applique aux comptes cumulés — ``1 − CER_micro`` tant que le
     CER du corpus ne dépasse pas 1 (B1)."""
     reference, hypothesis = _text_pair(ctx)
+    ref_chars, hyp_chars = _chars(reference, ctx), _chars(hypothesis, ctx)
     return ErrorCounts(
-        errors=_edit_distance(reference, hypothesis), reference_length=len(reference)
+        errors=_edit_distance(ref_chars, hyp_chars), reference_length=len(ref_chars)
     )
 
 

@@ -100,7 +100,9 @@ class ViewCollectors:
         # ligne (sonde comportementale) ; sous le défaut à plat, c'est la vue
         # « texte (lignes) » qui le porte (D-285).
         preserves_newlines = newline_preserved(view)
-        self.diagnostics = DiagnosticsCollector(lines=preserves_newlines)
+        self.diagnostics = DiagnosticsCollector(
+            lines=preserves_newlines, character_unit=view.character_unit
+        )
         self.lines = LinesCollector(enabled=preserves_newlines)
         self.doc_lines = DocumentLinesCollector(enabled=preserves_newlines)
 

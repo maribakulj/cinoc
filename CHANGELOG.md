@@ -744,6 +744,17 @@ suivantes ne les répètent pas.
 
 ### Ajouté
 
+- **Le graphème comme unité de caractère** (D-453) : une vue peut déclarer
+  `character_unit: grapheme` (défaut `codepoint`, absent du JSON : aucun chiffre
+  publié ne change). Le CER, `cer_diplo`, `char_accuracy` et les confusions de
+  caractères comptent alors des clusters de graphèmes étendus (UAX #29, comme
+  OCR-D et dinglehopper) : `uͤ`, `q̃` ou un émoji ZWJ coûtent une édition, non deux
+  ou davantage. Segmentation en bibliothèque standard
+  (`formats/text/graphemes.py`, règles mises en œuvre et écarts documentés) ; l'unité
+  entre dans le protocole avec la vue. Sur `corpus/37-GT-BNL` (français NFC),
+  graphèmes et points de code coïncident, donc le CER aussi. Changer le défaut
+  des nouvelles specs est la décision A-C6, au mainteneur. `RunResult` reste au
+  schéma 8.
 - **Sondes de fidélité : la part des formes diplomatiques que la sortie réécrit**
   (D-452, exploratoire) : un document du corpus peut déclarer `probes:`, des
   formes vérifiées sur l'image et gardées par la vérité terrain (`form`, `kind` :
