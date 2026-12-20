@@ -744,6 +744,17 @@ suivantes ne les répètent pas.
 
 ### Ajouté
 
+- **L'échelle de taux : ce que coûte chaque convention** (D-451) : une vue peut
+  déclarer `ladder:` (des identifiants de `conventions.yaml`, dans l'ordre). Cinoc
+  en tire une vue par échelon, cumulative, repliée par un vrai profil de
+  normalisation défini en données (donc enregistré par contenu au protocole), et
+  note le taux (`cer`, `wer_words`), le rang et le test de rangs de chaque
+  échelon. Une nouvelle section du rapport, « Ce que coûte chaque convention »,
+  les montre et **signale l'échelon où le classement change**. Sans `ladder:`, la
+  première vue texte suit les conventions que la vérité terrain déclare
+  (`ladder: []` l'éteint). Convention inconnue ou répétée, vue sans profil : refus
+  au chargement. `RunResult` reste au schéma 8, aucun chiffre ne change sans
+  échelle. Les parts par type sans index (K4b) sont différées.
 - **La vérité terrain déclare ses conventions et son producteur** (D-450) : le
   corpus accepte un bloc `transcription:` (niveau OCR-D, forme employée pour
   chaque convention de `conventions.yaml`, signes jamais précédés d'une espace,

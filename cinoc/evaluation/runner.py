@@ -176,9 +176,12 @@ def evaluate_run(
         any(document.cluster is not None for document in corpus.documents),
     )
     for view in evaluation.views:
+        # Un échelon de l'échelle de taux (D-451) ne note que ses taux : aucune
+        # analyse, quel que soit le mode demandé.
+        view_actives = frozenset() if view.rung is not None else actives
         series: _Series = {name: {} for name in view.metric_names}
         operational: _Operational = {name: {} for name in view.metric_names}
-        collectors = ViewCollectors(view, actives)
+        collectors = ViewCollectors(view, view_actives)
         #: La **famille** de la vue : les pipelines dont une étape déclare un type
         #: candidat. Un pipeline hors vue n'entre dans aucun agrégat, support,
         #: tri ni test de cette vue, et ses échecs ne changent le support de
@@ -306,7 +309,7 @@ def evaluate_run(
         # Analyses **autonomes** (≠ collecteurs) : elles lisent corpus /
         # pipeline_outputs / usage directement, hors du cycle observe→build.
         calibration = None
-        if actives is None or "calibration" in actives:
+        if view_actives is None or "calibration" in view_actives:
             # Les confiances de l'étape **notée** (D-285, D9) : celles d'un OCR
             # ne disent rien du texte qu'un LLM a corrigé derrière lui.
             calibration = calibration_analysis(
@@ -314,14 +317,16 @@ def evaluate_run(
             )
         if calibration is not None:
             analyses.append(calibration)
-        if "cer" in view.metric_names and (actives is None or "economics" in actives):
+        if "cer" in view.metric_names and (
+            view_actives is None or "economics" in view_actives
+        ):
             economics = economics_analysis(
                 view.name, "cer", series["cer"], usage, manifest, scored=scored_ids
             )
             if economics is not None:
                 analyses.append(economics)
         correction = None
-        if actives is None or "correction" in actives:
+        if view_actives is None or "correction" in view_actives:
             correction = correction_analysis(
                 view,
                 corpus,
@@ -334,7 +339,7 @@ def evaluate_run(
         # Ce qu'un correcteur a **refusé** de changer : invisible dans le texte
         # de sortie, donc invisible partout ailleurs.
         decisions = None
-        if actives is None or "decisions" in actives:
+        if view_actives is None or "decisions" in view_actives:
             undeclared = frozenset(
                 name
                 for name in pipeline_order

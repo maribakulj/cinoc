@@ -116,15 +116,22 @@ L'ordre suit les dépendances : K1, K2 et K6 sont indépendantes ; K4 s'appuie s
 
 ### K4. Le coût de chaque convention, dans le rapport
 
-- **Livre :**
-  - les occurrences et leurs types sont calculés pendant le run ;
-  - le rapport publie la part de chaque nature et de chaque type dans le taux, et le taux sans les conventions. C'est le calcul de `app/error_rates.py`, sans index à reconstruire ;
-  - une **échelle de taux** : une vue peut déclarer `ladder:` (des conventions, cumulées). cinoc en tire les vues dérivées, chacune repliée par une vraie normalisation, avec le taux, le rang et les tests appariés à chaque échelon. Un classement qui change d'un échelon à l'autre est signalé ;
-  - l'échelle par défaut part des conventions déclarées ou signalées.
-- **Preuve :**
-  - les parts somment au taux ;
-  - le dernier échelon est égal au profil qui replie tout ;
-  - un classement inversé est signalé.
+#### K4a. L'échelle de taux (livrée, D-451)
+
+- **Livré :**
+  - une vue déclare `ladder:` (des identifiants de `conventions.yaml`, ordonnés). `app/ladder.py` en tire **une vue ordinaire par échelon** : la vue de départ plus les conventions 1..k, sous un profil défini en données (`custom_profile`), donc enregistré par contenu au protocole. Le moteur ne gagne aucun concept : il note, classe et, en mode détaillé, passe l'inférence appariée de chaque échelon comme de toute vue. Un échelon ne calcule que `cer` et `wer_words`, jamais d'analyse ;
+  - sans `ladder:`, la première vue texte à profil prend les conventions que la VT déclare (`transcription.conventions`) ; `ladder: []` l'éteint. Le défaut reste le mode rapide : l'échelle ne coûte que deux métriques par échelon, et seulement si la VT déclare des conventions ;
+  - une section du rapport, `ladder`, après les mesures clés : taux et rang publié de chaque chaîne à chaque échelon, p du test de rangs, et « Le classement change à cet échelon » quand le tri publié diffère de l'échelon précédent ;
+  - refusés au chargement : convention inconnue ou répétée, vue sans profil, sans texte ou sans `cer`/`wer_words`, profil qui contredit une convention.
+- **`RunResult` :** inchangé (schéma 8). `EvaluationView` gagne `ladder` et `rung`, absents du JSON quand ils valent `None`.
+- **Pas livré :** `punctuation_space` comme convention (une convention n'a qu'une forme canonique : l'espace avant `; : ! ?` en a quatre ; il faut un mappage forme vers canonique, avec la seconde passe de K2) ; viser un échelon dans une hypothèse déclarée.
+- **Preuve :** `tests/app/test_ladder.py` : le dernier échelon égale, à l'exactitude, le profil qui replie tout ; les taux ne croissent jamais ; un classement inversé est signalé à son échelon seulement ; protocole stable.
+
+#### K4b. Les parts par nature et par type, sans index (différée)
+
+- **Visé :** le rapport publie la part de chaque nature et de chaque type dans le taux, et le taux sans les conventions (le calcul de `app/error_rates.py`), sans `cinoc errors build`.
+- **Pourquoi différée :** les occurrences se tirent de l'alignement des textes notés (`scored_sink`, D-406). Ni `RunResult` ni le rapport (couche 7, qui ne lit que lui) ne les portent, et le moteur (couche 3) ne peut pas importer `app/error_types`. Les ranger au run demande d'écrire des occurrences typées dans `RunResult` (schéma 9) ou un index à côté : une décision de schéma et de coût du mode rapide, au mainteneur.
+- **Conception proposée :** une analyse `error_shares` (vue × chaîne × nature et type : occurrences, éditions), calculée par `app` après `evaluate_run` depuis le même `scored_sink`, rangée dans `RunResult.analyses` (un membre de plus dans l'union, comme `sign_inventory`), et une section qui en tire les parts et le taux réduit. Les parts somment au taux (preuve déjà posée par `tests/app/test_error_rates.py`).
 
 ### K5. Le profil de risque des chaînes génératives
 
@@ -157,6 +164,7 @@ L'ordre suit les dépendances : K1, K2 et K6 sont indépendantes ; K4 s'appuie s
 | K2 | en revue (inventaire ; seconde passe à faire) | — |
 | K3a (conventions, profils, types ; D-449) | en revue | — |
 | K3b (`transcription:`, profils sur mesure ; D-450) | en revue | — |
-| K4 | à faire | — |
+| K4a (échelle de taux ; D-451) | en revue | — |
+| K4b (parts par type sans index) | différée : schéma, au mainteneur | — |
 | K5 | à faire | — |
 | K6 | à faire | — |

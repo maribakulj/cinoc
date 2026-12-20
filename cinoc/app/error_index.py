@@ -277,6 +277,8 @@ def indexed_metrics(spec: RunSpec) -> dict[str, str]:
     triage = spec.evaluation.triage
     chosen: dict[str, str] = {}
     for view in spec.evaluation.views:
+        if view.rung is not None:
+            continue  # un échelon de l'échelle de taux n'a pas d'index (D-451)
         declared = (
             (triage.metric,)
             if triage is not None

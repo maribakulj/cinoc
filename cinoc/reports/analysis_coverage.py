@@ -72,7 +72,7 @@ def absence_of(name: str, result: RunResult) -> Absence:
         ArtifactType.ENTITIES in v.candidate_types for v in views
     ):
         return "undeclared"
-    if name == "conformity":
+    if name in {"conformity", "ladder"}:
         return "undeclared"
     if name in {"correction", "decisions"} and not _corrects(result):
         return "undeclared"

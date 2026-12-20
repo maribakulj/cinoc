@@ -36,6 +36,7 @@ from cinoc.adapters.corpus._http import CorpusHttpError, download
 from cinoc.adapters.layout.crop import crop_region
 from cinoc.app.archived_ledger import ArchivedLedger
 from cinoc.app.corpus_hashes import hashed_corpus
+from cinoc.app.ladder import expand_ladders
 from cinoc.app.metric_registry import metric_registry_for
 from cinoc.app.modules.registry import ModuleRegistry
 from cinoc.app.portable_paths import (
@@ -241,11 +242,10 @@ def run(
     messages d'échec y sont relatifs (``app.portable_paths``). Absente, les
     chemins passent tels que la spec les donne.
     """
+    spec = expand_ladders(spec)  # échelons de l'échelle de taux (D-451)
     repetition = _checked_repetition(repetition_id)
     if mode not in ("fresh", "resume", "rescore"):
-        raise OrchestrationError(
-            f"mode {mode!r} inconnu : fresh, resume ou rescore."
-        )
+        raise OrchestrationError(f"mode {mode!r} inconnu : fresh, resume ou rescore.")
     if archived is not None and mode != "rescore":
         raise OrchestrationError(
             f"mode {mode!r} : les records d'une archive ne se relisent qu'en "
