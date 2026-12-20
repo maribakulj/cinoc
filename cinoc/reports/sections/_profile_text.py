@@ -111,6 +111,12 @@ def profile_definition(view: EvaluationView, lang: str) -> str:
             f" ; puis caractères exclus : {escape(view.char_exclude)}",
             f"; then excluded characters: {escape(view.char_exclude)}",
         )
+    if view.character_unit == "grapheme":
+        text += localized(
+            lang,
+            " ; caractère = graphème (UAX #29)",
+            "; character = grapheme (UAX #29)",
+        )
     return text
 
 

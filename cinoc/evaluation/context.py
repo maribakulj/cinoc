@@ -10,6 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from cinoc.domain.documents import FidelityProbe
+from cinoc.domain.evaluation import CharacterUnit
 from cinoc.domain.layout import CanonicalLayout, ResolvedTextLevel
 
 
@@ -48,6 +49,9 @@ class DocContext:
     #: forme passe par le profil de la vue : on la cherche dans le texte normalisé).
     #: Seule ``rewrite_rate`` les lit ; vide hors d'un texte.
     probes: tuple[FidelityProbe, ...] = ()
+    #: L'unité du caractère de la vue (D-453) : ``cer``, ``cer_diplo`` et
+    #: ``char_accuracy`` la lisent.
+    character_unit: CharacterUnit = "codepoint"
 
 
 @dataclass(frozen=True)

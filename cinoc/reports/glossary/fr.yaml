@@ -26,7 +26,10 @@ cer:
     flat_text : NFC, invisibles retirés, tout blanc réduit à une
     espace). 0 = transcription parfaite ; dépasse 1 si la sortie
     rallonge. Le CER par ligne applique la même formule à chaque ligne,
-    plafonnée à 1.
+    plafonnée à 1. Si la vue déclare character_unit: grapheme, le
+    caractère est le graphème (une lettre et ses marques combinantes
+    comptent pour un, comme dans OCR-D et dinglehopper) ; sur du
+    français NFC, le chiffre est le même.
   measures: >-
     La fidélité caractère-à-caractère entre la sortie du moteur et la
     vérité terrain, sous la convention de la vue.

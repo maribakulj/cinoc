@@ -133,6 +133,12 @@ class LadderRung(BaseModel):
     conventions: tuple[str, ...] = Field(min_length=1)
 
 
+#: L'unité du « caractère » des métriques qui comptent des caractères : le point de
+#: code (défaut, Python) ou le graphème (cluster étendu d'UAX #29, comme OCR-D et
+#: dinglehopper). Choisie par la vue, donc écrite au protocole (D-453).
+CharacterUnit = Literal["codepoint", "grapheme"]
+
+
 class EvaluationView(BaseModel):
     """Une vue d'évaluation = une lentille pour comparer des pipelines.
 
@@ -160,6 +166,12 @@ class EvaluationView(BaseModel):
     la vue elle-même, plus les conventions 1..k, sous un profil défini en données.
     Un échelon est une vue ordinaire pour le moteur, qui ne note que ses taux.
     Absents du JSON quand ils valent ``None``.
+    ``character_unit`` : l'unité du caractère de ``cer``, ``cer_diplo`` et
+    ``char_accuracy`` (et des confusions de caractères) : ``codepoint`` (défaut,
+    absent du JSON : aucun chiffre ne change) ou ``grapheme`` (une lettre et ses
+    marques combinantes comptent pour un). Elle entre dans le protocole avec la
+    vue. Les autres analyses et métriques au caractère restent en points de code
+    (D-453).
     ``char_exclude`` filtre des caractères APRÈS
     ``normalization_profile``. ``ignored_dimensions`` est affiché pour
     signaler ce que la comparaison ne dit pas.
@@ -189,6 +201,7 @@ class EvaluationView(BaseModel):
         None
     )
     char_exclude: str | None = Field(default=None, max_length=512)
+    character_unit: CharacterUnit = "codepoint"
     metric_names: tuple[str, ...] = Field(default_factory=tuple)
     ignored_dimensions: tuple[str, ...] = Field(default_factory=tuple)
     warnings: tuple[str, ...] = Field(default_factory=tuple)
@@ -233,6 +246,8 @@ class EvaluationView(BaseModel):
             data.pop("target_step", None)
         if self.custom_profile is None:
             data.pop("custom_profile", None)
+        if self.character_unit == "codepoint":
+            data.pop("character_unit", None)
         if self.ladder is None:
             data.pop("ladder", None)
         if self.rung is None:

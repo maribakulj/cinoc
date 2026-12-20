@@ -277,6 +277,7 @@ class ReferenceProbe:
                         hypothesis=empty,
                         partial=True,
                         probes=self.probes() if isinstance(reference, str) else (),
+                        character_unit=self.view.character_unit,
                     )
                 )
                 if reference is not None and empty is not None
@@ -498,6 +499,7 @@ def _context_for(
             raw_reference=raw_reference if isinstance(raw_reference, str) else None,
             raw_hypothesis=raw if isinstance(raw, str) else None,
             probes=probe.probes() if isinstance(reference, str) else (),
+            character_unit=probe.view.character_unit,
             raw_layouts=(raw_reference, raw)
             if isinstance(raw_reference, CanonicalLayout)
             and isinstance(raw, CanonicalLayout)

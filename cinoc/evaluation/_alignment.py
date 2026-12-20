@@ -213,23 +213,42 @@ def aligned_to_reference(
     return aligned
 
 
-def char_substitutions(reference: str, hypothesis: str) -> Iterator[tuple[str, str]]:
+def _editops(
+    reference: Sequence[Hashable], hypothesis: Sequence[Hashable]
+) -> Iterator[tuple[str, int, int]]:
+    """``(tag, position_réf, position_hyp)`` des éditions : au caractère pour une
+    chaîne, à l'élément (graphème) pour une liste, codée comme :func:`opcodes`."""
+    if isinstance(reference, str) and isinstance(hypothesis, str):
+        ops = Levenshtein.editops(reference, hypothesis)
+    else:
+        ops = Levenshtein.editops(*_codes(reference, hypothesis))
+    for op in ops:
+        yield op.tag, op.src_pos, op.dest_pos
+
+
+def char_substitutions(
+    reference: Sequence[str], hypothesis: Sequence[str]
+) -> Iterator[tuple[str, str]]:
     """``(attendu, produit)`` de chaque substitution de l'alignement caractère.
 
-    Ce sont exactement les S du CER : le compte de :func:`char_counts`.
+    Ce sont exactement les S du CER : le compte de :func:`char_counts`. Les
+    arguments sont des chaînes (points de code) ou des listes de graphèmes
+    (``character_unit``, D-453).
     """
-    for op in Levenshtein.editops(reference, hypothesis):
-        if op.tag == "replace":
-            yield reference[op.src_pos], hypothesis[op.dest_pos]
+    for tag, i, j in _editops(reference, hypothesis):
+        if tag == "replace":
+            yield reference[i], hypothesis[j]
 
 
-def char_counts(reference: str, hypothesis: str) -> tuple[int, int, int]:
+def char_counts(
+    reference: Sequence[str], hypothesis: Sequence[str]
+) -> tuple[int, int, int]:
     """``(substitutions, suppressions, insertions)`` de l'alignement caractère."""
     substitutions = deletions = insertions = 0
-    for op in Levenshtein.editops(reference, hypothesis):
-        if op.tag == "replace":
+    for tag, _, _ in _editops(reference, hypothesis):
+        if tag == "replace":
             substitutions += 1
-        elif op.tag == "delete":
+        elif tag == "delete":
             deletions += 1
         else:
             insertions += 1

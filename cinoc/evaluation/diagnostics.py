@@ -21,6 +21,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Mapping, Sequence
 
+from cinoc.domain.evaluation import CharacterUnit
 from cinoc.evaluation._alignment import (
     aligned_to_reference,
     char_substitutions,
@@ -36,6 +37,7 @@ from cinoc.evaluation.analysis import (
 )
 from cinoc.evaluation.lines import line_cer
 from cinoc.evaluation.result import MetricScore
+from cinoc.formats.text import graphemes
 
 #: Bornes de rendu : assez pour diagnostiquer, pas un dump du corpus.
 _TOP_CONFUSIONS = 10
@@ -44,7 +46,9 @@ _TOP_DOCUMENTS = 5
 _EXCERPT = 160
 
 
-def char_confusions(reference: str, hypothesis: str) -> Counter[tuple[str, str]]:
+def char_confusions(
+    reference: Sequence[str], hypothesis: Sequence[str]
+) -> Counter[tuple[str, str]]:
     """Paires (attendu → produit) des substitutions de l'alignement caractère.
 
     Exactement les S du CER du document (D-286) : la somme des comptes vaut
@@ -53,7 +57,8 @@ def char_confusions(reference: str, hypothesis: str) -> Counter[tuple[str, str]]
     manquait — « France » lu « Franee » n'y donnait aucune paire — et écartait
     les empans de plus de 2 000 caractères : un texte réordonné y perdait ses
     paires, que le CER compte pourtant. ``rapidfuzz`` aligne une page entière
-    en mémoire linéaire (~0,1 s pour 50 000 caractères).
+    en mémoire linéaire (~0,1 s pour 50 000 caractères). Des listes de graphèmes
+    remplacent les chaînes quand la vue compte en graphèmes (D-453).
     """
     return Counter(char_substitutions(reference, hypothesis))
 
@@ -88,7 +93,11 @@ def _excerpt(text: str) -> str:
 class DiagnosticsCollector:
     """Accumule confusions et lignes au fil du scoring d'une vue."""
 
-    def __init__(self, *, lines: bool = True) -> None:
+    def __init__(
+        self, *, lines: bool = True, character_unit: CharacterUnit = "codepoint"
+    ) -> None:
+        #: L'unité des confusions : celle du CER de la vue (D-453).
+        self._unit = character_unit
         #: ``False`` : la vue écrase les sauts de ligne, pas de « pire ligne ».
         self._with_lines = lines
         #: Les confusions suivent l'alignement RapidFuzz : concordent-elles, sur
@@ -101,9 +110,14 @@ class DiagnosticsCollector:
         self, pipeline: str, document_id: str, reference: str, hypothesis: str
     ) -> None:
         bucket = self._confusions.setdefault(pipeline, Counter())
-        bucket.update(char_confusions(reference, hypothesis))
+        if self._unit == "grapheme":
+            ref_chars: Sequence[str] = graphemes(reference)
+            hyp_chars: Sequence[str] = graphemes(hypothesis)
+        else:
+            ref_chars, hyp_chars = reference, hypothesis
+        bucket.update(char_confusions(ref_chars, hyp_chars))
         self._concordant = self._concordant and matches_canonical(
-            reference, hypothesis
+            ref_chars, hyp_chars
         )
         if not self._with_lines:
             return
