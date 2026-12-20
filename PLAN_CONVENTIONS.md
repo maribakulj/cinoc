@@ -93,12 +93,20 @@ L'ordre suit les dépendances : K1, K2 et K6 sont indépendantes ; K4 s'appuie s
 
 ### K3. Les conventions déclarées une fois
 
+#### K3a. Les conventions, les profils et les types reliés
+
+- **Livré (D-449) :**
+  - `formats/text/conventions.yaml` : 21 classes d'équivalence nommées (`apostrophe`, `dash`, `long_s`, `ligature_oe`, `ligature_ae`, `u_v`, `i_j`, `line_end_hyphen`…). Chacune donne son identifiant, ses libellés, ses `forms`, sa forme `canonical`, sa portée (`character` ou `spacing`) et ses exemples positifs et négatifs, rejoués au chargement. YAML, non Python : `yaml` est autorisé en couche 2 ;
+  - les profils intégrés qui ont une table (neuf) la bâtissent depuis une liste d'identifiants (`BUILTIN_PROFILE_CONVENTIONS`), plus leurs réglages indépendants. Les noms sont gardés ; la sortie de chacun des 17 profils est identique au bit près (`as_dict()` donc empreinte du protocole, sorties sur des chaînes piégeuses et sur `corpus/37-GT-BNL`, golden HIPE) ;
+  - chaque règle `nature: convention` d'`error_types.yaml` nomme ses conventions (`conventions:`) ou figure dans une liste fermée de types sans table de caractères (`quote`, `leader_dots`, `superscript`, `punctuation_space`) ; chaque convention est utilisée par un profil ou par un type ; un test vérifie que le type reconnaît chaque forme que sa convention replie.
+- **Écart révélé :** la règle `line_end_hyphen` ne reconnaît pas `‐`, `‑` et `–` en fin de ligne, que le profil `dehyphenated` recolle. L'écart est listé dans le test (`KNOWN_GAPS`), non corrigé : changer la règle change l'index.
+- **Pas livré :** `punctuation_space`, `quote`, `leader_dots` et `superscript` ne sont pas déclarées comme conventions (règles de contexte ou sans forme canonique ; `punctuation_space` entrera avec l'échelle de K4).
+
+#### K3b. La vérité terrain déclare ses conventions (à faire)
+
 - **Livre :**
-  - `conventions.yaml` : des classes d'équivalence nommées (`apostrophe`, `dash`, `long_s`, `ligature`, `quote`, `punctuation_space`, `line_end_hyphen`, `superscript`, `leader_dots`…). Chacune donne ses formes, sa forme canonique, son contexte, et ses exemples positifs et négatifs rejoués au chargement ;
-  - les profils intégrés sont réécrits comme des listes de conventions plus des réglages indépendants, et prouvés identiques avant et après (le golden HIPE reste au bit près). Les noms actuels sont gardés ;
-  - chaque type `convention` d'`error_types.yaml` est relié à une classe, et un test vérifie que les deux descriptions concordent ;
   - le corpus peut déclarer `transcription:` : son niveau, la forme qu'il emploie pour chaque convention, et son producteur (personne, OCR ou modèle). L'inventaire (K2) confronte la déclaration aux données ; le rapport avertit quand une chaîne candidate emploie le producteur de la VT ;
-  - une spec peut déclarer un profil sur mesure, en données. Son contenu va au protocole, comme aujourd'hui.
+  - une spec peut déclarer un profil sur mesure, en données (une liste de conventions plus des réglages). Son contenu va au protocole, comme aujourd'hui.
 - **Lien :** avec D-438 (une sortie d'OCR désignée comme référence est un écart, jamais une erreur), si elle est fusionnée. Le producteur déclaré en est la généralisation.
 
 ### K4. Le coût de chaque convention, dans le rapport
@@ -142,7 +150,8 @@ L'ordre suit les dépendances : K1, K2 et K6 sont indépendantes ; K4 s'appuie s
 | K0 (ce plan) | en revue | — |
 | K1 | en revue | — |
 | K2 | en revue (inventaire ; seconde passe à faire) | — |
-| K3 | à faire | — |
+| K3a (conventions, profils, types ; D-449) | en revue | — |
+| K3b (`transcription:`, profils sur mesure) | à faire | — |
 | K4 | à faire | — |
 | K5 | à faire | — |
 | K6 | à faire | — |

@@ -5,6 +5,8 @@
 # nature : « convention » (le même signe écrit autrement, un tiret long pour un tiret
 # court), « truth » (un défaut de la VT) ou « error » (une lecture fausse). Elle sert à recalculer un taux sans les
 # écarts de convention ; elle ne change aucun chiffre publié.
+# conventions : les identifiants des conventions de formats/text/conventions.yaml que la
+# règle reconnaît (D-449) ; absent quand elle n'a pas de table de caractères.
 # Une forme : des expressions régulières sur le texte entier de chaque côté de
 # l'occurrence (reference = ce que la VT attend, hypothesis = ce qui est lu),
 # et au besoin sur la fin du contexte qui précède (before) ou le début de celui
@@ -27,6 +29,7 @@
 
 - id: ligature
   nature: convention
+  conventions: [ligature_oe, ligature_ae]
   labels:
     fr: ligature (ﬁ, ﬃ, ﬅ, œ…) lue décomposée, ou l'inverse
     en: ligature (ﬁ, ﬃ, ﬅ, œ…) read decomposed, or the reverse
@@ -64,6 +67,7 @@
 
 - id: long_s
   nature: convention
+  conventions: [long_s]
   labels:
     fr: s long (ſ) lu f ou s, ou l'inverse
     en: long s (ſ) read as f or s, or the reverse
@@ -81,6 +85,7 @@
 
 - id: u_v
   nature: convention
+  conventions: [u_v]
   labels:
     fr: u et v confondus
     en: u and v confused
@@ -97,6 +102,7 @@
 
 - id: i_j
   nature: convention
+  conventions: [i_j]
   labels:
     fr: i et j confondus
     en: i and j confused
@@ -112,6 +118,7 @@
 
 - id: apostrophe
   nature: convention
+  conventions: [apostrophe]
   labels:
     fr: apostrophe d'une autre forme (' ’ ʼ ‘)
     en: apostrophe of another form (' ’ ʼ ‘)
@@ -125,6 +132,7 @@
 
 - id: line_end_hyphen
   nature: convention
+  conventions: [line_end_hyphen]
   labels:
     fr: trait d'union de fin de ligne perdu ou ajouté
     en: line-end hyphen lost or added
@@ -153,6 +161,7 @@
 
 - id: dash
   nature: convention
+  conventions: [dash]
   labels:
     fr: tiret d'une autre forme (- – — ⸗ ¬)
     en: dash of another form (- – — ⸗ ¬)

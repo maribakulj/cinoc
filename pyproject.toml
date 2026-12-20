@@ -163,6 +163,8 @@ include = ["cinoc*"]
 "cinoc.recipes" = ["*.yaml", "qc_segmentation/*.yaml"]
 # Types d'erreurs de l'index (donnée, avec leurs exemples rejoués) : D-413.
 "cinoc.app" = ["error_types.yaml"]
+# Conventions d'écriture (donnée, avec leurs exemples rejoués) : D-449.
+"cinoc.formats.text" = ["conventions.yaml"]
 
 # Les ``.md`` sous ``cinoc/`` sont des notes de conception (analyses de couche,
 # plans) : setuptools_scm les ferait entrer dans la roue comme données du
