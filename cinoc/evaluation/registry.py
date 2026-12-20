@@ -53,6 +53,7 @@ def register_default_metrics(registry: MetricRegistry) -> None:
     from cinoc.evaluation.metrics.lines import LINE_METRICS
     from cinoc.evaluation.metrics.ner import NER_METRICS
     from cinoc.evaluation.metrics.philology import PHILOLOGY_METRICS
+    from cinoc.evaluation.metrics.rewrite import REWRITE_METRICS
     from cinoc.evaluation.metrics.structured_data import STRUCTURED_DATA_METRICS
     from cinoc.evaluation.metrics.text import TEXT_METRICS
 
@@ -62,6 +63,7 @@ def register_default_metrics(registry: MetricRegistry) -> None:
         *BOW_METRICS,
         *DIACRITIC_METRICS,
         *PHILOLOGY_METRICS,
+        *REWRITE_METRICS,
         *ARCHAIC_METRICS,
         *LAYOUT_METRICS,
         *LINE_METRICS,

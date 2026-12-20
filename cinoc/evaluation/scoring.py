@@ -44,7 +44,7 @@ from pathlib import Path
 
 from cinoc.domain.artifacts import Artifact, ArtifactType
 from cinoc.domain.corpus import CorpusSpec
-from cinoc.domain.documents import DocumentRef, GroundTruthRef
+from cinoc.domain.documents import DocumentRef, FidelityProbe, GroundTruthRef
 from cinoc.domain.evaluation import EvaluationSpec, EvaluationView
 from cinoc.domain.layout import CanonicalLayout, ResolvedTextLevel
 from cinoc.domain.pipeline import PipelineSpec
@@ -57,7 +57,11 @@ from cinoc.evaluation.ner import EntitySet
 from cinoc.evaluation.projectors import get_projector, projection_qualifiers
 from cinoc.evaluation.regions import localization_qualifiers
 from cinoc.evaluation.registry import MetricRegistry
-from cinoc.evaluation.representations import load_representation, prepare
+from cinoc.evaluation.representations import (
+    load_representation,
+    prepare,
+    prepare_text,
+)
 from cinoc.evaluation.result import (
     Applicability,
     Availability,
@@ -249,6 +253,14 @@ class ReferenceProbe:
         d'abord) : ``order_by_id`` quand elle a rangé un membre sans géométrie."""
         return self._qualifiers.get(reference_type, ())
 
+    def probes(self) -> tuple[FidelityProbe, ...]:
+        """Les sondes de fidélité du document, préparées comme la référence : leur
+        forme passe par le profil de la vue (D-452)."""
+        return tuple(
+            p.model_copy(update={"form": prepare_text(p.form, self.view)})
+            for p in self.document.probes
+        )
+
     def empty_statistic(self, metric: DocumentMetric) -> Counts | None:
         """La statistique de la référence face à une sortie **vide** du type
         noté (toute la référence en suppressions), ``None`` si la métrique n'en
@@ -264,6 +276,7 @@ class ReferenceProbe:
                         reference=reference,
                         hypothesis=empty,
                         partial=True,
+                        probes=self.probes() if isinstance(reference, str) else (),
                     )
                 )
                 if reference is not None and empty is not None
@@ -484,6 +497,7 @@ def _context_for(
             layout_text_level=layout_text_level,
             raw_reference=raw_reference if isinstance(raw_reference, str) else None,
             raw_hypothesis=raw if isinstance(raw, str) else None,
+            probes=probe.probes() if isinstance(reference, str) else (),
             raw_layouts=(raw_reference, raw)
             if isinstance(raw_reference, CanonicalLayout)
             and isinstance(raw, CanonicalLayout)

@@ -31,6 +31,7 @@ UNIT_LABELS: dict[MetricUnit, tuple[str, str]] = {
     MetricUnit.REGION: ("région", "region"),
     MetricUnit.ENTITY: ("entité", "entity"),
     MetricUnit.NUMERIC_SEQUENCE: ("séquence numérique", "numeric sequence"),
+    MetricUnit.PROBE: ("occurrence de sonde", "probe occurrence"),
 }
 
 #: Marque d'en-tête d'une métrique non établie (la même en FR et en EN).

@@ -17,7 +17,11 @@ from pydantic import ValidationError
 
 from cinoc.app.ladder import check_ladders
 from cinoc.app.security import PathSecurityError, validated_path
-from cinoc.app.spec_coherence import check_transcription, check_view_profiles
+from cinoc.app.spec_coherence import (
+    check_probes,
+    check_transcription,
+    check_view_profiles,
+)
 from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.documents import DocumentRef
 from cinoc.domain.errors import CinocError
@@ -89,7 +93,14 @@ def load_run_spec(
         check_ladders(spec)
     except CinocError as exc:
         raise RunSpecError(f"RunSpec invalide : {exc}") from exc
-    return _secure_paths(spec, base, truths_must_exist)
+    secured = _secure_paths(spec, base, truths_must_exist)
+    if truths_must_exist:
+        # Les sondes de fidélité se lisent dans la vérité terrain : chemins résolus.
+        try:
+            check_probes(secured)
+        except CinocError as exc:
+            raise RunSpecError(f"RunSpec invalide : {exc}") from exc
+    return secured
 
 
 def load_corpus_spec(path: str | Path) -> CorpusSpec:
@@ -245,6 +256,12 @@ def _relative_document(document: DocumentRef, base: Path) -> dict[str, object]:
         entree["cluster"] = document.cluster
     if document.metadata:
         entree["metadata"] = dict(document.metadata)
+    if document.probes:
+        # Les sondes de fidélité déclarées (D-452) : les perdre à l'écriture ferait
+        # taire ``rewrite_rate`` au corpus relu.
+        entree["probes"] = [
+            probe.model_dump(mode="json") for probe in document.probes
+        ]
     return entree
 
 

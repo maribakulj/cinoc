@@ -21,12 +21,16 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from cinoc.domain.artifacts import ArtifactType
 from cinoc.domain.errors import CinocError
 from cinoc.domain.pipeline import PipelineSpec, PipelineStep
 from cinoc.domain.run_spec import RunSpec
 from cinoc.evaluation.errors import EvaluationError
+from cinoc.evaluation.metrics.rewrite import occurrences
 from cinoc.evaluation.producer import producer_matches
+from cinoc.evaluation.registry import MetricRegistry, register_default_metrics
 from cinoc.evaluation.representations import view_profile
+from cinoc.evaluation.scoring import ReferenceProbe
 from cinoc.evaluation.sign_inventory import SPACE_BEFORE
 from cinoc.formats.text.conventions import check_declared_forms
 from cinoc.pipeline.protocols import ParamValue
@@ -156,6 +160,37 @@ def check_view_profiles(spec: RunSpec) -> None:
             )
 
 
+def check_probes(spec: RunSpec) -> None:
+    """Les sondes de fidélité (D-452) : dans chaque vue qui note ``rewrite_rate``, la
+    forme de chaque sonde — **normalisée par le profil de la vue**, comme la
+    métrique la cherche — figure dans la vérité terrain **normalisée** du document.
+    Une sonde absente de la vérité terrain (coquille de la déclaration, ou forme que
+    le profil replie en autre chose) est refusée, document et sonde nommés."""
+    views = [v for v in spec.evaluation.views if "rewrite_rate" in v.metric_names]
+    documents = [d for d in spec.corpus.documents if d.probes]
+    if not views or not documents:
+        return
+    registry = MetricRegistry()
+    register_default_metrics(registry)
+    for view in views:
+        for document in documents:
+            scored = ReferenceProbe(view, document, registry)
+            reference = scored.reference(ArtifactType.RAW_TEXT)
+            if not isinstance(reference, str):
+                raise SpecCoherenceError(
+                    f"document {document.id!r} : des sondes de fidélité sont "
+                    f"déclarées, mais la vue {view.name!r} n'y lit aucune vérité "
+                    "terrain texte."
+                )
+            for raw, probe in zip(document.probes, scored.probes(), strict=True):
+                if not occurrences(reference, probe.form):
+                    raise SpecCoherenceError(
+                        f"document {document.id!r} : la sonde {raw.form!r} "
+                        f"({raw.kind}) ne figure pas dans sa vérité terrain "
+                        f"(vue {view.name!r}, texte normalisé par son profil)."
+                    )
+
+
 def producer_notes(spec: RunSpec) -> tuple[str, ...]:
     """Les pipelines qui emploient le producteur de la vérité terrain : un
     avertissement, jamais un refus (``PLAN_CONVENTIONS`` § 1.4). Même règle que le
@@ -183,6 +218,7 @@ def check(spec: RunSpec) -> None:
     check_transcription(spec)
     check_view_profiles(spec)
     check_ladders(spec)
+    check_probes(spec)
     check_region_class_settings(spec)
     # Un ALTO lu contre la vérité extraite de lui-même : zéro par construction,
     # pour une spec écrite à la main comme pour une recette (D-307).
@@ -235,6 +271,7 @@ def views_without_truth(spec: RunSpec) -> tuple[str, ...]:
 __all__ = [
     "SpecCoherenceError",
     "check",
+    "check_probes",
     "check_region_class_settings",
     "check_transcription",
     "check_view_profiles",
