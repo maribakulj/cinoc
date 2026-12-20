@@ -52,7 +52,9 @@ def _boundaries(reference: str, hypothesis: str) -> tuple[list[int], list[int]]:
     elle est dans sa portion."""
     begins = [0] * len(reference)
     ends = [0] * len(reference)
-    for tag, i1, i2, j1, j2 in opcodes(reference, hypothesis):
+    for op in opcodes(reference, hypothesis):
+        tag, i1, i2 = op.tag, op.src_start, op.src_end
+        j1, j2 = op.dest_start, op.dest_end
         if tag == "insert":
             continue
         width = j2 - j1
