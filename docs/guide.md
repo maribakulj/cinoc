@@ -295,6 +295,41 @@ A target that some pipeline of the run does not have is refused when the spec is
 
 **Normalisation.** A view that names no `normalization_profile` gets `flat_text`: NFC, invisible characters removed, and every whitespace run — line breaks included — reduced to one space, so an engine that unrolls its lines is not charged one substitution per line. Curly and straight apostrophes, long s and the like stay distinct: content equivalences belong to the corpus's own convention, a named view — `flat_apostrophes` for a corpus that writes its apostrophes either way, `faithful_copy` for a ground truth transcribed as a faithful copy, which keeps its hyphenation, punctuation and spaces: straight or curly apostrophe, `¬`, `‐` (U+2010), `‑` (U+2011, non‑breaking) or `-` hyphen, thin, no‑break or plain space count as one sign, and nothing is joined or forgiven (D-436). `normalization_profile: null` asks for the raw comparison. Every planned run — any recipe, correction included — also scores text under a second view, `texte (lignes)` (`keep_line_breaks`: line breaks counted), when the ground truth has lines — it carries the per-line analysis and is the figure to set beside dinglehopper's, which counts the line break. The report writes each view's profile, and what it means, next to its figure.
 
+**Declaring what the ground truth is.** A corpus may carry an optional `transcription:` block (K3b, D-450): its level, the form it uses for each writing convention, and who produced it.
+
+```yaml
+corpus:
+  name: bnl-presse
+  transcription:
+    level: ocrd-2                    # ocrd-1 | ocrd-2 | ocrd-3 | other
+    conventions:                     # convention id (formats/text/conventions.yaml) -> form the GT writes
+      apostrophe: "’"                # one of its forms, or its canonical form
+      dash: "—"
+    no_space_before: ";:!?"          # the GT never puts a space before these signs
+    producer:                        # who produced the GT: human | ocr | model
+      kind: model
+      name: mistral-5-flash
+      family: mistral                # optional
+```
+
+An unknown convention id, or a form that is not one of that convention's forms or its canonical form, is refused when the spec is loaded (`--check`, `cinoc run` and the web spec upload alike), naming it. The sign inventory reads the block: a flagged sign the ground truth declares is shown as a *declared convention* (an expected gap, no longer a question), a flagged sign the data contradict as a *declaration contradicted*; an undeclared one stays an open question. Only signs the inventory already flags are judged. The producer drives a warning, never a refusal: a pipeline with a step whose adapter name or `model` setting contains the producer's `name` or `family` (case-insensitive substring, three characters at least) is advantaged by construction, since a ground truth produced by a model favours that model and its family. `cinoc run --check` prints the note, and the report marks the pipeline with a warning next to its scores in *Key measures*. A `human` producer matches nothing; the rule does not see an aliased model or a family named otherwise. The declaration changes no metric.
+
+**A profile a view defines.** A view may define its own normalisation profile as data instead of naming a built-in one: `normalization_profile` is then its name (not a built-in's), and `custom_profile` its definition — the fields of a profile plus `conventions`, a list of convention ids whose substitutions are added to its table.
+
+```yaml
+evaluation:
+  views:
+  - name: texte
+    candidate_types: [raw_text]
+    normalization_profile: bnl_presse
+    custom_profile:
+      conventions: [apostrophe, dash, long_s]
+      whitespace: flat
+      caseless: false
+```
+
+The definition is validated when the spec is loaded (an unknown field or convention is refused; so is a built-in's name, or one name defined differently by two views). The protocol records the profile by **content** (the expanded substitution table), so two runs with the same definition have the same protocol, and an inline profile with a built-in's content scores exactly like it. It is reachable from the web through the full-spec door, like the CLI (the web run form only offers built-in names), and `cinoc list profiles --preview` accepts the same `conventions` key.
+
 **LLM and VLM settings.** The four providers (`openai`, `anthropic`, `mistral`, `ollama`) — and `mistral_ocr` — require a `model` in `adapter_kwargs` (no default: see `cinoc list models`); in a recipe, a chain's upstream OCR step takes its own (`--set ocr.model=…`, or the OCR step's field on the page). They take the same settings, with the same defaults: `temperature: 0`, `seed: 0`, `max_tokens: 8192`, `top_p` left to the provider; `ollama` adds `num_ctx: 16384` (its own default silently truncates the input). The manifest records the **effective** values, defaults included — the requested `model`, the `role`, the `prompt` (the default one when none is set) and the endpoint (`base_url`: the instance's own for `openai`, see below; Anthropic's own for `anthropic` — `ANTHROPIC_BASE_URL` is **no longer read**, only warned about; the `host` for `ollama`; written without credentials) — next to the model the provider says it **served** (`served_models` of each step's record, read in the run's execution lines — not in the manifest: `gpt-4o-mini` asked, `gpt-4o-mini-2024-07-18` served; *unknown* when a remote answer does not say). Costs are priced on the served model when it is known; one missing from the price table shows as "unknown price", never as zero. Anthropic's API no longer accepts `temperature`/`top_p` and has no seed: setting one there is refused, and the manifest says `null`. A response cut by its token limit is not scored as complete: the unit is marked `truncated` — scored on its actual output, and listed as such in the report, the JSON and the CSV. A refused or failed generation makes the unit fail (`engine`).
 
 ```yaml

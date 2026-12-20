@@ -120,6 +120,13 @@ PARITE: dict[str, str] = {
     # route à part : c'est la recette `alto_corrige`, lancée par
     # `POST /api/runs` (D-298).
     "GET /api/recipes": "cli:list",
+    # K3b (D-450) : la déclaration `transcription:` du corpus et un profil défini par
+    # une vue (`custom_profile`) sont des champs de la spec : la porte « spec
+    # complète » et `cinoc run SPEC.yaml` les lisent, les contrôlent (`--check`) et
+    # les avertissent par les mêmes fonctions d'`app`. Le formulaire web de
+    # recettes ne construit que des vues à profil intégré : il ne les offre pas, et
+    # le dit ici plutôt que de les omettre en silence. L'aperçu de normalisation
+    # (`cinoc list profiles --preview`) accepte la clé `conventions`.
     "POST /api/runs/spec": "cli:run",
     # L'état d'un job, son annulation et son flux d'événements n'existent que
     # parce que le web exécute **en arrière-plan**. En CLI le run est au premier

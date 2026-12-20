@@ -173,6 +173,42 @@ def _view_block(view: EvaluationView, lang: str) -> str:
     )
 
 
+def _transcription_rows(m: RunManifest, lang: str) -> str:
+    """Ce que la vérité terrain déclare d'elle-même (K3b) : niveau, producteur,
+    conventions. Rien quand le corpus ne déclare rien."""
+    declared = None if m.corpus is None else m.corpus.transcription
+    if declared is None:
+        return ""
+    rows = ""
+    if declared.level is not None:
+        rows += _kv(
+            localized(lang, "Niveau de transcription (VT)", "Transcription level (GT)"),
+            escape(declared.level),
+        )
+    if declared.producer is not None:
+        p = declared.producer
+        family = f", {escape(p.family)}" if p.family else ""
+        rows += _kv(
+            localized(lang, "Producteur de la VT", "Ground truth producer"),
+            f"{escape(p.kind)} : {escape(p.name)}{family}",
+        )
+    if declared.conventions or declared.no_space_before:
+        shown = [f"{k} → {v}" for k, v in sorted(declared.conventions.items())]
+        if declared.no_space_before:
+            shown.append(
+                localized(
+                    lang,
+                    f"jamais d’espace avant {declared.no_space_before}",
+                    f"never a space before {declared.no_space_before}",
+                )
+            )
+        rows += _kv(
+            localized(lang, "Conventions de la VT", "Ground truth conventions"),
+            escape(" ; ".join(shown)),
+        )
+    return rows
+
+
 class MethodologySection:
     """Méthodologie & reproductibilité — appendice toujours visible."""
 
@@ -217,6 +253,7 @@ class MethodologySection:
                 escape(m.code_version),
             )
             + _identity_rows(m, lang)
+            + _transcription_rows(m, lang)
         )
         views = "".join(_view_block(v, lang) for v in m.view_specs)
         views_html = (

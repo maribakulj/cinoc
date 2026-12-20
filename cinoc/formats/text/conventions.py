@@ -21,6 +21,7 @@ ici (K3b).
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from functools import cache
 from importlib import resources
 from typing import Any, Literal
@@ -178,11 +179,29 @@ def convention_table(*convention_ids: str) -> dict[str, str]:
     return load_conventions().table(*convention_ids)
 
 
+def check_declared_forms(declared: Mapping[str, str]) -> None:
+    """Refuse une déclaration ``{convention: forme}`` dont l'identifiant est
+    inconnu ou dont la forme n'est ni l'une des ``forms`` de la convention ni sa
+    forme canonique (une VT « déclare » une des écritures que la convention
+    réunit, pas une autre)."""
+    conventions = load_conventions()
+    for convention_id, form in declared.items():
+        convention = conventions.get(convention_id)
+        allowed = (*convention.forms, convention.canonical)
+        if form not in allowed:
+            shown = ", ".join(repr(f) for f in allowed)
+            raise ConventionError(
+                f"convention {convention_id!r} : la forme {form!r} n'en est pas "
+                f"une ; formes admises : {shown}."
+            )
+
+
 __all__ = [
     "SCOPES",
     "Convention",
     "ConventionError",
     "Conventions",
+    "check_declared_forms",
     "convention_table",
     "load_conventions",
     "parse_conventions",

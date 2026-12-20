@@ -24,6 +24,11 @@ from collections.abc import Mapping
 from cinoc.domain.errors import CinocError
 from cinoc.domain.pipeline import PipelineSpec, PipelineStep
 from cinoc.domain.run_spec import RunSpec
+from cinoc.evaluation.errors import EvaluationError
+from cinoc.evaluation.producer import producer_matches
+from cinoc.evaluation.representations import view_profile
+from cinoc.evaluation.sign_inventory import SPACE_BEFORE
+from cinoc.formats.text.conventions import check_declared_forms
 from cinoc.pipeline.protocols import ParamValue
 
 
@@ -112,12 +117,70 @@ def declared_labels(
     return frozenset(labels) if labels is not None else None
 
 
+def check_transcription(spec: RunSpec) -> None:
+    """La déclaration ``transcription`` du corpus : chaque convention nommée existe
+    dans ``conventions.yaml``, la forme est l'une des siennes, et
+    ``no_space_before`` ne cite que des signes que l'inventaire sait suivre."""
+    declared = spec.corpus.transcription
+    if declared is None:
+        return
+    try:
+        check_declared_forms(declared.conventions)
+    except CinocError as exc:
+        raise SpecCoherenceError(f"corpus : transcription : {exc}") from exc
+    unknown = sorted(set(declared.no_space_before) - set(SPACE_BEFORE))
+    if unknown:
+        raise SpecCoherenceError(
+            f"corpus : transcription : 'no_space_before' cite {unknown} ; signes "
+            f"admis : {SPACE_BEFORE}."
+        )
+
+
+def check_view_profiles(spec: RunSpec) -> None:
+    """Un profil défini par une vue (``custom_profile``) se construit, ne prend pas
+    le nom d'un profil intégré, et deux vues qui le nomment le définissent pareil
+    (le protocole l'enregistre sous son nom)."""
+    seen: dict[str, object] = {}
+    for view in spec.evaluation.views:
+        if view.custom_profile is None:
+            continue
+        try:
+            view_profile(view)
+        except EvaluationError as exc:
+            raise SpecCoherenceError(f"vue {view.name!r} : {exc}") from exc
+        name = str(view.normalization_profile)
+        if seen.setdefault(name, view.custom_profile) != view.custom_profile:
+            raise SpecCoherenceError(
+                f"vue {view.name!r} : le profil {name!r} est défini autrement par "
+                "une autre vue ; un nom ne désigne qu'une définition."
+            )
+
+
+def producer_notes(spec: RunSpec) -> tuple[str, ...]:
+    """Les pipelines qui emploient le producteur de la vérité terrain : un
+    avertissement, jamais un refus (``PLAN_CONVENTIONS`` § 1.4). Même règle que le
+    rapport (``evaluation.producer``)."""
+    transcription = spec.corpus.transcription
+    if transcription is None or transcription.producer is None:
+        return ()
+    name = transcription.producer.name
+    return tuple(
+        f"le pipeline {m.pipeline!r} emploie {m.found_in!r}, qui correspond au "
+        f"producteur déclaré de la vérité terrain ({name!r}, reconnu par "
+        f"{m.declared!r}) : avantagé par construction, à ne pas classer contre "
+        "les autres sans le dire."
+        for m in producer_matches(transcription, spec.pipelines, spec.adapter_kwargs)
+    )
+
+
 def check(spec: RunSpec) -> None:
     """Tous les contrôles de cohérence. Lève au **premier** manquement."""
     # Importé ici : ``alto_corpus`` tire le dépôt de corpus, qui n'a rien à faire
     # dans le chargement de ce module (et le cycle serait réel).
     from cinoc.app.alto_corpus import refuse_self_reference  # noqa: PLC0415
 
+    check_transcription(spec)
+    check_view_profiles(spec)
     check_region_class_settings(spec)
     # Un ALTO lu contre la vérité extraite de lui-même : zéro par construction,
     # pour une spec écrite à la main comme pour une recette (D-307).
@@ -171,7 +234,10 @@ __all__ = [
     "SpecCoherenceError",
     "check",
     "check_region_class_settings",
+    "check_transcription",
+    "check_view_profiles",
     "declared_labels",
     "independence_note",
+    "producer_notes",
     "views_without_truth",
 ]

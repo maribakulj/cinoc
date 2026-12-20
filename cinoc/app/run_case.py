@@ -118,6 +118,7 @@ def check_run(
     coherence.check(spec)
     notes = check_spec_models(spec, live=live_models) + qc_check_notes(spec)
     notes += coherence.views_without_truth(spec)
+    notes += coherence.producer_notes(spec)
     check_spec_settings(spec, registry)
     return notes
 

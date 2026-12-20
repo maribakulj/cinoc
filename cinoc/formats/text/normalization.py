@@ -29,6 +29,7 @@ from __future__ import annotations
 import logging
 import re
 import unicodedata
+from collections.abc import Mapping
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -347,8 +348,42 @@ class NormalizationProfile(BaseModel):
         raw = safe_load_yaml(text) or {}
         if not isinstance(raw, dict):
             raise ValueError("profil YAML invalide (objet attendu).")
-        raw.setdefault("name", "custom")
-        return cls(**raw)
+        return cls.from_declaration(str(raw.pop("name", "custom")), raw)
+
+    @classmethod
+    def from_declaration(
+        cls, name: str, declaration: Mapping[str, Any]
+    ) -> NormalizationProfile:
+        """Bâtit un profil depuis une **déclaration en données** (K3b, D-450).
+
+        ``declaration`` porte les champs du profil (sans ``name``, donné à part)
+        et, en plus, ``conventions`` : une liste d'identifiants de
+        ``conventions.yaml`` dont la table s'ajoute à ``diplomatic_table`` (deux
+        formes contradictoires sont refusées). Le profil rendu n'a que des champs
+        ordinaires : son ``as_dict()`` écrit la table développée, c'est elle que le
+        protocole enregistre. ``ValueError`` (champ inconnu ou invalide) ou
+        ``ConventionError`` (identifiant inconnu, tables contradictoires).
+        """
+        raw = dict(declaration)
+        if "name" in raw:
+            raise ValueError(
+                "le nom du profil est donné à part, pas dans sa définition."
+            )
+        ids = raw.pop("conventions", ())
+        if isinstance(ids, str) or not isinstance(ids, (list, tuple)):
+            raise ValueError("'conventions' : une liste d'identifiants est attendue.")
+        table = convention_table(*ids)
+        explicit = raw.pop("diplomatic_table", {})
+        if not isinstance(explicit, Mapping):
+            raise ValueError("'diplomatic_table' : un mappage est attendu.")
+        for form, replacement in explicit.items():
+            if table.setdefault(form, replacement) != replacement:
+                raise ValueError(
+                    f"table diplomatique : {form!r} est replié vers deux formes "
+                    f"({table[form]!r} par les conventions, {replacement!r} "
+                    "par la table)."
+                )
+        return cls(name=name, diplomatic_table=table, **raw)
 
 
 # ---------------------------------------------------------------------------

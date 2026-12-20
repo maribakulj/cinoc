@@ -744,6 +744,17 @@ suivantes ne les répètent pas.
 
 ### Ajouté
 
+- **La vérité terrain déclare ses conventions et son producteur** (D-450) : le
+  corpus accepte un bloc `transcription:` (niveau OCR-D, forme employée pour
+  chaque convention de `conventions.yaml`, signes jamais précédés d'une espace,
+  producteur : personne, OCR ou modèle). Un identifiant ou une forme inconnus
+  sont refusés au chargement de la spec. L'inventaire des signes distingue une
+  convention déclarée (plus une question) d'une déclaration contredite par les
+  données. Une chaîne dont une étape emploie le producteur déclaré, ou sa
+  famille, est signalée « avantagée par construction » par `cinoc run --check`
+  et dans les mesures clés du rapport. Une vue peut aussi définir son profil en
+  données (`custom_profile`, avec une liste `conventions`) ; son contenu entre
+  au protocole. Aucun chiffre ne change ; `RunResult` reste au schéma 8.
 - **Conventions d'écriture déclarées une fois** (D-449) : `conventions.yaml`
   (couche 2) nomme 21 classes d'équivalence (apostrophe, tiret, s long, ligatures
   œ et æ, u/v, i/j, césure de fin de ligne…), chacune avec ses exemples rejoués

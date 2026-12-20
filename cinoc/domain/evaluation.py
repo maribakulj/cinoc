@@ -18,9 +18,10 @@ from __future__ import annotations
 
 from collections.abc import Collection, Sequence
 from enum import StrEnum
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -33,6 +34,7 @@ from pydantic import (
 
 from cinoc.domain.artifacts import ArtifactType
 from cinoc.domain.errors import CinocError
+from cinoc.domain.frozen import frozen_mapping
 from cinoc.domain.projection import ProjectionSpec
 
 #: Profil de normalisation d'une vue qui n'en nomme aucun (D-271, D-285) :
@@ -132,6 +134,12 @@ class EvaluationView(BaseModel):
     invisibles retirés, blancs écrasés) ; ``None`` **explicite** demande la
     comparaison brute (aucune normalisation). Le nom est toujours écrit dans
     le ``RunResult`` : un lecteur sait quelle convention a produit le chiffre.
+    ``custom_profile`` : la **définition en données** d'un profil propre à la vue
+    (champs de ``NormalizationProfile`` + ``conventions``, liste d'identifiants de
+    ``conventions.yaml``) ; ``normalization_profile`` en est alors le nom, qui ne
+    peut pas être celui d'un profil intégré. Son contenu entre dans le protocole,
+    comme celui d'un profil intégré. Validé au chargement de la spec
+    (``app.spec_coherence``), absent du JSON quand il vaut ``None``.
     ``char_exclude`` filtre des caractères APRÈS
     ``normalization_profile``. ``ignored_dimensions`` est affiché pour
     signaler ce que la comparaison ne dit pas.
@@ -156,6 +164,9 @@ class EvaluationView(BaseModel):
     )
     normalization_profile: str | None = Field(
         default=DEFAULT_NORMALIZATION_PROFILE, max_length=128
+    )
+    custom_profile: Annotated[dict[str, Any], AfterValidator(frozen_mapping)] | None = (
+        None
     )
     char_exclude: str | None = Field(default=None, max_length=512)
     metric_names: tuple[str, ...] = Field(default_factory=tuple)
@@ -198,6 +209,8 @@ class EvaluationView(BaseModel):
         data: dict[str, Any] = handler(self)
         if self.target_step is None:
             data.pop("target_step", None)
+        if self.custom_profile is None:
+            data.pop("custom_profile", None)
         return data
 
     def accepts(self, artifact_type: ArtifactType) -> bool:
