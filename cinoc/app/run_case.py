@@ -39,6 +39,7 @@ from pydantic import BaseModel, ConfigDict
 from cinoc.adapters.layout.saknussemm_correct import BILLED_PRODUCERS
 from cinoc.adapters.llm._base import DEFAULT_MAX_TOKENS
 from cinoc.app import spec_coherence as coherence
+from cinoc.app.ladder import expand_ladders
 from cinoc.app.models import check_spec_models
 from cinoc.app.modules import ModuleRegistry
 from cinoc.app.modules.registry import check_spec_settings
@@ -243,7 +244,7 @@ def plan_run(
         ),
         views=tuple(
             (v.name, tuple(v.metric_names), v.target_step)
-            for v in spec.evaluation.views
+            for v in expand_ladders(spec).evaluation.views
         ),
         notes=notes,
         independence=coherence.independence_note(spec),

@@ -16,11 +16,13 @@ from cinoc.reports.csv_export import run_result_csv
 from cinoc.reports.embedded import inline_script
 from cinoc.reports.glossary_panel import glossary_chrome_link, glossary_dialog
 from cinoc.reports.html import escape, render_document
+from cinoc.reports.ladder_views import without_rungs
 from cinoc.reports.section import Html, Section, SectionContext
 
 #: Libellés FR des sections pour le sommaire (deeplinks) ; repli = nom brut.
 _SECTION_LABELS = {
     "sign_inventory": "Écarts systématiques",
+    "ladder": "Échelle de taux",
     "key_measures": "Mesures clés",
     "overview": "Vue d'ensemble",
     "corpus_composition": "Composition du corpus",
@@ -56,6 +58,7 @@ _SECTION_LABELS = {
 #: l'``aria-label`` des blocs quand le rapport est rendu en anglais (``?lang=en``).
 _SECTION_LABELS_EN = {
     "sign_inventory": "Systematic differences",
+    "ladder": "Rate ladder",
     "key_measures": "Key measures",
     "overview": "Overview",
     "corpus_composition": "Corpus composition",
@@ -110,8 +113,8 @@ _SPINE_LABEL = {"fr": "Sommaire", "en": "Contents"}
 #: ``methodology``). Garde-fou : ``test_groups_cover_grouped_sections``.
 _GROUPS: tuple[tuple[str, str, str, str, tuple[str, ...]], ...] = (
     ("rapport", "key", "Mesures clés", "Key measures",
-     ("sign_inventory", "key_measures", "overview", "corpus_composition",
-      "composition", "applicability")),
+     ("sign_inventory", "key_measures", "ladder", "overview",
+      "corpus_composition", "composition", "applicability")),
     ("rapport", "compare", "Comparaison", "Engine comparison",
      ("by_engine", "paired_comparison", "dispersion")),
     ("rapport", "crosses", "Inférence et recouvrement",
@@ -151,7 +154,7 @@ _WIDE_SECTIONS: frozenset[str] = frozenset({
     # replie sur trois lignes et le montage devient illisible — c'est-à-dire
     # que la section rate précisément ce pour quoi elle existe.
     "composition",
-    "sign_inventory",
+    "sign_inventory", "ladder",
     "key_measures", "overview", "by_engine", "paired_comparison",
     "engine_profiles", "conformity",
     "structured_data", "ner", "lines", "economics", "cross_engine",
@@ -378,10 +381,13 @@ class ReportRenderer:
     ) -> list[tuple[str, str]]:
         """Les sections que ``result`` remplit, avec leur HTML."""
         rendered: list[tuple[str, str]] = []
+        # Les échelons de l'échelle de taux (D-451) ne se lisent que dans leur
+        # section : les autres ne voient que les vues déclarées.
+        declared = without_rungs(result)
         for section in sections:
             if section.requires and not set(section.requires) <= known:
                 continue  # no-orphan : métriques requises absentes
-            html = section.render(result, ctx)
+            html = section.render(result if section.name == "ladder" else declared, ctx)
             if html is not None:
                 rendered.append((section.name, html))
         return rendered
@@ -434,6 +440,7 @@ def default_report_renderer() -> ReportRenderer:
     from cinoc.reports.sections.engine_duel import EngineDuelSection
     from cinoc.reports.sections.engine_profile import EngineProfileSection
     from cinoc.reports.sections.key_measures import KeyMeasuresSection
+    from cinoc.reports.sections.ladder import LadderSection
     from cinoc.reports.sections.lines import LinesSection
     from cinoc.reports.sections.methodology import MethodologySection
     from cinoc.reports.sections.ner import NerSection
@@ -452,6 +459,7 @@ def default_report_renderer() -> ReportRenderer:
         (
             SignInventorySection(),
             KeyMeasuresSection(),
+            LadderSection(),
             OverviewSection(),
             CorpusCompositionSection(),
             CompositionSection(),

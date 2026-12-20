@@ -15,6 +15,7 @@ from pathlib import Path
 import yaml
 from pydantic import ValidationError
 
+from cinoc.app.ladder import check_ladders
 from cinoc.app.security import PathSecurityError, validated_path
 from cinoc.app.spec_coherence import check_transcription, check_view_profiles
 from cinoc.domain.corpus import CorpusSpec
@@ -85,6 +86,7 @@ def load_run_spec(
         # profils définis par une vue) se refusent au chargement.
         check_transcription(spec)
         check_view_profiles(spec)
+        check_ladders(spec)
     except CinocError as exc:
         raise RunSpecError(f"RunSpec invalide : {exc}") from exc
     return _secure_paths(spec, base, truths_must_exist)

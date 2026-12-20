@@ -127,6 +127,10 @@ PARITE: dict[str, str] = {
     # recettes ne construit que des vues à profil intégré : il ne les offre pas, et
     # le dit ici plutôt que de les omettre en silence. L'aperçu de normalisation
     # (`cinoc list profiles --preview`) accepte la clé `conventions`.
+    # K4 (D-451) : l'échelle de taux (`ladder:` d'une vue, ou celle des conventions
+    # que la VT déclare) est de même un champ de la spec ; `plan_run` et le run la
+    # développent en vues, pour les deux transports. Le formulaire de recettes n'en
+    # offre pas.
     "POST /api/runs/spec": "cli:run",
     # L'état d'un job, son annulation et son flux d'événements n'existent que
     # parce que le web exécute **en arrière-plan**. En CLI le run est au premier

@@ -330,6 +330,20 @@ evaluation:
 
 The definition is validated when the spec is loaded (an unknown field or convention is refused; so is a built-in's name, or one name defined differently by two views). The protocol records the profile by **content** (the expanded substitution table), so two runs with the same definition have the same protocol, and an inline profile with a built-in's content scores exactly like it. It is reachable from the web through the full-spec door, like the CLI (the web run form only offers built-in names), and `cinoc list profiles --preview` accepts the same `conventions` key.
 
+**The rate ladder: what each convention costs.** A view may declare `ladder:`, an ordered list of convention ids. Cinoc derives one extra view per rung — the view itself plus conventions 1..k folded on top of its profile, k = 1..n — each normalised by a real profile built from data (so its full content enters the protocol, like `custom_profile`), and scores `cer` and `wer_words` (never any analysis) on each. The last rung is exactly the profile that folds every convention of the ladder.
+
+```yaml
+evaluation:
+  views:
+  - name: texte
+    candidate_types: [raw_text]
+    normalization_profile: flat_text
+    metric_names: [cer, wer_words]
+    ladder: [apostrophe, dash, long_s]   # strict, then + apostrophe, + dash, + long_s
+```
+
+Without `ladder:`, the first text view with a profile follows the conventions the ground truth declares (`corpus.transcription.conventions`, in their order); `ladder: []` switches that off. It adds two metrics per rung and nothing else, so the fast mode stays the default (D-313). The report gets a section, *What each convention costs*, right after the key measures: for each pipeline, its rate and its published rank at each rung, the rank-test p of the rung, and a flag — **The ranking changes at this rung (+ convention)** — wherever the published ranking differs from the previous rung's. The other sections show only the declared views. An unknown or repeated convention, a view without a profile (`normalization_profile: null`), a view that scores neither `cer` nor `wer_words`, or a profile that contradicts a convention, is refused when the spec is loaded. A declared hypothesis cannot target a rung (rungs do not exist when the spec is validated). `punctuation_space` is not a ladder step yet. Like `custom_profile`, the ladder is a spec field: it is reachable from the web through the full-spec door and from `cinoc run SPEC.yaml`; the web recipe form does not offer it.
+
 **LLM and VLM settings.** The four providers (`openai`, `anthropic`, `mistral`, `ollama`) — and `mistral_ocr` — require a `model` in `adapter_kwargs` (no default: see `cinoc list models`); in a recipe, a chain's upstream OCR step takes its own (`--set ocr.model=…`, or the OCR step's field on the page). They take the same settings, with the same defaults: `temperature: 0`, `seed: 0`, `max_tokens: 8192`, `top_p` left to the provider; `ollama` adds `num_ctx: 16384` (its own default silently truncates the input). The manifest records the **effective** values, defaults included — the requested `model`, the `role`, the `prompt` (the default one when none is set) and the endpoint (`base_url`: the instance's own for `openai`, see below; Anthropic's own for `anthropic` — `ANTHROPIC_BASE_URL` is **no longer read**, only warned about; the `host` for `ollama`; written without credentials) — next to the model the provider says it **served** (`served_models` of each step's record, read in the run's execution lines — not in the manifest: `gpt-4o-mini` asked, `gpt-4o-mini-2024-07-18` served; *unknown* when a remote answer does not say). Costs are priced on the served model when it is known; one missing from the price table shows as "unknown price", never as zero. Anthropic's API no longer accepts `temperature`/`top_p` and has no seed: setting one there is refused, and the manifest says `null`. A response cut by its token limit is not scored as complete: the unit is marked `truncated` — scored on its actual output, and listed as such in the report, the JSON and the CSV. A refused or failed generation makes the unit fail (`engine`).
 
 ```yaml

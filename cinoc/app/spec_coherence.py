@@ -178,9 +178,11 @@ def check(spec: RunSpec) -> None:
     # Importé ici : ``alto_corpus`` tire le dépôt de corpus, qui n'a rien à faire
     # dans le chargement de ce module (et le cycle serait réel).
     from cinoc.app.alto_corpus import refuse_self_reference  # noqa: PLC0415
+    from cinoc.app.ladder import check_ladders  # noqa: PLC0415
 
     check_transcription(spec)
     check_view_profiles(spec)
+    check_ladders(spec)
     check_region_class_settings(spec)
     # Un ALTO lu contre la vérité extraite de lui-même : zéro par construction,
     # pour une spec écrite à la main comme pour une recette (D-307).

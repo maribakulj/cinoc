@@ -120,6 +120,18 @@ class MetricSpec(BaseModel):
         return sorted(value)
 
 
+class LadderRung(BaseModel):
+    """Ce qui fait d'une vue **un échelon** de l'échelle de taux d'une autre
+    (D-451) : le nom de la vue de départ et les conventions repliées **en plus**
+    de son profil, cumulées (le premier échelon en replie une, le dernier toutes
+    celles de l'échelle)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    base: str = Field(min_length=1, max_length=128)
+    conventions: tuple[str, ...] = Field(min_length=1)
+
+
 class EvaluationView(BaseModel):
     """Une vue d'évaluation = une lentille pour comparer des pipelines.
 
@@ -140,6 +152,13 @@ class EvaluationView(BaseModel):
     peut pas être celui d'un profil intégré. Son contenu entre dans le protocole,
     comme celui d'un profil intégré. Validé au chargement de la spec
     (``app.spec_coherence``), absent du JSON quand il vaut ``None``.
+    ``ladder`` : l'**échelle de taux** de la vue (D-451), une liste ordonnée
+    d'identifiants de ``conventions.yaml``. ``None`` (défaut) : l'échelle que le
+    corpus déclare (``transcription.conventions``), pour la première vue texte ;
+    ``()`` : aucune. ``app.ladder`` en tire **une vue par échelon** (``rung``) :
+    la vue elle-même, plus les conventions 1..k, sous un profil défini en données.
+    Un échelon est une vue ordinaire pour le moteur, qui ne note que ses taux.
+    Absents du JSON quand ils valent ``None``.
     ``char_exclude`` filtre des caractères APRÈS
     ``normalization_profile``. ``ignored_dimensions`` est affiché pour
     signaler ce que la comparaison ne dit pas.
@@ -173,6 +192,8 @@ class EvaluationView(BaseModel):
     ignored_dimensions: tuple[str, ...] = Field(default_factory=tuple)
     warnings: tuple[str, ...] = Field(default_factory=tuple)
     target_step: str | None = Field(default=None, min_length=1, max_length=128)
+    ladder: tuple[str, ...] | None = None
+    rung: LadderRung | None = None
 
     @field_validator("candidate_types")
     @classmethod
@@ -211,6 +232,10 @@ class EvaluationView(BaseModel):
             data.pop("target_step", None)
         if self.custom_profile is None:
             data.pop("custom_profile", None)
+        if self.ladder is None:
+            data.pop("ladder", None)
+        if self.rung is None:
+            data.pop("rung", None)
         return data
 
     def accepts(self, artifact_type: ArtifactType) -> bool:
@@ -479,6 +504,7 @@ __all__ = [
     "Hypothesis",
     "InferenceEstimand",
     "InferenceFamilies",
+    "LadderRung",
     "MetricCategory",
     "MetricSpec",
     "MetricUnit",
