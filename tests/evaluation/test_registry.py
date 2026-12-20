@@ -40,6 +40,7 @@ def test_default_metrics_registration_is_idempotent() -> None:
         "ner_f1_exact",
         "numseq_strict",
         "numseq_value",
+        "punct_er",
         "reading_order_coverage",
         "reading_order_tau",
         "reference_group_cer",
@@ -54,6 +55,7 @@ def test_default_metrics_registration_is_idempotent() -> None:
         "searchability",
         "unanchored_trigrams",
         "wer",
+        "wer_words",
         "word_accuracy",
     )
 
@@ -82,11 +84,13 @@ def test_get_and_select_by_input_types() -> None:
         "unanchored_trigrams",
         "ins_rate",
         "wer",
+        "wer_words",
         "word_accuracy",
         "mer",
         "mufi_err",
         "numseq_strict",
         "numseq_value",
+        "punct_er",
         "searchability",
     }
     layout_metrics = registry.for_input_types(

@@ -10,6 +10,8 @@ REAL_METRICS = (
     "cer",
     "cer_diplo",
     "wer",
+    "wer_words",
+    "punct_er",
     "mer",
     "del_rate",
     "ins_rate",

@@ -55,7 +55,7 @@ Far beyond CER/WER — every family ships with its own report section, and every
 
 The families:
 
-- **Character / word** — CER, diplomatic CER, WER, MER, median/min/max, Gini concentration.
+- **Character / word** — CER, diplomatic CER, WER, MER, median/min/max, Gini concentration; and two metrics that keep punctuation out of the word count: `wer_words` (words split on whitespace, punctuation stripped at the start and end of each word — the OCR‑D evaluation rule: `trois ;` against `trois;` costs nothing) and `punct_er` (edit distance over the sequence of punctuation marks, per reference mark: a wrong mark is counted here, not in `wer_words`). `wer` itself still splits on whitespace, like jiwer.
 - **Philology** — diacritics, MUFI (Medieval Unicode) overlap, abbreviations, early‑modern forms, modern‑archive conventions, Roman numerals, archaism rates (AIR/HCPR).
 - **HIPE conformity** — cMER under the HIPE‑OCRepair norm, micro/macro, JSONL export.
 - **Correction balance** *(the "did the LLM help?" family)* — improvement/regression/no‑change triplet, pcis, change ratio (CCR), **over‑normalisation** (correct words the corrector degraded), **heavy‑insertion** flags, consecutive‑edit runs, worst regressions. When the corrector reports its own **decisions**, the report also shows what it *refused* to change, and why — a refusal is a result, not a silence.

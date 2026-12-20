@@ -15,7 +15,10 @@ importé par ``evaluation.diagnostics``. Garder ici deux implémentations écrit
 inutilisable sur une page entière (11 s et ~420 Mo de matrice Python).
 - CER = distance d'édition au **caractère** / longueur de référence ;
 - WER = distance d'édition au **mot** / nombre de mots de référence ;
-- MER (Match Error Rate) = erreurs / (erreurs + correspondances), au mot.
+- MER (Match Error Rate) = erreurs / (erreurs + correspondances), au mot ;
+- ``wer_words`` = WER sur les mots sans ponctuation en bord (règle OCR-D) ;
+- ``punct_er`` = distance d'édition sur la suite des signes de ponctuation /
+  leur nombre dans la référence.
 
 ``jiwer`` sert d'**oracle de parité** (tests, dépendance *dev*) — jamais importé
 par le code de production. Cas dégénérés (référence vide) explicites.
@@ -39,7 +42,7 @@ from cinoc.evaluation.context import DocContext
 from cinoc.evaluation.errors import EvaluationError
 from cinoc.evaluation.metric import DocumentMetric, document_metric
 from cinoc.evaluation.statistics import EditCounts, ErrorCounts, canonical_edit_counts
-from cinoc.formats.text import get_builtin_profile
+from cinoc.formats.text import get_builtin_profile, ocrd_words, punctuation_marks
 
 #: Repli diplomatique minimal (NFC + ſ long → s), appliqué symétriquement par
 #: ``cer_diplo``. L'écart ``cer − cer_diplo`` = part d'erreur **purement
@@ -139,6 +142,46 @@ def wer(ctx: DocContext) -> EditCounts:
 
 
 @document_metric(
+    name="wer_words",
+    finalize=st.edit_rate,
+    terms=st.edit_terms,
+    input_types=(ArtifactType.RAW_TEXT, ArtifactType.RAW_TEXT),
+    category=MetricCategory.ADAPTED,
+    unit=MetricUnit.WORD,
+    description=(
+        "WER sur les mots sans ponctuation : découpe aux blancs, ponctuation "
+        "retirée en tête et en fin de mot (règle OCR-D)."
+    ),
+    higher_is_better=False,
+    tags=frozenset({"text", "edit_distance", "word"}),
+)
+def wer_words(ctx: DocContext) -> EditCounts:
+    reference, hypothesis = _text_pair(ctx)
+    return canonical_edit_counts(ocrd_words(reference), ocrd_words(hypothesis))
+
+
+@document_metric(
+    name="punct_er",
+    finalize=st.edit_rate,
+    terms=st.edit_terms,
+    input_types=(ArtifactType.RAW_TEXT, ArtifactType.RAW_TEXT),
+    category=MetricCategory.EXPLORATORY,
+    unit=MetricUnit.CHARACTER,
+    description=(
+        "Taux d'erreur de ponctuation : distance d'édition sur la suite des "
+        "signes de ponctuation / nombre de signes de la référence."
+    ),
+    higher_is_better=False,
+    tags=frozenset({"text", "edit_distance", "punctuation"}),
+)
+def punct_er(ctx: DocContext) -> EditCounts:
+    reference, hypothesis = _text_pair(ctx)
+    return canonical_edit_counts(
+        punctuation_marks(reference), punctuation_marks(hypothesis)
+    )
+
+
+@document_metric(
     name="mer",
     finalize=st.match_error_rate,
     input_types=(ArtifactType.RAW_TEXT, ArtifactType.RAW_TEXT),
@@ -231,6 +274,8 @@ TEXT_METRICS: tuple[DocumentMetric, ...] = (
     mer,
     deletion_rate,
     insertion_rate,
+    wer_words,
+    punct_er,
 )
 
 __all__ = [
@@ -241,6 +286,8 @@ __all__ = [
     "deletion_rate",
     "insertion_rate",
     "mer",
+    "punct_er",
     "wer",
+    "wer_words",
     "word_accuracy",
 ]

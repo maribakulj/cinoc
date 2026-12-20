@@ -14,8 +14,8 @@ consommateurs. La finalisation est déclarée **par métrique** (``cer`` et
 ``ins_rate`` partagent ``EditCounts`` et ne se finalisent pas pareil).
 
 - ``EditCounts`` (S, D, I, n_réf) **canoniques** — taux d'édition et MER :
-  ``cer``, ``cer_diplo``, ``wer``, ``ins_rate``, ``del_rate``, ``mer``,
-  ``cmer`` ;
+  ``cer``, ``cer_diplo``, ``wer``, ``wer_words``, ``punct_er``, ``ins_rate``,
+  ``del_rate``, ``mer``, ``cmer`` ;
 - ``ErrorCounts`` (erreurs, n_réf) — exactitudes (``char_accuracy``,
   ``word_accuracy``, ``fca``) et texte par région (``region_cer``,
   ``line_identity_cer``) ;

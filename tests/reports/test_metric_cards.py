@@ -46,7 +46,7 @@ E, A, X = (
 CATEGORIES: dict[str, MetricCategory] = {
     "cer": E, "wer": E, "mer": E, "cmer": E,
     "cer_diplo": A, "char_accuracy": A, "word_accuracy": A, "fca": A,
-    "del_rate": A, "ins_rate": A,
+    "del_rate": A, "ins_rate": A, "wer_words": A, "punct_er": X,
     "bow_precision": A, "bow_recall": A, "bow_f1": A, "searchability": A,
     "region_cer": A, "region_detection": A, "line_identity_cer": A,
     "reading_order_tau": A, "ner_f1": A, "ner_f1_exact": A,
@@ -116,6 +116,8 @@ _TEXT_COUNTS = {
     MetricUnit.WORD: 4,
     MetricUnit.CHARACTER_TRIGRAM: 15,
 }
+_PUNCTUATED = "oui, non; peut-être."
+_PUNCTUATED_COUNTS = {MetricUnit.CHARACTER: 4, MetricUnit.WORD: 3}
 _NUMBERS = "en 1515 et 1789, fol. 12r"
 _NUMBER_COUNTS = {
     MetricUnit.CHARACTER: 25,
@@ -215,6 +217,12 @@ SAMPLES: list[tuple[str, object, object, dict[MetricUnit, int]]] = [
             "del_rate", "ins_rate", "word_accuracy", "bow_precision",
             "bow_recall", "bow_f1", "searchability", "unanchored_trigrams",
         )
+    ),
+    # Un texte à ponctuation : « oui, non; peut-être. » = 20 caractères, 3 mots
+    # (``wer_words``), 4 signes (``,`` ``;`` ``-`` ``.``, ``punct_er``).
+    *(
+        (name, _PUNCTUATED, _PUNCTUATED, _PUNCTUATED_COUNTS)
+        for name in ("wer_words", "punct_er")
     ),
     # Les métriques restreintes à une classe de caractères : un texte qui
     # n'en contient que d'eux (4 caractères, 1 mot, 2 trigrammes).

@@ -1,5 +1,5 @@
 """Sous-couche texte : normalisation de comparaison, lecture de texte brut,
-markdown d'OCR → texte brut."""
+markdown d'OCR → texte brut, découpage en mots OCR-D et ponctuation."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from cinoc.formats.text.normalization import (
     get_builtin_profile,
 )
 from cinoc.formats.text.plain import read_plaintext
+from cinoc.formats.text.tokenization import ocrd_words, punctuation_marks
 
 __all__ = [
     "NormalizationProfile",
@@ -19,4 +20,6 @@ __all__ = [
     "get_builtin_profile",
     "markdown_to_text",
     "read_plaintext",
+    "ocrd_words",
+    "punctuation_marks",
 ]

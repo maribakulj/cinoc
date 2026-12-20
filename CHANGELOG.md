@@ -744,6 +744,11 @@ suivantes ne les répètent pas.
 
 ### Ajouté
 
+- **Ponctuation à part** (D-447) : `wer_words` (WER sur les mots coupés aux
+  blancs, ponctuation retirée en tête et en fin de mot, règle OCR-D : `trois ;`
+  contre `trois;` ne coûte rien) et `punct_er` (distance d'édition sur la suite
+  des signes de ponctuation, exploratoire). `wer` et les autres métriques au mot
+  ne changent pas.
 - **Page Runs de l'app web** (D-439) : chaque run servi avec son corpus, ses
   chaînes, ses pages, l'étendue de ses CER et ce qui lui manque ; une recherche ;
   deux runs côte à côte (`/compare`, les chiffres de `cinoc compare`) ; le run en

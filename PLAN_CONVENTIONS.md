@@ -69,20 +69,16 @@ Les sources principales, chacune avec ce qu'on lui emprunte :
 
 L'ordre suit les dépendances : K1, K2 et K6 sont indépendantes ; K4 s'appuie sur K3.
 
-### K1. Un découpage en mots unique et déclaré, et la ponctuation à part
+### K1. Un découpage en mots déclaré, et la ponctuation à part
 
-- **Livre :**
-  - un `Tokenizer` immuable et nommé : `whitespace` (l'actuel) et `ocrd` (couper aux blancs, puis retirer la ponctuation en tête et en fin de mot : catégories Unicode P, S et Z) ;
-  - tous les consommateurs au mot passent par lui : `wer`, `mer`, `del_rate`, `ins_rate`, `word_accuracy`, `bow_*`, la taxonomie, la fidélité textuelle, la carte des mots et l'analyse entre moteurs ;
-  - le découpeur est un champ de la vue (`word_tokenizer`), écrit dans le `RunResult` ;
-  - la métrique `punct_er` : distance d'édition sur la suite des signes de catégorie P, divisée par leur nombre dans la VT, finalisée comme le CER.
-- **Décision :** le défaut des nouvelles specs. Proposé : `ocrd`, et le WER actuel sous le nom `wer_split`.
+- **Livré :**
+  - `formats/text/tokenization.py` : `ocrd_words` (couper aux blancs, puis retirer la ponctuation en tête et en fin de mot : catégories Unicode P, S et Z) et `punctuation_marks` (les signes de catégorie P, dans l'ordre) ;
+  - la métrique `wer_words` : le WER sur `ocrd_words`, adaptée (règle de la spécification d'évaluation OCR-D, aucun oracle exécuté) ;
+  - la métrique `punct_er` : distance d'édition sur la suite des signes de catégorie P, divisée par leur nombre dans la VT, finalisée comme le CER ; exploratoire, indéfinie sans signe en référence.
+- **Inchangé :** `wer`, `mer`, `del_rate`, `ins_rate`, `word_accuracy`, `bow_*`, la taxonomie et la fidélité textuelle gardent le découpage aux blancs : aucun chiffre publié ne change en silence.
+- **Décision A-C1, au mainteneur :** faire passer `wer` et les analyses au mot au découpage `ocrd` (proposé : `ocrd` par défaut des nouvelles specs, le WER actuel sous le nom `wer_split`). Ce serait un `Tokenizer` nommé, champ de la vue (`word_tokenizer`) écrit dans le `RunResult`, et un test d'architecture : plus aucun `.split()` dans les métriques au mot. Rien de cela n'est livré ici.
 - **Écarté :** `uax29` complet, qui demande une bibliothèque hors liste blanche. Pour l'écriture latine, `ocrd` en est une bonne approximation (OCR-D), et l'écart sera mesuré.
-- **Preuve :**
-  - parité avec jiwer pour `whitespace` ;
-  - cas écrits à la main (`trois;` et `trois ;`, `trois,` et `trois.`, `«Allons` et `« Allons`, `peut-être`, `l'an`) ;
-  - un test d'architecture : plus aucun `.split()` dans les métriques au mot ;
-  - chiffres sur `corpus/37-GT-BNL`.
+- **Preuve :** cas écrits à la main (`trois;` et `trois ;`, `trois,` et `trois.`, `«Allons` et `« Allons`, `peut-être`, `l'an`) dans `tests/formats/text/test_tokenization.py` et `tests/evaluation/test_metrics_text.py`. Restent, avec A-C1 : la parité jiwer du découpage `whitespace` déclaré et les chiffres sur `corpus/37-GT-BNL`.
 
 ### K2. Un inventaire des signes : repérer les conventions avant le chiffre
 
@@ -143,7 +139,7 @@ L'ordre suit les dépendances : K1, K2 et K6 sont indépendantes ; K4 s'appuie s
 | Phase | État | PR |
 |---|---|---|
 | K0 (ce plan) | en revue | — |
-| K1 | à faire | — |
+| K1 | en revue | — |
 | K2 | à faire | — |
 | K3 | à faire | — |
 | K4 | à faire | — |

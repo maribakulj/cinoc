@@ -81,6 +81,50 @@ wer:
     CI ; rapproché de dinglehopper 0.11.0 (job oracle, bnl_mini), dont le
     WER est d'une autre définition — mots UAX #29, ponctuation écartée.
 
+wer_words:
+  title: "WER sur les mots sans ponctuation"
+  definition: >-
+    Distance d'édition au mot entre l'hypothèse et la référence, rapportée
+    au nombre de mots de référence, après découpe aux blancs et retrait de
+    la ponctuation (et des symboles et espaces Unicode) en tête et en fin de
+    mot ; les mots vidés disparaissent. La ponctuation interne reste :
+    « peut-être », « l'an », « 1.234 » sont chacun un mot.
+  measures: >-
+    La fidélité mot-à-mot indépendamment de la typographie de la
+    ponctuation : « trois ; » contre « trois; » n'est pas une erreur, alors
+    que le WER y compte deux mots faux. Un signe faux (« . » pour « , »)
+    n'est pas compté ici : c'est punct_er qui le compte.
+  limits: >-
+    Ignore la ponctuation en bord de mot, entièrement : à lire avec
+    punct_er. Ce n'est pas la segmentation en mots d'UAX #29, qui
+    demanderait une bibliothèque hors de la liste blanche de la couche 3.
+  oracle: >-
+    Référence : la règle de la spécification d'évaluation d'OCR-D, comme
+    ISRI/ocreval et dinglehopper retirent la ponctuation des mots ; aucune
+    exécution d'oracle. Variante : découpe aux blancs puis retrait en bord
+    de mot, sans UAX #29. Vérifié contre : valeurs calculées à la main dans
+    les tests.
+
+punct_er:
+  title: "Taux d'erreur de ponctuation"
+  definition: >-
+    Distance d'édition entre la suite des signes de ponctuation (catégorie
+    Unicode P) de l'hypothèse et celle de la référence, rapportée au nombre
+    de signes de ponctuation de la référence, compté en caractères. Indéfini
+    quand la référence n'en porte aucun.
+  measures: >-
+    La ponctuation à part : un signe oublié, ajouté ou changé (« . » pour
+    « , ») est une erreur, quelle que soit sa place par rapport aux mots et
+    aux espaces. Complète wer_words, qui ne la voit pas.
+  limits: >-
+    Ne regarde ni les espaces autour des signes ni les mots : « trois ; »
+    et « trois; » donnent la même suite. Les symboles (catégorie S) n'y
+    entrent pas. Exploratoire : aucune référence nommée.
+  oracle: >-
+    Référence : aucune — construction de Cinoc, dans l'esprit du PC-WER des
+    évaluations de parole, qui mesure la ponctuation à part. Vérifié
+    contre : valeurs calculées à la main dans les tests.
+
 mer:
   title: "MER — match error rate"
   definition: >-

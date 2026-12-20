@@ -220,7 +220,8 @@ def test_rows_refuse_incoherent_states() -> None:
 #: (SF) que pour un dénominateur fixé par la référence ; ``DocumentMetric.terms``
 #: est cette déclaration.
 _REFERENCE_DENOMINATOR = {
-    "cer", "cer_diplo", "wer", "ins_rate", "del_rate",  # taux d'édition
+    "cer", "cer_diplo", "wer", "wer_words", "punct_er", "ins_rate", "del_rate",
+    # taux d'édition
     "region_cer", "line_identity_cer",  # texte par région
     "bow_recall",  # rappel (aucune métrique « rappel NER » n'est enregistrée)
     "searchability", "diacritic_err", "mufi_err", "hcpr", "numseq_strict",
