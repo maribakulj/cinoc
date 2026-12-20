@@ -82,12 +82,13 @@ L'ordre suit les dépendances : K1, K2 et K6 sont indépendantes ; K4 s'appuie s
 
 ### K2. Un inventaire des signes : repérer les conventions avant le chiffre
 
-- **Livre :**
-  - une analyse `sign_inventory`, activée par défaut dans les vues texte. Elle compte, dans la VT et dans chaque sortie, les signes hors lettres et chiffres et les contextes d'espace autour de la ponctuation, avec le nombre de documents concernés ;
-  - elle signale ce qui est à sens unique, fréquent et réparti. Les seuils sont déclarés et inscrits au résultat ;
+- **Livré (D-448) :**
+  - une analyse `sign_inventory`, demandée par son nom (`--analyses sign_inventory`) ou en mode détaillé. Elle compte, dans la VT et dans chaque sortie, les signes hors lettres et chiffres et les contextes d'espace autour de la ponctuation, avec le nombre de documents concernés ;
+  - elle signale ce qui est à sens unique, fréquent et réparti (au moins 20 occurrences dans 10 documents, rapport 8). Les seuils sont déclarés et inscrits au résultat ; les signes présents dans la VT seule (`⸗`, `�`) sont distingués ;
   - le rapport la place en tête de la vue, avant les scores.
-- **Seconde passe**, dans l'index des erreurs : les occurrences `other` sont groupées par paire de formes, et celles qui sont répétées, réparties et à sens unique sont proposées comme règles, avec leurs exemples.
-- **Preuve :** un corpus synthétique où l'on plante une convention et une vraie erreur : la première est signalée, la seconde non. Les faux positifs sur un corpus réel sont comptés et publiés.
+- **Pas livré :** son activation par défaut (le défaut des specs est le mode rapide : D-313 ; la rendre par défaut est une décision à part) et la seconde passe.
+- **Seconde passe**, dans l'index des erreurs (suite de K2) : les occurrences `other` sont groupées par paire de formes, et celles qui sont répétées, réparties et à sens unique sont proposées comme règles, avec leurs exemples.
+- **Preuve :** un corpus synthétique où l'on plante une convention et une vraie erreur : la première est signalée, la seconde non. Sur 820 blocs BnL, le comptage retrouve `'`, `—`, les espaces avant `; : ! ? ,`, `«␣`, `⸗` et `�`, et laisse `_` ; les faux positifs probables (`=` pour PERO, `"` pour Flash, `␣.`) sont affichés, non cachés : le rapport pose des questions, il ne tranche pas.
 - **Littérature :** rien de publié trouvé. C'est une heuristique, présentée comme telle.
 
 ### K3. Les conventions déclarées une fois
@@ -140,7 +141,7 @@ L'ordre suit les dépendances : K1, K2 et K6 sont indépendantes ; K4 s'appuie s
 |---|---|---|
 | K0 (ce plan) | en revue | — |
 | K1 | en revue | — |
-| K2 | à faire | — |
+| K2 | en revue (inventaire ; seconde passe à faire) | — |
 | K3 | à faire | — |
 | K4 | à faire | — |
 | K5 | à faire | — |

@@ -38,6 +38,7 @@ _ALWAYS = frozenset(
 _DETAILED = frozenset(
     {
         "word_errors",
+        "sign_inventory",
         "structured_data",
         "philology",
         "textual_fidelity",

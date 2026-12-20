@@ -36,6 +36,7 @@ from cinoc.evaluation.region_attribution import RegionAttributionCollector
 from cinoc.evaluation.region_types import RegionTypesCollector
 from cinoc.evaluation.result import Analysis, MetricScore
 from cinoc.evaluation.roman import RomanNumeralsCollector
+from cinoc.evaluation.sign_inventory import SignInventoryCollector
 from cinoc.evaluation.structured_data import StructuredDataCollector
 from cinoc.evaluation.taxonomy import TaxonomyCollector
 from cinoc.evaluation.textual_fidelity import TextualFidelityCollector
@@ -57,6 +58,7 @@ COLLECTEURS: Mapping[str, str] = {
     "textual_fidelity": "textual_fidelity",
     "inter_engine": "inter_engine",
     "word_errors": "word_errors",
+    "sign_inventory": "sign_inventory",
     "entities": "ner",
     "lines": "lines",
     "doc_lines": "document_lines",
@@ -88,6 +90,7 @@ class ViewCollectors:
         self.textual_fidelity = TextualFidelityCollector()
         self.inter_engine = InterEngineCollector()
         self.word_errors = WordErrorCollector()
+        self.sign_inventory = SignInventoryCollector()
         self.entities = EntitiesCollector()
         self.region_types = RegionTypesCollector()
         self.region_attribution = RegionAttributionCollector()
@@ -164,6 +167,8 @@ class ViewCollectors:
             self.inter_engine.observe(pipeline_name, document_id, ref, hyp)
         if self._actif("word_errors"):
             self.word_errors.observe(pipeline_name, document_id, ref, hyp)
+        if self._actif("sign_inventory"):
+            self.sign_inventory.observe(pipeline_name, document_id, ref, hyp)
         if self._actif("doc_texts"):
             cer = next((s.value for s in scores if s.metric == "cer"), None)
             self.doc_texts.observe(pipeline_name, document_id, ref, hyp, cer)
@@ -189,6 +194,7 @@ class ViewCollectors:
             self.doc_hallucination.build(view_name),
             inter_engine_analysis,
             self.word_errors.build(view_name),
+            self.sign_inventory.build(view_name),
             self.structured.build(view_name),
             self.markers.build(view_name),
             self.roman.build(view_name),
