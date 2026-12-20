@@ -16,6 +16,7 @@ import yaml
 from pydantic import ValidationError
 
 from cinoc.app.security import PathSecurityError, validated_path
+from cinoc.app.spec_coherence import check_transcription, check_view_profiles
 from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.documents import DocumentRef
 from cinoc.domain.errors import CinocError
@@ -78,6 +79,13 @@ def load_run_spec(
     except CinocError as exc:
         # Un refus de validation de la spec qui n'est pas une ValidationError
         # (étape sans sortie, cible de vue invalide) : même erreur de chargement.
+        raise RunSpecError(f"RunSpec invalide : {exc}") from exc
+    try:
+        # Les déclarations qui se lisent dans les données de cinoc (conventions,
+        # profils définis par une vue) se refusent au chargement.
+        check_transcription(spec)
+        check_view_profiles(spec)
+    except CinocError as exc:
         raise RunSpecError(f"RunSpec invalide : {exc}") from exc
     return _secure_paths(spec, base, truths_must_exist)
 

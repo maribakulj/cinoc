@@ -52,6 +52,11 @@ from cinoc.reports.sections._inference_text import (
     support_label,
     test_unit_label,
 )
+from cinoc.reports.sections._producer_note import (
+    producer_mark,
+    producer_matches_of,
+    producer_note,
+)
 from cinoc.reports.sections._profile_text import convention_html
 from cinoc.reports.sections._tables import (
     coverage,
@@ -169,6 +174,7 @@ class KeyMeasuresSection:
                     homonym_hints(result.manifest),
                 )
                 + f'<p class="muted">{other_quality_legend(result, lang)}</p>\n'
+                + producer_note(result, {p.pipeline for p in pipes}, lang)
                 + principal_hypotheses(
                     result, view, order, lang, view_label(view, lang) if multi else None
                 )
@@ -247,6 +253,7 @@ class KeyMeasuresSection:
         # celles de chaque pipeline sur son propre support, dont l'ordre ne
         # compose pas un classement (D7).
         view = pipes[0].view
+        producer = producer_matches_of(result)
         ranked = in_ranking_order(pipes, global_ranking(result, view, _PRIMARY))
         body: list[str] = []
         for p in ranked:
@@ -280,7 +287,8 @@ class KeyMeasuresSection:
             badge = engine_cell(
                 p.pipeline, order.get(p.pipeline, 0), hints.get(p.pipeline, "")
             )
-            body.append(f'<tr><td class="eng-cell">{badge}</td>{cells}</tr>')
+            mark = producer_mark(producer.get(p.pipeline), lang)
+            body.append(f'<tr><td class="eng-cell">{badge}{mark}</td>{cells}</tr>')
         return (
             '<table class="data sortable">\n<thead><tr>'
             f"<th>{th_engine}</th>{headers}</tr></thead>\n"

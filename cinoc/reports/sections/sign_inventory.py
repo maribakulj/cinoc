@@ -10,8 +10,10 @@ les seuils sont ceux du payload. Aucun scalaire de classement (pas de glossaire)
 
 from __future__ import annotations
 
+from cinoc.domain.corpus import TranscriptionDeclaration
 from cinoc.evaluation.analysis import SignInventoryPayload, SignRow
 from cinoc.evaluation.result import RunResult
+from cinoc.evaluation.sign_inventory import declaration_status
 from cinoc.reports.engine_badges import engine_cell, engine_order
 from cinoc.reports.html import escape, localized
 from cinoc.reports.section import Html, SectionContext
@@ -31,8 +33,28 @@ def _sign_cell(sign: str) -> str:
     return f'<td class="disp"><code>{escape(sign)}</code>{code}</td>'
 
 
-def _row(row: SignRow, lang: str) -> str:
+#: La lecture d'un signe que la déclaration de la VT tranche (K3b, D-450).
+_DECLARATION = {
+    "declared": ("convention déclarée", "declared convention"),
+    "contradicted": ("déclaration contredite", "declaration contradicted"),
+}
+
+
+def _row(
+    row: SignRow, lang: str, transcription: TranscriptionDeclaration | None
+) -> str:
     fr, en = _VERDICT[row.verdict]
+    status = declaration_status(row, transcription)
+    css = ""
+    if status is not None:
+        fr_d, en_d = _DECLARATION[status]
+        if status == "declared":
+            # Déclarée : plus une question ; la lecture brute reste, en discret.
+            fr, en = fr_d, en_d
+            css = ' class="muted"'
+        else:
+            fr = f"<strong>{fr_d}</strong> ({fr})"
+            en = f"<strong>{en_d}</strong> ({en})"
     cells = "".join(
         f'<td class="num-cell{"" if not p.flagged else " flagged"}">'
         f'{"<strong>" if p.flagged else ""}{p.count}'
@@ -41,14 +63,19 @@ def _row(row: SignRow, lang: str) -> str:
         for p in row.pipelines
     )
     return (
-        f"<tr>{_sign_cell(row.sign)}"
+        f"<tr{css}>{_sign_cell(row.sign)}"
         f'<td class="num-cell">{row.reference_count} '
         f'<span class="muted">({row.reference_documents})</span></td>'
         f"{cells}<td>{localized(lang, fr, en)}</td></tr>"
     )
 
 
-def _block(view: str, payload: SignInventoryPayload, lang: str) -> str:
+def _block(
+    view: str,
+    payload: SignInventoryPayload,
+    lang: str,
+    transcription: TranscriptionDeclaration | None,
+) -> str:
     order = engine_order(payload.pipelines)
     head = "".join(
         f'<th class="num-cell">{engine_cell(p, order.get(p, 0))}</th>'
@@ -85,7 +112,19 @@ def _block(view: str, payload: SignInventoryPayload, lang: str) -> str:
         f"{payload.ratio:g}. Corpus: {payload.n_documents} documents. "
         f"{payload.n_flagged} sign(s) flagged, {len(payload.signs)} shown.",
     )
-    rows = "".join(_row(row, lang) for row in payload.signs)
+    rows = "".join(_row(row, lang, transcription) for row in payload.signs)
+    if transcription is not None and (
+        transcription.conventions or transcription.no_space_before
+    ):
+        intro += localized(
+            lang,
+            "<p>« Convention déclarée » : la vérité terrain déclare cette écriture, "
+            "l'écart est attendu et n'est plus une question ; « déclaration "
+            "contredite » : les données disent autre chose que la déclaration.</p>",
+            "<p>“Declared convention”: the ground truth declares this writing, the "
+            "difference is expected and no longer a question; “declaration "
+            "contradicted”: the data say otherwise.</p>",
+        )
     return (
         f"<h3>{view}{localized(lang, 'signes à sens unique', 'one-sided signs')}"
         f"</h3>\n{intro}"
@@ -105,6 +144,8 @@ class SignInventorySection:
     requires: tuple[str, ...] = ()
 
     def render(self, result: RunResult, ctx: SectionContext) -> Html | None:
+        corpus = result.manifest.corpus
+        declared = None if corpus is None else corpus.transcription
         return render_payload_section(
             result,
             ctx,
@@ -114,7 +155,9 @@ class SignInventorySection:
                 "Écarts systématiques à trancher avant de lire les chiffres",
                 "Systematic differences to settle before reading the figures",
             ),
-            block=lambda view, payload: _block(view, payload, ctx.lang),
+            block=lambda view, payload: _block(
+                view, payload, ctx.lang, declared
+            ),
         )
 
 

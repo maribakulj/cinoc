@@ -7,8 +7,9 @@ la couche 2 ; les autres types (``LAYOUT``…) arrivent avec leur tranche.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
+from typing import Any
 
 from cinoc.domain.artifacts import ArtifactType
 from cinoc.domain.errors import FormatError
@@ -18,6 +19,7 @@ from cinoc.evaluation.errors import EvaluationError
 from cinoc.evaluation.ner import EntitySet, parse_entities
 from cinoc.formats.layout_xml import layout_xml_kind, parse_layout_xml
 from cinoc.formats.text import (
+    NORMALIZATION_PROFILES,
     NormalizationProfile,
     get_builtin_profile,
     read_plaintext,
@@ -102,10 +104,26 @@ def view_profile(view: EvaluationView) -> NormalizationProfile | None:
     """
     if view.normalization_profile is None:
         return None
+    if view.custom_profile is not None:
+        return _custom_profile(view.normalization_profile, view.custom_profile)
     try:
         return get_builtin_profile(view.normalization_profile)
     except KeyError as exc:
         raise EvaluationError(str(exc)) from exc
+
+
+def _custom_profile(name: str, definition: Mapping[str, Any]) -> NormalizationProfile:
+    """Le profil que **définit** une vue (``custom_profile``), sous son nom. Un nom
+    déjà pris par un profil intégré est refusé : il désignerait deux conventions."""
+    if name in NORMALIZATION_PROFILES:
+        raise EvaluationError(
+            f"profil {name!r} : ce nom est celui d'un profil intégré ; donnez un "
+            "autre nom au profil défini par la vue, ou retirez sa définition."
+        )
+    try:
+        return NormalizationProfile.from_declaration(name, definition)
+    except (ValueError, FormatError) as exc:
+        raise EvaluationError(f"profil {name!r} : définition invalide : {exc}") from exc
 
 
 def text_folder(view: EvaluationView) -> Callable[[str], str] | None:

@@ -22,7 +22,9 @@ from __future__ import annotations
 
 import unicodedata
 from collections import Counter
+from typing import Literal
 
+from cinoc.domain.corpus import TranscriptionDeclaration
 from cinoc.evaluation.analysis import (
     Analysis,
     PipelineSign,
@@ -30,6 +32,7 @@ from cinoc.evaluation.analysis import (
     SignRow,
     SignVerdict,
 )
+from cinoc.formats.text.conventions import load_conventions
 
 #: Un signe est signalé pour un pipeline quand son côté le plus fréquent compte au
 #: moins ``MIN_COUNT`` occurrences, dans au moins ``MIN_DOCUMENTS`` documents, et
@@ -47,7 +50,7 @@ _MAX_SIGNS = 40
 #: Espaces comptées dans les contextes de ponctuation (le saut de ligne n'en est pas).
 _SPACES = "   "
 #: Ponctuation qu'une espace précède, et ouvrants qu'une espace suit.
-_BEFORE = ",;:!?.)]»"
+SPACE_BEFORE = ",;:!?.)]»"
 _AFTER = "([«"
 
 
@@ -61,7 +64,7 @@ def sign_counts(text: str) -> Counter[str]:
     for i, char in enumerate(text):
         if char.isspace():
             if char in _SPACES and i > 0 and text[i - 1] not in _SPACES:
-                if i + 1 < len(text) and text[i + 1] in _BEFORE:
+                if i + 1 < len(text) and text[i + 1] in SPACE_BEFORE:
                     counts["␣" + text[i + 1]] += 1
                 if text[i - 1] in _AFTER and i + 1 < len(text):
                     counts[text[i - 1] + "␣"] += 1
@@ -176,10 +179,52 @@ class SignInventoryCollector:
         )
 
 
+#: Ce que la vérité terrain **déclare** d'un signe signalé : ``declared`` (la
+#: convention est déclarée, l'écart est attendu, plus une question) ou
+#: ``contradicted`` (les données disent autre chose que la déclaration).
+Declaration = Literal["declared", "contradicted"]
+
+
+def declaration_status(
+    row: SignRow, transcription: TranscriptionDeclaration | None
+) -> Declaration | None:
+    """Ce que la déclaration de la VT dit d'un signe signalé ; ``None`` si elle n'en
+    dit rien (le signe reste une question ouverte).
+
+    - un signe d'une convention déclarée, **forme que la VT dit employer** : la
+      déclaration tient si la VT l'écrit (au moins ``MIN_COUNT`` fois), sinon elle
+      est contredite — un signe signalé que la VT n'écrit pas ;
+    - **une autre forme** de cette convention : elle tient si la VT ne l'écrit pas
+      (au moins ``MIN_COUNT`` occurrences la contredisent) ;
+    - ``␣x`` avec ``x`` dans ``no_space_before`` : elle tient si la VT n'a pas
+      ``MIN_COUNT`` espaces devant ``x``.
+
+    Le jugement ne porte que sur les signes **déjà signalés** : une déclaration
+    contredite par un signe que nul écart ne signale n'est pas vue ici.
+    """
+    if transcription is None:
+        return None
+    sign = row.sign
+    written = row.reference_count >= MIN_COUNT
+    if len(sign) == 2 and sign[0] == "␣" and sign[1] in transcription.no_space_before:
+        return "contradicted" if written else "declared"
+    conventions = load_conventions()
+    for convention_id, form in transcription.conventions.items():
+        convention = conventions.get(convention_id)
+        if sign == form:
+            return "declared" if written else "contradicted"
+        if sign in convention.forms or sign == convention.canonical:
+            return "contradicted" if written else "declared"
+    return None
+
+
 __all__ = [
     "MIN_COUNT",
     "MIN_DOCUMENTS",
     "RATIO",
+    "SPACE_BEFORE",
+    "Declaration",
     "SignInventoryCollector",
+    "declaration_status",
     "sign_counts",
 ]

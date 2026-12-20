@@ -14,6 +14,7 @@ from pydantic import ValidationError
 
 from cinoc.domain.errors import CinocError
 from cinoc.formats.text import NORMALIZATION_PROFILES
+from cinoc.formats.text.conventions import ConventionError
 from cinoc.formats.text.normalization import NormalizationProfile
 
 
@@ -26,7 +27,7 @@ def _resolve(profile: str | None, config: str | None) -> NormalizationProfile:
     if config:
         try:
             return NormalizationProfile.from_yaml_text(config)
-        except (yaml.YAMLError, ValidationError, ValueError) as exc:
+        except (yaml.YAMLError, ValidationError, ValueError, ConventionError) as exc:
             raise NormalizationPreviewError(f"config invalide : {exc}") from exc
     if profile:
         resolved = NORMALIZATION_PROFILES.get(profile)

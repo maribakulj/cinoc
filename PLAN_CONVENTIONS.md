@@ -102,11 +102,16 @@ L'ordre suit les dépendances : K1, K2 et K6 sont indépendantes ; K4 s'appuie s
 - **Écart révélé :** la règle `line_end_hyphen` ne reconnaît pas `‐`, `‑` et `–` en fin de ligne, que le profil `dehyphenated` recolle. L'écart est listé dans le test (`KNOWN_GAPS`), non corrigé : changer la règle change l'index.
 - **Pas livré :** `punctuation_space`, `quote`, `leader_dots` et `superscript` ne sont pas déclarées comme conventions (règles de contexte ou sans forme canonique ; `punctuation_space` entrera avec l'échelle de K4).
 
-#### K3b. La vérité terrain déclare ses conventions (à faire)
+#### K3b. La vérité terrain déclare ses conventions
 
-- **Livre :**
-  - le corpus peut déclarer `transcription:` : son niveau, la forme qu'il emploie pour chaque convention, et son producteur (personne, OCR ou modèle). L'inventaire (K2) confronte la déclaration aux données ; le rapport avertit quand une chaîne candidate emploie le producteur de la VT ;
-  - une spec peut déclarer un profil sur mesure, en données (une liste de conventions plus des réglages). Son contenu va au protocole, comme aujourd'hui.
+- **Livré (D-450) :**
+  - le corpus déclare, en option, `transcription:` (`CorpusSpec`) : `level` (`ocrd-1`, `ocrd-2`, `ocrd-3`, `other`), `conventions` (identifiant de `conventions.yaml` → la forme que la VT emploie, une de ses formes ou sa forme canonique), `no_space_before` (les signes `, ; : ! ? . ) ] »` devant lesquels la VT ne met jamais d'espace) et `producer` (`kind` : `human`, `ocr` ou `model`, `name`, `family` facultative). Absent du JSON quand il n'est pas déclaré. Identifiants et formes vérifiés au chargement de la spec (`app/spec_coherence.py`, `cinoc run --check`, dépôt web), erreur typée `SpecCoherenceError` ;
+  - l'inventaire des signes (K2) confronte la déclaration aux données, au rapport (`declaration_status`, aucun champ de plus au payload) : un signe signalé que la VT déclare est « convention déclarée », un signe signalé que les données contredisent est « déclaration contredite », le reste reste une question ouverte. Seuls les signes déjà signalés sont jugés ;
+  - le producteur : `evaluation/producer.py`, une règle simple (le `name` ou la `family`, sans casse, est une sous-chaîne du nom d'adapter ou du réglage `model` d'une étape). `cinoc run --check` (et le plan web) en fait une note ; le rapport relit la même règle du manifeste (le corpus y est) et écrit l'avertissement et un repère ⚠ à côté des scores des mesures clés. Un producteur humain ne désigne rien ;
+  - un profil sur mesure en données : `EvaluationView.custom_profile` (les champs d'un profil plus `conventions`) avec `normalization_profile` pour nom. `NormalizationProfile.from_declaration` développe les conventions en table ; le protocole enregistre le profil par contenu (`as_dict()`) et la vue par sa définition : deux runs de même définition ont même protocole. Un nom de profil intégré est refusé, deux vues qui définissent un nom autrement aussi ;
+  - parité : une spec complète est la même pour le web et la CLI ; le formulaire web ne propose que des noms intégrés (déclaré au garde-fou de parité).
+- **`RunResult` :** inchangé (schéma 8). Les champs ajoutés sont facultatifs et absents du JSON quand ils ne sont pas déclarés.
+- **Pas livré :** la détection d'une déclaration contredite par un signe que nul écart ne signale ; un alias de modèle ou une famille nommée autrement échappe à la règle du producteur.
 - **Lien :** avec D-438 (une sortie d'OCR désignée comme référence est un écart, jamais une erreur), si elle est fusionnée. Le producteur déclaré en est la généralisation.
 
 ### K4. Le coût de chaque convention, dans le rapport
@@ -151,7 +156,7 @@ L'ordre suit les dépendances : K1, K2 et K6 sont indépendantes ; K4 s'appuie s
 | K1 | en revue | — |
 | K2 | en revue (inventaire ; seconde passe à faire) | — |
 | K3a (conventions, profils, types ; D-449) | en revue | — |
-| K3b (`transcription:`, profils sur mesure) | à faire | — |
+| K3b (`transcription:`, profils sur mesure ; D-450) | en revue | — |
 | K4 | à faire | — |
 | K5 | à faire | — |
 | K6 | à faire | — |
