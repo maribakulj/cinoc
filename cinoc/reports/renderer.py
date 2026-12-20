@@ -20,6 +20,7 @@ from cinoc.reports.section import Html, Section, SectionContext
 
 #: Libellés FR des sections pour le sommaire (deeplinks) ; repli = nom brut.
 _SECTION_LABELS = {
+    "sign_inventory": "Écarts systématiques",
     "key_measures": "Mesures clés",
     "overview": "Vue d'ensemble",
     "corpus_composition": "Composition du corpus",
@@ -54,6 +55,7 @@ _SECTION_LABELS = {
 #: Libellés **EN** des sections (parité de clés avec ``_SECTION_LABELS``) — pour
 #: l'``aria-label`` des blocs quand le rapport est rendu en anglais (``?lang=en``).
 _SECTION_LABELS_EN = {
+    "sign_inventory": "Systematic differences",
     "key_measures": "Key measures",
     "overview": "Overview",
     "corpus_composition": "Corpus composition",
@@ -108,8 +110,8 @@ _SPINE_LABEL = {"fr": "Sommaire", "en": "Contents"}
 #: ``methodology``). Garde-fou : ``test_groups_cover_grouped_sections``.
 _GROUPS: tuple[tuple[str, str, str, str, tuple[str, ...]], ...] = (
     ("rapport", "key", "Mesures clés", "Key measures",
-     ("key_measures", "overview", "corpus_composition", "composition",
-      "applicability")),
+     ("sign_inventory", "key_measures", "overview", "corpus_composition",
+      "composition", "applicability")),
     ("rapport", "compare", "Comparaison", "Engine comparison",
      ("by_engine", "paired_comparison", "dispersion")),
     ("rapport", "crosses", "Inférence et recouvrement",
@@ -149,6 +151,7 @@ _WIDE_SECTIONS: frozenset[str] = frozenset({
     # replie sur trois lignes et le montage devient illisible — c'est-à-dire
     # que la section rate précisément ce pour quoi elle existe.
     "composition",
+    "sign_inventory",
     "key_measures", "overview", "by_engine", "paired_comparison",
     "engine_profiles", "conformity",
     "structured_data", "ner", "lines", "economics", "cross_engine",
@@ -438,6 +441,7 @@ def default_report_renderer() -> ReportRenderer:
     from cinoc.reports.sections.paired_comparison import PairedComparisonSection
     from cinoc.reports.sections.philology import PhilologySection
     from cinoc.reports.sections.segmentation import SegmentationSection
+    from cinoc.reports.sections.sign_inventory import SignInventorySection
     from cinoc.reports.sections.structure import StructureSection
     from cinoc.reports.sections.structured_data import StructuredDataSection
     from cinoc.reports.sections.taxonomy import TaxonomySection
@@ -446,6 +450,7 @@ def default_report_renderer() -> ReportRenderer:
 
     return ReportRenderer(
         (
+            SignInventorySection(),
             KeyMeasuresSection(),
             OverviewSection(),
             CorpusCompositionSection(),

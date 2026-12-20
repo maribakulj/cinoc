@@ -744,6 +744,14 @@ suivantes ne les répètent pas.
 
 ### Ajouté
 
+- **Inventaire des signes** (D-448) : l'analyse `sign_inventory`, demandée par
+  son nom (`--analyses sign_inventory`) ou en mode détaillé, compte dans la
+  vérité terrain et dans chaque sortie les signes hors lettres, chiffres et blancs,
+  et les espaces collées à la ponctuation (`␣;`, `«␣`), puis signale ceux dont
+  l'écart est à sens unique, fréquent et réparti (au moins 20 occurrences dans
+  10 documents, rapport 8) : probablement une convention d'écriture, non une
+  erreur de lecture. Le rapport l'affiche en tête, avant les scores. Heuristique,
+  seuils écrits au résultat ; aucune métrique ne change.
 - **Ponctuation à part** (D-447) : `wer_words` (WER sur les mots coupés aux
   blancs, ponctuation retirée en tête et en fin de mot, règle OCR-D : `trois ;`
   contre `trois;` ne coûte rien) et `punct_er` (distance d'édition sur la suite

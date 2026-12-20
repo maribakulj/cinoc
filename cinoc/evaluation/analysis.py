@@ -1049,6 +1049,71 @@ class WordErrorPayload(BaseModel):
     words: tuple[WordError, ...] = ()
 
 
+#: Ce qu'un signe signalé dit de sa source : ``reference_only`` — présent dans la
+#: vérité terrain, dans aucune sortie (convention de la VT, ou défaut de la VT) ;
+#: ``several`` — signalé pour au moins deux pipelines (convention probable) ;
+#: ``one`` — signalé pour un seul (convention de ce moteur, ou son défaut).
+SignVerdict = Literal["reference_only", "several", "one"]
+
+
+class PipelineSign(BaseModel):
+    """Un signe vu dans les sorties d'un pipeline : total et documents concernés.
+
+    ``flagged`` : l'écart avec la référence franchit les seuils du payload, la
+    référence étant restreinte aux documents que **ce** pipeline a rendus.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    pipeline: str = Field(min_length=1, max_length=128)
+    count: int = Field(ge=0)
+    documents: int = Field(ge=0)
+    flagged: bool
+
+
+class SignRow(BaseModel):
+    """Un signe signalé : ses comptes dans la référence et dans chaque pipeline.
+
+    ``sign`` est un caractère, ou un contexte d'espace : « ␣; » (espace avant le
+    point-virgule), « «␣ » (espace après le guillemet ouvrant). Les comptes de la
+    référence portent sur tous les documents observés.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    sign: str = Field(min_length=1, max_length=8)
+    reference_count: int = Field(ge=0)
+    reference_documents: int = Field(ge=0)
+    verdict: SignVerdict
+    pipelines: tuple[PipelineSign, ...] = ()
+
+
+class SignInventoryPayload(BaseModel):
+    """Inventaire des signes d'une vue texte : les écarts à sens unique.
+
+    Compte, dans la référence et dans chaque sortie, les caractères qui ne sont ni
+    lettre, ni chiffre, ni blanc, et les espaces collées à la ponctuation. Un signe
+    est **signalé** pour un pipeline quand le côté le plus fréquent compte au moins
+    ``min_count`` occurrences dans au moins ``min_documents`` documents, et que
+    ``(max + 1) / (min + 1) >= ratio`` (un côté à zéro y suffit). Une heuristique,
+    sans équivalent publié : elle désigne des écarts probablement de convention
+    d'écriture, à trancher avant de lire les chiffres — elle ne le démontre pas.
+    ``signs`` : triés (-pipelines signalés, -compte max, signe) et plafonnés ;
+    ``n_flagged`` les compte avant le plafond.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: Literal["sign_inventory"] = "sign_inventory"
+    min_count: int = Field(ge=1)
+    min_documents: int = Field(ge=1)
+    ratio: float = Field(gt=1)
+    n_documents: int = Field(ge=0)
+    n_flagged: int = Field(ge=1)
+    pipelines: tuple[str, ...] = Field(min_length=1)
+    signs: tuple[SignRow, ...] = ()
+
+
 #: Union des payloads, discriminée par ``kind`` — s'élargit d'un membre par
 #: famille, dans le même commit que le calcul et le consommateur.
 #: Extrait d'une ligne montrée au rapport. Court : ce qu'on lit d'un coup d'œil.
@@ -1187,6 +1252,7 @@ AnalysisPayload = Annotated[
     | LinesPayload
     | NerPayload
     | WordErrorPayload
+    | SignInventoryPayload
     | DecisionsPayload
     | ComparisonPayload
     | InventionPayload,
@@ -1259,6 +1325,10 @@ __all__ = [
     "RankAnalysesPayload",
     "RegressionSample",
     "RomanNumeralsPayload",
+    "SignInventoryPayload",
+    "SignRow",
+    "SignVerdict",
+    "PipelineSign",
     "StructuredDataPayload",
     "TaxonomyCount",
     "TaxonomyDivergencePair",
