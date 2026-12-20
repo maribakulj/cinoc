@@ -15,7 +15,10 @@ from __future__ import annotations
 
 import pytest
 
-from cinoc.formats.text.normalization import DEHYPHENATE, get_builtin_profile
+from cinoc.formats.text.conventions import convention_table
+from cinoc.formats.text.normalization import get_builtin_profile
+
+DEHYPHENATE = convention_table("line_end_hyphen")
 
 
 @pytest.fixture

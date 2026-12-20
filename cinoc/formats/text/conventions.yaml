@@ -1,0 +1,298 @@
+# Les conventions d'écriture, déclarées une fois (D-449) : des classes d'équivalence
+# nommées. Une convention replie ses `forms` (les variantes) vers sa forme
+# `canonical`. Les profils de normalisation intégrés bâtissent leur table
+# diplomatique en listant des identifiants d'ici (formats/text/normalization.py,
+# BUILTIN_PROFILE_CONVENTIONS) ; les types d'erreurs `nature: convention`
+# d'app/error_types.yaml nomment les leurs (champ `conventions`).
+#
+# scope : `character` (un signe pour un autre) ou `spacing` (une coupure de ligne,
+# une espace). Chaque convention porte des exemples rejoués au chargement :
+# positif = les deux textes, une fois cette seule convention appliquée, sont
+# égaux (et ils étaient différents) ; négatif = ils restent différents. Une
+# convention dont un exemple échoue ne se charge pas.
+#
+# Les formes sont écrites telles quelles ; les marques combinantes (aͤ = a + U+0364)
+# et les coupures de fin de ligne gardent leur saut (\n) dans la forme.
+
+- id: apostrophe
+  labels:
+    fr: apostrophe typographique (’ ʼ) ramenée à l'apostrophe droite
+    en: typographic apostrophe (’ ʼ) folded to the straight apostrophe
+  scope: character
+  forms: ["’", "ʼ"]
+  canonical: "'"
+  examples:
+    positive:
+      - ["l'homme", "l’homme"]
+      - ["l’an", "lʼan"]
+    negative:
+      - ["l'homme", "l homme"]
+      - ["l'homme", "l‘homme"]
+
+- id: dash
+  labels:
+    fr: césure ¬ ou trait d'union ‐ ‑ ramenés au trait d'union ordinaire
+    en: break mark ¬ or hyphen ‐ ‑ folded to the ordinary hyphen
+  scope: character
+  forms: ["¬", "‐", "‑"]
+  canonical: "-"
+  examples:
+    positive:
+      - ["exem¬ple", "exem-ple"]
+      - ["a‐b", "a‑b"]
+    negative:
+      - ["a-b", "a–b"]
+      - ["a-b", "ab"]
+
+- id: long_s
+  labels:
+    fr: s long (ſ) ramené à s
+    en: long s (ſ) folded to s
+  scope: character
+  forms: ["ſ"]
+  canonical: "s"
+  examples:
+    positive:
+      - ["ainſi", "ainsi"]
+    negative:
+      - ["ainsi", "ainfi"]
+      - ["ainſi", "ainfi"]
+
+- id: ligature_oe
+  labels:
+    fr: ligature œ lue oe
+    en: ligature œ read as oe
+  scope: character
+  forms: ["œ"]
+  canonical: "oe"
+  examples:
+    positive:
+      - ["œuvre", "oeuvre"]
+    negative:
+      - ["œuvre", "ceuvre"]
+
+- id: ligature_ae
+  labels:
+    fr: ligature æ lue ae
+    en: ligature æ read as ae
+  scope: character
+  forms: ["æ"]
+  canonical: "ae"
+  examples:
+    positive:
+      - ["Cæsar", "Caesar"]
+    negative:
+      - ["Cæsar", "Cesar"]
+
+- id: u_v
+  labels:
+    fr: u et v confondus (u replié en v)
+    en: u and v confused (u folded to v)
+  scope: character
+  forms: ["u"]
+  canonical: "v"
+  examples:
+    positive:
+      - ["uiure", "viure"]
+      - ["vne", "une"]
+    negative:
+      - ["uiure", "uiute"]
+
+- id: i_j
+  labels:
+    fr: i et j confondus (i replié en j)
+    en: i and j confused (i folded to j)
+  scope: character
+  forms: ["i"]
+  canonical: "j"
+  examples:
+    positive:
+      - ["iour", "jour"]
+    negative:
+      - ["iour", "lour"]
+
+- id: y_i
+  labels:
+    fr: y lu i (y replié en i)
+    en: y read as i (y folded to i)
+  scope: character
+  forms: ["y"]
+  canonical: "i"
+  examples:
+    positive:
+      - ["yeux", "ieux"]
+    negative:
+      - ["yeux", "jeux"]
+
+- id: abbrev_per
+  labels:
+    fr: abréviation ꝑ développée per
+    en: abbreviation ꝑ expanded to per
+  scope: character
+  forms: ["ꝑ"]
+  canonical: "per"
+  examples:
+    positive:
+      - ["ꝑdre", "perdre"]
+    negative:
+      - ["ꝑdre", "pardre"]
+
+- id: abbrev_pro
+  labels:
+    fr: abréviation ꝓ développée pro
+    en: abbreviation ꝓ expanded to pro
+  scope: character
+  forms: ["ꝓ"]
+  canonical: "pro"
+  examples:
+    positive:
+      - ["ꝓmettre", "promettre"]
+    negative:
+      - ["ꝓmettre", "permettre"]
+
+- id: abbrev_que
+  labels:
+    fr: abréviation ꝗ développée que
+    en: abbreviation ꝗ expanded to que
+  scope: character
+  forms: ["ꝗ"]
+  canonical: "que"
+  examples:
+    positive:
+      - ["quoꝗ", "quoque"]
+    negative:
+      - ["quoꝗ", "quoquo"]
+
+- id: ampersand
+  labels:
+    fr: esperluette & lue et
+    en: ampersand & read as et
+  scope: character
+  forms: ["&"]
+  canonical: "et"
+  examples:
+    positive:
+      - ["Dieu & roi", "Dieu et roi"]
+    negative:
+      - ["Dieu & roi", "Dieu roi"]
+
+- id: y_tilde
+  labels:
+    fr: ỹ lu yn
+    en: ỹ read as yn
+  scope: character
+  forms: ["ỹ"]
+  canonical: "yn"
+  examples:
+    positive:
+      - ["maỹ", "mayn"]
+    negative:
+      - ["maỹ", "may"]
+
+- id: eszett
+  labels:
+    fr: ß lu ss
+    en: ß read as ss
+  scope: character
+  forms: ["ß"]
+  canonical: "ss"
+  examples:
+    positive:
+      - ["Straße", "Strasse"]
+    negative:
+      - ["Straße", "Strase"]
+
+- id: r_rotunda
+  labels:
+    fr: r rotonde (ꝛ) ramené à r
+    en: r rotunda (ꝛ) folded to r
+  scope: character
+  forms: ["ꝛ"]
+  canonical: "r"
+  examples:
+    positive:
+      - ["veꝛbum", "verbum"]
+    negative:
+      - ["veꝛbum", "vebbum"]
+
+- id: umlaut_a
+  labels:
+    fr: a surmonté d'un e (aͤ) recomposé en ä
+    en: a with a superscript e (aͤ) recomposed to ä
+  scope: character
+  forms: ["aͤ"]
+  canonical: "ä"
+  examples:
+    positive:
+      - ["haͤuser", "häuser"]
+    negative:
+      - ["haͤuser", "hauser"]
+
+- id: umlaut_o
+  labels:
+    fr: o surmonté d'un e (oͤ) recomposé en ö
+    en: o with a superscript e (oͤ) recomposed to ö
+  scope: character
+  forms: ["oͤ"]
+  canonical: "ö"
+  examples:
+    positive:
+      - ["schoͤn", "schön"]
+    negative:
+      - ["schoͤn", "schon"]
+
+- id: umlaut_u
+  labels:
+    fr: u surmonté d'un e (uͤ) recomposé en ü
+    en: u with a superscript e (uͤ) recomposed to ü
+  scope: character
+  forms: ["uͤ"]
+  canonical: "ü"
+  examples:
+    positive:
+      - ["muͤde", "müde"]
+    negative:
+      - ["muͤde", "mude"]
+
+- id: underscore
+  labels:
+    fr: soulignement (_) lu comme une espace
+    en: underscore (_) read as a space
+  scope: character
+  forms: ["_"]
+  canonical: " "
+  examples:
+    positive:
+      - ["a_b", "a b"]
+    negative:
+      - ["a_b", "ab"]
+
+- id: line_end_hyphen
+  labels:
+    fr: coupure de mot en fin de ligne (- ‐ ‑ – ¬ ⸗ puis saut) recollée
+    en: word broken at a line end (- ‐ ‑ – ¬ ⸗ then a line break) joined
+  scope: spacing
+  forms: ["-\n", "‐\n", "‑\n", "–\n", "¬\n", "⸗\n"]
+  canonical: ""
+  examples:
+    positive:
+      - ["exem-\nple", "exemple"]
+      - ["exem⸗\nple", "exemple"]
+    negative:
+      - ["exem-ple", "exemple"]
+      - ["porte-plume", "porteplume"]
+      - ["ab\ncd", "abcd"]
+
+- id: line_end_hyphen_dta
+  labels:
+    fr: coupure DTA (— ou ¬ puis saut) recollée, comme le scorer HIPE
+    en: DTA break (— or ¬ then a line break) joined, like the HIPE scorer
+  scope: spacing
+  forms: ["—\n", "¬\n"]
+  canonical: ""
+  examples:
+    positive:
+      - ["Zei—\nle", "Zeile"]
+      - ["Zei¬\nle", "Zeile"]
+    negative:
+      - ["Zei-\nle", "Zeile"]

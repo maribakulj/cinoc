@@ -744,6 +744,16 @@ suivantes ne les répètent pas.
 
 ### Ajouté
 
+- **Conventions d'écriture déclarées une fois** (D-449) : `conventions.yaml`
+  (couche 2) nomme 21 classes d'équivalence (apostrophe, tiret, s long, ligatures
+  œ et æ, u/v, i/j, césure de fin de ligne…), chacune avec ses exemples rejoués
+  au chargement. Les profils de normalisation intégrés bâtissent leur table
+  depuis ces noms au lieu de la recopier ; leur sortie et l'empreinte du
+  protocole ne changent pas (prouvé sur les 17 profils). Les types d'erreurs
+  `nature: convention` nomment les leurs (champ `conventions`), et un test
+  vérifie que les deux descriptions concordent. `error_types.yaml` change de
+  texte : l'index des erreurs se reconstruit une fois, sans qu'aucun type ne
+  change. Les constantes `DIPLOMATIC_*` et `DEHYPHENATE` du module disparaissent.
 - **Inventaire des signes** (D-448) : l'analyse `sign_inventory`, demandée par
   son nom (`--analyses sign_inventory`) ou en mode détaillé, compte dans la
   vérité terrain et dans chaque sortie les signes hors lettres, chiffres et blancs,

@@ -40,6 +40,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from cinoc.domain.errors import CinocError
 from cinoc.evaluation.occurrences import Occurrence, occurrences
 from cinoc.evaluation.word_shape import WordPair, whole_words
+from cinoc.formats.text.conventions import load_conventions
 from cinoc.formats.text.normalization import strip_diacritics
 
 #: Ce que dit un type : une autre façon d'écrire le même signe (un tiret long pour
@@ -129,6 +130,12 @@ class ErrorType(BaseModel):
     labels: dict[str, str]
     shapes: tuple[Shape, ...] = Field(min_length=1)
     examples: Examples
+    #: Les conventions déclarées (``formats/text/conventions.yaml``) que cette règle
+    #: reconnaît dans les textes : la même écriture, décrite une fois côté profils
+    #: et une fois ici, et un test vérifie que les deux concordent. Réservé à
+    #: ``nature: convention`` ; une règle de convention qui n'a pas de table de
+    #: caractères (espaces, exposants, guillemets…) n'en nomme aucune.
+    conventions: tuple[str, ...] = ()
 
     @field_validator("id")
     @classmethod
@@ -143,6 +150,18 @@ class ErrorType(BaseModel):
         if set(value) != {"fr", "en"} or not all(v.strip() for v in value.values()):
             raise ValueError("libellés attendus : fr et en, non vides")
         return value
+
+    @model_validator(mode="after")
+    def _conventions_are_declared(self) -> ErrorType:
+        if self.conventions and self.nature != "convention":
+            raise ValueError(
+                f"{self.id} : « conventions » est réservé à nature: convention"
+            )
+        declared = {item.id for item in load_conventions().items}
+        unknown = [c for c in self.conventions if c not in declared]
+        if unknown:
+            raise ValueError(f"{self.id} : conventions non déclarées : {unknown}")
+        return self
 
     def matches(self, occurrence: Occurrence, words: WordPair) -> bool:
         return any(shape.matches(occurrence, words) for shape in self.shapes)

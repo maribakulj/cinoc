@@ -34,6 +34,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from cinoc.domain.evaluation import DEFAULT_NORMALIZATION_PROFILE
+from cinoc.formats.text.conventions import convention_table, substitute
 
 logger = logging.getLogger(__name__)
 
@@ -51,100 +52,94 @@ _KEEP_CONTROL = frozenset("\t\n\r\f\v")
 
 
 # ---------------------------------------------------------------------------
-# Tables diplomatiques préconfigurées (données ; français + latin)
+# Conventions des profils (données : ``conventions.yaml``)
 # ---------------------------------------------------------------------------
 
-#: Français médiéval (XIIe–XVe). Appliquée des deux côtés → CER sur les classes
-#: d'équivalence graphiques (quotient), non biaisé même pour u/v (non positionnel).
-DIPLOMATIC_FR_MEDIEVAL: dict[str, str] = {
-    "ſ": "s",
-    "u": "v",
-    "i": "j",
-    "y": "i",
-    "æ": "ae",
-    "œ": "oe",
-    "ꝑ": "per",
-    "ꝓ": "pro",
-    "&": "et",
-}
-
-#: Français imprimé ancien (XVIe–XVIIIe).
-DIPLOMATIC_FR_EARLY_MODERN: dict[str, str] = {
-    "ſ": "s",
-    "æ": "ae",
-    "œ": "oe",
-    "&": "et",
-    "ỹ": "yn",
-}
-
-#: Latin médiéval.
-DIPLOMATIC_LATIN_MEDIEVAL: dict[str, str] = {
-    "ſ": "s",
-    "u": "v",
-    "i": "j",
-    "y": "i",
-    "æ": "ae",
-    "œ": "oe",
-    "ꝑ": "per",
-    "ꝓ": "pro",
-    "ꝗ": "que",
-    "&": "et",
-}
-
-#: Minimal : NFC + s long.
-DIPLOMATIC_MINIMAL: dict[str, str] = {"ſ": "s"}
-
-#: Socle commun des profils de conformité HIPE : césures DTA (un tiret cadratin
-#: ou un ``¬`` en fin de ligne recollent le mot) + underscore → espace, **et**
-#: recomposition des umlauts décomposés — sans elle, le levier ``\W → espace``
-#: (fidèle au scorer) détruirait la marque combinante U+0364 isolée. Vit en
-#: table (multi-codepoints) : l'exclusion ne traite que des caractères isolés.
-_HIPE_DEHYPHEN: dict[str, str] = {
-    "—\n": "",
-    "¬\n": "",
-    "_": " ",
-    "aͤ": "ä",
-    "oͤ": "ö",
-    "uͤ": "ü",
-}
-
-#: Recollage des mots coupés en fin de ligne — **répertoire complet**, là où
-#: :data:`_HIPE_DEHYPHEN` ne couvre que les deux marques du scorer HIPE.
+#: Les conventions que replie chaque profil intégré qui a une table
+#: diplomatique (D-449). La table vient de ``conventions.yaml`` — une écriture
+#: n'est décrite qu'une fois, ici seulement nommée. Les réglages indépendants
+#: (forme Unicode, blancs, casse, diacritiques, caractères exclus, non-mots)
+#: restent ceux du profil.
 #:
-#: À quoi ça sert, et à quoi ça ne sert pas. Appliqué des **deux côtés**, ce
-#: profil ne fait pas baisser l'erreur : mesuré sur ``corpus/37-GT-BNL``, il la
-#: fait légèrement *monter* (CER 0,1119 → 0,1133), parce qu'un mot recollé
-#: concentre en un seul long mot faux ce qui était une moitié juste et une
-#: moitié fausse.
-#:
-#: Son intérêt est ailleurs : **ne pas punir un correcteur qui recolle**. Un
-#: post-correcteur qui réunit correctement un mot coupé produit un texte plus
-#: court que la référence ligne à ligne, et sans ce profil il est pénalisé pour
-#: avoir bien fait — mesuré sur le même corpus : CER 0,1179 et WER 0,4019
-#: contre 0,1119 et 0,3734. C'est donc une **option de comparaison**, jamais un
-#: défaut : l'activer sans raison échange une mesure fidèle contre une mesure
-#: plus indulgente.
-#: **U+00AD n'y figure pas, et c'est délibéré.** L'ordre canonique de
-#: ``normalize`` retire les invisibles *avant* d'appliquer la table : un tiret
-#: conditionnel est donc déjà parti quand la table passe, et l'entrée
-#: correspondante ne pourrait jamais mordre. Une entrée morte laisserait croire
-#: à une couverture qui n'existe pas. Le cas réel est couvert en amont — le
-#: parser ALTO ramène le ``<HYP>`` U+00AD au tiret ordinaire à la lecture.
-DEHYPHENATE: dict[str, str] = {
-    f"{marque}\n": ""
-    for marque in ("-", "\u2010", "\u2011", "\u2013", "\u00ac", "\u2e17")
+#: - Français médiéval (XIIe–XVe) : appliquée des deux côtés → CER sur les classes
+#:   d'équivalence graphiques (quotient), non biaisé même pour u/v (non positionnel).
+#: - ``dehyphenated`` recolle les mots coupés en fin de ligne (répertoire complet :
+#:   ``line_end_hyphen``), là où ``hipe`` ne recolle que les deux marques DTA du
+#:   scorer. Appliqué des **deux côtés**, ce profil ne fait pas baisser l'erreur :
+#:   mesuré sur ``corpus/37-GT-BNL``, il la fait légèrement *monter* (CER 0,1119 →
+#:   0,1133), un mot recollé concentrant en un long mot faux ce qui était une
+#:   moitié juste et une moitié fausse. Son intérêt : **ne pas punir un
+#:   correcteur qui recolle** (CER 0,1179 et WER 0,4019 contre 0,1119 et 0,3734).
+#:   Option de comparaison, jamais un défaut.
+#: - U+00AD n'y figure pas, délibérément : l'ordre canonique retire les invisibles
+#:   *avant* la table, une entrée pour lui serait morte. Le parser ALTO ramène le
+#:   ``<HYP>`` U+00AD au tiret ordinaire à la lecture.
+#: - ``hipe`` : ``norm()`` du scorer HIPE-OCRepair (SPEC_HIPE §4.3). Césures DTA,
+#:   underscore → espace, recomposition des umlauts décomposés (sans elle, le levier
+#:   ``\W → espace`` détruirait la marque combinante U+0364 isolée), puis
+#:   ß/ꝛ/œ/æ. ``ß→ss`` est déjà l'effet du casefold, conservé pour documenter la
+#:   table du scorer (idempotent). ``heritage`` en est la même chose sans les
+#:   pliages patrimoniaux.
+BUILTIN_PROFILE_CONVENTIONS: dict[str, tuple[str, ...]] = {
+    "minimal": ("long_s",),
+    "flat_apostrophes": ("apostrophe",),
+    "faithful_copy": ("apostrophe", "dash"),
+    "dehyphenated": ("line_end_hyphen",),
+    "medieval_french": (
+        "long_s",
+        "u_v",
+        "i_j",
+        "y_i",
+        "ligature_ae",
+        "ligature_oe",
+        "abbrev_per",
+        "abbrev_pro",
+        "ampersand",
+    ),
+    "early_modern_french": (
+        "long_s",
+        "ligature_ae",
+        "ligature_oe",
+        "ampersand",
+        "y_tilde",
+    ),
+    "medieval_latin": (
+        "long_s",
+        "u_v",
+        "i_j",
+        "y_i",
+        "ligature_ae",
+        "ligature_oe",
+        "abbrev_per",
+        "abbrev_pro",
+        "abbrev_que",
+        "ampersand",
+    ),
+    "hipe": (
+        "line_end_hyphen_dta",
+        "underscore",
+        "umlaut_a",
+        "umlaut_o",
+        "umlaut_u",
+        "eszett",
+        "r_rotunda",
+        "ligature_oe",
+        "ligature_ae",
+    ),
+    "heritage": (
+        "line_end_hyphen_dta",
+        "underscore",
+        "umlaut_a",
+        "umlaut_o",
+        "umlaut_u",
+    ),
 }
 
-#: ``norm()`` du scorer HIPE-OCRepair (SPEC_HIPE §4.3) : mappings explicites
-#: appliqués après pliage de casse. ``ß→ss`` est déjà l'effet du casefold —
-#: conservé pour documenter la table complète du scorer (idempotent).
-DIPLOMATIC_HIPE: dict[str, str] = {
-    **_HIPE_DEHYPHEN,
-    "ß": "ss",
-    "ꝛ": "r",
-    "œ": "oe",
-    "æ": "ae",
-}
+
+def _table(profile_name: str) -> dict[str, str]:
+    """La table diplomatique d'un profil intégré, bâtie de ses conventions."""
+    return convention_table(*BUILTIN_PROFILE_CONVENTIONS[profile_name])
+
 
 #: Ponctuation courante (pour le profil ``no_punctuation``).
 _PUNCTUATION = ".,;:!?'’\"-–—()[]«»…"
@@ -202,15 +197,6 @@ def _strip_invisible(text: str) -> str:
             continue
         out.append(char)
     return "".join(out)
-
-
-def _apply_table(text: str, table: dict[str, str]) -> str:
-    """Substitution simultanée en un seul passage (clé la plus longue d'abord)."""
-    if not table:
-        return text
-    keys = sorted(table, key=len, reverse=True)
-    pattern = re.compile("|".join(re.escape(k) for k in keys))
-    return pattern.sub(lambda m: table[m.group(0)], text)
 
 
 def strip_diacritics(text: str, form: UnicodeForm = "NFC") -> str:
@@ -283,7 +269,7 @@ class NormalizationProfile(BaseModel):
         if self.exclude_chars:
             text = self._apply_exclude(text)
         if self.diplomatic_table:
-            text = _apply_table(text, self._effective_table())
+            text = substitute(text, self._effective_table())
         if self.non_word_to_space:
             text = re.sub(r"[^\w]", " ", text)
         if self.strip_diacritics:
@@ -366,7 +352,7 @@ class NormalizationProfile(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Profils préconfigurés (16) — défaut ``flat_text`` (D-271, D-285, D-314)
+# Profils préconfigurés (17) — défaut ``flat_text`` (D-271, D-285, D-314)
 # ---------------------------------------------------------------------------
 
 NORMALIZATION_PROFILES: dict[str, NormalizationProfile] = {
@@ -387,7 +373,7 @@ NORMALIZATION_PROFILES: dict[str, NormalizationProfile] = {
         ),
         NormalizationProfile(
             name="minimal",
-            diplomatic_table=DIPLOMATIC_MINIMAL,
+            diplomatic_table=_table("minimal"),
             description="NFC + s long",
         ),
         NormalizationProfile(
@@ -413,7 +399,7 @@ NORMALIZATION_PROFILES: dict[str, NormalizationProfile] = {
         NormalizationProfile(
             name="flat_apostrophes",
             whitespace="flat",
-            diplomatic_table={"\u2019": "'", "\u02bc": "'"},
+            diplomatic_table=_table("flat_apostrophes"),
             description=(
                 "flat_text + apostrophes typographiques (’, ʼ) ramenées à "
                 "l'apostrophe droite (') : une convention de corpus, pas un "
@@ -432,13 +418,7 @@ NORMALIZATION_PROFILES: dict[str, NormalizationProfile] = {
         NormalizationProfile(
             name="faithful_copy",
             whitespace="flat",
-            diplomatic_table={
-                "\u2019": "'",
-                "\u02bc": "'",
-                "\u00ac": "-",
-                "\u2010": "-",
-                "\u2011": "-",
-            },
+            diplomatic_table=_table("faithful_copy"),
             description=(
                 "flat_text + apostrophes typographiques (’, ʼ) ramenées à "
                 "l'apostrophe droite, césures ¬ ‐ ‑ au trait d'union : les "
@@ -467,7 +447,7 @@ NORMALIZATION_PROFILES: dict[str, NormalizationProfile] = {
         ),
         NormalizationProfile(
             name="dehyphenated",
-            diplomatic_table=DEHYPHENATE,
+            diplomatic_table=_table("dehyphenated"),
             description=(
                 "Recolle les mots coupés en fin de ligne (répertoire complet). "
                 "Pour comparer équitablement un correcteur qui recolle — ne fait "
@@ -476,17 +456,17 @@ NORMALIZATION_PROFILES: dict[str, NormalizationProfile] = {
         ),
         NormalizationProfile(
             name="medieval_french",
-            diplomatic_table=DIPLOMATIC_FR_MEDIEVAL,
+            diplomatic_table=_table("medieval_french"),
             description="Français médiéval : ſ=s, u=v, i=j, æ=ae, œ=oe…",
         ),
         NormalizationProfile(
             name="early_modern_french",
-            diplomatic_table=DIPLOMATIC_FR_EARLY_MODERN,
+            diplomatic_table=_table("early_modern_french"),
             description="Français imprimé ancien : ſ=s, æ=ae, œ=oe…",
         ),
         NormalizationProfile(
             name="medieval_latin",
-            diplomatic_table=DIPLOMATIC_LATIN_MEDIEVAL,
+            diplomatic_table=_table("medieval_latin"),
             description="Latin médiéval : ſ=s, u=v, i=j, ꝑ=per, ꝓ=pro, ꝗ=que…",
         ),
         # Conformité HIPE-OCRepair (SPEC_HIPE §4.3/§7.2), reproduit le ``norm()``
@@ -503,7 +483,7 @@ NORMALIZATION_PROFILES: dict[str, NormalizationProfile] = {
             caseless=True,
             case_mode="lower",
             strip_invisible=False,
-            diplomatic_table=DIPLOMATIC_HIPE,
+            diplomatic_table=_table("hipe"),
             non_word_to_space=True,
             whitespace="flat",
             description=(
@@ -520,7 +500,7 @@ NORMALIZATION_PROFILES: dict[str, NormalizationProfile] = {
             name="heritage",
             unicode_form="none",
             caseless=True,
-            diplomatic_table=_HIPE_DEHYPHEN,
+            diplomatic_table=_table("heritage"),
             non_word_to_space=True,
             whitespace="flat",
             description=(
@@ -541,7 +521,6 @@ NORMALIZATION_PROFILES: dict[str, NormalizationProfile] = {
 DEFAULT_PROFILE: NormalizationProfile = NORMALIZATION_PROFILES[
     DEFAULT_NORMALIZATION_PROFILE
 ]
-
 
 
 def get_builtin_profile(name: str) -> NormalizationProfile:
