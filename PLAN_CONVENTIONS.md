@@ -45,7 +45,7 @@ Il lui en manque trois :
 
 ## 2. Ce qui est hors du plan
 
-- Remplacer la distance d'édition par des tests réussi ou raté (olmOCR-Bench). Ils sont utiles pour des risques précis, ce que couvre K5.
+- Remplacer la distance d'édition par des tests réussi ou raté (olmOCR-Bench). Ils sont utiles pour des risques précis, ce que couvre K5a.
 - Un profil par défaut plus indulgent. Le défaut reste `flat_text`.
 
 ## 3. Littérature
@@ -133,12 +133,25 @@ L'ordre suit les dépendances : K1, K2 et K6 sont indépendantes ; K4 s'appuie s
 - **Pourquoi différée :** les occurrences se tirent de l'alignement des textes notés (`scored_sink`, D-406). Ni `RunResult` ni le rapport (couche 7, qui ne lit que lui) ne les portent, et le moteur (couche 3) ne peut pas importer `app/error_types`. Les ranger au run demande d'écrire des occurrences typées dans `RunResult` (schéma 9) ou un index à côté : une décision de schéma et de coût du mode rapide, au mainteneur.
 - **Conception proposée :** une analyse `error_shares` (vue × chaîne × nature et type : occurrences, éditions), calculée par `app` après `evaluate_run` depuis le même `scored_sink`, rangée dans `RunResult.analyses` (un membre de plus dans l'union, comme `sign_inventory`), et une section qui en tire les parts et le taux réduit. Les parts somment au taux (preuve déjà posée par `tests/app/test_error_rates.py`).
 
-### K5. Le profil de risque des chaînes génératives
+### K5. Les chaînes génératives : fidélité diplomatique et profil de risque
 
-- **Livre :**
-  - une section du rapport : taux, pour 10 000 caractères de la VT, des types `replaced_word`, `digit`, `old_spelling`, `passage_lost`, `passage_added` et `text_replaced`, et des documents tronqués, à côté d'une chaîne de référence déclarée ;
-  - les **sondes de fidélité.** Le corpus peut fournir des passages vérifiés sur l'image : coquilles de l'imprimé gardées par la VT, graphies anciennes. La métrique `rewrite_rate` donne la part des sondes que la sortie « corrige » au lieu de les copier (sur l'idée de FaithC4).
-- **Preuve :** des cas écrits à la main, et une démonstration sur un corpus public.
+#### K5a. Les sondes de fidélité (livrée, D-452)
+
+- **Constat :** Mistral 5 Flash, utilisé comme transcripteur, réécrit l'orthographe : il modernise un imprimé ancien (`priviléges`, `donneroit`, `estaffette`), archaïse un moderne (`avait` devenu `avoit`, 13 fois dans un bloc de 1845) et « corrige » des coquilles que la transcription diplomatique garde (`ponr`, `tronblé`, `constitutition`). Ces éditions d'un ou deux caractères se perdent dans le CER.
+- **Livré :**
+  - le document du corpus déclare, en option, `probes:` : une liste de `{form, kind, note}`. `form` est la forme diplomatique exacte, vérifiée sur l'image et gardée par la VT ; `kind` vaut `misprint`, `old_spelling` ou `other` ; `note` est libre. Absent du JSON quand il est vide ;
+  - la métrique `rewrite_rate` (exploratoire, unité : l'occurrence de sonde) : la part des occurrences de sonde que la sortie n'a pas copiées. La forme et la référence passent par le profil de la vue ; chaque occurrence de la forme dans la référence (une forme deux fois compte deux occurrences) est située dans l'alignement au caractère, et la portion de sortie alignée dessus doit lui être identique. Une forme omise est une réécriture. `None` pour un document sans sonde. Comptes : (occurrences réécrites, occurrences), donc micro et macro comme une proportion ;
+  - au chargement (`load_run_spec`, `--check`, la porte web « spec complète ») : une sonde dont la forme n'est pas dans la VT normalisée d'une vue qui note `rewrite_rate` est refusée, document et sonde nommés ; un `kind` inconnu aussi ;
+  - une fiche FR/EN, qui dit ce que la métrique n'est pas : les sondes sont choisies par une personne, les effectifs sont petits, le taux se lit avec le nombre d'occurrences.
+- **`RunResult` :** inchangé (schéma 8). `DocumentRef.probes` est absent du JSON quand il est vide ; l'identité du corpus (les octets) ne change pas.
+- **Pas livré :** la ventilation par `kind` (une métrique par type, sans consommateur aujourd'hui ; seul le taux global est publié) ; une sonde cherchée par motif plutôt que par forme exacte.
+- **Preuve :** des cas écrits à la main (`tests/evaluation/test_rewrite_rate.py` : copiée 0, coquille corrigée 1/1, graphie modernisée ou archaïsée, deux occurrences dont une réécrite 1/2, forme omise, déterminisme) et un run de bout en bout (`tests/app/test_probes_declaration.py`). Restent : une démonstration sur un corpus public, avec des sondes vérifiées à l'image.
+
+#### K5b. Le profil de risque (différée avec K4b)
+
+- **Visé :** une section du rapport : taux, pour 10 000 caractères de la VT, des types `replaced_word`, `digit`, `old_spelling`, `passage_lost`, `passage_added` et `text_replaced`, et des documents tronqués, à côté d'une chaîne de référence déclarée.
+- **Pourquoi différée :** elle lit le même typage des erreurs que K4b, que ni `RunResult` ni le rapport ne portent sans schéma 9 (voir K4b).
+- **Conception proposée :** l'analyse `error_shares` de K4b (vue × chaîne × nature et type : occurrences, éditions, calculées par `app` depuis le même `scored_sink`), dont la section tire les taux pour 10 000 caractères de VT (le `reference_length` du résultat) ; les documents tronqués se lisent déjà sur l'axe de validité publié. La chaîne de référence est déclarée dans la vue. À décider avec K4b, au mainteneur.
 
 ### K6. Le graphème comme unité de caractère
 
@@ -166,5 +179,6 @@ L'ordre suit les dépendances : K1, K2 et K6 sont indépendantes ; K4 s'appuie s
 | K3b (`transcription:`, profils sur mesure ; D-450) | en revue | — |
 | K4a (échelle de taux ; D-451) | en revue | — |
 | K4b (parts par type sans index) | différée : schéma, au mainteneur | — |
-| K5 | à faire | — |
+| K5a (sondes de fidélité, `rewrite_rate` ; D-452) | en revue | — |
+| K5b (profil de risque) | différée avec K4b : schéma, au mainteneur | — |
 | K6 | à faire | — |

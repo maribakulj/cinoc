@@ -12,6 +12,7 @@ REAL_METRICS = (
     "wer",
     "wer_words",
     "punct_er",
+    "rewrite_rate",
     "mer",
     "del_rate",
     "ins_rate",

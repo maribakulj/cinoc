@@ -241,6 +241,34 @@ diacritic_err:
     Reference: none — a Cinoc construction. Checked against: values
     worked out by hand in the tests.
 
+rewrite_rate:
+  title: "Rewrite rate"
+  definition: >-
+    Share of the fidelity-probe occurrences that the output rewrites instead
+    of copying. A probe is a diplomatic form checked on the image and kept
+    by the ground truth (a misprint of the print, an old spelling); the form
+    is searched, after the view's profile, in the reference, and the portion
+    of the output aligned on it (character alignment) must be identical to
+    it. A form that comes back twice counts two occurrences; a form the
+    output leaves out is rewritten.
+  measures: >-
+    Whether the model modernises an old print ("donneroit" turned into
+    "donnerait"), archaises a modern one ("avait" turned into "avoit") or
+    "corrects" a misprint that a diplomatic transcription keeps ("ponr"
+    turned into "pour"). These are one- or two-character differences,
+    drowned in the CER.
+  limits: >-
+    Probes are chosen by a person: the rate is worth no more than that choice
+    and its sample, and the counts are small. Read the rate with the number
+    of occurrences, never alone. The alignment is one minimum-cost alignment
+    among others: a neighbouring error can move a boundary by one character.
+    Undefined for a document without a probe. Exploratory: outside the
+    ranking and the significance tests.
+  oracle: >-
+    Reference: the rewrite rate of FaithC4 (2026), whose idea Cinoc takes,
+    not its protocol; no oracle is run. Checked against: values worked out
+    by hand in the tests.
+
 mufi_err:
   title: "MUFI error (medieval characters)"
   definition: >-

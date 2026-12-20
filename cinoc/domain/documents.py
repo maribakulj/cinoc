@@ -72,6 +72,45 @@ class GroundTruthRef(BaseModel):
         return data
 
 
+#: Ce qu'une sonde de fidélité vérifie : une coquille de l'imprimé gardée par la
+#: vérité terrain, une graphie ancienne, ou autre chose.
+ProbeKind = Literal["misprint", "old_spelling", "other"]
+
+
+class FidelityProbe(BaseModel):
+    """Une forme diplomatique **vérifiée sur l'image** que la sortie doit copier.
+
+    ``form`` : la chaîne exacte, telle qu'imprimée et gardée par la vérité terrain
+    de ce document (``ponr``, ``donneroit``). ``kind`` : ``misprint`` (coquille de
+    l'imprimé), ``old_spelling`` (graphie ancienne), ``other``. ``note`` : libre
+    (ce qu'on a vu sur l'image). Choisie **par une personne** : la métrique
+    ``rewrite_rate`` ne vaut que ce que valent ces choix. Que la forme figure dans
+    la vérité terrain se vérifie au chargement (``app.spec_coherence``).
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    form: str = Field(min_length=1, max_length=256)
+    kind: ProbeKind
+    note: str | None = Field(default=None, min_length=1, max_length=512)
+
+    @field_validator("form")
+    @classmethod
+    def _form_is_not_blank(cls, v: str) -> str:
+        if not v.strip():
+            from cinoc.domain.errors import CorpusSpecError
+
+            raise CorpusSpecError("sonde de fidélité : la forme est vide (blancs).")
+        return v
+
+    @model_serializer(mode="wrap")
+    def _omit_absent_note(self, handler: SerializerFunctionWrapHandler) -> Any:
+        data = handler(self)
+        if isinstance(data, dict) and self.note is None:
+            data.pop("note", None)
+        return data
+
+
 class DocumentRef(BaseModel):
     """Référence immuable à un document du corpus.
 
@@ -91,6 +130,10 @@ class DocumentRef(BaseModel):
         Grappe déclarée par le corpus (un manuscrit, un volume : B3) — l'unité
         de pondération du macro quand ``CorpusSpec.cluster_weighting`` vaut
         ``cluster``. ``None`` : le document est sa propre grappe.
+    probes:
+        Sondes de fidélité (:class:`FidelityProbe`) : formes diplomatiques vérifiées
+        que la métrique ``rewrite_rate`` cherche dans la sortie. Absent du JSON
+        quand il n'y en a pas (l'identité d'un corpus sans sonde ne change pas).
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -109,6 +152,14 @@ class DocumentRef(BaseModel):
     #: les consommateurs (composition, filtres, CER/strate) ne s'affichent que
     #: si présent. Renseigné par les importeurs/corpus, jamais figé.
     metadata: dict[str, str] = Field(default_factory=dict)
+    probes: tuple[FidelityProbe, ...] = Field(default_factory=tuple)
+
+    @model_serializer(mode="wrap")
+    def _omit_absent_probes(self, handler: SerializerFunctionWrapHandler) -> Any:
+        data = handler(self)
+        if isinstance(data, dict) and not self.probes:
+            data.pop("probes", None)
+        return data
 
     @field_validator("id")
     @classmethod
@@ -162,4 +213,10 @@ class DocumentRef(BaseModel):
         return tuple(gt.type for gt in self.ground_truths)
 
 
-__all__ = ["SHA256_PATTERN", "DocumentRef", "GroundTruthRef"]
+__all__ = [
+    "SHA256_PATTERN",
+    "DocumentRef",
+    "FidelityProbe",
+    "GroundTruthRef",
+    "ProbeKind",
+]

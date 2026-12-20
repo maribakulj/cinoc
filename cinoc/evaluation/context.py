@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from cinoc.domain.documents import FidelityProbe
 from cinoc.domain.layout import CanonicalLayout, ResolvedTextLevel
 
 
@@ -43,6 +44,10 @@ class DocContext:
     #: Les deux **mises en page** avant le profil (référence, hypothèse), pour la
     #: même raison (D-435) ; ``None`` pour un texte. Aucune métrique ne les lit.
     raw_layouts: tuple[CanonicalLayout, CanonicalLayout] | None = None
+    #: Les sondes de fidélité du document, **préparées comme la référence** (la
+    #: forme passe par le profil de la vue : on la cherche dans le texte normalisé).
+    #: Seule ``rewrite_rate`` les lit ; vide hors d'un texte.
+    probes: tuple[FidelityProbe, ...] = ()
 
 
 @dataclass(frozen=True)

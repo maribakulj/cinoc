@@ -75,7 +75,9 @@ FILE_BUDGETS: dict[str, int] = {
     # (D-322) : la référence porte ses zones exclues, retirées des deux côtés, et le
     # motif ``gt_refused`` (650 → 670 LOC) ; leur lecture et leur application vivent
     # à part (``evaluation/exclusions.py``), ne restent ici que les trois appels.
-    "evaluation/scoring.py": 690,
+    # Sondes de fidélité (D-452) : ``ReferenceProbe.probes`` et les deux contextes
+    # qui les portent (690 → 710 LOC).
+    "evaluation/scoring.py": 710,
     # Exécuteur déclaratif (couche 4) : le record d'une étape, sa relecture, ses
     # échecs et ce que le record garde (``reads``, tranche 4 : 599 → 616 LOC) sont
     # un seul parcours ; le fan-out et la fermeture des sources vivent déjà à part.

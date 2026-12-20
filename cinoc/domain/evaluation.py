@@ -78,6 +78,7 @@ class MetricUnit(StrEnum):
     REGION = "region"
     ENTITY = "entity"
     NUMERIC_SEQUENCE = "numeric_sequence"
+    PROBE = "probe"
 
 
 class MetricSpec(BaseModel):

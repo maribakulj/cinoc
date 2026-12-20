@@ -344,6 +344,26 @@ evaluation:
 
 Without `ladder:`, the first text view with a profile follows the conventions the ground truth declares (`corpus.transcription.conventions`, in their order); `ladder: []` switches that off. It adds two metrics per rung and nothing else, so the fast mode stays the default (D-313). The report gets a section, *What each convention costs*, right after the key measures: for each pipeline, its rate and its published rank at each rung, the rank-test p of the rung, and a flag — **The ranking changes at this rung (+ convention)** — wherever the published ranking differs from the previous rung's. The other sections show only the declared views. An unknown or repeated convention, a view without a profile (`normalization_profile: null`), a view that scores neither `cer` nor `wer_words`, or a profile that contradicts a convention, is refused when the spec is loaded. A declared hypothesis cannot target a rung (rungs do not exist when the spec is validated). `punctuation_space` is not a ladder step yet. Like `custom_profile`, the ladder is a spec field: it is reachable from the web through the full-spec door and from `cinoc run SPEC.yaml`; the web recipe form does not offer it.
 
+**Fidelity probes: does the output copy what is printed?** A model that reads the image can rewrite spelling: modernise an old print (`donneroit` → `donnerait`), archaise a modern one (`avait` → `avoit`) or "correct" a misprint that a diplomatic transcription keeps (`ponr` → `pour`). Those are one- or two-character edits, drowned in the CER. A corpus document may declare `probes:` — forms a person checked on the image and the ground truth keeps (D-452, exploratory; the idea of FaithC4, 2026):
+
+```yaml
+corpus:
+  documents:
+  - id: presse-1845-0012
+    image_uri: images/0012.png
+    ground_truths: [{type: raw_text, uri: gt/0012.txt}]
+    probes:
+    - {form: ponr, kind: misprint, note: "p-o-n-r on the image"}   # misprint | old_spelling | other
+    - {form: avoit, kind: old_spelling}
+evaluation:
+  views:
+  - name: texte
+    candidate_types: [raw_text]
+    metric_names: [cer, rewrite_rate]
+```
+
+`rewrite_rate` is the share of probe occurrences the output does **not** copy. It reads the texts of the view (profile applied to the ground truth, the output **and** the form): each occurrence of the form in the reference (left to right, without overlap — a form that comes back twice counts twice) is located in the character alignment, and the aligned part of the output must be identical to it. A changed letter, an omitted word or a character inserted inside is a rewrite. A document without a probe is out of the expected set (`level_absent`); with no probe at all the metric is undefined. The statistic is (rewritten occurrences, occurrences): micro and macro work as for any proportion. The report shows it with the other metrics (philological group, marked exploratory), and its card says what it is not: probes are chosen by a person, the counts are small — read the rate next to the number of occurrences, never alone. A probe whose form is not in the normalised ground truth of a view that scores `rewrite_rate` is refused when the spec is loaded (`--check`, `cinoc run` and the web spec upload alike), naming the document and the probe. There is no split by kind yet: only the global rate. The declaration is a spec field, so it is reachable from the web through the full-spec door and from `cinoc run SPEC.yaml`; the web recipe form does not offer it.
+
 **LLM and VLM settings.** The four providers (`openai`, `anthropic`, `mistral`, `ollama`) — and `mistral_ocr` — require a `model` in `adapter_kwargs` (no default: see `cinoc list models`); in a recipe, a chain's upstream OCR step takes its own (`--set ocr.model=…`, or the OCR step's field on the page). They take the same settings, with the same defaults: `temperature: 0`, `seed: 0`, `max_tokens: 8192`, `top_p` left to the provider; `ollama` adds `num_ctx: 16384` (its own default silently truncates the input). The manifest records the **effective** values, defaults included — the requested `model`, the `role`, the `prompt` (the default one when none is set) and the endpoint (`base_url`: the instance's own for `openai`, see below; Anthropic's own for `anthropic` — `ANTHROPIC_BASE_URL` is **no longer read**, only warned about; the `host` for `ollama`; written without credentials) — next to the model the provider says it **served** (`served_models` of each step's record, read in the run's execution lines — not in the manifest: `gpt-4o-mini` asked, `gpt-4o-mini-2024-07-18` served; *unknown* when a remote answer does not say). Costs are priced on the served model when it is known; one missing from the price table shows as "unknown price", never as zero. Anthropic's API no longer accepts `temperature`/`top_p` and has no seed: setting one there is refused, and the manifest says `null`. A response cut by its token limit is not scored as complete: the unit is marked `truncated` — scored on its actual output, and listed as such in the report, the JSON and the CSV. A refused or failed generation makes the unit fail (`engine`).
 
 ```yaml

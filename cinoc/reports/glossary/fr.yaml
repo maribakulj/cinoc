@@ -245,6 +245,34 @@ diacritic_err:
     Référence : aucune — construction de Cinoc. Vérifié contre : valeurs
     calculées à la main dans les tests.
 
+rewrite_rate:
+  title: "Taux de réécriture"
+  definition: >-
+    Part des occurrences de sonde de fidélité que la sortie réécrit au lieu
+    de les copier. Une sonde est une forme diplomatique vérifiée sur l'image
+    et gardée par la vérité terrain (une coquille de l'imprimé, une graphie
+    ancienne) ; la forme est cherchée, après le profil de la vue, dans la
+    référence, et la portion de la sortie alignée sur elle (alignement au
+    caractère) doit lui être identique. Une forme qui revient deux fois
+    compte deux occurrences ; une forme omise par la sortie est réécrite.
+  measures: >-
+    Si le modèle modernise un imprimé ancien (« donneroit » devenu
+    « donnerait »), archaïse un moderne (« avait » devenu « avoit ») ou
+    « corrige » une coquille que la transcription diplomatique garde
+    (« ponr » devenu « pour »). Ce sont des écarts d'un ou deux caractères,
+    noyés dans le CER.
+  limits: >-
+    Les sondes sont choisies par une personne : le taux ne vaut que ce que
+    valent ce choix et son échantillon, et les effectifs sont petits. Lire le
+    taux avec le nombre d'occurrences, jamais seul. L'alignement est un
+    alignement de coût minimal parmi d'autres : une erreur voisine peut
+    déplacer une frontière d'un caractère. Indéfini pour un document sans
+    sonde. Exploratoire : hors classement et hors tests de significativité.
+  oracle: >-
+    Référence : la mesure du taux de réécriture de FaithC4 (2026), dont
+    Cinoc reprend l'idée, non le protocole ; aucune exécution d'oracle.
+    Vérifié contre : valeurs calculées à la main dans les tests.
+
 mufi_err:
   title: "Erreur MUFI (caractères médiévaux)"
   definition: >-

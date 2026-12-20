@@ -224,8 +224,9 @@ _REFERENCE_DENOMINATOR = {
     # taux d'édition
     "region_cer", "line_identity_cer",  # texte par région
     "bow_recall",  # rappel (aucune métrique « rappel NER » n'est enregistrée)
-    "searchability", "diacritic_err", "mufi_err", "hcpr", "numseq_strict",
-    "numseq_value", "line_identity_coverage", "reading_order_coverage",  # proportions
+    "searchability", "diacritic_err", "mufi_err", "rewrite_rate", "hcpr",
+    "numseq_strict", "numseq_value", "line_identity_coverage",
+    "reading_order_coverage",  # proportions
     # fusions, scissions, recouvrements : (k, n) sur les régions de la référence
     "region_ref_overlap", "region_merge_rate", "region_split_rate",
     "region_merge_allowable_rate", "region_split_allowable_rate",

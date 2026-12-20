@@ -52,6 +52,7 @@ def test_default_metrics_registration_is_idempotent() -> None:
         "region_ref_overlap",
         "region_split_allowable_rate",
         "region_split_rate",
+        "rewrite_rate",
         "searchability",
         "unanchored_trigrams",
         "wer",
@@ -91,6 +92,7 @@ def test_get_and_select_by_input_types() -> None:
         "numseq_strict",
         "numseq_value",
         "punct_er",
+        "rewrite_rate",
         "searchability",
     }
     layout_metrics = registry.for_input_types(

@@ -744,6 +744,18 @@ suivantes ne les répètent pas.
 
 ### Ajouté
 
+- **Sondes de fidélité : la part des formes diplomatiques que la sortie réécrit**
+  (D-452, exploratoire) : un document du corpus peut déclarer `probes:`, des
+  formes vérifiées sur l'image et gardées par la vérité terrain (`form`, `kind` :
+  `misprint`, `old_spelling` ou `other`, `note` facultative). La métrique
+  `rewrite_rate` donne la part des occurrences de sonde que la sortie n'a pas
+  copiées (une coquille « corrigée », une graphie ancienne modernisée ou
+  archaïsée, une forme omise), lue sur l'alignement au caractère des textes de la
+  vue ; une forme qui revient deux fois compte deux occurrences. Une sonde absente
+  de la vérité terrain est refusée au chargement, document et sonde nommés. Fiche
+  FR/EN, effectifs à lire avec le taux ; `RunResult` reste au schéma 8. Le profil
+  de risque des chaînes génératives (taux par 10 000 caractères) est différé avec
+  K4b : il dépend du même typage des erreurs.
 - **L'échelle de taux : ce que coûte chaque convention** (D-451) : une vue peut
   déclarer `ladder:` (des identifiants de `conventions.yaml`, dans l'ordre). Cinoc
   en tire une vue par échelon, cumulative, repliée par un vrai profil de

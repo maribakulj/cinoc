@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import pytest
 
+from cinoc.domain.documents import FidelityProbe
 from cinoc.domain.evaluation import MetricCategory, MetricSpec, MetricUnit
 from cinoc.domain.layout import (
     BBox,
@@ -47,6 +48,7 @@ CATEGORIES: dict[str, MetricCategory] = {
     "cer": E, "wer": E, "mer": E, "cmer": E,
     "cer_diplo": A, "char_accuracy": A, "word_accuracy": A, "fca": A,
     "del_rate": A, "ins_rate": A, "wer_words": A, "punct_er": X,
+    "rewrite_rate": X,
     "bow_precision": A, "bow_recall": A, "bow_f1": A, "searchability": A,
     "region_cer": A, "region_detection": A, "line_identity_cer": A,
     "reading_order_tau": A, "ner_f1": A, "ner_f1_exact": A,
@@ -116,6 +118,8 @@ _TEXT_COUNTS = {
     MetricUnit.WORD: 4,
     MetricUnit.CHARACTER_TRIGRAM: 15,
 }
+#: Les sondes que déclare le document des échantillons qui en lisent.
+_PROBES = {"rewrite_rate": (FidelityProbe(form="chat", kind="other"),)}
 _PUNCTUATED = "oui, non; peut-être."
 _PUNCTUATED_COUNTS = {MetricUnit.CHARACTER: 4, MetricUnit.WORD: 3}
 _NUMBERS = "en 1515 et 1789, fol. 12r"
@@ -224,6 +228,12 @@ SAMPLES: list[tuple[str, object, object, dict[MetricUnit, int]]] = [
         (name, _PUNCTUATED, _PUNCTUATED, _PUNCTUATED_COUNTS)
         for name in ("wer_words", "punct_er")
     ),
+    # Une sonde (« chat », 1 occurrence) dans ``_TEXT`` : 1 occurrence de sonde,
+    # 17 caractères, 4 mots.
+    (
+        "rewrite_rate", _TEXT, _TEXT,
+        {MetricUnit.PROBE: 1, MetricUnit.CHARACTER: 17, MetricUnit.WORD: 4},
+    ),
     # Les métriques restreintes à une classe de caractères : un texte qui
     # n'en contient que d'eux (4 caractères, 1 mot, 2 trigrammes).
     ("diacritic_err", "éàüç", "éàüç", {MetricUnit.CHARACTER: 4, MetricUnit.WORD: 1}),
@@ -331,7 +341,11 @@ def test_the_declared_unit_is_what_the_statistic_counts(
     # vérifiée de la mise en page ; les autres métriques l'ignorent.
     observation = _metric(name).fn(
         DocContext(
-            document_id="d", reference=reference, hypothesis=hypothesis, inherited=True
+            document_id="d",
+            reference=reference,
+            hypothesis=hypothesis,
+            inherited=True,
+            probes=_PROBES.get(name, ()),
         )
     )
     assert observation is not None
