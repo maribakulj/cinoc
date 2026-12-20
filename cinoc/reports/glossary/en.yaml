@@ -81,6 +81,50 @@ wer:
     compared with dinglehopper 0.11.0 (oracle job, bnl_mini), whose WER
     has another definition — UAX #29 words, punctuation dropped.
 
+wer_words:
+  title: "WER on words without punctuation"
+  definition: >-
+    Word-level edit distance between the hypothesis and the reference,
+    relative to the number of reference words, after splitting on whitespace
+    and stripping punctuation (and Unicode symbols and separators) from the
+    start and end of each word; words that end up empty are dropped.
+    Punctuation inside a word stays: "peut-être", "l'an" and "1.234" are
+    one word each.
+  measures: >-
+    Word-by-word fidelity regardless of how punctuation is typeset:
+    "trois ;" against "trois;" is not an error, whereas WER counts two wrong
+    words. A wrong mark ("." for ",") is not counted here: punct_er counts
+    it.
+  limits: >-
+    Ignores punctuation at word edges entirely: read it with punct_er. It is
+    not UAX #29 word segmentation, which would need a library outside the
+    layer 3 whitelist.
+  oracle: >-
+    Reference: the rule of the OCR-D evaluation specification, as
+    ISRI/ocreval and dinglehopper strip punctuation from words; no oracle
+    is run. Variant: split on whitespace then strip word edges, without
+    UAX #29. Checked against: values worked out by hand in the tests.
+
+punct_er:
+  title: "Punctuation error rate"
+  definition: >-
+    Edit distance between the sequence of punctuation marks (Unicode
+    category P) of the hypothesis and that of the reference, relative to the
+    number of reference punctuation marks, counted in characters. Undefined
+    when the reference has none.
+  measures: >-
+    Punctuation on its own: a mark that is dropped, added or changed ("."
+    for ",") is an error, wherever it sits relative to words and spaces.
+    Complements wer_words, which does not see it.
+  limits: >-
+    Looks at neither the spaces around marks nor the words: "trois ;" and
+    "trois;" give the same sequence. Symbols (category S) are left out.
+    Exploratory: no named reference.
+  oracle: >-
+    Reference: none — a Cinoc construction, in the spirit of the PC-WER of
+    speech evaluation, which measures punctuation separately. Checked
+    against: values worked out by hand in the tests.
+
 mer:
   title: "MER — match error rate"
   definition: >-

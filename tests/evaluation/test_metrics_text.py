@@ -14,7 +14,9 @@ from cinoc.evaluation.metrics.text import (
     deletion_rate,
     insertion_rate,
     mer,
+    punct_er,
     wer,
+    wer_words,
     word_accuracy,
 )
 from tests.adversarial._contrat import composantes, motif_scalaire
@@ -130,6 +132,45 @@ def test_wer_statistic_counts_reference_words() -> None:
     assert composantes(obs, *_EDITS) == (1, 0, 0, 3)
 
 
+# ── WER sans ponctuation, taux d'erreur de ponctuation (D-447) ────────────
+def test_wer_words_ignores_spacing_around_punctuation() -> None:
+    # Le WER coupe aux blancs : « trois; » ≠ « trois » et « ; » est un mot en trop
+    # (1 substitution + 1 insertion = 2 erreurs sur 2 mots de réf.).
+    assert wer.fn(_ctx("trois; puis", "trois ; puis")).value == 1.0
+    obs = wer_words.fn(_ctx("trois; puis", "trois ; puis"))
+    assert obs.value == 0.0 and composantes(obs, *_EDITS) == (0, 0, 0, 2)
+    assert punct_er.fn(_ctx("trois; puis", "trois ; puis")).value == 0.0
+
+
+def test_wrong_mark_is_counted_by_punct_er_not_wer_words() -> None:
+    reference, hypothesis = "trois, puis", "trois. puis"
+    assert wer_words.fn(_ctx(reference, hypothesis)).value == 0.0
+    obs = punct_er.fn(_ctx(reference, hypothesis))
+    assert obs.value == 1.0 and composantes(obs, *_EDITS) == (1, 0, 0, 1)
+
+
+def test_guillemets_spacing_costs_nothing_in_either() -> None:
+    assert wer_words.fn(_ctx("«Allons»", "« Allons »")).value == 0.0
+    assert punct_er.fn(_ctx("«Allons»", "« Allons »")).value == 0.0
+
+
+def test_wer_words_counts_real_word_errors() -> None:
+    obs = wer_words.fn(_ctx("le chat, noir", "le chien noir"))
+    assert composantes(obs, *_EDITS) == (1, 0, 0, 3)
+
+
+def test_punct_er_undefined_without_reference_punctuation() -> None:
+    obs = punct_er.fn(_ctx("sans signe", "avec, un signe"))
+    assert obs.value is None
+    assert composantes(obs, *_EDITS) == (0, 0, 1, 0)
+    assert motif_scalaire(obs) == "zero_denominator"
+
+
+def test_punct_er_deleted_marks() -> None:
+    obs = punct_er.fn(_ctx("a, b; c.", "a b c"))
+    assert composantes(obs, *_EDITS) == (0, 3, 0, 3) and obs.value == 1.0
+
+
 # ── MER ──────────────────────────────────────────────────────────────────
 def test_mer_substitution() -> None:
     # hits=2 (le, noir), subs=1 (chat/chien) -> 1/3
@@ -161,13 +202,13 @@ def test_mer_alignment_is_deterministic_on_ambiguous_input() -> None:
 
 # ── fiches & garde-types ──────────────────────────────────────────────────
 def test_fiches() -> None:
-    for metric in (cer, wer, mer):
+    for metric in (cer, wer, mer, wer_words, punct_er):
         assert metric.input_types == (ArtifactType.RAW_TEXT, ArtifactType.RAW_TEXT)
         assert metric.spec.higher_is_better is False
     assert {cer.name, wer.name, mer.name} == {"cer", "wer", "mer"}
 
 
 def test_metrics_reject_non_text() -> None:
-    for metric in (cer, wer, mer):
+    for metric in (cer, wer, mer, wer_words, punct_er):
         with pytest.raises(EvaluationError):
             metric.fn(_ctx(123, "x"))
