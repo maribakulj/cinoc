@@ -21,3 +21,8 @@ prune deploy
 prune .github
 # Configuration d'agent.
 prune .claude
+# Notes d'analyse de conception (couche par couche, axes) et le prompt qui les
+# produit : aucun code ni aucun test ne les lit, la roue les exclut déjà ;
+# ~230 Ko compressés, que le sdist approchait du plafond de 5 Mo.
+global-exclude ANALYSE_*.md
+exclude PROMPT_ANALYSE_COUCHE.md
