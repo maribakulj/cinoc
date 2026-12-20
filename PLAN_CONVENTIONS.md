@@ -1,0 +1,151 @@
+# PLAN_CONVENTIONS — mesurer une transcription sans se faire piéger par les conventions
+
+> Plan exécuté par une boucle autonome, phase par phase (§ 5). L'**état** de chaque
+> phase est tenu au § 6, dans le même commit que la phase. Décision fondatrice :
+> D-446 (`MIGRATION_PLAN.md`).
+
+## 0. La question
+
+Un taux d'erreur dépend de cinq choix :
+- l'unité : point de code ou graphème ;
+- le découpage en mots ;
+- les équivalences admises ;
+- le niveau de transcription de la vérité terrain (VT) ;
+- l'agrégation.
+
+Quand ces choix sont tacites, deux chiffres ne se comparent pas. Plusieurs travaux le montrent :
+- en OCR, Neudecker et al. 2021 (HIP '21) et Moe et Roald 2026 (Stringalign, arXiv 2606.16015) ;
+- en traduction, Post 2018 (sacreBLEU) ;
+- en reconnaissance vocale, Radford et al. 2022 (Whisper) et Manohar et al. 2024.
+
+Cinoc a déjà trois des réponses que donne la littérature :
+- **le profil de normalisation est une donnée,** inscrite au protocole et dans son empreinte ;
+- **les statistiques sont rigoureuses ;**
+- **les types d'erreurs sont des règles en données,** marquées `convention`, `truth` ou `error`, et le taux est recalculé sans eux (D-413, D-443).
+
+Il lui en manque trois :
+
+1. **Le découpage en mots.** Le WER, le MER, l'exactitude mot, le sac de mots et la taxonomie découpent aux espaces (`str.split`, comme jiwer). Or l'ISRI et ocreval, dinglehopper et la spécification d'évaluation OCR-D écartent la ponctuation des mots. Avec `str.split`, `trois;` contre `trois ;` coûte deux mots faux. Sur 820 blocs de presse BnL, le seul passage à la règle OCR-D inverse le classement de quatre chaînes au WER. Il existe aujourd'hui trois découpages différents dans `evaluation/` :
+   - `str.split` ;
+   - `textual_fidelity._TOKEN_RE` ;
+   - les blocs d'édition au caractère.
+2. **Une seule description des conventions.** Les mêmes conventions sont décrites deux fois, dans les tables des profils (`flat_apostrophes`, `faithful_copy`) et dans les règles `convention` d'`error_types.yaml`. La VT ne déclare pas les siennes. Un run ne peut nommer qu'un profil intégré, si bien que chaque nouvelle convention de corpus devient un profil dans le code (D-314).
+3. **Voir les conventions avant le chiffre.** La part de chaque convention n'est visible qu'après `cinoc errors build`. Le rapport, lu en premier, ne la montre pas. Rien ne signale qu'un écart systématique est probablement une convention.
+
+## 1. Contraintes de méthode
+
+1. **Aucun chiffre publié ne change en silence.** Une métrique dont la définition change change de nom, ou bien le changement passe par une décision, l'empreinte du protocole et le CHANGELOG.
+2. **Une convention n'est pas un pardon** (doctrine de D-314 et D-436). Une équivalence ne replie que deux formes d'un même signe. Un signe absent ou faux reste une erreur. Un profil qui efface la ponctuation (`hipe`) reste une lecture particulière, jamais un défaut.
+3. **Chiffre strict et chiffre replié se publient ensemble.** Un normaliseur seul peut cacher de vraies erreurs (Manohar et al. 2024) ; l'échelle montre ce qu'il efface.
+4. **Pas de circularité** (comme `PLAN_QC_SEGMENTATION.md` § 1). Une VT produite par un modèle avantage ce modèle et sa famille. La VT déclare son producteur, et cinoc avertit quand une chaîne candidate l'emploie.
+5. **Les contraintes de `CLAUDE.md` s'appliquent :**
+   - la liste blanche d'`evaluation/` (pas de `regex`, pas d'`uniseg` sans décision) ;
+   - pas d'API sans consommateur ;
+   - une capacité est la même pour le web et la CLI.
+
+## 2. Ce qui est hors du plan
+
+- Remplacer la distance d'édition par des tests réussi ou raté (olmOCR-Bench). Ils sont utiles pour des risques précis, ce que couvre K5.
+- Un profil par défaut plus indulgent. Le défaut reste `flat_text`.
+
+## 3. Littérature
+
+Les sources principales, chacune avec ce qu'on lui emprunte :
+
+| Source | Ce qu'on lui emprunte |
+|---|---|
+| Neudecker et al. 2021, *A survey of OCR evaluation tools and metrics*, HIP '21 | les chiffres ne se comparent pas entre outils |
+| Moe et Roald 2026, *Stringalign* | découpeur et normaliseur déclarés et ordonnés ; graphèmes |
+| Spécification d'évaluation OCR-D (`ocr-d.de/en/spec/ocrd_eval`) | WER : ponctuation retirée en tête et en fin de mot ; CER sur les graphèmes |
+| Règles de VT OCR-D (niveaux 1 à 3) | niveau de transcription de la VT, compatibilité à sens unique |
+| dinglehopper | graphèmes ; frontières de mots Unicode ; mais une table d'équivalences écrite en dur, à ne pas reproduire |
+| ISRI et ocreval (Santos) | mots Unicode ; exactitude par classe ; listes de confusions |
+| ocrevalUAtion ; sclite (fichiers GLM) ; Choco-Mufin | équivalences déclarées dans un fichier de données |
+| Post 2018, sacreBLEU | signature imprimée avec chaque score |
+| Gandhi et al. 2022 (ESB), Cui et al. 2023 (PC-WER) | ponctuation et casse mesurées à part |
+| Vesalainen et al. 2026 (ICDAR) ; FaithC4 2026 | risque propre aux modèles qui lisent l'image ; taux de réécriture |
+
+## 4. Les phases
+
+L'ordre suit les dépendances : K1, K2 et K6 sont indépendantes ; K4 s'appuie sur K3.
+
+### K1. Un découpage en mots unique et déclaré, et la ponctuation à part
+
+- **Livre :**
+  - un `Tokenizer` immuable et nommé : `whitespace` (l'actuel) et `ocrd` (couper aux blancs, puis retirer la ponctuation en tête et en fin de mot : catégories Unicode P, S et Z) ;
+  - tous les consommateurs au mot passent par lui : `wer`, `mer`, `del_rate`, `ins_rate`, `word_accuracy`, `bow_*`, la taxonomie, la fidélité textuelle, la carte des mots et l'analyse entre moteurs ;
+  - le découpeur est un champ de la vue (`word_tokenizer`), écrit dans le `RunResult` ;
+  - la métrique `punct_er` : distance d'édition sur la suite des signes de catégorie P, divisée par leur nombre dans la VT, finalisée comme le CER.
+- **Décision :** le défaut des nouvelles specs. Proposé : `ocrd`, et le WER actuel sous le nom `wer_split`.
+- **Écarté :** `uax29` complet, qui demande une bibliothèque hors liste blanche. Pour l'écriture latine, `ocrd` en est une bonne approximation (OCR-D), et l'écart sera mesuré.
+- **Preuve :**
+  - parité avec jiwer pour `whitespace` ;
+  - cas écrits à la main (`trois;` et `trois ;`, `trois,` et `trois.`, `«Allons` et `« Allons`, `peut-être`, `l'an`) ;
+  - un test d'architecture : plus aucun `.split()` dans les métriques au mot ;
+  - chiffres sur `corpus/37-GT-BNL`.
+
+### K2. Un inventaire des signes : repérer les conventions avant le chiffre
+
+- **Livre :**
+  - une analyse `sign_inventory`, activée par défaut dans les vues texte. Elle compte, dans la VT et dans chaque sortie, les signes hors lettres et chiffres et les contextes d'espace autour de la ponctuation, avec le nombre de documents concernés ;
+  - elle signale ce qui est à sens unique, fréquent et réparti. Les seuils sont déclarés et inscrits au résultat ;
+  - le rapport la place en tête de la vue, avant les scores.
+- **Seconde passe**, dans l'index des erreurs : les occurrences `other` sont groupées par paire de formes, et celles qui sont répétées, réparties et à sens unique sont proposées comme règles, avec leurs exemples.
+- **Preuve :** un corpus synthétique où l'on plante une convention et une vraie erreur : la première est signalée, la seconde non. Les faux positifs sur un corpus réel sont comptés et publiés.
+- **Littérature :** rien de publié trouvé. C'est une heuristique, présentée comme telle.
+
+### K3. Les conventions déclarées une fois
+
+- **Livre :**
+  - `conventions.yaml` : des classes d'équivalence nommées (`apostrophe`, `dash`, `long_s`, `ligature`, `quote`, `punctuation_space`, `line_end_hyphen`, `superscript`, `leader_dots`…). Chacune donne ses formes, sa forme canonique, son contexte, et ses exemples positifs et négatifs rejoués au chargement ;
+  - les profils intégrés sont réécrits comme des listes de conventions plus des réglages indépendants, et prouvés identiques avant et après (le golden HIPE reste au bit près). Les noms actuels sont gardés ;
+  - chaque type `convention` d'`error_types.yaml` est relié à une classe, et un test vérifie que les deux descriptions concordent ;
+  - le corpus peut déclarer `transcription:` : son niveau, la forme qu'il emploie pour chaque convention, et son producteur (personne, OCR ou modèle). L'inventaire (K2) confronte la déclaration aux données ; le rapport avertit quand une chaîne candidate emploie le producteur de la VT ;
+  - une spec peut déclarer un profil sur mesure, en données. Son contenu va au protocole, comme aujourd'hui.
+- **Lien :** avec D-438 (une sortie d'OCR désignée comme référence est un écart, jamais une erreur), si elle est fusionnée. Le producteur déclaré en est la généralisation.
+
+### K4. Le coût de chaque convention, dans le rapport
+
+- **Livre :**
+  - les occurrences et leurs types sont calculés pendant le run ;
+  - le rapport publie la part de chaque nature et de chaque type dans le taux, et le taux sans les conventions. C'est le calcul de `app/error_rates.py`, sans index à reconstruire ;
+  - une **échelle de taux** : une vue peut déclarer `ladder:` (des conventions, cumulées). cinoc en tire les vues dérivées, chacune repliée par une vraie normalisation, avec le taux, le rang et les tests appariés à chaque échelon. Un classement qui change d'un échelon à l'autre est signalé ;
+  - l'échelle par défaut part des conventions déclarées ou signalées.
+- **Preuve :**
+  - les parts somment au taux ;
+  - le dernier échelon est égal au profil qui replie tout ;
+  - un classement inversé est signalé.
+
+### K5. Le profil de risque des chaînes génératives
+
+- **Livre :**
+  - une section du rapport : taux, pour 10 000 caractères de la VT, des types `replaced_word`, `digit`, `old_spelling`, `passage_lost`, `passage_added` et `text_replaced`, et des documents tronqués, à côté d'une chaîne de référence déclarée ;
+  - les **sondes de fidélité.** Le corpus peut fournir des passages vérifiés sur l'image : coquilles de l'imprimé gardées par la VT, graphies anciennes. La métrique `rewrite_rate` donne la part des sondes que la sortie « corrige » au lieu de les copier (sur l'idée de FaithC4).
+- **Preuve :** des cas écrits à la main, et une démonstration sur un corpus public.
+
+### K6. Le graphème comme unité de caractère
+
+- **Livre :**
+  - un champ de vue `character_unit: codepoint | grapheme`. Le CER se calcule sur la suite des graphèmes, et les occurrences et les confusions suivent la même unité ;
+  - la segmentation est écrite avec la seule bibliothèque standard (marques combinantes, ZWJ, sélecteurs de variante, paires de régionaux), sinon par une bibliothèque ajoutée sur décision.
+- **Décision :** le défaut des nouvelles specs. Proposé : `grapheme`.
+- **Preuve :** identique au point de code sur du français NFC ; `uͤ` et `q̃` comptent pour un.
+
+## 5. Exécution
+
+- Une phase = une PR, sur une branche `claude/conventions-<n>`.
+- Docs et code dans le même commit.
+- `make check-fast` avant chaque poussée.
+- Aucune fusion sans le mainteneur.
+
+## 6. État
+
+| Phase | État | PR |
+|---|---|---|
+| K0 (ce plan) | en revue | — |
+| K1 | à faire | — |
+| K2 | à faire | — |
+| K3 | à faire | — |
+| K4 | à faire | — |
+| K5 | à faire | — |
+| K6 | à faire | — |

@@ -76,6 +76,11 @@ avant d'écrire la moindre ligne.**
   logique ; export vers MLflow). Plan, boucle et état :
   [`PLAN_INSTRUMENT_AGENTIQUE.md`](PLAN_INSTRUMENT_AGENTIQUE.md) § 6 — ce bloc ne
   le recopie pas (D-423).
+- **Un axe hors numérotation, ouvert en décembre 2026 : les conventions de
+  mesure** (découpage en mots, ponctuation à part, conventions déclarées une fois,
+  leur coût visible dans le rapport, graphèmes). Plan et état :
+  [`PLAN_CONVENTIONS.md`](PLAN_CONVENTIONS.md) § 6 — ce bloc ne le recopie pas
+  (D-446).
 - **Refonte des contrats, menée sur la branche `claude/refonte-contrats`**
   (contre-expertise `04a1c17b`), en attente de la décision de fusion du
   mainteneur. Contrat de référence et état de reprise :
