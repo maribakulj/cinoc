@@ -884,14 +884,14 @@ def test_q8__une_serie_constante_ne_publie_aucune_rupture() -> None:
 # --------------------------------------------------------------------------
 
 
-def test_v7__le_run_est_au_schema_8_et_les_versions_anterieures_sont_refusees(
+def test_v7__le_run_est_au_schema_9_et_les_versions_anterieures_sont_refusees(
     tmp_path: Path,
 ) -> None:
     """D13, Q5 (« ``RunResult`` passe en v7, v1 à v6 refusés avec le message de
-    re-notation depuis l'archive ») : ``schema_version == SCHEMA_VERSION`` (8 depuis la
-    fusion de la tranche I, qui supprime des champs ; 7 jusque-là) ; un JSON qui se
-    déclare v1 à v7 est refusé, pas relu ni converti, avec un message qui dit
-    la version reçue et renvoie à la re-notation depuis l'archive. ``c22`` : deux
+    re-notation depuis l'archive ») : ``schema_version == SCHEMA_VERSION`` (9 depuis
+    ``error_shares``, D-454 ; 8 depuis la tranche I, qui supprime des champs) ; un
+    JSON qui se déclare v1 à v8 est refusé, pas relu ni converti, avec un message qui
+    dit la version reçue et renvoie à la re-notation depuis l'archive. ``c22`` : deux
     « v6 » de sémantiques différentes étaient acceptés sans distinction."""
     brique = BriqueOctets("ce_a", {"d1": REF.encode()})
     result = execute(
@@ -902,9 +902,9 @@ def test_v7__le_run_est_au_schema_8_et_les_versions_anterieures_sont_refusees(
         ),
         registry_with(brique),
     )
-    assert SCHEMA_VERSION == 8
-    assert result.schema_version == 8
-    for ancienne in range(1, 8):
+    assert SCHEMA_VERSION == 9
+    assert result.schema_version == 9
+    for ancienne in range(1, 9):
         data = _json(result) | {"schema_version": ancienne}
         try:
             RunResult.model_validate(data)
@@ -912,7 +912,7 @@ def test_v7__le_run_est_au_schema_8_et_les_versions_anterieures_sont_refusees(
             message = str(exc)
             assert f"v{ancienne}" in message and "archive" in message, message
         else:
-            pytest.fail(f"un JSON v{ancienne} est accepté par un code en v8")
+            pytest.fail(f"un JSON v{ancienne} est accepté par un code en v9")
 
 
 # --------------------------------------------------------------------------

@@ -443,6 +443,33 @@ class TriageRule(BaseModel):
         return self
 
 
+#: Part de la référence en dessous de laquelle une sortie est tenue pour tronquée
+#: (profil de risque, K5b) : moins de la moitié des caractères de la vérité terrain.
+#: Un choix, déclaré au résultat : une sortie plus courte que la moitié de sa
+#: référence n'est plus une transcription abîmée, c'est une page dont il manque une
+#: partie.
+DEFAULT_TRUNCATION_THRESHOLD = 0.5
+
+
+class RiskProfileSpec(BaseModel):
+    """Ce que le profil de risque d'un run lit, **déclaré** (K5b, D-454).
+
+    ``reference_pipeline`` : la chaîne à côté de laquelle on lit les autres (un OCR
+    classique, par exemple) ; elle doit être l'une des chaînes du run.
+    ``truncation_threshold`` : une sortie de moins de cette part des caractères de
+    la référence est comptée tronquée. Ni l'un ni l'autre ne change une métrique :
+    ils règlent la lecture des parts d'erreurs (analyse ``error_shares``), dont
+    cette déclaration exige qu'elle soit demandée.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    reference_pipeline: str | None = Field(default=None, min_length=1, max_length=128)
+    truncation_threshold: float = Field(
+        default=DEFAULT_TRUNCATION_THRESHOLD, gt=0, lt=1
+    )
+
+
 class EvaluationSpec(BaseModel):
     """Container de N ``EvaluationView`` qu'un benchmark applique.
 
@@ -500,19 +527,24 @@ class EvaluationSpec(BaseModel):
     #: aucun tri — il n'y a **pas** de seuil par défaut (plan § 8.3). Omise de la
     #: sérialisation quand elle l'est : l'identité des specs existantes ne change pas.
     triage: TriageRule | None = None
+    #: Réglages du profil de risque (K5b, D-454). Omis de la sérialisation quand ils
+    #: sont absents, comme ``triage``.
+    risk_profile: RiskProfileSpec | None = None
 
     @model_serializer(mode="wrap")
-    def _omit_absent_triage(
+    def _omit_absent_options(
         self, handler: SerializerFunctionWrapHandler
     ) -> dict[str, Any]:
         data: dict[str, Any] = handler(self)
-        if self.triage is None:
-            data.pop("triage", None)
+        for name in ("triage", "risk_profile"):
+            if getattr(self, name) is None:
+                data.pop(name, None)
         return data
 
 
 __all__ = [
     "DEFAULT_NORMALIZATION_PROFILE",
+    "DEFAULT_TRUNCATION_THRESHOLD",
     "EvaluationSpec",
     "EvaluationView",
     "FailurePolicy",
@@ -525,6 +557,7 @@ __all__ = [
     "MetricSpec",
     "MetricUnit",
     "PrincipalQuality",
+    "RiskProfileSpec",
     "TriageRule",
     "principal_quality",
 ]

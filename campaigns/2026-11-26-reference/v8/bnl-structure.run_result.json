@@ -1,5 +1,5 @@
 {
-  "schema_version": 8,
+  "schema_version": 9,
   "manifest": {
     "run_id": "reference-bnl-sans-cle-structure-v8",
     "corpus_name": "37-GT-BNL",

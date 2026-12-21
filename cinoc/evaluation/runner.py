@@ -90,7 +90,9 @@ _Operational = dict[str, dict[str, list[Counts | None]]]
 #: autre est refusée **au chargement** plutôt que de rendre un résultat
 #: silencieusement amputé — même contrat que ``metric_names`` face au registre.
 ANALYSES_CONNUES: frozenset[str] = frozenset(COLLECTEURS.values()) | frozenset(
-    {"calibration", "correction", "decisions", "economics", "hipe", "paired_inference"}
+    # ``error_shares`` : écrite par la couche 6 (``app/error_shares``), D-454.
+    {"calibration", "correction", "decisions", "economics", "error_shares", "hipe"}
+    | {"paired_inference"}
 )
 
 

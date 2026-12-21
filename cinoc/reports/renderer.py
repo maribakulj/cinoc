@@ -23,6 +23,8 @@ from cinoc.reports.section import Html, Section, SectionContext
 _SECTION_LABELS = {
     "sign_inventory": "Écarts systématiques",
     "ladder": "Échelle de taux",
+    "error_shares": "Parts d'erreurs",
+    "risk_profile": "Profil de risque",
     "key_measures": "Mesures clés",
     "overview": "Vue d'ensemble",
     "corpus_composition": "Composition du corpus",
@@ -59,6 +61,8 @@ _SECTION_LABELS = {
 _SECTION_LABELS_EN = {
     "sign_inventory": "Systematic differences",
     "ladder": "Rate ladder",
+    "error_shares": "Error shares",
+    "risk_profile": "Risk profile",
     "key_measures": "Key measures",
     "overview": "Overview",
     "corpus_composition": "Corpus composition",
@@ -113,7 +117,8 @@ _SPINE_LABEL = {"fr": "Sommaire", "en": "Contents"}
 #: ``methodology``). Garde-fou : ``test_groups_cover_grouped_sections``.
 _GROUPS: tuple[tuple[str, str, str, str, tuple[str, ...]], ...] = (
     ("rapport", "key", "Mesures clés", "Key measures",
-     ("sign_inventory", "key_measures", "ladder", "overview",
+     ("sign_inventory", "key_measures", "ladder", "error_shares", "risk_profile",
+      "overview",
       "corpus_composition", "composition", "applicability")),
     ("rapport", "compare", "Comparaison", "Engine comparison",
      ("by_engine", "paired_comparison", "dispersion")),
@@ -154,7 +159,7 @@ _WIDE_SECTIONS: frozenset[str] = frozenset({
     # replie sur trois lignes et le montage devient illisible — c'est-à-dire
     # que la section rate précisément ce pour quoi elle existe.
     "composition",
-    "sign_inventory", "ladder",
+    "sign_inventory", "ladder", "error_shares", "risk_profile",
     "key_measures", "overview", "by_engine", "paired_comparison",
     "engine_profiles", "conformity",
     "structured_data", "ner", "lines", "economics", "cross_engine",
@@ -413,11 +418,16 @@ class ReportRenderer:
 
 
 def _known_metrics(result: RunResult) -> set[str]:
-    return {
+    """Les entrées du glossaire à montrer : les métriques publiées, et les fiches des
+    sections de parts d'erreurs quand le run les porte."""
+    known = {
         score.metric
         for pipeline in result.pipelines
         for score in result.principal_aggregate(pipeline)
     }
+    if any(a.payload.kind == "error_shares" for a in result.analyses):
+        known |= {"error_shares", "risk_profile"}
+    return known
 
 
 def default_report_renderer() -> ReportRenderer:
@@ -439,6 +449,7 @@ def default_report_renderer() -> ReportRenderer:
     from cinoc.reports.sections.economics import EconomicsSection
     from cinoc.reports.sections.engine_duel import EngineDuelSection
     from cinoc.reports.sections.engine_profile import EngineProfileSection
+    from cinoc.reports.sections.error_shares import ErrorSharesSection
     from cinoc.reports.sections.key_measures import KeyMeasuresSection
     from cinoc.reports.sections.ladder import LadderSection
     from cinoc.reports.sections.lines import LinesSection
@@ -447,6 +458,7 @@ def default_report_renderer() -> ReportRenderer:
     from cinoc.reports.sections.overview import OverviewSection
     from cinoc.reports.sections.paired_comparison import PairedComparisonSection
     from cinoc.reports.sections.philology import PhilologySection
+    from cinoc.reports.sections.risk_profile import RiskProfileSection
     from cinoc.reports.sections.segmentation import SegmentationSection
     from cinoc.reports.sections.sign_inventory import SignInventorySection
     from cinoc.reports.sections.structure import StructureSection
@@ -460,6 +472,8 @@ def default_report_renderer() -> ReportRenderer:
             SignInventorySection(),
             KeyMeasuresSection(),
             LadderSection(),
+            ErrorSharesSection(),
+            RiskProfileSection(),
             OverviewSection(),
             CorpusCompositionSection(),
             CompositionSection(),

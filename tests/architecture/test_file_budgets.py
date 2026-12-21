@@ -41,7 +41,8 @@ FILE_BUDGETS: dict[str, int] = {
     # (D6) — moins le booléen de Nemenyi (D11) : 1316 LOC.
     # Tranche 3 : le coût de production des étapes relues, par run d'origine
     # (``HistoricalEconomics``, ``PipelineEconomics.historical``) : 1378 LOC.
-    "evaluation/analysis.py": 1400,
+    # K4b (D-454) : ``ErrorSharesPayload`` et ses trois sous-modèles (1433 LOC).
+    "evaluation/analysis.py": 1480,
     # Économie d'un run : coût d'un préfixe de vue, engagé et historique par run
     # d'origine (tranche 3), Pareto et coût marginal non calculés sur un run qui
     # relit : un seul calcul de coût, 612 LOC.
@@ -51,7 +52,8 @@ FILE_BUDGETS: dict[str, int] = {
     # refus des vérités terrain absentes avant le premier appel, issues de
     # lignes et états d'étape portés par l'unité (605 LOC). Tranche 2 : un
     # ledger par unité, les records d'étape et leur relecture par mode (643 LOC).
-    "app/orchestrator.py": 700,
+    # K4b (D-454) : le collecteur des parts d'erreurs, trois lignes (701 LOC).
+    "app/orchestrator.py": 710,
     # Archive BagIt (couche 6) : sceller, relire, reproduire, réévaluer et rejouer
     # un run forment un seul contrat, dont chaque verbe relit ce que le scellement
     # a écrit. Station E0 (D-404) : l'archive se ferme sur ses entrées — image

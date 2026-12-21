@@ -18,7 +18,8 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict
 
 from cinoc.adapters.storage.job_store import ErrorIndexState
-from cinoc.app.error_index import build_error_index, indexed_metrics
+from cinoc.app.error_index import build_error_index
+from cinoc.app.indexed_metrics import indexed_metrics
 from cinoc.app.modules import ModuleRegistry
 from cinoc.app.structure_index import structure_views
 from cinoc.domain.errors import CinocError

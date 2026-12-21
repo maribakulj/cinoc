@@ -356,6 +356,21 @@ def _number(line: Line, numbers: dict[tuple[Box, str], int]) -> int | None:
     return None if box is None else numbers.get((box, line.text))
 
 
+def word_pair(
+    occurrence: Occurrence, texts: tuple[str, str], words: frozenset[str]
+) -> WordPair:
+    """Les mots entiers où tombe ``occurrence`` (VT, sortie) dans ``texts``, et si
+    la sortie lit des mots de la VT du run : de quoi la classer."""
+    reference, hypothesis = texts
+    read = whole_words(hypothesis, occurrence.hyp_start, occurrence.hyp_end)
+    letters = _letters(read)
+    return WordPair(
+        truth=whole_words(reference, occurrence.ref_start, occurrence.ref_end),
+        read=read,
+        known=all(word in words for word in letters) if letters else None,
+    )
+
+
 def _record(
     key: UnitKey,
     occurrence: Occurrence,
@@ -366,14 +381,7 @@ def _record(
     texts: tuple[str, str],
     words: frozenset[str],
 ) -> OccurrenceRecord:
-    reference, hypothesis = texts
-    read = whole_words(hypothesis, occurrence.hyp_start, occurrence.hyp_end)
-    letters = _letters(read)
-    pair = WordPair(
-        truth=whole_words(reference, occurrence.ref_start, occurrence.ref_end),
-        read=read,
-        known=all(word in words for word in letters) if letters else None,
-    )
+    pair = word_pair(occurrence, texts, words)
     return OccurrenceRecord(
         *key,
         **occurrence.model_dump(),
@@ -407,4 +415,5 @@ __all__ = [
     "region_unit",
     "text_unit",
     "truth_words",
+    "word_pair",
 ]

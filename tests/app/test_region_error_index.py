@@ -17,7 +17,6 @@ from cinoc.app.error_index import (
     ErrorIndexError,
     build_error_index,
     index_path_for,
-    indexed_metrics,
 )
 from cinoc.app.error_search import (
     OccurrenceQuery,
@@ -25,6 +24,7 @@ from cinoc.app.error_search import (
     group_occurrences,
     search_occurrences,
 )
+from cinoc.app.indexed_metrics import indexed_metrics
 from cinoc.app.modules import ModuleRegistry, register_default_modules
 from cinoc.app.qc_corpus import qc_corpus
 from cinoc.app.qc_recipe import QC_RECIPES_DIR

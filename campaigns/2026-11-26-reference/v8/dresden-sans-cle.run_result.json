@@ -1,5 +1,5 @@
 {
-  "schema_version": 8,
+  "schema_version": 9,
   "manifest": {
     "run_id": "reference-dresden-sans-cle",
     "corpus_name": "dresden-k80-1665",

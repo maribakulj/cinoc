@@ -36,6 +36,7 @@ from cinoc.adapters.corpus._http import CorpusHttpError, download
 from cinoc.adapters.layout.crop import crop_region
 from cinoc.app.archived_ledger import ArchivedLedger
 from cinoc.app.corpus_hashes import hashed_corpus
+from cinoc.app.error_shares import ErrorSharesCollector
 from cinoc.app.ladder import expand_ladders
 from cinoc.app.metric_registry import metric_registry_for
 from cinoc.app.modules.registry import ModuleRegistry
@@ -505,6 +506,7 @@ def run(
         # pointent encore dans le workspace vivant. Best-effort côté appelant.
         if artifact_sink is not None:
             artifact_sink(pipeline_outputs, manifest)
+        shares = ErrorSharesCollector(spec)  # parts d'erreurs, si demandées (D-454)
         result = evaluate_run(
             corpus=hashed,
             evaluation=spec.evaluation,
@@ -512,9 +514,9 @@ def run(
             registry=metric_registry,
             manifest=manifest,
             usage=tuple(usage_records),
-            scored_sink=scored_sink,
+            scored_sink=shares.sink(scored_sink),
         )
-        return portable_result(result, root)
+        return portable_result(shares.apply(result), root)
 
 
 def _checked_repetition(repetition_id: int) -> int:
