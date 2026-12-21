@@ -17,9 +17,16 @@ seulement combien).
 from __future__ import annotations
 
 from fractions import Fraction
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
 from cinoc.evaluation.comparison import ComparisonPayload, InventionPayload
 from cinoc.evaluation.inference_payloads import (
@@ -1114,6 +1121,114 @@ class SignInventoryPayload(BaseModel):
     signs: tuple[SignRow, ...] = ()
 
 
+class ErrorTypeInfo(BaseModel):
+    """Un type d'erreur rencontré dans ``error_shares`` : sa nature et ses
+    libellés, écrits une fois pour tout le payload (le rapport ne lit que lui)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    error_type: str = Field(min_length=1, max_length=64)
+    nature: Literal["convention", "truth", "error"]
+    label_fr: str = Field(min_length=1)
+    label_en: str = Field(min_length=1)
+
+
+class ErrorTypeCount(BaseModel):
+    """Les occurrences d'un type chez un pipeline, et leur coût en éditions
+    (substitutions + suppressions + insertions)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    error_type: str = Field(min_length=1, max_length=64)
+    occurrences: int = Field(ge=1)
+    edits: int = Field(ge=1)
+
+
+class PipelineErrorShares(BaseModel):
+    """Un pipeline : ses éditions et sa longueur de référence (celles de la
+    statistique publiée), la part de chaque type, ses sorties tronquées."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    pipeline: str = Field(min_length=1, max_length=128)
+    documents: int = Field(ge=0)
+    #: Unités publiées sans texte noté (un échec noté comme une page vide sous
+    #: ``failure_policy: empty_page`` : la notation n'a comparé aucun texte) : hors
+    #: de ces parts, comptées ici pour que le rapport le dise.
+    missing_documents: int = Field(default=0, ge=0)
+    reference_length: int = Field(ge=0)
+    edits: int = Field(ge=0)
+    #: Documents dont la sortie compte moins de ``truncation_threshold`` fois les
+    #: caractères de la référence (non vide).
+    truncated_documents: int = Field(ge=0)
+    #: Triés (-éditions, type) ; leurs éditions somment à ``edits``.
+    types: tuple[ErrorTypeCount, ...] = ()
+
+    @model_validator(mode="after")
+    def _types_sum_to_edits(self) -> Self:
+        if sum(t.edits for t in self.types) != self.edits:
+            raise ValueError(
+                f"{self.pipeline} : les éditions des types ne somment pas à "
+                f"{self.edits}."
+            )
+        return self
+
+
+class ErrorSharesPayload(BaseModel):
+    """La part de chaque type d'erreur dans le taux de chaque pipeline, d'une vue.
+
+    Les occurrences sont les blocs d'éditions de l'alignement canonique des textes
+    **notés** (le même que le CER publié) ; le type est celui de la première règle
+    de ``error_types.yaml`` qui la reconnaît (``types_digest`` : l'empreinte du
+    fichier), sa nature dit s'il s'agit d'une convention d'écriture, d'un défaut de
+    la vérité terrain ou d'une lecture fausse. Les éditions des types somment, à
+    l'unité, aux éditions du CER publié : la part d'un type est ``edits /
+    reference_length``, et le taux sans les conventions retire celles de nature
+    ``convention``. Rien n'est recalculé : ce sont les mêmes éditions, rangées.
+
+    ``truncation_threshold`` et ``reference_pipeline`` : la lecture déclarée par la
+    spec (``EvaluationSpec.risk_profile``), que lit la section du profil de risque.
+
+    ``excluded`` : ``"grapheme"`` quand la vue compte en graphèmes (D-455, défaut)
+    et qu'un texte noté a un graphème de plusieurs points de code : les éditions
+    (en graphèmes) et les occurrences (en points de code) ne sommeraient plus au
+    taux publié. Le payload ne range alors rien (``pipelines`` vide) et les
+    sections le disent ; absent du JSON sinon.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: Literal["error_shares"] = "error_shares"
+    metric: str = Field(min_length=1, max_length=64)
+    types_digest: str = Field(min_length=1)
+    truncation_threshold: float = Field(gt=0, lt=1)
+    reference_pipeline: str | None = None
+    types: tuple[ErrorTypeInfo, ...] = ()
+    pipelines: tuple[PipelineErrorShares, ...] = ()
+    excluded: Literal["grapheme"] | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_not_excluded(
+        self, handler: SerializerFunctionWrapHandler
+    ) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        if self.excluded is None:
+            data.pop("excluded", None)
+        return data
+
+    @model_validator(mode="after")
+    def _types_are_described(self) -> Self:
+        if (self.excluded is None) == (not self.pipelines):
+            raise ValueError(
+                "des pipelines si et seulement si la vue n'est pas exclue."
+            )
+        known = {t.error_type for t in self.types}
+        used = {c.error_type for p in self.pipelines for c in p.types}
+        if used - known:
+            raise ValueError(f"types sans description : {sorted(used - known)}.")
+        return self
+
+
 #: Union des payloads, discriminée par ``kind`` — s'élargit d'un membre par
 #: famille, dans le même commit que le calcul et le consommateur.
 #: Extrait d'une ligne montrée au rapport. Court : ce qu'on lit d'un coup d'œil.
@@ -1253,6 +1368,7 @@ AnalysisPayload = Annotated[
     | NerPayload
     | WordErrorPayload
     | SignInventoryPayload
+    | ErrorSharesPayload
     | DecisionsPayload
     | ComparisonPayload
     | InventionPayload,
@@ -1326,6 +1442,10 @@ __all__ = [
     "RegressionSample",
     "RomanNumeralsPayload",
     "SignInventoryPayload",
+    "ErrorSharesPayload",
+    "ErrorTypeCount",
+    "ErrorTypeInfo",
+    "PipelineErrorShares",
     "SignRow",
     "SignVerdict",
     "PipelineSign",

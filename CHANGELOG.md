@@ -33,6 +33,16 @@ suivantes ne les répètent pas.
 
 **Ce que mesurent les chiffres**
 
+- **`RunResult` passe au schéma 9 (D-454).** L'analyse `error_shares` (voir
+  *Ajouté*) entre dans l'union des analyses. Aucune valeur existante ne change, mais
+  la règle est celle des schémas précédents : un JSON d'un autre schéma (le 8
+  compris) est **refusé** à la lecture, sans conversion — « Re-notez le run depuis
+  son archive » (`cinoc run --resume-dir <archive> --offline`) ; `compare.js` attend
+  le 9. Les trois `RunResult` de `campaigns/2026-11-26-reference/v8/` et
+  `deploy/reports/demonstration.json` n'ont reçu que ce changement d'une ligne
+  (`schema_version`), rien n'a été re-noté ; leurs empreintes sont dans
+  `PROVENANCE.md`.
+
 - **Inférence conditionnelle (refonte des contrats, tranche I, D-313).** Une p ou
   un IC n'est *confirmatoire* que pour une comparaison que la spec a **déclarée
   avant l'expérience** (`evaluation.hypotheses` : familles `primary` et
@@ -744,6 +754,31 @@ suivantes ne les répètent pas.
 
 ### Ajouté
 
+- **Parts d'erreurs et profil de risque** (D-454, K4b et K5b ; `RunResult` schéma 9) :
+  l'analyse `error_shares`, demandée par son nom (`--analyses error_shares`) ou en
+  mode détaillé, range au run, depuis les textes notés et sans `cinoc errors build`,
+  les occurrences d'erreur par chaîne, par type (les règles d'`error_types.yaml`) et
+  par nature : leurs éditions somment, à l'unité, aux éditions du CER publié, et le
+  taux sans les conventions est celui de `cinoc errors rates --without-nature
+  convention`. Deux sections du rapport, après l'échelle de taux : « Ce que pèsent
+  les conventions dans le taux », et « Profil de risque » — pour 10 000 caractères de
+  vérité terrain, les mots remplacés, chiffres faux, orthographes modernisées ou
+  archaïsées, passages perdus ou ajoutés, textes remplacés, et les sorties tronquées
+  (moins de la moitié des caractères de la référence, seuil déclarable), à côté d'une
+  chaîne de référence que la spec peut nommer (`evaluation.risk_profile`). Fiches
+  FR/EN du glossaire. Le mode rapide, défaut, n'ajoute rien (D-313). Refusés au
+  chargement : un `risk_profile` sans `error_shares` demandée, ou une chaîne de
+  référence inconnue.
+- **Le graphème devient l'unité de caractère par défaut** (D-455, décision A-C6
+  du mainteneur, 2026-12-21) : `character_unit` vaut `grapheme` quand la vue ne
+  le dit pas, et il est **toujours écrit** dans la vue sérialisée (manifeste,
+  protocole), jamais omis ; un `RunResult` antérieur au schéma 9 est refusé, donc
+  un fichier sans ce champ n'est jamais lu au nouveau défaut. Les `RunResult`
+  restampés (campagne de référence v8, démonstration) déclarent explicitement
+  `codepoint`, l'unité dont ils ont été notés. Aucun chiffre ne change sur du
+  français NFC (22 138 points de code, 22 138 graphèmes sur `corpus/37-GT-BNL`).
+  `error_shares` lit une vue au graphème tant qu'aucun texte noté n'a de graphème
+  de plusieurs points de code, sinon le dit dans la section.
 - **Le graphème comme unité de caractère** (D-453) : une vue peut déclarer
   `character_unit: grapheme` (défaut `codepoint`, absent du JSON : aucun chiffre
   publié ne change). Le CER, `cer_diplo`, `char_accuracy` et les confusions de

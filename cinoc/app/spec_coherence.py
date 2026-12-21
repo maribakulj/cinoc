@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from cinoc.app.error_shares import requested as error_shares_requested
 from cinoc.domain.artifacts import ArtifactType
 from cinoc.domain.errors import CinocError
 from cinoc.domain.pipeline import PipelineSpec, PipelineStep
@@ -191,6 +192,29 @@ def check_probes(spec: RunSpec) -> None:
                     )
 
 
+def check_risk_profile(spec: RunSpec) -> None:
+    """Le profil de risque (K5b, D-454) lit les parts d'erreurs : il exige qu'elles
+    soient demandées (``analyses: [error_shares]`` ou ``toutes``), et sa chaîne de
+    référence est l'une des chaînes du run. Une déclaration sans effet est refusée,
+    non ignorée en silence."""
+    declared = spec.evaluation.risk_profile
+    if declared is None:
+        return
+    if not error_shares_requested(spec):
+        raise SpecCoherenceError(
+            "evaluation : risk_profile lit l'analyse 'error_shares' : demandez-la "
+            "(analyses: [error_shares], ou analyses: toutes)."
+        )
+    names = [p.name for p in spec.pipelines]
+    reference = declared.reference_pipeline
+    if reference is not None and reference not in names:
+        raise SpecCoherenceError(
+            f"evaluation : risk_profile : la chaîne de référence {reference!r} "
+            f"n'est pas une chaîne du run "
+            f"(chaînes : {names})."
+        )
+
+
 def producer_notes(spec: RunSpec) -> tuple[str, ...]:
     """Les pipelines qui emploient le producteur de la vérité terrain : un
     avertissement, jamais un refus (``PLAN_CONVENTIONS`` § 1.4). Même règle que le
@@ -219,6 +243,7 @@ def check(spec: RunSpec) -> None:
     check_view_profiles(spec)
     check_ladders(spec)
     check_probes(spec)
+    check_risk_profile(spec)
     check_region_class_settings(spec)
     # Un ALTO lu contre la vérité extraite de lui-même : zéro par construction,
     # pour une spec écrite à la main comme pour une recette (D-307).

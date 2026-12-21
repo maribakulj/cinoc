@@ -117,6 +117,12 @@ def profile_definition(view: EvaluationView, lang: str) -> str:
             " ; caractère = graphème (UAX #29)",
             "; character = grapheme (UAX #29)",
         )
+    else:
+        text += localized(
+            lang,
+            " ; caractère = point de code",
+            "; character = code point",
+        )
     return text
 
 

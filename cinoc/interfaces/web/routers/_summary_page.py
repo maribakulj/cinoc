@@ -60,8 +60,8 @@ _REASONS: tuple[Absence, ...] = ("fast", "undeclared", "empty")
 #: À quelle question répond chaque section du rapport.
 _QUESTIONS: dict[str, tuple[str, ...]] = {
     "errors": (
-        "sign_inventory", "word_errors", "taxonomy", "lines", "textual_fidelity",
-        "philology",
+        "sign_inventory", "error_shares", "risk_profile", "word_errors", "taxonomy",
+        "lines", "textual_fidelity", "philology",
         "structured_data", "ner", "structure", "segmentation", "conformity",
         "correction", "decisions", "diagnostics", "calibration",
     ),

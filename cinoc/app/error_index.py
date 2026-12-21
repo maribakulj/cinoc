@@ -60,6 +60,7 @@ from cinoc.app._indexed_unit import (
 )
 from cinoc.app.error_types import load_error_types
 from cinoc.app.ground_truth_lines import ground_truth_lines
+from cinoc.app.indexed_metrics import INDEXED_METRIC, REGION_METRICS, indexed_metrics
 from cinoc.app.modules import ModuleRegistry
 from cinoc.app.orchestrator import run
 from cinoc.app.results import load_run_result, result_digest
@@ -76,12 +77,6 @@ from cinoc.evaluation.errors import EvaluationError
 from cinoc.evaluation.result import RunResult
 from cinoc.evaluation.statistics import EditCounts, ErrorCounts
 
-#: La métrique dont l'index localise les éditions quand la vue la publie.
-INDEXED_METRIC = "cer"
-#: À défaut, les CER par région de la VT, dans l'ordre où ils sont retenus →
-#: compare-t-elle des groupes de régions ? Le groupe d'abord : il ne compte pas
-#: comme erreurs la taille des blocs d'un moteur (D-338).
-REGION_METRICS = {"reference_group_cer": True, "reference_region_cer": False}
 #: Version du schéma de l'index ; un index d'une autre version est reconstruit.
 INDEX_SCHEMA = "9"
 
@@ -271,28 +266,6 @@ def build_error_index(
     )
 
 
-def indexed_metrics(spec: RunSpec) -> dict[str, str]:
-    """Vue → la métrique dont l'index range les éditions (voir le module) ; une vue
-    qui n'en note aucune n'y est pas."""
-    triage = spec.evaluation.triage
-    chosen: dict[str, str] = {}
-    for view in spec.evaluation.views:
-        if view.rung is not None:
-            continue  # un échelon de l'échelle de taux n'a pas d'index (D-451)
-        declared = (
-            (triage.metric,)
-            if triage is not None
-            and triage.view == view.name
-            and triage.metric in REGION_METRICS
-            else ()
-        )
-        for metric in (INDEXED_METRIC, *declared, *REGION_METRICS):
-            if metric in view.metric_names:
-                chosen[view.name] = metric
-                break
-    return chosen
-
-
 def _published_counts(
     result: RunResult, metrics: dict[str, str]
 ) -> Iterator[tuple[UnitKey, EditCounts | ErrorCounts, str | None]]:
@@ -352,12 +325,9 @@ def open_index(
 
 
 __all__ = [
-    "INDEXED_METRIC",
-    "REGION_METRICS",
     "ErrorIndexError",
     "IndexSummary",
     "build_error_index",
     "index_path_for",
-    "indexed_metrics",
     "open_index",
 ]

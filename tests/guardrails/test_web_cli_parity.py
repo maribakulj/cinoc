@@ -133,6 +133,10 @@ PARITE: dict[str, str] = {
     # que la VT déclare) est de même un champ de la spec ; `plan_run` et le run la
     # développent en vues, pour les deux transports. Le formulaire de recettes n'en
     # offre pas.
+    # K4b, K5b (D-454) : `evaluation.risk_profile` (chaîne de référence, seuil de
+    # troncature) et l'analyse `error_shares` qu'il exige suivent la même règle :
+    # champs de la spec, contrôlés par `--check`, que la CLI nomme aussi par
+    # `--analyses error_shares` ; le formulaire de recettes ne les offre pas.
     "POST /api/runs/spec": "cli:run",
     # L'état d'un job, son annulation et son flux d'événements n'existent que
     # parce que le web exécute **en arrière-plan**. En CLI le run est au premier

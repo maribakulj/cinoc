@@ -39,6 +39,8 @@ _DETAILED = frozenset(
     {
         "word_errors",
         "sign_inventory",
+        "error_shares",
+        "risk_profile",
         "structured_data",
         "philology",
         "textual_fidelity",

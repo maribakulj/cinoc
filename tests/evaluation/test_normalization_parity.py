@@ -27,7 +27,9 @@ Colonnes :
 Lecture des écarts :
 
 - ``nfc_nfd`` : jiwer compte la marque combinante (2 points de code contre 1) ;
-  dinglehopper et Cinoc normalisent en NFC.
+  dinglehopper et Cinoc normalisent en NFC. Sans normalisation (``brut``), Cinoc
+  compte en graphèmes (défaut, D-455) : ``é`` NFC contre ``e`` + accent combinant
+  n'est qu'une substitution (1/12, non 2/12).
 - ``bords`` : seul ``brut`` compte les espaces de bord (l'ancien défaut ``nfc``
   aussi, D-285).
 - ``nbsp``, ``tabulation`` : un blanc qui n'est pas une espace compte chez jiwer
@@ -64,7 +66,7 @@ _CASES: tuple[tuple[str, str, str, float, float, float, float, float], ...] = (
     ("erreur_simple", "le chat noir", "le chien noir",
      3 / 12, 3 / 12, 3 / 12, 3 / 12, 3 / 12),
     ("nfc_nfd", "un café noir", f"un {_NFD} noir",
-     0.0, 0.0, 2 / 12, 2 / 12, 0.0),
+     0.0, 0.0, 1 / 12, 2 / 12, 0.0),
     ("bords", "le chat noir", "  le chat noir  ",
      0.0, 0.0, 4 / 12, 0.0, 0.0),
     ("nbsp", "le\u00a0chat noir", "le chat noir",

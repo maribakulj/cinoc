@@ -1,5 +1,5 @@
 {
-  "schema_version": 8,
+  "schema_version": 9,
   "manifest": {
     "run_id": "reference-bnl-sans-cle",
     "corpus_name": "37-GT-BNL",
@@ -346,6 +346,7 @@
         "projections_by_source_type": {},
         "normalization_profile": "flat_text",
         "char_exclude": null,
+        "character_unit": "codepoint",
         "metric_names": [
           "cer",
           "wer",
@@ -368,6 +369,7 @@
         "projections_by_source_type": {},
         "normalization_profile": "keep_line_breaks",
         "char_exclude": null,
+        "character_unit": "codepoint",
         "metric_names": [
           "cer"
         ],
@@ -384,6 +386,7 @@
         "projections_by_source_type": {},
         "normalization_profile": "flat_text",
         "char_exclude": null,
+        "character_unit": "codepoint",
         "metric_names": [
           "cer",
           "wer",
@@ -404,6 +407,7 @@
         "projections_by_source_type": {},
         "normalization_profile": "dehyphenated",
         "char_exclude": null,
+        "character_unit": "codepoint",
         "metric_names": [
           "cer"
         ],

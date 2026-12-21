@@ -127,11 +127,15 @@ L'ordre suit les dépendances : K1, K2 et K6 sont indépendantes ; K4 s'appuie s
 - **Pas livré :** `punctuation_space` comme convention (une convention n'a qu'une forme canonique : l'espace avant `; : ! ?` en a quatre ; il faut un mappage forme vers canonique, avec la seconde passe de K2) ; viser un échelon dans une hypothèse déclarée.
 - **Preuve :** `tests/app/test_ladder.py` : le dernier échelon égale, à l'exactitude, le profil qui replie tout ; les taux ne croissent jamais ; un classement inversé est signalé à son échelon seulement ; protocole stable.
 
-#### K4b. Les parts par nature et par type, sans index (différée)
+#### K4b. Les parts par nature et par type, sans index (livrée, D-454)
 
-- **Visé :** le rapport publie la part de chaque nature et de chaque type dans le taux, et le taux sans les conventions (le calcul de `app/error_rates.py`), sans `cinoc errors build`.
-- **Pourquoi différée :** les occurrences se tirent de l'alignement des textes notés (`scored_sink`, D-406). Ni `RunResult` ni le rapport (couche 7, qui ne lit que lui) ne les portent, et le moteur (couche 3) ne peut pas importer `app/error_types`. Les ranger au run demande d'écrire des occurrences typées dans `RunResult` (schéma 9) ou un index à côté : une décision de schéma et de coût du mode rapide, au mainteneur.
-- **Conception proposée :** une analyse `error_shares` (vue × chaîne × nature et type : occurrences, éditions), calculée par `app` après `evaluate_run` depuis le même `scored_sink`, rangée dans `RunResult.analyses` (un membre de plus dans l'union, comme `sign_inventory`), et une section qui en tire les parts et le taux réduit. Les parts somment au taux (preuve déjà posée par `tests/app/test_error_rates.py`).
+- **Livré :**
+  - une analyse `error_shares` (un membre de plus dans l'union de `RunResult.analyses`), demandée par son nom (`--analyses error_shares`) ou en mode détaillé ; le mode rapide, défaut, ne la calcule pas (D-313). Calculée par `app/error_shares.py` après `evaluate_run`, depuis le même `scored_sink` que l'index : mêmes blocs d'éditions, mêmes types (`error_types.yaml`), mêmes mots de la VT ; les éditions de chaque unité retombent exactement sur sa statistique publiée, sinon le calcul est refusé ;
+  - par vue qui note `cer` en points de code, par chaîne : documents, longueur de référence, éditions, et par type occurrences et éditions, avec la nature et les libellés FR/EN du type, écrits une fois au payload ;
+  - une section du rapport, après l'échelle de taux : le taux de chaque chaîne, la part des conventions, de la VT et des lectures fausses, et le taux **sans les conventions** ; puis, par type, sa part du taux et ses occurrences.
+- **`RunResult` :** schéma **9** (approuvé par le mainteneur). Politique inchangée : un JSON du schéma 8, ou d'un autre, est refusé, jamais converti (« Re-notez le run depuis son archive »). Aucune valeur existante ne change.
+- **Pas livré :** les vues à CER par région (contrôle de segmentation), que l'index range par un autre chemin ; les vues au graphème (occurrences en points de code) ; une analyse par défaut en mode rapide.
+- **Preuve :** `tests/app/test_error_shares.py` : cas écrits à la main, parts sommant exactement aux éditions publiées, parité avec `cinoc errors rates --without-nature convention` sur le même run ; `tests/reports/test_error_shares_sections.py`.
 
 ### K5. Les chaînes génératives : fidélité diplomatique et profil de risque
 
@@ -147,11 +151,14 @@ L'ordre suit les dépendances : K1, K2 et K6 sont indépendantes ; K4 s'appuie s
 - **Pas livré :** la ventilation par `kind` (une métrique par type, sans consommateur aujourd'hui ; seul le taux global est publié) ; une sonde cherchée par motif plutôt que par forme exacte.
 - **Preuve :** des cas écrits à la main (`tests/evaluation/test_rewrite_rate.py` : copiée 0, coquille corrigée 1/1, graphie modernisée ou archaïsée, deux occurrences dont une réécrite 1/2, forme omise, déterminisme) et un run de bout en bout (`tests/app/test_probes_declaration.py`). Restent : une démonstration sur un corpus public, avec des sondes vérifiées à l'image.
 
-#### K5b. Le profil de risque (différée avec K4b)
+#### K5b. Le profil de risque (livrée, D-454)
 
-- **Visé :** une section du rapport : taux, pour 10 000 caractères de la VT, des types `replaced_word`, `digit`, `old_spelling`, `passage_lost`, `passage_added` et `text_replaced`, et des documents tronqués, à côté d'une chaîne de référence déclarée.
-- **Pourquoi différée :** elle lit le même typage des erreurs que K4b, que ni `RunResult` ni le rapport ne portent sans schéma 9 (voir K4b).
-- **Conception proposée :** l'analyse `error_shares` de K4b (vue × chaîne × nature et type : occurrences, éditions, calculées par `app` depuis le même `scored_sink`), dont la section tire les taux pour 10 000 caractères de VT (le `reference_length` du résultat) ; les documents tronqués se lisent déjà sur l'axe de validité publié. La chaîne de référence est déclarée dans la vue. À décider avec K4b, au mainteneur.
+- **Livré :**
+  - une section du rapport, relue du payload `error_shares` (rien n'est recalculé) : par chaîne, les occurrences pour 10 000 caractères de la VT de `replaced_word`, `digit`, `old_spelling`, `passage_lost`, `passage_added` et `text_replaced`, et le nombre de documents dont la sortie est **tronquée** ;
+  - une déclaration facultative `evaluation.risk_profile` : `reference_pipeline` (la chaîne à côté de laquelle on lit les autres, par exemple l'OCR classique ; chaque taux est montré avec son rapport au sien) et `truncation_threshold` (défaut 0,5 : une sortie de moins de la moitié des caractères de la référence). Absente du JSON quand elle n'est pas posée, écrite au payload. Refusée au chargement sans `error_shares` demandée, ou avec une chaîne inconnue ;
+  - fiches FR/EN du glossaire.
+- **Pas livré :** un seuil par document ; un taux d'occurrences par type de document ; la désignation d'une chaîne de référence par recette web (le formulaire ne l'offre pas).
+- **Preuve :** `tests/reports/test_error_shares_sections.py` (taux par 10 000 caractères, rapport à la référence, sorties tronquées), `tests/app/test_error_shares.py` (troncature selon le seuil, refus de la déclaration).
 
 ### K6. Le graphème comme unité de caractère (livrée, D-453)
 
@@ -160,7 +167,7 @@ L'ordre suit les dépendances : K1, K2 et K6 sont indépendantes ; K4 s'appuie s
   - un champ de vue `character_unit: codepoint | grapheme`, défaut `codepoint`, absent du JSON quand il vaut le défaut. Il entre dans le protocole avec la vue (`ProtocolDefinition.views`) ;
   - suivent l'unité : `cer`, `cer_diplo`, `char_accuracy` (la longueur de référence est le nombre de graphèmes) et les confusions de caractères du diagnostic (mêmes alignement et unité que le CER) ;
   - restent en points de code, et le rapport le dit : le CER par ligne et par région, `cmer`, `fca`, `diacritic_err`, `mufi_err`, `air` et `hcpr`, `punct_er`, la taxonomie, l'index des erreurs (positions dans le texte), le diff surligné, `rewrite_rate`.
-- **Décision A-C6, au mainteneur :** le défaut des nouvelles specs. Proposé : `grapheme`. Il est resté `codepoint` : changer le défaut change les chiffres publiés, les empreintes de protocole et les instantanés. Sur `corpus/37-GT-BNL` (37 pages, 22 138 points de code, tous en NFC) il y a 22 138 graphèmes : le CER est le même dans les deux unités, donc passer au défaut `grapheme` ne change aucun chiffre sur du français NFC ; l'écart ne vient que des marques combinantes sans forme précomposée.
+- **Décision A-C6, prise par le mainteneur le 2026-12-21 (D-455) :** `grapheme` est le défaut des nouvelles specs. Pour que ce défaut ne change pas le sens des fichiers existants, `character_unit` est **toujours écrit** dans la vue sérialisée (manifeste, protocole, spec archivée) et le défaut tombe avec le `RunResult` schéma 9 (D-454), qui refuse tout schéma antérieur : un fichier sans le champ n'est jamais relu au nouveau défaut. Les `RunResult` restampés au schéma 9 (campagne de référence v8, démonstration) déclarent `codepoint`, l'unité dont ils ont été notés. Sur `corpus/37-GT-BNL` (37 pages, 22 138 points de code, tous en NFC) il y a 22 138 graphèmes : aucun chiffre ne bouge sur du français NFC ; l'écart ne vient que des marques combinantes sans forme précomposée. `error_shares` lit une vue au graphème tant qu'aucun texte noté n'a de graphème de plusieurs points de code, sinon le dit.
 - **Preuve :** `tests/formats/text/test_graphemes.py`, `tests/evaluation/test_character_unit.py` (`uͤ` et `q̃` comptent pour un, français NFC identique, protocole différent selon l'unité, unité inconnue refusée, corpus de référence).
 
 ## 5. Exécution
@@ -180,7 +187,8 @@ L'ordre suit les dépendances : K1, K2 et K6 sont indépendantes ; K4 s'appuie s
 | K3a (conventions, profils, types ; D-449) | en revue | — |
 | K3b (`transcription:`, profils sur mesure ; D-450) | en revue | — |
 | K4a (échelle de taux ; D-451) | en revue | — |
-| K4b (parts par type sans index) | différée : schéma, au mainteneur | — |
+| K4b (parts par type sans index ; D-454) | en revue ; schéma 9 approuvé | — |
 | K5a (sondes de fidélité, `rewrite_rate` ; D-452) | en revue | — |
-| K5b (profil de risque) | différée avec K4b : schéma, au mainteneur | — |
-| K6 (graphème, `character_unit` ; D-453) | en revue ; défaut `grapheme` = décision A-C6, en attente | — |
+| K5b (profil de risque ; D-454) | en revue ; livrée avec K4b | — |
+| K6 (graphème, `character_unit` ; D-453) | en revue ; défaut `grapheme` = décision A-C6, prise le 2026-12-21 (D-455) | — |
+| A-C6 (défaut `grapheme` ; D-455) | en revue | — |

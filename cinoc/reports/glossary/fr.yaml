@@ -20,16 +20,17 @@ cer:
   title: "CER — taux d'erreur caractère"
   definition: >-
     Distance d'édition (substitutions + insertions + suppressions) entre
-    la sortie et la référence, comptée en caractères (points de code
-    Unicode), rapportée au nombre de caractères de la référence. Les
+    la sortie et la référence, comptée en caractères (par défaut des
+    graphèmes, voir plus bas), rapportée au nombre de caractères de la référence. Les
     deux textes sont d'abord préparés par le profil de la vue (défaut
     flat_text : NFC, invisibles retirés, tout blanc réduit à une
     espace). 0 = transcription parfaite ; dépasse 1 si la sortie
     rallonge. Le CER par ligne applique la même formule à chaque ligne,
-    plafonnée à 1. Si la vue déclare character_unit: grapheme, le
-    caractère est le graphème (une lettre et ses marques combinantes
-    comptent pour un, comme dans OCR-D et dinglehopper) ; sur du
-    français NFC, le chiffre est le même.
+    plafonnée à 1. Le caractère est le graphème (character_unit:
+    grapheme, défaut : une lettre et ses marques combinantes comptent
+    pour un, comme dans OCR-D et dinglehopper) ; character_unit:
+    codepoint compte des points de code Unicode. Sur du français NFC,
+    le chiffre est le même.
   measures: >-
     La fidélité caractère-à-caractère entre la sortie du moteur et la
     vérité terrain, sous la convention de la vue.
@@ -984,3 +985,52 @@ reading_order_coverage:
   oracle: >-
     Référence : aucune — construction de Cinoc. Vérifié contre : valeurs
     calculées à la main dans les tests.
+
+error_shares:
+  title: "Parts d'erreurs — ce que pèsent les conventions"
+  definition: >-
+    Le taux d'une chaîne (éditions sur nombre de caractères de la vérité
+    terrain, tous documents confondus), réparti entre les types d'erreur. Une
+    occurrence est un bloc contigu d'éditions de l'alignement au caractère
+    qui sert le CER ; son type est celui de la première règle de
+    error_types.yaml qui la reconnaît. Chaque type a une nature : convention
+    d'écriture (un tiret d'une autre forme), défaut de la vérité terrain, ou
+    lecture fausse. Les parts somment au taux, à l'unité d'édition près ; le
+    taux sans les conventions retire les éditions de nature convention.
+  measures: >-
+    Si l'écart de CER entre deux chaînes vient de ce qu'elles lisent ou de ce
+    qu'elles écrivent autrement que la vérité terrain.
+  limits: >-
+    Lecture exploratoire, hors classement : sous un profil de normalisation
+    qui replierait ces différences, l'alignement changerait, et le taux avec
+    lui. Le type vient de règles écrites à la main ; « autre » est ce qu'elles
+    ne reconnaissent pas. Un mot peut compter deux occurrences. Calculée aux
+    points de code : pas pour une vue au graphème.
+  oracle: >-
+    Référence : aucune — construction de Cinoc. Vérifié contre : la somme
+    des éditions typées égale les éditions publiées du CER ; le taux sans les
+    conventions égale celui de « cinoc errors rates --without-nature
+    convention » ; valeurs calculées à la main dans les tests.
+
+risk_profile:
+  title: "Profil de risque"
+  definition: >-
+    Pour chaque chaîne, le nombre d'occurrences de six types d'erreur (mot
+    remplacé par un autre mot réel, chiffre faux, orthographe modernisée ou
+    archaïsée, passage perdu, passage ajouté, texte remplacé) ramené à 10 000
+    caractères de la vérité terrain, et le nombre de documents dont la sortie
+    est tronquée : moins de la part déclarée (défaut : la moitié) des
+    caractères de la vérité terrain. Une chaîne de référence, si la spec en
+    déclare une, sert de repère.
+  measures: >-
+    Les fautes que fait surtout un modèle qui lit l'image comme un texte,
+    et que le CER noie : peu de lettres fausses, mais des mots remplacés, des
+    chiffres changés, des passages perdus ou inventés.
+  limits: >-
+    Les effectifs sont petits : un taux se lit avec ses occurrences. Les types
+    sont ceux des règles de error_types.yaml, qui se trompent. Le seuil de
+    troncature est un choix, écrit au résultat. Exploratoire : hors
+    classement et hors tests de significativité.
+  oracle: >-
+    Référence : aucune — construction de Cinoc, qui relit les parts
+    d'erreurs. Vérifié contre : valeurs calculées à la main dans les tests.

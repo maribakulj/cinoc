@@ -1,5 +1,5 @@
 {
-  "schema_version": 8,
+  "schema_version": 9,
   "manifest": {
     "run_id": "demo",
     "corpus_name": "demo",
@@ -75,6 +75,7 @@
         "projections_by_source_type": {},
         "normalization_profile": "flat_text",
         "char_exclude": null,
+        "character_unit": "codepoint",
         "metric_names": [
           "cer",
           "cer_diplo",
@@ -95,6 +96,7 @@
         "projections_by_source_type": {},
         "normalization_profile": "medieval_french",
         "char_exclude": null,
+        "character_unit": "codepoint",
         "metric_names": [
           "cer",
           "wer",

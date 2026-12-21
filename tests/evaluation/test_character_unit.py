@@ -71,12 +71,72 @@ def test_confusions_follow_the_unit() -> None:
             assert dict(pairs) == {expected: 1}
 
 
-def test_view_default_is_codepoint_and_absent_from_json() -> None:
+def test_view_default_is_grapheme_and_always_written() -> None:
+    """A-C6 (D-455) : sans champ, la vue compte en graphèmes ; l'unité est toujours
+    écrite, jamais omise, pour qu'aucun fichier sans elle ne se lise au défaut."""
     view = EvaluationView(name="v", candidate_types=frozenset({ArtifactType.RAW_TEXT}))
-    assert view.character_unit == "codepoint"
-    assert "character_unit" not in view.model_dump(mode="json")
-    graph = view.model_copy(update={"character_unit": "grapheme"})
-    assert graph.model_dump(mode="json")["character_unit"] == "grapheme"
+    assert view.character_unit == "grapheme"
+    assert view.model_dump(mode="json")["character_unit"] == "grapheme"
+    code = view.model_copy(update={"character_unit": "codepoint"})
+    assert code.model_dump(mode="json")["character_unit"] == "codepoint"
+    ctx = DocContext(document_id="d", reference="a", hypothesis="a")
+    assert ctx.character_unit == "grapheme"
+
+
+def test_a_new_spec_without_the_field_scores_in_graphemes() -> None:
+    view = EvaluationView.model_validate(
+        {"name": "v", "candidate_types": ["raw_text"], "metric_names": ["cer"]}
+    )
+    assert view.character_unit == "grapheme"
+    explicit = EvaluationView.model_validate(
+        {"name": "v", "candidate_types": ["raw_text"], "character_unit": "codepoint"}
+    )
+    assert explicit.character_unit == "codepoint"
+
+
+def test_serialisation_round_trips_both_units() -> None:
+    for unit in ("grapheme", "codepoint"):
+        view = EvaluationView(
+            name="v",
+            candidate_types=frozenset({ArtifactType.RAW_TEXT}),
+            character_unit=unit,  # type: ignore[arg-type]
+        )
+        text = view.model_dump_json()
+        assert f'"character_unit":"{unit}"' in text
+        assert EvaluationView.model_validate_json(text) == view
+        assert view.model_dump_json() == text
+
+
+def test_a_run_result_without_the_unit_is_a_refused_older_schema() -> None:
+    """Le sens d'« absent » (points de code) ne survit pas au schéma 9 : un
+    RunResult d'avant est refusé, jamais relu au nouveau défaut."""
+    from cinoc.evaluation.result import RunResult
+
+    with pytest.raises(ValueError, match="schéma v8"):
+        RunResult.model_validate({"schema_version": 8, "manifest": {}})
+
+
+def test_restamped_reference_files_declare_codepoint() -> None:
+    """Les RunResult restampés de 8 à 9 sans re-notation ont été notés en points de
+    code : chacune de leurs vues le déclare, et l'empreinte de leur protocole,
+    recalculée du corps stocké, est celle qu'ils citent."""
+    import hashlib
+    import json
+
+    from cinoc.domain.artifacts import native_json_bytes
+
+    files = [
+        _REPO / "deploy" / "reports" / "demonstration.json",
+        *sorted((_REPO / "campaigns" / "2026-11-26-reference" / "v8").glob("*.json")),
+    ]
+    assert len(files) == 4
+    for path in files:
+        manifest = json.loads(path.read_text(encoding="utf-8"))["manifest"]
+        assert manifest["view_specs"]
+        assert {v["character_unit"] for v in manifest["view_specs"]} == {"codepoint"}
+        body = {k: v for k, v in manifest["protocol"].items() if k != "digest"}
+        digest = hashlib.sha256(native_json_bytes(body)).hexdigest()
+        assert digest == manifest["protocol"]["digest"], path
 
 
 def test_unknown_unit_is_refused() -> None:

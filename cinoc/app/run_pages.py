@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
-from cinoc.app.error_index import INDEXED_METRIC, REGION_METRICS
+from cinoc.app.indexed_metrics import INDEXED_METRIC, REGION_METRICS
 from cinoc.app.notebook import PageReview, Status
 from cinoc.evaluation.result import RunResult
 

@@ -41,7 +41,7 @@ from cinoc.evaluation.statistics import ScalarReason, Statistic
 
 #: Version du schéma. Une rupture **explicite** : un ``RunResult`` d'une autre
 #: version est refusé à la lecture, jamais converti (CLAUDE.md §5.1).
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 #: Ce qu'on dit à qui présente un JSON d'un autre schéma (ou sans version).
 RENOTATION = (
@@ -448,6 +448,9 @@ class RunResult(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+    #: 9 (D-454) : l'analyse ``error_shares`` (la part de chaque type d'erreur dans
+    #: le taux de chaque chaîne, rangée au run) entre dans l'union des analyses ;
+    #: aucune valeur existante ne change, mais un v8 est refusé comme les autres.
     #: 7 (refonte des contrats, D-313). v6 (tranches 1a, 1b) : une observation
     #: porte la **statistique suffisante** de sa famille (``stat``) et non plus
     #: un ratio et un poids ; l'agrégat est la finalisation de la somme des

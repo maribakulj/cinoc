@@ -360,3 +360,5 @@ Convention : FR = défaut (tests FR inchangés) ; **+1 test EN par section conve
 ---
 
 *Tous les verdicts de la Partie 1.5 sont **PROVISOIRE — à confirmer au build** : le contact du code amont (evaluation/app non encore implémentés) prévaut.*
+
+> **Conventions de mesure, K4b et K5b (D-454)** : deux sections, `error_shares` (parts d'erreurs par nature et par type, taux sans les conventions) et `risk_profile` (occurrences de six types pour 10 000 caractères de VT, sorties tronquées, rapport à la chaîne de référence déclarée), toutes deux relues du payload `error_shares` ; dans le groupe « Mesures clés » après `ladder`. Fiches FR/EN du glossaire montrées quand le run porte l'analyse.

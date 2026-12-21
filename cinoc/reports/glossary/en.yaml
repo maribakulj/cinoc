@@ -19,16 +19,16 @@ cer:
   title: "CER — character error rate"
   definition: >-
     Edit distance (substitutions + insertions + deletions) between the
-    output and the reference, counted in characters (Unicode code
-    points), relative to the number of reference characters. Both texts
+    output and the reference, counted in characters (graphemes by
+    default, see below), relative to the number of reference characters. Both texts
     are first prepared by the view's profile (default flat_text: NFC,
     invisible characters removed, every whitespace run reduced to one
     space). 0 = perfect transcription; above 1 if the output gets
     longer. The per-line CER applies the same formula to each line,
-    capped at 1. If the view declares character_unit: grapheme, the
-    character is the grapheme (a letter and its combining marks count as
-    one, as in OCR-D and dinglehopper); on NFC French the figure is the
-    same.
+    capped at 1. The character is the grapheme (character_unit:
+    grapheme, the default: a letter and its combining marks count as
+    one, as in OCR-D and dinglehopper); character_unit: codepoint counts
+    Unicode code points. On NFC French the figure is the same.
   measures: >-
     Character-by-character fidelity between the engine output and the ground
     truth, under the view's convention.
@@ -957,3 +957,52 @@ reading_order_coverage:
   oracle: >-
     Reference: none — a Cinoc construction. Checked against: values
     worked out by hand in the tests.
+
+error_shares:
+  title: "Error shares — what conventions weigh"
+  definition: >-
+    A pipeline's rate (edits over the number of ground-truth characters, all
+    documents pooled), split between error types. An occurrence is a
+    contiguous block of edits of the character alignment that serves the CER;
+    its type is that of the first rule of error_types.yaml that recognises
+    it. Each type has a nature: writing convention (a dash of another form),
+    ground-truth defect, or misreading. The shares add up to the rate, to the
+    unit of edit; the rate without conventions removes the edits of nature
+    convention.
+  measures: >-
+    Whether the CER gap between two pipelines comes from what they read or
+    from what they write differently from the ground truth.
+  limits: >-
+    An exploratory reading, outside the ranking: under a normalisation profile
+    that folded these differences, the alignment would change, and the rate
+    with it. The type comes from hand-written rules; "other" is what they do
+    not recognise. A word can count two occurrences. Computed in code points:
+    not for a grapheme view.
+  oracle: >-
+    Reference: none — a Cinoc construction. Checked against: the sum of the
+    typed edits equals the published CER edits; the rate without conventions
+    equals that of "cinoc errors rates --without-nature convention"; values
+    worked out by hand in the tests.
+
+risk_profile:
+  title: "Risk profile"
+  definition: >-
+    For each pipeline, the number of occurrences of six error types (a word
+    replaced by another real word, a wrong digit, modernised or archaised
+    spelling, a lost passage, an added passage, replaced text) per 10,000
+    ground-truth characters, and the number of documents whose output is
+    truncated: fewer than the declared share (default: half) of the
+    ground-truth characters. A reference pipeline, if the spec declares one,
+    serves as a landmark.
+  measures: >-
+    The mistakes a model that reads the image as text mostly makes, and that
+    the CER drowns: few wrong letters, but replaced words, changed digits,
+    lost or invented passages.
+  limits: >-
+    Counts are small: read a rate with its occurrences. The types are those of
+    the error_types.yaml rules, which are wrong at times. The truncation
+    threshold is a choice, written in the result. Exploratory: outside the
+    ranking and the significance tests.
+  oracle: >-
+    Reference: none — a Cinoc construction, which rereads the error shares.
+    Checked against: values worked out by hand in the tests.
