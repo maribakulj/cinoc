@@ -14,8 +14,9 @@ importé par ``evaluation.diagnostics``. Garder ici deux implémentations écrit
 à la main coûtait un facteur 13 sur la distance, et rendait l'alignement
 inutilisable sur une page entière (11 s et ~420 Mo de matrice Python).
 - CER = distance d'édition au **caractère** / longueur de référence ; le
-  caractère est le point de code ou, si la vue le demande, le graphème
-  (``character_unit``, D-453 : ``cer``, ``cer_diplo``, ``char_accuracy``) ;
+  caractère est le graphème (défaut, D-455) ou, si la vue le demande, le
+  point de code (``character_unit``, D-453 : ``cer``, ``cer_diplo``,
+  ``char_accuracy``) ;
 - WER = distance d'édition au **mot** / nombre de mots de référence ;
 - MER (Match Error Rate) = erreurs / (erreurs + correspondances), au mot ;
 - ``wer_words`` = WER sur les mots sans ponctuation en bord (règle OCR-D) ;

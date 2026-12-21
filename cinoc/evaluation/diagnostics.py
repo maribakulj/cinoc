@@ -94,7 +94,7 @@ class DiagnosticsCollector:
     """Accumule confusions et lignes au fil du scoring d'une vue."""
 
     def __init__(
-        self, *, lines: bool = True, character_unit: CharacterUnit = "codepoint"
+        self, *, lines: bool = True, character_unit: CharacterUnit = "grapheme"
     ) -> None:
         #: L'unité des confusions : celle du CER de la vue (D-453).
         self._unit = character_unit

@@ -20,6 +20,7 @@ from cinoc.reports.engine_badges import engine_cell, engine_order
 from cinoc.reports.html import escape, localized
 from cinoc.reports.section import Html, SectionContext
 from cinoc.reports.sections._payload import render_payload_section
+from cinoc.reports.sections.error_shares import excluded_note
 
 #: Les types lus, dans l'ordre des colonnes : ``(type, libellé FR, libellé EN)``.
 RISK_TYPES = (
@@ -58,6 +59,8 @@ def _cell(rate: float | None, reference: float | None, lang: str) -> str:
 
 
 def _block(view: str, payload: ErrorSharesPayload, lang: str) -> str:
+    if payload.excluded is not None:
+        return excluded_note(view, payload, lang)
     pipelines = sorted(
         payload.pipelines, key=lambda p: p.pipeline != payload.reference_pipeline
     )

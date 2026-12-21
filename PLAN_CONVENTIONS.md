@@ -167,7 +167,7 @@ L'ordre suit les dépendances : K1, K2 et K6 sont indépendantes ; K4 s'appuie s
   - un champ de vue `character_unit: codepoint | grapheme`, défaut `codepoint`, absent du JSON quand il vaut le défaut. Il entre dans le protocole avec la vue (`ProtocolDefinition.views`) ;
   - suivent l'unité : `cer`, `cer_diplo`, `char_accuracy` (la longueur de référence est le nombre de graphèmes) et les confusions de caractères du diagnostic (mêmes alignement et unité que le CER) ;
   - restent en points de code, et le rapport le dit : le CER par ligne et par région, `cmer`, `fca`, `diacritic_err`, `mufi_err`, `air` et `hcpr`, `punct_er`, la taxonomie, l'index des erreurs (positions dans le texte), le diff surligné, `rewrite_rate`.
-- **Décision A-C6, au mainteneur :** le défaut des nouvelles specs. Proposé : `grapheme`. Il est resté `codepoint` : changer le défaut change les chiffres publiés, les empreintes de protocole et les instantanés. Sur `corpus/37-GT-BNL` (37 pages, 22 138 points de code, tous en NFC) il y a 22 138 graphèmes : le CER est le même dans les deux unités, donc passer au défaut `grapheme` ne change aucun chiffre sur du français NFC ; l'écart ne vient que des marques combinantes sans forme précomposée.
+- **Décision A-C6, prise par le mainteneur le 2026-12-21 (D-455) :** `grapheme` est le défaut des nouvelles specs. Pour que ce défaut ne change pas le sens des fichiers existants, `character_unit` est **toujours écrit** dans la vue sérialisée (manifeste, protocole, spec archivée) et le défaut tombe avec le `RunResult` schéma 9 (D-454), qui refuse tout schéma antérieur : un fichier sans le champ n'est jamais relu au nouveau défaut. Les `RunResult` restampés au schéma 9 (campagne de référence v8, démonstration) déclarent `codepoint`, l'unité dont ils ont été notés. Sur `corpus/37-GT-BNL` (37 pages, 22 138 points de code, tous en NFC) il y a 22 138 graphèmes : aucun chiffre ne bouge sur du français NFC ; l'écart ne vient que des marques combinantes sans forme précomposée. `error_shares` lit une vue au graphème tant qu'aucun texte noté n'a de graphème de plusieurs points de code, sinon le dit.
 - **Preuve :** `tests/formats/text/test_graphemes.py`, `tests/evaluation/test_character_unit.py` (`uͤ` et `q̃` comptent pour un, français NFC identique, protocole différent selon l'unité, unité inconnue refusée, corpus de référence).
 
 ## 5. Exécution
@@ -190,4 +190,5 @@ L'ordre suit les dépendances : K1, K2 et K6 sont indépendantes ; K4 s'appuie s
 | K4b (parts par type sans index ; D-454) | en revue ; schéma 9 approuvé | — |
 | K5a (sondes de fidélité, `rewrite_rate` ; D-452) | en revue | — |
 | K5b (profil de risque ; D-454) | en revue ; livrée avec K4b | — |
-| K6 (graphème, `character_unit` ; D-453) | en revue ; défaut `grapheme` = décision A-C6, en attente | — |
+| K6 (graphème, `character_unit` ; D-453) | en revue ; défaut `grapheme` = décision A-C6, prise le 2026-12-21 (D-455) | — |
+| A-C6 (défaut `grapheme` ; D-455) | en revue | — |

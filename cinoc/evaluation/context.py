@@ -51,7 +51,7 @@ class DocContext:
     probes: tuple[FidelityProbe, ...] = ()
     #: L'unité du caractère de la vue (D-453) : ``cer``, ``cer_diplo`` et
     #: ``char_accuracy`` la lisent.
-    character_unit: CharacterUnit = "codepoint"
+    character_unit: CharacterUnit = "grapheme"
 
 
 @dataclass(frozen=True)

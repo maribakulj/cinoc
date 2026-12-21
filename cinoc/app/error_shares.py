@@ -19,9 +19,13 @@ Une unité publiée **sans texte noté** (un échec noté comme une page vide so
 d'occurrence à ranger : elle reste hors des parts et le payload la compte
 (``missing_documents``), pour que le rapport le dise.
 
-Les vues lues sont celles de l'index (``indexed_metrics``) qui notent ``cer`` en
-points de code ; une vue au graphème n'en est pas (ses occurrences sont en points de
-code : les éditions ne sommeraient pas au taux publié).
+Les vues lues sont celles de l'index (``indexed_metrics``) qui notent ``cer``. Une
+vue **au graphème** (le défaut, D-455) l'est tant qu'aucun texte noté n'a de
+graphème de plusieurs points de code : alors graphèmes et points de code sont les
+mêmes suites, l'alignement et les comptes aussi. Sinon (``uͤ``, ``q̃``…) les
+éditions, comptées en graphèmes, ne sommeraient pas avec des occurrences en points
+de code : la vue est **exclue**, et son payload le dit (``excluded``), au lieu de
+disparaître du rapport.
 """
 
 from __future__ import annotations
@@ -48,6 +52,7 @@ from cinoc.evaluation.occurrences import check_counts, occurrences
 from cinoc.evaluation.result import RunResult
 from cinoc.evaluation.runner import TOUTES_LES_ANALYSES
 from cinoc.evaluation.statistics import EditCounts
+from cinoc.formats.text import graphemes
 
 #: Le ``kind`` de l'analyse : le nom que la spec ou ``--analyses`` lui donne.
 KIND = "error_shares"
@@ -89,8 +94,13 @@ class ErrorSharesCollector:
         self._views = {
             name
             for name, metric in indexed_metrics(spec).items()
-            if metric == INDEXED_METRIC and views[name].character_unit == "codepoint"
+            if metric == INDEXED_METRIC
         }
+        self._grapheme = {
+            name for name in self._views if views[name].character_unit == "grapheme"
+        }
+        #: Les vues au graphème dont un texte noté a un graphème composé.
+        self._multi: set[str] = set()
         self.active = requested(spec) and bool(self._views)
         declared = spec.evaluation.risk_profile
         self._threshold = (
@@ -111,6 +121,11 @@ class ErrorSharesCollector:
         def keep(scored: ScoredTexts | ScoredLayouts) -> None:
             if isinstance(scored, ScoredTexts) and scored.view in self._views:
                 self._texts[(scored.view, scored.pipeline, scored.document)] = scored
+                if scored.view in self._grapheme and any(
+                    not text.isascii() and len(graphemes(text)) != len(text)
+                    for text in (scored.reference, scored.hypothesis)
+                ):
+                    self._multi.add(scored.view)
             if inner is not None:
                 inner(scored)
 
@@ -132,6 +147,7 @@ class ErrorSharesCollector:
                     and isinstance(score.stat, EditCounts)
                     and score.applicability == "applicable"
                     and document.view in self._views
+                    and document.view not in self._multi
                 ):
                     tally = tallies.setdefault(key[0], {}).setdefault(key[1], _Tally())
                     scored = self._texts.get(key)
@@ -143,6 +159,9 @@ class ErrorSharesCollector:
         made = tuple(
             Analysis(scope="corpus", view=view, payload=self._payload(per, types))
             for view, per in sorted(tallies.items())
+        ) + tuple(
+            Analysis(scope="corpus", view=view, payload=self._excluded(types))
+            for view in sorted(self._multi)
         )
         if not made:
             return result
@@ -184,6 +203,16 @@ class ErrorSharesCollector:
             scored.reference
         ):
             tally.truncated += 1
+
+    def _excluded(self, types: ErrorTypes) -> ErrorSharesPayload:
+        """Le payload d'une vue au graphème exclue : rien de rangé, la raison dite."""
+        return ErrorSharesPayload(
+            metric=INDEXED_METRIC,
+            types_digest=types.digest,
+            truncation_threshold=self._threshold,
+            reference_pipeline=None,
+            excluded="grapheme",
+        )
 
     def _payload(
         self, per_pipeline: dict[str, _Tally], types: ErrorTypes

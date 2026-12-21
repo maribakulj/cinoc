@@ -143,7 +143,30 @@ def _by_type(payload: ErrorSharesPayload, lang: str) -> str:
     )
 
 
+def excluded_note(view: str, payload: ErrorSharesPayload, lang: str) -> str:
+    """Le bloc d'une vue exclue : la raison, au lieu d'un silence (D-455)."""
+    return (
+        f"<h3>{view}{escape(payload.metric)}</h3>\n<p>"
+        + localized(
+            lang,
+            "Parts non calculées pour cette vue : elle compte les caractères en "
+            "graphèmes (défaut) et un texte noté a un graphème de plusieurs points "
+            "de code (lettre et marque combinante) ; les occurrences, en points de "
+            "code, ne sommeraient pas aux éditions publiées. Déclarer "
+            "<code>character_unit: codepoint</code> sur la vue les rétablit.",
+            "Shares not computed for this view: it counts characters in graphemes "
+            "(the default) and a scored text has a grapheme of several code points "
+            "(a letter with a combining mark); the occurrences, in code points, "
+            "would not add up to the published edits. Declaring "
+            "<code>character_unit: codepoint</code> on the view restores them.",
+        )
+        + "</p>\n"
+    )
+
+
 def _block(view: str, payload: ErrorSharesPayload, lang: str) -> str:
+    if payload.excluded is not None:
+        return excluded_note(view, payload, lang)
     intro = localized(
         lang,
         "<p>Ce que pèse chaque nature d'erreur dans le taux de chaque chaîne : "
@@ -203,4 +226,4 @@ class ErrorSharesSection:
         )
 
 
-__all__ = ["ErrorSharesSection"]
+__all__ = ["ErrorSharesSection", "excluded_note"]

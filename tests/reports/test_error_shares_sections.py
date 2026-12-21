@@ -195,3 +195,29 @@ def test_the_types_of_a_pipeline_must_add_up_to_its_edits() -> None:
             truncated_documents=0,
             types=(ErrorTypeCount(error_type="digit", occurrences=1, edits=4),),
         )
+
+
+@pytest.mark.parametrize("lang", ["fr", "en"])
+def test_a_grapheme_view_excluded_from_the_shares_says_why(lang: str) -> None:
+    """Pas d'omission silencieuse (D-455) : la vue exclue écrit la raison et le
+    remède, dans les deux sections."""
+    excluded = ErrorSharesPayload(
+        metric="cer",
+        types_digest="abc123def456",
+        truncation_threshold=0.5,
+        excluded="grapheme",
+    )
+    result = RunResult(
+        manifest=_result().manifest,
+        analyses=(Analysis(scope="corpus", view="text", payload=excluded),),
+    )
+    for section in (ErrorSharesSection(), RiskProfileSection()):
+        html = section.render(result, SectionContext(lang=lang))
+        assert html is not None
+        assert "character_unit: codepoint" in html
+        assert ("graphèmes" if lang == "fr" else "graphemes") in html
+        assert "<table" not in html
+    again = ErrorSharesPayload.model_validate_json(excluded.model_dump_json())
+    assert again == excluded
+    with pytest.raises(ValueError, match="pipelines"):
+        ErrorSharesPayload(metric="cer", types_digest="x", truncation_threshold=0.5)

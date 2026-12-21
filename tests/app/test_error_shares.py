@@ -301,11 +301,32 @@ def test_it_is_deterministic(tmp_path: Path) -> None:
     assert _shares(first).model_dump_json() == _shares(second).model_dump_json()
 
 
-def test_a_grapheme_view_has_no_shares(tmp_path: Path) -> None:
-    """Les occurrences sont en points de code : au graphème, les éditions ne
-    sommeraient pas au taux publié ; la vue n'a donc pas d'analyse."""
-    result = _run(tmp_path, character_unit="grapheme")
-    assert not any(a.payload.kind == "error_shares" for a in result.analyses)
+def test_a_grapheme_view_is_read_when_graphemes_are_code_points(
+    tmp_path: Path,
+) -> None:
+    """Le défaut (graphème, D-455) lit les parts tant qu'aucun texte noté n'a de
+    graphème composé : mêmes suites, mêmes comptes que les points de code."""
+    default = _shares(_run(tmp_path))
+    (tmp_path / "again").mkdir()
+    graphemes = _run(tmp_path / "again", character_unit="grapheme")
+    assert default.excluded is None and default.pipelines
+    assert _shares(graphemes).model_dump_json() == default.model_dump_json()
+
+
+def test_a_grapheme_view_with_a_composed_grapheme_says_why(tmp_path: Path) -> None:
+    """Un graphème de plusieurs points de code : les éditions (en graphèmes) ne
+    sommeraient pas avec des occurrences en points de code. La vue est exclue
+    **et le payload le dit** ; en points de code, les parts reviennent."""
+    spec = _spec(tmp_path)
+    (tmp_path / "d4.gt.txt").write_text("un cri gravuͤ", encoding="utf-8")
+    result = _run(tmp_path, spec)
+    payload = _shares(result)
+    assert payload.excluded == "grapheme" and payload.pipelines == ()
+    assert '"excluded":"grapheme"' in payload.model_dump_json()
+    spec = _spec(tmp_path, character_unit="codepoint")
+    (tmp_path / "d4.gt.txt").write_text("un cri gravuͤ", encoding="utf-8")
+    codepoint = _run(tmp_path, spec)
+    assert _shares(codepoint).excluded is None and _shares(codepoint).pipelines
 
 
 def test_a_risk_profile_needs_the_analysis_and_a_known_pipeline(

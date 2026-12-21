@@ -167,11 +167,12 @@ class EvaluationView(BaseModel):
     Un échelon est une vue ordinaire pour le moteur, qui ne note que ses taux.
     Absents du JSON quand ils valent ``None``.
     ``character_unit`` : l'unité du caractère de ``cer``, ``cer_diplo`` et
-    ``char_accuracy`` (et des confusions de caractères) : ``codepoint`` (défaut,
-    absent du JSON : aucun chiffre ne change) ou ``grapheme`` (une lettre et ses
-    marques combinantes comptent pour un). Elle entre dans le protocole avec la
-    vue. Les autres analyses et métriques au caractère restent en points de code
-    (D-453).
+    ``char_accuracy`` (et des confusions de caractères) : ``grapheme`` (défaut
+    depuis D-455 : une lettre et ses marques combinantes comptent pour un) ou
+    ``codepoint``. **Toujours écrite** dans le JSON : un fichier sans ce champ
+    est antérieur à D-455 (schéma ≤ 8, refusé) et ne se lit plus au nouveau
+    défaut. Elle entre dans le protocole avec la vue. Les autres analyses et
+    métriques au caractère restent en points de code (D-453).
     ``char_exclude`` filtre des caractères APRÈS
     ``normalization_profile``. ``ignored_dimensions`` est affiché pour
     signaler ce que la comparaison ne dit pas.
@@ -201,7 +202,7 @@ class EvaluationView(BaseModel):
         None
     )
     char_exclude: str | None = Field(default=None, max_length=512)
-    character_unit: CharacterUnit = "codepoint"
+    character_unit: CharacterUnit = "grapheme"
     metric_names: tuple[str, ...] = Field(default_factory=tuple)
     ignored_dimensions: tuple[str, ...] = Field(default_factory=tuple)
     warnings: tuple[str, ...] = Field(default_factory=tuple)
@@ -246,8 +247,6 @@ class EvaluationView(BaseModel):
             data.pop("target_step", None)
         if self.custom_profile is None:
             data.pop("custom_profile", None)
-        if self.character_unit == "codepoint":
-            data.pop("character_unit", None)
         if self.ladder is None:
             data.pop("ladder", None)
         if self.rung is None:

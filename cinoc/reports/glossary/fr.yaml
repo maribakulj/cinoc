@@ -20,16 +20,17 @@ cer:
   title: "CER — taux d'erreur caractère"
   definition: >-
     Distance d'édition (substitutions + insertions + suppressions) entre
-    la sortie et la référence, comptée en caractères (points de code
-    Unicode), rapportée au nombre de caractères de la référence. Les
+    la sortie et la référence, comptée en caractères (par défaut des
+    graphèmes, voir plus bas), rapportée au nombre de caractères de la référence. Les
     deux textes sont d'abord préparés par le profil de la vue (défaut
     flat_text : NFC, invisibles retirés, tout blanc réduit à une
     espace). 0 = transcription parfaite ; dépasse 1 si la sortie
     rallonge. Le CER par ligne applique la même formule à chaque ligne,
-    plafonnée à 1. Si la vue déclare character_unit: grapheme, le
-    caractère est le graphème (une lettre et ses marques combinantes
-    comptent pour un, comme dans OCR-D et dinglehopper) ; sur du
-    français NFC, le chiffre est le même.
+    plafonnée à 1. Le caractère est le graphème (character_unit:
+    grapheme, défaut : une lettre et ses marques combinantes comptent
+    pour un, comme dans OCR-D et dinglehopper) ; character_unit:
+    codepoint compte des points de code Unicode. Sur du français NFC,
+    le chiffre est le même.
   measures: >-
     La fidélité caractère-à-caractère entre la sortie du moteur et la
     vérité terrain, sous la convention de la vue.

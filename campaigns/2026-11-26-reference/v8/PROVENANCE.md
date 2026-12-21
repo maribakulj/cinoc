@@ -19,9 +19,9 @@ vocabulaire de l'axe 1 a changé entre-temps (`level_absent`, § 5 du contrat).
 
 | fichier | `RunResult` | moteurs | évaluation | unités | SHA-256 |
 |---|---|---|---|---|---|
-| `bnl-sans-cle.run_result.json` | schéma 9 (restampé, voir ci-dessous) | `f193130` | `0.1.1.dev443+g7ccb9ded7`, `archive rescore` (dérivé de `08f3a160…`) | 185/185, aucune en échec | `0c07b238…` |
-| `dresden-sans-cle.run_result.json` | schéma 9 (restampé) | `f193130` | idem (dérivé de `f8fe0ddb…`) | 40 ; 6 « arrêtée (délai) » (E5), 1 tronquée | `07828527…` |
-| `bnl-structure.run_result.json` | schéma 9 (restampé) | `f193130` | `7ccb9de`, relecture `--offline` du cache scellé, spec `bnl-structure.yaml` | 185/185, relues (aucun appel) | `c78fe26b…` |
+| `bnl-sans-cle.run_result.json` | schéma 9 (restampé, voir ci-dessous) | `f193130` | `0.1.1.dev443+g7ccb9ded7`, `archive rescore` (dérivé de `08f3a160…`) | 185/185, aucune en échec | `875b5a17…` |
+| `dresden-sans-cle.run_result.json` | schéma 9 (restampé) | `f193130` | idem (dérivé de `f8fe0ddb…`) | 40 ; 6 « arrêtée (délai) » (E5), 1 tronquée | `47bc630a…` |
+| `bnl-structure.run_result.json` | schéma 9 (restampé) | `f193130` | `7ccb9de`, relecture `--offline` du cache scellé, spec `bnl-structure.yaml` | 185/185, relues (aucun appel) | `335df573…` |
 | `bnl-structure.yaml` | spec de la relecture de structure | — | — | — | `ccda214e…` |
 
 **Restampage au schéma 9 (D-454).** Ces trois `RunResult` ont été écrits au schéma 8.
@@ -30,6 +30,18 @@ publiée ne change, et le code refuse tout autre entier. Plutôt que de les rend
 illisibles aux tests et aux requêtes qui s'y appuient, **une seule ligne** a changé
 dans chacun (`"schema_version": 8` devenu `9`), d'où les nouvelles empreintes
 (anciennes : `3b55e31e…`, `8988ba0d…`, `565e91bc…`). Rien n'a été re-noté.
+
+**Unité de caractère explicite (D-455).** Le défaut de `character_unit` devient
+`grapheme`, et le champ est toujours écrit. Ces trois fichiers ont été notés en
+**points de code**, à une époque où le champ n'existait pas : leurs vues
+(`manifest.view_specs`) déclarent maintenant `"character_unit": "codepoint"`
+(une ligne par vue : 4, 5 et 4), faute de quoi elles se liraient au nouveau
+défaut, en graphèmes. Aucune valeur n'a changé. `manifest.protocol.views` est
+laissé tel qu'il fut haché : l'empreinte du protocole (`ff76e6ea…`, `10be516a…`),
+recalculable du corps stocké, reste vraie, et les identités d'observation qui la
+citent aussi ; une vue du protocole sans le champ est, pour ces fichiers, en points
+de code. Nouvelles empreintes des fichiers : celles du tableau ci-dessus ; la
+même opération vaut pour `deploy/reports/demonstration.json`.
 
 ## Comment
 

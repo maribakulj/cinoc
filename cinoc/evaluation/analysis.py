@@ -17,9 +17,16 @@ seulement combien).
 from __future__ import annotations
 
 from fractions import Fraction
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
 from cinoc.evaluation.comparison import ComparisonPayload, InventionPayload
 from cinoc.evaluation.inference_payloads import (
@@ -1181,6 +1188,12 @@ class ErrorSharesPayload(BaseModel):
 
     ``truncation_threshold`` et ``reference_pipeline`` : la lecture déclarée par la
     spec (``EvaluationSpec.risk_profile``), que lit la section du profil de risque.
+
+    ``excluded`` : ``"grapheme"`` quand la vue compte en graphèmes (D-455, défaut)
+    et qu'un texte noté a un graphème de plusieurs points de code : les éditions
+    (en graphèmes) et les occurrences (en points de code) ne sommeraient plus au
+    taux publié. Le payload ne range alors rien (``pipelines`` vide) et les
+    sections le disent ; absent du JSON sinon.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -1191,10 +1204,24 @@ class ErrorSharesPayload(BaseModel):
     truncation_threshold: float = Field(gt=0, lt=1)
     reference_pipeline: str | None = None
     types: tuple[ErrorTypeInfo, ...] = ()
-    pipelines: tuple[PipelineErrorShares, ...] = Field(min_length=1)
+    pipelines: tuple[PipelineErrorShares, ...] = ()
+    excluded: Literal["grapheme"] | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_not_excluded(
+        self, handler: SerializerFunctionWrapHandler
+    ) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        if self.excluded is None:
+            data.pop("excluded", None)
+        return data
 
     @model_validator(mode="after")
     def _types_are_described(self) -> Self:
+        if (self.excluded is None) == (not self.pipelines):
+            raise ValueError(
+                "des pipelines si et seulement si la vue n'est pas exclue."
+            )
         known = {t.error_type for t in self.types}
         used = {c.error_type for p in self.pipelines for c in p.types}
         if used - known:

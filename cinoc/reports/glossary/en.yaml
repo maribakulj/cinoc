@@ -19,16 +19,16 @@ cer:
   title: "CER — character error rate"
   definition: >-
     Edit distance (substitutions + insertions + deletions) between the
-    output and the reference, counted in characters (Unicode code
-    points), relative to the number of reference characters. Both texts
+    output and the reference, counted in characters (graphemes by
+    default, see below), relative to the number of reference characters. Both texts
     are first prepared by the view's profile (default flat_text: NFC,
     invisible characters removed, every whitespace run reduced to one
     space). 0 = perfect transcription; above 1 if the output gets
     longer. The per-line CER applies the same formula to each line,
-    capped at 1. If the view declares character_unit: grapheme, the
-    character is the grapheme (a letter and its combining marks count as
-    one, as in OCR-D and dinglehopper); on NFC French the figure is the
-    same.
+    capped at 1. The character is the grapheme (character_unit:
+    grapheme, the default: a letter and its combining marks count as
+    one, as in OCR-D and dinglehopper); character_unit: codepoint counts
+    Unicode code points. On NFC French the figure is the same.
   measures: >-
     Character-by-character fidelity between the engine output and the ground
     truth, under the view's convention.

@@ -769,6 +769,16 @@ suivantes ne les répètent pas.
   FR/EN du glossaire. Le mode rapide, défaut, n'ajoute rien (D-313). Refusés au
   chargement : un `risk_profile` sans `error_shares` demandée, ou une chaîne de
   référence inconnue.
+- **Le graphème devient l'unité de caractère par défaut** (D-455, décision A-C6
+  du mainteneur, 2026-12-21) : `character_unit` vaut `grapheme` quand la vue ne
+  le dit pas, et il est **toujours écrit** dans la vue sérialisée (manifeste,
+  protocole), jamais omis ; un `RunResult` antérieur au schéma 9 est refusé, donc
+  un fichier sans ce champ n'est jamais lu au nouveau défaut. Les `RunResult`
+  restampés (campagne de référence v8, démonstration) déclarent explicitement
+  `codepoint`, l'unité dont ils ont été notés. Aucun chiffre ne change sur du
+  français NFC (22 138 points de code, 22 138 graphèmes sur `corpus/37-GT-BNL`).
+  `error_shares` lit une vue au graphème tant qu'aucun texte noté n'a de graphème
+  de plusieurs points de code, sinon le dit dans la section.
 - **Le graphème comme unité de caractère** (D-453) : une vue peut déclarer
   `character_unit: grapheme` (défaut `codepoint`, absent du JSON : aucun chiffre
   publié ne change). Le CER, `cer_diplo`, `char_accuracy` et les confusions de
