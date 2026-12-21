@@ -34,6 +34,7 @@ from cinoc.app.ground_truth_lines import GroundTruthLines
 from cinoc.domain.evaluation import EvaluationView
 from cinoc.domain.layout import Line
 from cinoc.evaluation.context import DocContext, ScoredTexts
+from cinoc.evaluation.errors import EvaluationError
 from cinoc.evaluation.occurrences import (
     Occurrence,
     check_counts,
@@ -46,6 +47,7 @@ from cinoc.evaluation.representations import prepare_text, text_folder
 from cinoc.evaluation.statistics import EditCounts, ErrorCounts
 from cinoc.evaluation.word_shape import WordPair, whole_words
 from cinoc.formats._geometry import Box, geometry_box
+from cinoc.formats.text import graphemes
 
 #: Ce qui sépare, dans les textes rangés, une région de la suivante : hors de
 #: toute paire comparée, donc de toute occurrence.
@@ -67,6 +69,23 @@ class IndexedUnit:
     folded: list[OccurrenceRecord] = field(default_factory=list)
 
 
+def _refuse_composed_graphemes(view: EvaluationView, scored: ScoredTexts) -> None:
+    """Une vue au graphème dont un texte a un graphème de plusieurs points de code
+    n'est pas indexable : l'index compte en points de code et ses comptes ne
+    retomberaient pas sur le CER publié (D-455). Le refus dit pourquoi et le
+    remède, au lieu d'un écart de comptes."""
+    if view.character_unit != "grapheme":
+        return
+    for text in (scored.reference, scored.hypothesis):
+        if not text.isascii() and len(graphemes(text)) != len(text):
+            raise EvaluationError(
+                f"vue {view.name!r}, document {scored.document!r} : caractère = "
+                "graphème et le texte a des graphèmes de plusieurs points de code ; "
+                "l'index des erreurs compte en points de code. Déclarer "
+                "`character_unit: codepoint` sur la vue pour l'indexer."
+            )
+
+
 def text_unit(
     key: UnitKey,
     observation_id: str | None,
@@ -79,6 +98,7 @@ def text_unit(
     words: frozenset[str],
 ) -> IndexedUnit:
     """L'unité notée au CER : les éditions des deux textes entiers."""
+    _refuse_composed_graphemes(view, scored)
     blocks = occurrences(scored.reference, scored.hypothesis)
     check_counts(blocks, stat)
     fold = partial(prepare_text, view=view)

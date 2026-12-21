@@ -330,3 +330,30 @@ def test_a_run_mixing_repetitions_is_not_indexed(demo: tuple[Path, RunSpec]) -> 
     path.write_text(json.dumps(data), encoding="utf-8")
     with pytest.raises(ErrorIndexError, match="mêle les répétitions"):
         _build(root, spec)
+
+
+def test_a_grapheme_view_with_composed_graphemes_is_refused_with_its_remedy(
+    tmp_path: Path,
+) -> None:
+    """D-455 : l'index compte en points de code. Une vue au graphème (le défaut)
+    dont un texte a un graphème composé (q + tilde combinant) n'est pas indexée,
+    et le refus dit pourquoi et le remède, au lieu d'un écart de comptes."""
+    spec = demo_run_spec(write_demo_corpus(tmp_path))
+    truths = sorted(
+        p for p in tmp_path.rglob("*") if p.is_file() and p.suffix == ".txt"
+    )
+    assert truths
+    for path in truths:
+        path.write_text(path.read_text(encoding="utf-8") + " q̃", encoding="utf-8")
+    assert any(v.character_unit == "grapheme" for v in spec.evaluation.views)
+    result = run(
+        spec,
+        registry=_registry(),
+        code_version="t",
+        paths_root=tmp_path,
+        resume_store=ResumeStore(tmp_path / "cache"),
+    )
+    dump_run_result(result, tmp_path / "demo.json")
+    with pytest.raises(ErrorIndexError, match="character_unit: codepoint"):
+        _build(tmp_path, spec)
+    assert not index_path_for(tmp_path / "demo.json").exists()
