@@ -69,6 +69,7 @@ from cinoc.interfaces._run_summary import (
     unit_summary,
     write_csv_exports,
 )
+from cinoc.interfaces._scan_corpus_command import run_corpus_scan
 from cinoc.interfaces._serve_command import serve_command
 from cinoc.reports import default_report_renderer, render_comparison
 from cinoc.reports.compare import comparability_text
@@ -562,6 +563,8 @@ def main(argv: list[str] | None = None) -> int:
                 return run_corpus_standardize(args)
             if args.corpus_command == "qc":
                 return run_corpus_qc(args)
+            if args.corpus_command == "scan":
+                return run_corpus_scan(args)
             return run_corpus_discover(args)
         if args.command == "list":
             sujets = {

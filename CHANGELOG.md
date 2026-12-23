@@ -754,6 +754,16 @@ suivantes ne les répètent pas.
 
 ### Ajouté
 
+- **`cinoc corpus scan DOSSIER` : un dossier local qui est déjà le corpus**
+  (D-458). Les images et leurs vérités terrain côte à côte sont lues **en
+  place** — rien n'est copié ni écrit hormis `corpus.yaml` —, appariées par la
+  règle du dépôt ZIP (`<nom>.gt.txt`, `<nom>.txt`, `<nom>.gt.xml`). Une image sans
+  vérité reste un document et est nommée ; `--metadata` donne la grappe
+  (`cluster` ou `ark`) et les strates. Le YAML va dans le dossier ou un parent :
+  ailleurs, ses chemins sortiraient de la zone qu'un run relit, et il est refusé
+  avant d'être écrit. La commande finit par la recette qui note les sorties déjà
+  posées à côté des images, sans spec.
+
 - **Parts d'erreurs et profil de risque** (D-454, K4b et K5b ; `RunResult` schéma 9) :
   l'analyse `error_shares`, demandée par son nom (`--analyses error_shares`) ou en
   mode détaillé, range au run, depuis les textes notés et sans `cinoc errors build`,
