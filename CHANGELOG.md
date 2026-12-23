@@ -1323,6 +1323,17 @@ suivantes ne les répètent pas.
 
 ### Corrigé
 
+- **La version estampillée est celle du code qui tourne** (D-456). Une
+  installation éditable (`pip install -e`) gardait dans chaque `RunResult` la
+  version du jour de son installation, et `PYTHONPATH` vers un worktree faisait
+  tourner un autre code sous la version installée (vécu : un run du worktree
+  `51e79f1b` estampillé `0.1.1.dev918+g332bb4590`). `resolve_code_version` part
+  désormais du module chargé : installé par une distribution → sa version ;
+  sinon pris d'un arbre git → la version que `setuptools_scm` donnerait à ce
+  commit (`.dAAAAMMJJ` si un fichier suivi est modifié), sans `setuptools_scm` à
+  l'exécution ; sinon la métadonnée, puis le fallback. `dependencies_lock()` dit
+  la même. La clé de reprise n'en dépend pas (D-279) : aucun cache n'est perdu.
+
 - **Les formulaires de l'app web ne faisaient rien** (D-439) : la CSP
   `form-action 'none'` bloquait sans message le filtre de la page Erreurs et la
   recherche de corpus ; elle autorise désormais la même origine.
