@@ -70,7 +70,9 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "ruff", "mypy", "pytest", "pytest-cov", "pytest-xdist", "lxml-stubs",
-    "types-PyYAML", "jiwer", "fastapi", "jinja2",
+    # 20261223 : ``Composer.compose_node`` y est typé ``(Node | None,
+    # Node | int | None) -> Node`` ; ``formats/_yaml.py`` le surcharge à l'identique.
+    "types-PyYAML>=6.0.12.20261223", "jiwer", "fastapi", "jinja2",
     "python-multipart", "Pillow", "hypothesis", "mcp>=1,<2",
 ]
 kraken = ["kraken"]
