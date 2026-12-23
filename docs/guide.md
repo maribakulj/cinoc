@@ -463,6 +463,24 @@ Drop `page.mytool.txt` beside `page.jpg`, point the corpus at the folder, and
 the whole scoring apparatus applies — same metrics, same normalisation, same
 report, side by side with engines Cinoc runs itself.
 
+**One file per tool instead of one per page.** A reader run elsewhere (a GPU
+job, an API loop, a script) usually writes one JSON line per document. Put it
+beside the images as `mytool.jsonl`, one `{"id": "<document id>", "text": "…"}`
+per line, and `precomputed:mytool` reads the line of each document — no need to
+split it into `.txt` files. A document has **one** source: its `.txt` or its
+line, never both (the unit is refused, naming the two files). A line that is not
+an object with two strings, or an `id` given twice, is refused with its line
+number. Both files are declared inputs of the unit, so editing either re-scores
+it on `--resume-dir`.
+
+Without writing any spec, a recipe does the same in one command (each
+`--recipe` is one chain; `N:` targets the N-th):
+
+```bash
+cinoc run corpus.yaml --recipe ocr_simple --recipe ocr_simple \
+  --brick ocr=precomputed --set 1:ocr.source_label=tool_a --set 2:ocr.source_label=tool_b
+```
+
 No engine, no network, no adapter to write. It is the cheapest way to answer
 *« is the thing I already use any good? »*, and it is also how you compare a new
 pipeline against a frozen baseline without re-running it.
