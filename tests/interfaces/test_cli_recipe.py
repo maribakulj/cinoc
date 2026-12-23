@@ -96,6 +96,41 @@ def test_a_recipe_runs_to_a_report_from_the_command_line(tmp_path: Path) -> None
     }
 
 
+def test_a_recipe_scores_one_jsonl_per_chain_like_one_txt_per_page(
+    tmp_path: Path,
+) -> None:
+    """Sorties d'un lecteur lancé ailleurs : une ligne ``{id, text}`` par page dans
+    ``<étape>.jsonl``, à côté des images. Même run, mêmes chiffres qu'avec un
+    ``.txt`` par page — sans spec ni fichier intermédiaire."""
+    chiffres = []
+    for voie in ("txt", "jsonl"):
+        dossier = tmp_path / voie
+        dossier.mkdir()
+        corpus = _corpus(dossier)
+        if voie == "jsonl":
+            lignes = []
+            for doc, _gt, lu in _PAGES:
+                (dossier / f"{doc}.ocr.txt").unlink()
+                lignes.append(json.dumps({"id": doc, "text": lu}, ensure_ascii=False))
+            (dossier / "ocr.jsonl").write_text("\n".join(lignes), encoding="utf-8")
+        sortie = dossier / "r.json"
+        code = main([
+            "run", str(corpus), "--recipe", "ocr_simple", "--brick", "ocr=precomputed",
+            "-o", str(dossier / "r.html"), "--json", str(sortie),
+        ])
+        assert code == 0
+        result = load_run_result(sortie)
+        chiffres.append(
+            sorted(
+                (p.pipeline, p.view, m.metric, m.value)
+                for p in result.pipelines
+                for m in p.conditional_aggregate
+            )
+        )
+    assert chiffres[0] == chiffres[1]
+    assert chiffres[0]
+
+
 def _attendre(client: TestClient, job_id: str) -> dict[str, object]:
     limite = time.time() + 30
     while time.time() < limite:

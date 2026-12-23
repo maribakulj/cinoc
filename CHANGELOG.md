@@ -754,6 +754,15 @@ suivantes ne les répètent pas.
 
 ### Ajouté
 
+- **`precomputed` lit aussi un fichier par chaîne : `<label>.jsonl`** (D-457).
+  Une ligne `{"id": "<document>", "text": "…"}` par document, à côté des images :
+  la sortie d'un lecteur lancé ailleurs (GPU, API, script) entre telle quelle,
+  sans l'éclater en un `.txt` par page. Aucun réglage nouveau. Un document a une
+  seule source, son `.txt` ou sa ligne : les deux ensemble sont refusés, en
+  nommant les deux fichiers ; une ligne mal formée ou un `id` répété est refusé
+  avec son numéro de ligne. Le guide donne aussi la recette d'une commande qui
+  note des sorties existantes sans écrire de spec.
+
 - **Parts d'erreurs et profil de risque** (D-454, K4b et K5b ; `RunResult` schéma 9) :
   l'analyse `error_shares`, demandée par son nom (`--analyses error_shares`) ou en
   mode détaillé, range au run, depuis les textes notés et sans `cinoc errors build`,
