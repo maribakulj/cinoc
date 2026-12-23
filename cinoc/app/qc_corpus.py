@@ -31,7 +31,6 @@ c'est au mainteneur de trancher sur pièces.
 from __future__ import annotations
 
 import bisect
-import csv
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,6 +39,7 @@ from typing import Literal
 from cinoc.adapters.images import image_size
 from cinoc.adapters.layout.alto_source import alto_candidates
 from cinoc.adapters.layout.truth_layout import TRUTH_SUFFIX
+from cinoc.app.corpus_folder import images_by_stem, read_document_metadata
 from cinoc.domain.artifacts import ArtifactType
 from cinoc.domain.corpus import CorpusSpec
 from cinoc.domain.documents import DocumentRef, GroundTruthRef
@@ -118,12 +118,16 @@ def qc_corpus(
     if not folder.is_dir():
         raise QcCorpusError(f"dossier introuvable : {folder}")
     files = {p.name: p.resolve() for p in folder.iterdir() if p.is_file()}
-    images = _images(files)
+    images = images_by_stem(files)
     if not images:
         raise QcCorpusError(
             f"aucune image dans {folder} (extensions : {IMAGE_SUFFIXES})."
         )
-    rows = _metadata(Path(metadata), set(images)) if metadata is not None else {}
+    rows = (
+        read_document_metadata(Path(metadata), set(images), error=QcCorpusError)
+        if metadata is not None
+        else {}
+    )
     documents: list[DocumentRef] = []
     excluded: list[QcExclusion] = []
     suspects: list[QcLineage] = []
@@ -191,41 +195,6 @@ def recheck_documents(
         elif verdict[3] is not None and verdict[3] >= LINEAGE_SUSPECT_SHARE:
             suspects.append(QcLineage(image.stem, verdict[3]))
     return tuple(excluded), tuple(suspects)
-
-
-def _images(files: dict[str, Path]) -> dict[str, Path]:
-    """Une image par radical, dans l'ordre de préférence de ``IMAGE_SUFFIXES``."""
-    images: dict[str, Path] = {}
-    for suffix in IMAGE_SUFFIXES:
-        for path in sorted(files.values()):
-            if path.suffix.lower() == suffix:
-                images.setdefault(path.stem, path)
-    return images
-
-
-def _metadata(path: Path, stems: set[str]) -> dict[str, dict[str, str]]:
-    """Le CSV de métadonnées, par document ; incohérent ⇒ :class:`QcCorpusError`."""
-    try:
-        with path.open(encoding="utf-8-sig", newline="") as handle:
-            reader = csv.DictReader(handle)
-            if reader.fieldnames is None or "document" not in reader.fieldnames:
-                raise QcCorpusError(f"{path} : colonne « document » manquante.")
-            rows: dict[str, dict[str, str]] = {}
-            for row in reader:
-                document = (row.pop("document") or "").strip()
-                if document in rows:
-                    raise QcCorpusError(f"{path} : document « {document} » en double.")
-                rows[document] = {
-                    k.strip(): (v or "").strip() for k, v in row.items() if k
-                }
-    except OSError as exc:
-        raise QcCorpusError(f"métadonnées illisibles : {path} ({exc}).") from exc
-    if unknown := sorted(set(rows) - stems):
-        raise QcCorpusError(
-            f"{path} : documents sans image dans le dossier : {', '.join(unknown[:5])}"
-            + (" …" if len(unknown) > 5 else "")
-        )
-    return rows
 
 
 def _check(

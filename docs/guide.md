@@ -522,10 +522,13 @@ cinoc corpus import escriptorium <url> <pk>   --token ...      # an eScriptorium
 cinoc corpus import hf <owner/dataset>        --split train    # a HuggingFace dataset
 cinoc corpus import curated <owner/dataset>   --revision ...   # a curated Cinoc dataset, pinned
 cinoc corpus import zip corpus.zip                             # a local archive
+cinoc corpus scan pages/ --metadata pages.csv                  # a folder already on disk, read in place
 
 cinoc corpus search "medieval"      # the HTR-United catalogue: where to find it
 cinoc corpus discover               # your own curated datasets on HuggingFace
 ```
+
+**A folder that already is the corpus** — images and their transcriptions side by side on your disk — needs no import and no copy: `cinoc corpus scan <folder>` reads it **in place** and writes `<folder>/corpus.yaml` (or `-o` in the folder or one of its parents: a corpus file is read back confined to its own folder, so one written elsewhere is refused before anything is written). Each image is paired with its ground truth by the ZIP rule: `<name>.gt.txt`, then `<name>.txt`, and the layout `<name>.gt.xml`; a plain `<name>.xml` is **not** a ground truth (most often an OCR's ALTO), and nothing is derived into the folder. An image without ground truth stays a document — the run reads it, without scoring it — and is named in the summary. `--metadata` takes a CSV with a `document` column, the **cluster** in `cluster` (or `ark`, as for `cinoc corpus qc`) and any other column as metadata (`stratum`: the stratum). Declare clusters whenever documents are not independent — lines cut from one page, pages of one issue: without them each document is its own cluster and the intervals are too narrow. The command ends by printing the recipe that scores outputs already lying beside the images, with no spec.
 
 `cinoc corpus search` reads the [HTR-United](https://htr-united.github.io/) catalogue (an embedded sample when it is unreachable — it says so) and gives each entry's address: it **does not download** the corpus. An HTR-United entry is a repository of ALTO or PAGE files in its own layout; fetch it from its source, then import the images and transcriptions (`cinoc corpus import zip`). No command imports an entry by its name.
 
