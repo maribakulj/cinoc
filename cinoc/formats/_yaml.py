@@ -24,7 +24,7 @@ __all__ = ["safe_load_yaml"]
 class _SansAlias(yaml.SafeLoader):
     """``SafeLoader`` qui refuse tout alias (``*nom``) dès qu'il le rencontre."""
 
-    def compose_node(self, parent: Node | None, index: int) -> Node | None:
+    def compose_node(self, parent: Node | None, index: Node | int | None) -> Node:
         if self.check_event(yaml.AliasEvent):
             raise yaml.composer.ComposerError(
                 None,
